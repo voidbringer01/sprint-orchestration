@@ -7,8 +7,118 @@ for now (Windows Terminal, PowerShell 7, DPAPI for tokens).
 ```
 npm install        # once (marked)
 npm start          # http://127.0.0.1:4777 — the first start opens the setup wizard
+npm run demo       # http://127.0.0.1:4790 — try it on made-up data first (see below)
 npm test
 ```
+
+![The sprint board](docs/screenshots/board.png)
+
+## Why
+
+- **You run several Claude sessions at once and lose track of them.** One stops to ask you something, another sits
+  on a permission prompt, and you notice twenty minutes later. HQ reads the Claude Code transcripts and shows which
+  sessions are working, which wait for you and which look stuck.
+- **A ticket's state is spread over six places.** The plan, git in four repos, Bitbucket PRs and reviews, Jenkins
+  builds, Jira and the Claude sessions. HQ puts them all on one row per ticket.
+- **The plan is the contract.** Every ticket gets a markdown plan in your workspace, written with Claude and kept in
+  git. Claude works from it, and writes its open questions into it; you answer them there.
+- **Nothing leaves without you.** It runs on 127.0.0.1. Every write (status, answer, worktree, Jenkins job, PR
+  decision, comment) goes through a dialog that shows what it writes or runs. Tokens are encrypted with DPAPI and never
+  reach the page. The only dependency is `marked`.
+
+## How to use it
+
+The screenshots use the made-up `DEMO` project: none of the tickets, repos or people are real.
+
+### 1. Start with what waits on you
+
+![Today: what waits on you](docs/screenshots/today.png)
+
+**Today** collects everything that needs you: PRs where you are a requested reviewer, Claude sessions that finished
+their turn or have gone quiet on a tool call, and the open questions in the plans. `Ctrl K` finds or runs anything.
+
+### 2. Read the board
+
+The **board** (top of this page) has one row per ticket. It shows the status in the sprint README and in Jira, each
+repo's stage from git (planned → branch → commits → pushed → merged), PRs with approvals and requested changes,
+Jenkins results, Claude sessions, open questions, and plan checks such as "no executed test plan before the PR".
+**Board vs Jira** flags tickets that drifted apart or are missing from the board.
+
+### 3. Plan the sprint with Claude
+
+![Plan a new sprint](docs/screenshots/plan-sprint.png)
+
+**Plan next sprint** takes the next sprint's tickets and dates from Jira and writes the prompt. Claude starts in plan
+mode in the workspace, reads every ticket and repo without changing anything, and shows you the board and a plan per
+ticket. It writes the files only after you approve them.
+
+### 4. Work a ticket
+
+![A ticket page](docs/screenshots/ticket.png)
+
+The ticket page has the plan, each repo's stage, the ticket's Claude sessions and its open questions. Its tabs show
+the timeline, the diff against the base branch, the test plan, checks and git history. **Start Claude session** has
+task presets: implement, write and run the test plan, review, PR description, fix the build, address PR comments,
+release info, refresh from the tracker. The prompt starts with the ticket key, which is how HQ links the session back
+to the ticket. It opens in Windows Terminal, or you copy the prompt into a session of your own.
+
+### 5. Keep an eye on every session
+
+![Claude sessions](docs/screenshots/sessions.png)
+
+**Sessions** lists every Claude Code session since the sprint started, CLI and desktop: *working now*, *waiting for
+you*, *approval?* (a tool call quiet for two minutes, usually a permission prompt) or *idle*. Each row shows the last
+reply, the branch, the last local build and the tokens used. **Resume** reopens the session in Windows Terminal.
+
+### 6. Answer Claude's questions
+
+![Answering a question](docs/screenshots/answer.png)
+
+When Claude needs a decision, it writes the question into the plan's *Open questions* together with who to ask.
+**Answer** ticks the question and writes `ANSWERED (date): …` under it. Then resume the session and tell it to go on.
+The **Questions** page groups all open questions by person, which is handy before you meet the product owner.
+
+### 7. Follow PRs and builds
+
+![Repos, PRs and Jenkins builds of a ticket](docs/screenshots/ticket-repos.png)
+
+The **Repos** tab shows each repo's branch, how far it is ahead of or behind the base branch, its worktree and last
+commit, the Bitbucket PR with its reviews and comments, and the branch's last Jenkins build. From here you can create
+worktrees and start the artifact or deploy job.
+
+![Fix a failing build](docs/screenshots/fix-build.png)
+
+When Jenkins is red, **Fix failing build** puts the failed stage, the failing tests and the log's error lines into the
+prompt, so Claude starts from the real failure. **Address PR comments** does the same with unresolved review comments.
+
+### 8. Review other people's PRs
+
+![Pull requests to review](docs/screenshots/prs.png)
+
+![A Claude review of a PR](docs/screenshots/pr-review.png)
+
+**Pull requests** lists the PRs waiting on your review. **Review with Claude** checks the PR out into its own worktree
+and runs two read-only review sessions. Their findings come back sorted by severity, with file, line and a suggested
+fix. Approve, request changes, decline or post the review to Bitbucket, each through a dialog.
+
+### 9. Standup and sprint review
+
+![Standup report](docs/screenshots/standup.png)
+
+**Standup** shows what changed since your last workday: status changes from the workspace's git history, commits on
+ticket branches, Claude sessions and builds. **Copy as Markdown** and paste it into chat. **Sprint review** builds
+release notes and a per-ticket summary the same way.
+
+### Try it on the demo
+
+`npm run demo` builds this demo and runs the app on it at http://127.0.0.1:4790. It creates the workspace, git repos
+with ticket branches and Claude transcripts in `C:\code\hq`, `C:\code\demo` and `C:\code\claude` (wiped and rebuilt on
+every run; `HQ_DEMO_ROOT` picks another folder than `C:\code`). Bitbucket, Jenkins and Jira answer from made-up data
+inside the server process, so nothing leaves your machine and your own tokens are not read. `npm run
+demo:screenshots` builds it, captures the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.
+
+To set up an empty workspace of your own without touching your real one, start the app with `HQ_WORKSPACE` pointing
+at an empty folder and `HQ_FETCH_MINUTES=0`; the setup wizard opens.
 
 ## Workspace
 
@@ -27,7 +137,7 @@ workspace/
 The workspace can be its own local git repository (the wizard offers it): plan history, standup "then → now" and
 **Commit plans** use it. Nothing is ever pushed.
 
-## Features
+## All features
 
 - **Board**: the latest `sprint-<N>/README.md`. Per ticket: stage per repo from git (planned → branch → commits →
   pushed → merged), plan checks, linked Claude sessions (working / waiting for you), last build, open questions.

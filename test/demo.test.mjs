@@ -1,0 +1,33 @@
+import { test, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildDemo, demoPaths } from '../scripts/demo/build.mjs';
+import '../scripts/demo/mock.mjs';
+
+const root = mkdtempSync(join(tmpdir(), 'hq-demo-'));
+after(() => rmSync(root, { recursive: true, force: true }));
+const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args]).toString().trim();
+
+test('the demo builds a workspace, ticket branches in every stage and Claude transcripts', () => {
+  const p = buildDemo(demoPaths(root));
+  assert.equal(JSON.parse(readFileSync(join(p.ws, '.config', 'settings.json'), 'utf8')).instance.projectKey, 'DEMO');
+  assert.match(readFileSync(join(p.ws, 'sprint-57', 'README.md'), 'utf8'), /\| DEMO-4122 \|.*\| in progress \|/);
+  const orders = join(p.repos, 'orders-service');
+  git(orders, 'merge-base', '--is-ancestor', 'bugfix/DEMO-4109', 'origin/develop');
+  assert.equal(git(orders, 'rev-parse', 'feature/DEMO-4094'), git(orders, 'rev-parse', 'origin/feature/DEMO-4094'));
+  assert.ok(existsSync(join(p.worktrees, 'DEMO-4033-web-app')));
+  assert.match(git(join(p.worktrees, 'DEMO-4122-simulator-common'), 'status', '--porcelain'), /ScenarioRunner/);
+  assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, 5);
+});
+
+test('the demo mock answers Bitbucket, Jenkins and Jira without the network', async () => {
+  const prs = await (await fetch('https://api.bitbucket.org/2.0/repositories/acme/billing-service/pullrequests?q=source.branch.name%3D%22feature%2FDEMO-4094%22')).json();
+  assert.deepEqual(prs.values.map(p => p.id), [87]);
+  const build = await (await fetch('https://jenkins.example.com/job/billing-service/job/feature%252FDEMO-4094/lastBuild/api/json')).json();
+  assert.equal(build.result, 'FAILURE');
+  const next = await (await fetch('https://tracker.example.com/rest/agile/1.0/sprint/58/issue')).json();
+  assert.equal(next.issues.length, 3);
+});

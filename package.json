@@ -12,6 +12,8 @@
   },
   "scripts": {
     "start": "node server.mjs",
+    "demo": "node scripts/demo/run.mjs",
+    "demo:screenshots": "node scripts/demo/run.mjs --screenshots",
     "test": "node --import ./test/setup.mjs --test test/*.test.mjs test/*.test.cjs"
   },
   "type": "module",

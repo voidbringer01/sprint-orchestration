@@ -1,0 +1,196 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, rmSync, cpSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { seedWorkspace } from '../../lib/setup.mjs';
+
+const FIXTURE = fileURLToPath(new URL('../../test/fixtures/hq/', import.meta.url));
+
+export function demoPaths(root = process.env.HQ_DEMO_ROOT ?? 'C:\\code') {
+  const repos = join(root, 'demo');
+  return { root, ws: join(root, 'hq'), repos, worktrees: join(repos, '_worktrees'), claude: join(root, 'claude') };
+}
+
+export const day = (offset, hhmm = '09:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
+const hoursAgo = h => new Date(Date.now() - h * 36e5).toISOString();
+
+const gitEnv = date => ({ ...process.env, GIT_AUTHOR_NAME: 'Sam Demo', GIT_AUTHOR_EMAIL: 'dev@example.com', GIT_COMMITTER_NAME: 'Sam Demo',
+  GIT_COMMITTER_EMAIL: 'dev@example.com', GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date });
+const git = (cwd, args, date = day(-21)) => execFileSync('git', ['-C', cwd, ...args], { env: gitEnv(date), stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+
+function commit(cwd, file, text, msg, date) {
+  mkdirSync(dirname(join(cwd, file)), { recursive: true });
+  writeFileSync(join(cwd, file), text);
+  git(cwd, ['add', '-A'], date);
+  git(cwd, ['commit', '-q', '-m', msg], date);
+}
+
+function repo(p, name, base) {
+  mkdirSync(p, { recursive: true });
+  git(p, ['init', '-q', '-b', base]);
+  commit(p, 'README.md', `# ${name}\n`, 'Initial import', day(-71));
+  commit(p, 'pom.xml', `<project><artifactId>${name}</artifactId></project>\n`, 'Build setup', day(-23, '10:00'));
+  git(p, ['config', 'remote.origin.url', `https://bitbucket.org/acme/${name}.git`]);
+  git(p, ['update-ref', `refs/remotes/origin/${base}`, 'HEAD']);
+}
+const push = (p, branch) => git(p, ['update-ref', `refs/remotes/origin/${branch}`, branch]);
+
+function buildRepos({ ws, repos, worktrees }) {
+  for (const f of readdirSync(join(ws, 'sprint-57')).filter(f => /^DEMO-\d+\.md$/.test(f)))
+    for (const [, name, base] of readFileSync(join(ws, 'sprint-57', f), 'utf8').matchAll(/^\| [\w-]+[^|]*\| `C:\\code\\demo\\([\w-]+)` \| (\w+)/gm))
+      if (!existsSync(join(repos, name))) repo(join(repos, name), name, base);
+  const at = name => join(repos, name);
+
+  let p = at('orders-service');
+  git(p, ['checkout', '-q', '-b', 'bugfix/DEMO-4109']);
+  commit(p, 'src/PaymentCallbackHandler.java', 'class PaymentCallbackHandler {}\n', 'DEMO-4109 Handle a repeated payment callback', day(-9, '11:20'));
+  commit(p, 'src/test/PaymentCallbackIT.java', 'class PaymentCallbackIT {}\n', 'DEMO-4109 Integration test: two callbacks in a row', day(-9, '15:05'));
+  push(p, 'bugfix/DEMO-4109');
+  git(p, ['checkout', '-q', 'develop']);
+  git(p, ['merge', '-q', '--no-ff', '-m', 'Merged in bugfix/DEMO-4109 (pull request #212)', 'bugfix/DEMO-4109'], day(-7, '10:00'));
+  push(p, 'develop');
+
+  for (const [i, name] of ['orders-service', 'billing-service', 'inventory-service', 'notification-service'].entries()) {
+    p = at(name);
+    git(p, ['checkout', '-q', '-b', 'feature/DEMO-4094']);
+    commit(p, 'pom.xml', `<project><artifactId>${name}</artifactId><events-lib>2.4.0</events-lib></project>\n`, 'DEMO-4094 events-lib 2.4', day(i > 1 ? -2 : -3, `1${i}:30`));
+    push(p, 'feature/DEMO-4094');
+    git(p, ['checkout', '-q', 'develop']);
+  }
+
+  p = at('customer-service');
+  git(p, ['checkout', '-q', '-b', 'feature/DEMO-4033']);
+  commit(p, 'src/ExportController.java', 'class ExportController {}\n', 'DEMO-4033 Export endpoint (streams JSON)', day(-2, '14:10'));
+  commit(p, 'src/ExportService.java', 'class ExportService {}\n', 'DEMO-4033 Collect profile, addresses and consents', day(-1, '10:40'));
+  push(p, 'feature/DEMO-4033');
+  git(p, ['checkout', '-q', 'develop']);
+  const web = join(worktrees, 'DEMO-4033-web-app');
+  git(at('web-app'), ['worktree', 'add', '-q', '-b', 'feature/DEMO-4033', web, 'develop']);
+  commit(web, 'src/customer/ExportButton.tsx', 'export const ExportButton = () => null;\n', 'DEMO-4033 Export button on the customer page', day(-1, '16:00'));
+
+  for (const name of ['simulator-common', 'payment-simulator'])
+    git(at(name), ['worktree', 'add', '-q', '-b', 'feature/DEMO-4122', join(worktrees, `DEMO-4122-${name}`), 'develop']);
+  const sc = join(worktrees, 'DEMO-4122-simulator-common');
+  commit(sc, 'core/src/CustomerFactory.java', 'class CustomerFactory {}\n', 'DEMO-4122 CustomerFactory: one customer per scenario', hoursAgo(3));
+  writeFileSync(join(sc, 'core/src/ScenarioRunner.java'), 'class ScenarioRunner {}\n');
+}
+
+const REVIEW = {
+  meta: { repo: 'orders-service', id: 221, title: 'DEMO-4140 Retry policy for the payment client', url: 'https://bitbucket.org/acme/orders-service/pull-requests/221',
+    author: 'Linus Example', source: 'feature/DEMO-4140', destination: 'develop', commit: '3f9c2a71d0be55e1', rules: 'ponytail-review + code-review' },
+  'ponytail-review': { summary: 'Retry policy works, but it retries non-idempotent POSTs and the backoff has no ceiling.', findings: [
+    { file: 'src/main/java/com/acme/orders/payment/PaymentClient.java', line: 57, severity: 'blocker', category: 'bug',
+      issue: 'POST /charges is retried on a read timeout: a slow but successful charge is charged twice.',
+      suggested_fix: 'Retry only idempotent calls, or send an Idempotency-Key header with the charge.', detected_pattern: 'retry-non-idempotent' },
+    { file: 'src/main/java/com/acme/orders/payment/RetryPolicy.java', line: 23, severity: 'major', category: 'bug',
+      issue: 'Backoff doubles without a ceiling: attempt 8 waits over 2 minutes while the HTTP request thread is held.',
+      suggested_fix: 'Cap the delay (e.g. 5 s) and the total time.', detected_pattern: 'unbounded-backoff' }] },
+  'code-review': { summary: 'One test gap; otherwise fine.', findings: [
+    { file: 'src/test/java/com/acme/orders/payment/PaymentClientTest.java', line: null, severity: 'minor', category: 'tests',
+      issue: 'No test for the give-up path after the last attempt.', suggested_fix: 'Add a test that the last failure is rethrown with the attempt count.',
+      detected_pattern: 'missing-failure-test' }] },
+};
+
+function settings({ repos, worktrees }) {
+  const instance = { name: 'Demo', projectKey: 'DEMO', baseBranch: 'develop', featurePrefix: 'feature/', bugPrefix: 'bugfix/',
+    reposRoot: repos, worktreesRoot: worktrees, gitWorkspace: 'acme', onboarded: true };
+  const jobs = Object.fromEntries(['orders-service', 'billing-service', 'inventory-service', 'notification-service', 'customer-service', 'web-app', 'simulator-common']
+    .map(r => [r, { ci: `job/${r}`, artifact: `job/${r}-artifact`, artifactParams: 'BRANCH={branch}', deploy: 'job/deploy-test', deployParams: `SERVICE=${r}` }]));
+  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: {}, workspaces: {
+    bitbucket: { user: 'dev@example.com' },
+    jenkins: { url: 'https://jenkins.example.com', user: 'sam', repos: jobs },
+    tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com', board: 7 },
+    gitfetch: { minutes: 0 },
+  } } } };
+}
+
+function buildWorkspace(paths) {
+  const { ws } = paths;
+  const s = settings(paths);
+  seedWorkspace(ws, s.instance, { gitInit: true });
+  cpSync(join(FIXTURE, 'sprint-57'), join(ws, 'sprint-57'), { recursive: true });
+  cpSync(join(FIXTURE, 'REPOS.md'), join(ws, 'REPOS.md'));
+  writeFileSync(join(ws, '.config', 'settings.json'), JSON.stringify(s, null, 2));
+  for (const [kind, body] of Object.entries(REVIEW)) writeFileSync(join(ws, 'reviews', `orders-service-PR221.${kind}.json`), JSON.stringify(body, null, 2));
+
+  const readme = join(ws, 'sprint-57', 'README.md');
+  const edit = (file, fn) => writeFileSync(file, fn(readFileSync(file, 'utf8')));
+  edit(readme, t => t.replace(/\d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2}/, `${day(-11).slice(0, 10)} → ${day(3).slice(0, 10)}`));
+  git(ws, ['add', '-A'], day(-4, '08:00'));
+  git(ws, ['commit', '-q', '-m', 'Sprint 57 plans'], day(-4, '08:00'));
+
+  const setStatus = (key, status, row = status) => {
+    edit(join(ws, 'sprint-57', `${key}.md`), t => t.replace(/^- \*\*Status:\*\* .*$/m, `- **Status:** ${status}`));
+    edit(readme, t => t.replace(new RegExp(`(\\| ${key} \\|(?:[^|]*\\|){3}) [^|]* \\|`), `$1 ${row} |`));
+  };
+  setStatus('DEMO-4033', 'in progress', 'in progress — 3 open questions for Ada');
+  setStatus('DEMO-4122', 'in progress');
+  git(ws, ['add', '-A'], hoursAgo(5));
+  git(ws, ['commit', '-q', '-m', 'Start DEMO-4033 and DEMO-4122'], hoursAgo(5));
+}
+
+const slug = p => p.replace(/[^A-Za-z0-9]/g, '-');
+const say = text => ({ content: [{ type: 'text', text }], stop: 'end_turn' });
+const tool = (id, name, input, text) => ({ content: [...(text ? [{ type: 'text', text }] : []), { type: 'tool_use', id, name, input }], stop: 'tool_use' });
+
+function transcript(dir, id, { cwd, branch, title, lines }) {
+  const folder = join(dir, slug(cwd));
+  mkdirSync(folder, { recursive: true });
+  const base = { cwd, gitBranch: branch, sessionId: id, entrypoint: 'cli', version: '2.1.0' };
+  const out = [{ type: 'custom-title', customTitle: title, sessionId: id }];
+  for (const [i, [minutesAgo, kind, body]] of lines.entries()) {
+    const timestamp = new Date(Date.now() - minutesAgo * 60_000).toISOString();
+    if (kind === 'user') out.push({ ...base, type: 'user', timestamp, message: { role: 'user', content: body } });
+    else if (kind === 'result') out.push({ ...base, type: 'user', timestamp, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: body.id, content: body.text }] } });
+    else out.push({ ...base, type: 'assistant', timestamp, message: { id: `msg_${id}_${i}`, role: 'assistant', stop_reason: body.stop, content: body.content,
+      usage: { input_tokens: 900 + i * 310, output_tokens: 600 + i * 420, cache_creation_input_tokens: 4200, cache_read_input_tokens: 38000 + i * 5100 } } });
+  }
+  // The server reads a known transcript only past its last offset, so a re-stamp has to be a new file.
+  writeFileSync(join(folder, `${id}-${Date.now()}.jsonl`), out.map(o => JSON.stringify(o)).join('\n') + '\n');
+}
+
+export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
+  rmSync(claude, { recursive: true, force: true });
+  const sc = join(worktrees, 'DEMO-4122-simulator-common'), web = join(worktrees, 'DEMO-4033-web-app');
+  transcript(claude, 'demo-4122', { cwd: sc, branch: 'feature/DEMO-4122', title: 'DEMO-4122 CustomerFactory', lines: [
+    [95, 'user', 'DEMO-4122: Implement the plan in sprint-57/DEMO-4122.md. Work in the ticket worktrees; ask me before anything leaves this machine.'],
+    [94, 'a', tool('t1', 'Read', { file_path: join(ws, 'sprint-57', 'DEMO-4122.md') })],
+    [94, 'result', { id: 't1', text: '# DEMO-4122 …' }],
+    [60, 'a', tool('t2', 'Bash', { command: 'mvn -q verify' }, 'CustomerFactory is in; running the core module tests.')],
+    [57, 'result', { id: 't2', text: '[INFO] BUILD SUCCESS' }],
+    [0, 'a', tool('t3', 'Edit', { file_path: join(sc, 'core', 'src', 'ScenarioRunner.java'), old_string: 'customerId(1)', new_string: 'customers.create()' },
+      'Replacing the hard-coded ids in ScenarioRunner with CustomerFactory.')],
+  ] });
+  transcript(claude, 'demo-4033', { cwd: web, branch: 'feature/DEMO-4033', title: 'DEMO-4033 Export button', lines: [
+    [180, 'user', 'DEMO-4033: Implement the plan in sprint-57/DEMO-4033.md.'],
+    [120, 'a', tool('u1', 'Write', { file_path: join(web, 'src', 'customer', 'ExportButton.tsx'), content: '…' })],
+    [119, 'result', { id: 'u1', text: 'ok' }],
+    [24, 'a', say('The endpoint in customer-service and the button are done. Before I touch config-repo I need two answers (also written to the plan as Q1 and Q2):\n\n'
+      + '1. Which permission guards the export: a new `customer.export`, or the existing `customer.read`?\n2. Do order lines go into the export, or only the customer record?\n\n'
+      + 'Answer them on the ticket page and tell me to continue.')],
+  ] });
+  transcript(claude, 'demo-4123', { cwd: join(repos, 'calendar-service'), branch: 'develop', title: 'DEMO-4123 holidays', lines: [
+    [40, 'user', 'DEMO-4123: Implement the plan in sprint-57/DEMO-4123.md.'],
+    [7, 'a', tool('v1', 'Bash', { command: `git -C ${join(repos, 'calendar-service')} worktree add ${join(worktrees, 'DEMO-4123-calendar-service')} -b feature/DEMO-4123 origin/develop` },
+      'Creating the ticket worktree.')],
+  ] });
+  transcript(claude, 'demo-4094', { cwd: join(repos, 'orders-service'), branch: 'feature/DEMO-4094', title: 'DEMO-4094 events-lib 2.4', lines: [
+    [26 * 60, 'user', 'DEMO-4094: Implement the plan in sprint-57/DEMO-4094.md.'],
+    [25 * 60, 'a', tool('w1', 'Bash', { command: 'mvn -q verify' })],
+    [25 * 60 - 4, 'result', { id: 'w1', text: '[INFO] BUILD SUCCESS' }],
+    [24 * 60, 'a', say('All four services are on events-lib 2.4 and pushed. PR descriptions are in sprint-57.')],
+  ] });
+  transcript(claude, 'demo-planning', { cwd: ws, branch: 'main', title: 'Sprint 57 planning', lines: [
+    [3 * 24 * 60, 'user', 'Plan sprint 57: DEMO-4033, DEMO-4061, DEMO-4094, DEMO-4109, DEMO-4122, DEMO-4123.'],
+    [3 * 24 * 60 - 30, 'a', say('Plans are written; the board is in sprint-57/README.md.')],
+  ] });
+}
+
+export function buildDemo(paths = demoPaths()) {
+  for (const d of [paths.ws, paths.repos, paths.claude]) rmSync(d, { recursive: true, force: true });
+  mkdirSync(paths.worktrees, { recursive: true });
+  buildWorkspace(paths);
+  buildRepos(paths);
+  writeSessions(paths);
+  return paths;
+}
