@@ -56,7 +56,7 @@ async function list(el) {
         <thead><tr><th>Pull request</th><th>Author</th><th>Reviewers</th><th>Claude review</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="prrows"></tbody></table></div></div>
     <p class="muted small">${who} Open PRs of every Bitbucket repo in REPOS.md, newest activity first (cached 5 min; Rescan clears it).
-      “Review with Claude” opens two Claude sessions on the PR (ponytail-review and code-review) in <code>_worktrees\review-&lt;repo&gt;-PR&lt;id&gt;</code>; nothing is posted.
+      “Review with Claude” opens two Claude sessions on the PR (ponytail-review and code-review) in <code>_worktrees\\review-&lt;repo&gt;-PR&lt;id&gt;</code>; nothing is posted.
       ${d.errors.length ? `<br>${chip(`${d.errors.length} repo(s) failed`, 'danger', 'warn')} ${esc(d.errors.map(e => `${e.repo}: ${e.error}`).join('; ').slice(0, 300))}` : ''}</p>`}
     ${past.length ? `<div class="k-card flush"><div class="toolbar"><b>Earlier reviews</b> <span class="muted">PRs that are no longer open</span></div>
       <div class="k-table-box"><table class="k-table"><tbody>${past.map(r => `<tr><td><a href="${reviewHref(r.repo, r.id)}"><b>${esc(r.repo)}</b> #${esc(r.id)}</a> ${esc(r.title ?? '')}</td>
