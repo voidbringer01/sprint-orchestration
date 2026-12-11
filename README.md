@@ -49,3 +49,8 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   stored encrypted and never sent back to the page.
 
 Desktop shortcut: `pwsh -File scripts\install-shortcut.ps1` creates "Sprint HQ", which runs `scripts\start-hq.ps1`.
+
+## Contributing and licence
+
+See [CONTRIBUTING.md](CONTRIBUTING.md); sessions working on the app read [CLAUDE.md](CLAUDE.md).
+Released under the [MIT License](LICENSE).

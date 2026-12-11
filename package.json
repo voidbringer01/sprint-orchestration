@@ -1,7 +1,15 @@
 {
-  "name": "sprint-hq-app",
+  "name": "sprint-hq",
   "version": "1.0.0",
-  "description": "Local GUI over the sprint-orchestration HQ",
+  "description": "Local web app for running a sprint with Claude Code",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/voidbringer01/sprint-orchestration.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.mjs",
     "test": "node --import ./test/setup.mjs --test test/*.test.mjs test/*.test.cjs"

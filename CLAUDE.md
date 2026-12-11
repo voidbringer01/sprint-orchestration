@@ -1,0 +1,67 @@
+# Sprint HQ — working on this repo
+
+Sprint HQ is a local web app (Node, no build step) for running a sprint with Claude Code. This file is for sessions
+that change the app itself. The per-project working rules that the app writes for its users live in
+`workspace-template/CLAUDE.md` — a different file; edit that one only when you change what new workspaces get.
+
+## Run and test
+
+```
+npm install        # one dependency: marked
+npm start          # http://127.0.0.1:4777
+npm test           # node --test, ~2 minutes; must stay green
+```
+
+- Node 22+ (ES modules, `node --test`). Windows is the target: Windows Terminal, PowerShell 7, DPAPI.
+- To click through a change without touching your own data, start the server with `HQ_WORKSPACE` pointing at a
+  scratch folder and `HQ_FETCH_MINUTES=0`. A fresh workspace opens the setup wizard.
+- `test/server.test.mjs` runs the real server on a temp copy of `test/fixtures/hq` (a made-up `DEMO` sprint). Use it for
+  anything that crosses the HTTP API.
+
+## Layout
+
+```
+server.mjs                 HTTP server: GET /api/* reads (api()), POST writes (action(), settingsAction(), setup())
+lib/                       server-side modules, plain functions; one concern per file
+  project.mjs              workspace path, project key, branch prefixes (set from settings at start and on save)
+  settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
+  secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
+  setup.mjs                seeds a workspace from workspace-template/
+  tracker/                 issue tracker layer: index.mjs (interface, registry, drift), one adapter per vendor
+  jenkins.mjs, bitbucket.mjs, git.mjs, sessions.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
+  ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
+public/                    the page: no framework, no bundler; ES modules served as is
+  shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
+  ui/kit.js, ui/tokens.css shared components and design tokens
+  ws/<id>/                 one folder per workspace: index.js (menu, pages, commands, init) + its pages
+workspace-template/        files a new workspace starts with ({{PROJECT}}, {{BASE}}, … are filled by setup.mjs)
+test/                      node:test files; fixtures/hq is a fake workspace
+```
+
+## Rules
+
+- **Nothing company- or person-specific.** No real company names, hosts, ticket keys, repo names, people or emails —
+  in code, fixtures, docs or commit messages. Use `DEMO-123`, `example.com`, `acme`, made-up names.
+- **All runtime data goes under `workspaceDir()`** (lib/project.mjs). Never write to the app folder, `%APPDATA%`,
+  OneDrive or the user's home. `workspace/` is git-ignored; never add it, and never commit anything from `.config/`.
+- **No hard-coded project key, branch prefix or base branch.** Use `projectKey()`, `fullKey()`, `keyNum()` and
+  `branchConfig()` on the server; `pkey()` / `kn()` in `public/ws/sprint/core.js` on the page.
+- **Tokens** are read through `secrets.mjs` and handed to service modules in `applyServices()`. A token never goes back
+  to the page, into a log, a prompt or an error message.
+- **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
+- **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or
+  not configured, its routes answer with `configured: false` and the page shows how to set it up.
+- **A new issue tracker** is a new file in `lib/tracker/` exporting `create<Name>(config)` with the methods listed at
+  the top of `lib/tracker/index.mjs`, registered in `TRACKERS`, plus a test against a fake server (see
+  `test/tracker.test.mjs`). Nothing outside `lib/tracker/` may know which vendor is in use.
+- **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
+  the platform.
+
+## Code style
+
+- Small, plain functions; keep the structure the file already has. The shortest change that fully solves the problem.
+- No comments that restate the code. A one-line comment only for a non-obvious why (a workaround, a surprising
+  constraint). No JSDoc unless the file already uses it for that function.
+- LF line endings (`.gitattributes`), two-space indent, single quotes, semicolons — match the surrounding code.
+- New behaviour gets a test; a bug fix gets a test that failed before the fix.
+- Commits: one topic per commit, imperative subject (`Add GitLab tracker adapter`), body says why.
