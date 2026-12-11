@@ -18,8 +18,9 @@ import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { TRACKERS } from './lib/tracker/index.mjs';
 import { workspaceDir, keyNum, fullKey } from './lib/project.mjs';
-import { seedWorkspace } from './lib/setup.mjs';
+import { ensureIgnored, seedWorkspace } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
+import { createEventLog } from './lib/runtime/events.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
 import { createRemote } from './lib/services/remote.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
@@ -35,6 +36,7 @@ const services = createContainer(process.env.HQ_LEGACY_ENV === 'off' ? { legacyE
 const { secrets, codeHost, ci, tracker, trackerName, trackerConfigured } = services;
 
 const HQ = workspaceDir();
+const events = createEventLog({ dir: join(HQ, 'events') });
 let ROOT = HQ, WORKTREE_ROOT = HQ;
 
 /** Instance paths, then the integration clients for the active profile. */
@@ -243,6 +245,7 @@ function changed(kind, ms) {
     for (const res of listeners) res.write(`data: ${JSON.stringify({ kind })}\n\n`);
   }, ms));
 }
+events.on(event => { for (const res of listeners) res.write(`data: ${JSON.stringify({ kind: 'event', event })}\n\n`); });
 function watchDir(dir, match, kind, ms, onMatch) {
   watchStats[kind] = { dir, active: false, error: null };
   try {
@@ -256,6 +259,7 @@ function watchDir(dir, match, kind, ms, onMatch) {
 }
 const watchPlans = () => watchDir(HQ, f => /^(sprint-\d+|ref|templates)[\\/]|^(REPOS|CLAUDE)\.md$/.test(f), 'plans', 500, () => sprintCache.clear());
 if (existsSync(HQ)) watchPlans();
+if (existsSync(join(HQ, '.git'))) ensureIgnored(HQ); // workspaces set up before the event log existed
 watchDir(SESSIONS_ROOT, f => f.endsWith('.jsonl'), 'sessions', 5000);
 // Reading weeks of transcripts at once blocks the server for many seconds; read them in the background instead.
 if (isOn(loadSettings(), 'claude')) warmSessions(Date.now() - 45 * 864e5).then(() => changed('sessions', 0), e => console.warn(`[sessions] background read: ${e.message}`));
@@ -358,17 +362,28 @@ async function resolveRoute(route, input, method) {
   await servicesReady;
   const get = method === 'GET';
   const base = get ? { q: input } : { b: input };
-  if (route.scope === 'none') return route.handler(base);
+  if (route.scope === 'none') return audited(route, base);
   const n = Number(get ? input.get('sprint') : input.sprint) || sprints()[0];
   if (get && !n) return route.noSprint ? route.noSprint() : { error: 'no sprint-<N> folder in ' + HQ };
   const sprint = loadSprint(n);
-  if (route.scope === 'sprint') return route.handler({ ...base, n, sprint });
+  if (route.scope === 'sprint') return audited(route, { ...base, n, sprint });
   const t = sprint.tickets.find(x => x.key === fullKey(get ? input.get('key') : input.key));
   if (!t) {
     if (get) return { error: 'ticket not on this sprint board' };
     throw httpError(400, 'Ticket not on this sprint board.');
   }
-  return route.handler({ ...base, n, sprint, t, readmePath: join(HQ, `sprint-${n}`, 'README.md'), planPath: join(HQ, t.planPath) });
+  return audited(route, { ...base, n, sprint, t, readmePath: join(HQ, `sprint-${n}`, 'README.md'), planPath: join(HQ, t.planPath) });
+}
+
+/** Runs the handler; a write whose route has `audit` goes into the event log once it has succeeded. */
+async function audited(route, ctx) {
+  const result = await route.handler(ctx);
+  if (route.method === 'POST' && route.audit) {
+    const kind = 'hq.' + route.path.replace(/^\/api\//, '').replace(/\//g, '.');
+    await events.append({ kind, key: ctx.t?.key, text: route.audit({ ...ctx, result }) })
+      .catch(e => console.warn(`[events] ${kind}: ${e.message}`));
+  }
+  return result;
 }
 
 /** GET through the route table, for workspace summaries; null when no route matches. */

@@ -27,6 +27,7 @@ lib/                       server-side modules, plain functions; one concern per
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, settings, system)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins and tracker clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
+  runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE
   project.mjs              workspace path, project key, branch prefixes (written only by the container)
   settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
@@ -69,7 +70,8 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
 - **Routes** live in `lib/routes/<group>.mjs`: `export default app => [{ method, path, scope, handler }]`. `scope` is
   `none`, `sprint` (handler gets `{ q | b, n, sprint }`) or `ticket` (also `t`, and for POST `readmePath`, `planPath`).
   GET handlers get the query as `q` (URLSearchParams) and answer `{ error }` for a 400; POST handlers get the body as
-  `b` and throw `httpError(status, message)`. Server helpers come from `app` (add new ones to the `app` object in
+  `b` and throw `httpError(status, message)`. A write route has `audit: ctx => text` (ctx + `result`): it goes into the event
+  log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
   (`parse`, `checks`, `edit`, `standup`, `review`, `http/router`) do no I/O, route groups don't import each other.

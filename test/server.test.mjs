@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -69,6 +69,23 @@ test('answer a question', async () => {
   const after = await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json();
   assert.equal(after.plan.questions[1].open, false);
   assert.match(after.md, /ANSWERED \(\d{4}-\d{2}-\d{2}\): Keep settings\.global\.manage\./);
+});
+
+test('a dialog write goes into the event log once, and open pages get it; a refused write does not', async () => {
+  const stream = await fetch(BASE + '/api/events');
+  const reader = stream.body.getReader();
+  const logged = () => readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l));
+  const before = logged().length;
+  assert.equal((await post('/api/ticket/status', { key: '4123', status: 'shipped' })).status, 400);
+  assert.equal(logged().length, before, 'a refused write is not logged');
+  assert.equal((await post('/api/ticket/status', { key: '4123', status: 'blocked' })).status, 200);
+  const all = logged();
+  assert.equal(all.length, before + 1);
+  assert.deepEqual((({ kind, key, text }) => ({ kind, key, text }))(all.at(-1)), { kind: 'hq.ticket.status', key: 'DEMO-4123', text: 'Status → blocked' });
+  let seen = '';
+  while (!seen.includes('hq.ticket.status')) seen += new TextDecoder().decode((await reader.read()).value);
+  assert.match(seen, /"kind":"event".*"key":"DEMO-4123"/);
+  await reader.cancel();
 });
 
 test('start session: preview offers HQ folder + prompt with the ticket key; launch refused without CLI', async () => {
@@ -320,6 +337,7 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.match(read('CLAUDE.md'), /git clone https:\/\/bitbucket\.org\/acme\/<repo>\.git/);
   assert.match(read('templates/ticket-plan.md'), /^# DEMO-XXXX: /);
   assert.match(read('.gitignore'), /^\.config\/$/m);
+  assert.match(read('.gitignore'), /^events\/$/m);
   assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
   assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
 });

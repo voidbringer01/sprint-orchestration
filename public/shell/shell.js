@@ -170,7 +170,10 @@ async function init() {
   $('#avatar').textContent = (state.settings.instance?.name ?? '').split(/\s+/).filter(Boolean).map(p => p[0]).join('').slice(0, 2).toUpperCase() || '·';
   setupPalette(paletteItems);
   addEventListener('hashchange', route);
-  new EventSource('/api/events').onmessage = e => ctx.emit('refresh', JSON.parse(e.data).kind);
+  new EventSource('/api/events').onmessage = e => {
+    const m = JSON.parse(e.data);
+    if (m.kind === 'event') ctx.emit('event', m.event); else ctx.emit('refresh', m.kind);
+  };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ctx.emit('visible'); });
   if (state.settings.instance?.onboarded) await Promise.all(live().map(w => w.init?.(ctx)));
   await route();
