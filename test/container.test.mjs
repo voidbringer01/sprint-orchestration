@@ -15,20 +15,20 @@ test('rebuild: tokens from the file, fields from the profile, switched-off servi
     jenkins: { url: 'https://ci.example.com/', user: 'ada', repos: { api: { ci: 'job/api' } } },
     tracker: { url: 'https://tracker.example.com', user: 'ada@example.com' },
   }));
-  assert.equal(c.bitbucket().configured(), true);
-  assert.equal(c.jenkins().configured(), true);
-  assert.equal(c.jenkins().url, 'https://ci.example.com');
-  assert.equal(c.jenkins().branchJob('api', 'main'), 'https://ci.example.com/job/api/job/main/');
+  assert.equal(c.codeHost().configured(), true);
+  assert.equal(c.ci().configured(), true);
+  assert.equal(c.ci().url, 'https://ci.example.com');
+  assert.equal(c.ci().branchJob('api', 'main'), 'https://ci.example.com/job/api/job/main/');
   assert.equal(c.trackerConfigured(), true);
   assert.equal(c.trackerName(), 'Jira');
   assert.deepEqual([projectKey(), branchConfig().bugPrefix, branchConfig().featurePrefix], ['DEMO', 'fix/', 'feature/']);
 
-  const before = c.bitbucket();
+  const before = c.codeHost();
   await c.rebuild(settings({ bitbucket: false, jenkins: false, tracker: false }, { jenkins: { url: 'https://ci.example.com', user: 'ada' } }));
-  assert.notEqual(c.bitbucket(), before, 'a new client, with an empty cache');
-  assert.equal(c.bitbucket().configured(), false);
-  assert.equal(c.jenkins().configured(), false);
-  assert.equal(c.jenkins().url, 'https://ci.example.com', 'links still work with Jenkins off');
+  assert.notEqual(c.codeHost(), before, 'a new client, with an empty cache');
+  assert.equal(c.codeHost().configured(), false);
+  assert.equal(c.ci().configured(), false);
+  assert.equal(c.ci().url, 'https://ci.example.com', 'links still work with Jenkins off');
   assert.equal(c.trackerConfigured(), false);
 });
 
@@ -36,7 +36,7 @@ test('rebuild: the legacy Windows environment fills in what the profile and toke
   const legacyEnv = { BITBUCKET_TOKEN: 'old', JENKINS_URL: 'https://old-ci.example.com', JENKINS_USER: 'ada', JENKINS_TOKEN: 'old' };
   const c = createContainer({ legacyEnv, secrets: secrets({}) });
   await c.rebuild(settings());
-  assert.equal(c.bitbucket().configured(), true);
-  assert.equal(c.jenkins().url, 'https://old-ci.example.com');
-  assert.equal(c.jenkins().configured(), true);
+  assert.equal(c.codeHost().configured(), true);
+  assert.equal(c.ci().url, 'https://old-ci.example.com');
+  assert.equal(c.ci().configured(), true);
 });

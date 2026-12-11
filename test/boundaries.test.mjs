@@ -24,6 +24,7 @@ const files = prefix => Object.keys(graph).filter(f => f.startsWith(prefix));
 
 const SHARED = ['public/shell/features.js', 'public/ws/notes/model.js', 'public/ws/notes/core/scheduler.js'];
 const PURE = ['lib/parse.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/http/router.mjs'];
+const ADAPTERS = ['lib/tracker/jira.mjs', 'lib/code-host/bitbucket.mjs', 'lib/ci/jenkins.mjs'];
 const IO = /^node:(fs|fs\/promises|child_process|http|https|net|os|worker_threads)$/;
 
 function violations(from, bad) {
@@ -54,17 +55,20 @@ test('route groups do not import each other, and nothing below them imports rout
 });
 
 test('integration adapters do not import routes, workspaces or the router', () => {
-  const adapters = ['lib/tracker/jira.mjs', 'lib/jenkins.mjs', 'lib/bitbucket.mjs'];
-  assert.deepEqual(violations(adapters, i => /^lib\/(routes|ws|http)\//.test(i)), []);
+  assert.deepEqual(violations(ADAPTERS, i => /^lib\/(routes|ws|http|runtime)\//.test(i) || ADAPTERS.includes(i)), []);
+});
+
+test('only its port registry imports an adapter', () => {
+  assert.deepEqual(violations(Object.keys(graph), (i, f) => ADAPTERS.includes(i) && f !== i.replace(/[^/]+$/, 'index.mjs')), []);
 });
 
 test('routes reach integrations only through app.services', () => {
-  assert.deepEqual(violations(files('lib/routes/'), i => /^lib\/(bitbucket|jenkins|runtime\/)|^lib\/tracker\/(?!index\.mjs$)/.test(i)), []);
+  assert.deepEqual(violations(files('lib/routes/'), i => /^lib\/(code-host|ci|runtime)\/|^lib\/tracker\/(?!index\.mjs$)/.test(i)), []);
 });
 
 test('only the composition root builds clients, and nothing writes process.env', () => {
-  const builders = Object.keys(graph).filter(f => /\b(createBitbucket|createJenkins|createTracker|setInstance)\(/.test(readFileSync(join(ROOT, f), 'utf8')));
-  assert.deepEqual(builders.filter(f => !['lib/runtime/container.mjs', 'lib/bitbucket.mjs', 'lib/jenkins.mjs', 'lib/tracker/index.mjs', 'lib/project.mjs'].includes(f)), []);
+  const builders = Object.keys(graph).filter(f => /\b(createBitbucket|createJenkins|createCodeHost|createCi|createTracker|setInstance)\(/.test(readFileSync(join(ROOT, f), 'utf8')));
+  assert.deepEqual(builders.filter(f => !['lib/runtime/container.mjs', ...ADAPTERS, 'lib/code-host/index.mjs', 'lib/ci/index.mjs', 'lib/tracker/index.mjs', 'lib/project.mjs'].includes(f)), []);
   const writes = /process\.env(\.\w+|\[[^\]]+\])\s*(=(?!=)|\?\?=|\|\|=)|Object\.assign\(\s*process\.env|delete\s+process\.env/;
   assert.deepEqual(Object.keys(graph).filter(f => writes.test(readFileSync(join(ROOT, f), 'utf8'))), []);
 });

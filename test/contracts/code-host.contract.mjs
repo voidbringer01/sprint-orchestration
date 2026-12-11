@@ -1,0 +1,72 @@
+// Conformance kit for the code host port (lib/code-host/index.mjs). An adapter's test calls it with its fake server.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { CODE_HOST_PORT } from '../../lib/code-host/index.mjs';
+
+const PR_STATES = ['OPEN', 'MERGED', 'DECLINED', 'SUPERSEDED'];
+const BUILD_RANK = { FAILED: 0, STOPPED: 1, INPROGRESS: 2, SUCCESSFUL: 3 };
+const ACTIVITY = ['updated', 'approved', 'changes requested', 'commented', 'merged', 'declined', 'superseded'];
+const strings = a => Array.isArray(a) && a.every(x => typeof x === 'string');
+const isoOrNull = v => v === null || v === undefined || !Number.isNaN(Date.parse(v));
+
+/**
+ * create(auth) builds the adapter against the fake server (no auth = no token). remoteUrl is a clone URL of a repo the
+ * fake knows: `branch` has a PR with comments and activity, `sha` has commit statuses. foreignUrl is another host's.
+ */
+export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, branch, sha }) {
+  test(`${name}: code host port without a token: links only, no calls`, async () => {
+    const host = create();
+    for (const m of CODE_HOST_PORT) assert.ok(m in host, `missing ${m}`);
+    assert.equal(typeof host.name, 'string');
+    assert.equal(host.configured(), false);
+    const ref = host.repoOf(remoteUrl);
+    assert.ok(typeof ref.owner === 'string' && typeof ref.name === 'string');
+    assert.equal(host.repoOf(foreignUrl), null);
+    const links = host.branchLinks(ref, branch);
+    assert.ok(/^https?:\/\//.test(links.branch) && /^https?:\/\//.test(links.newPr));
+    assert.equal(await host.branchStatus(ref, branch, sha), null);
+    assert.equal(await host.openPrs(ref), null);
+    assert.equal(await host.prComments(ref, 1), null);
+    assert.deepEqual(await host.prActivity(ref, 1), []);
+    assert.equal(await host.me(), null);
+    await assert.rejects(host.decidePr(ref, 1, 'approve'));
+    const c = await host.check();
+    assert.ok(c.ok === false && typeof c.text === 'string');
+    assert.equal(host.stats.requests, 0);
+  });
+
+  test(`${name}: code host port with a token: shapes the page relies on`, async () => {
+    const host = create(auth);
+    assert.equal(host.configured(), true);
+    const ref = host.repoOf(remoteUrl);
+    const s = await host.branchStatus(ref, branch, sha);
+    assert.ok(s.prs.length && s.builds.length, 'the fake must have a PR and statuses');
+    for (const p of s.prs) {
+      assert.ok(Number.isInteger(p.id) && typeof p.title === 'string' && PR_STATES.includes(p.state) && typeof p.url === 'string');
+      assert.ok(strings(p.approvals) && strings(p.changesRequested) && strings(p.reviewers) && isoOrNull(p.created));
+      for (const k of ['comments', 'tasks', 'conflicts']) assert.equal(typeof p[k], 'number', k);
+    }
+    for (const b of s.builds) assert.ok(['branch', 'pr', 'merge'].includes(b.on) && b.state in BUILD_RANK && typeof b.url === 'string' && isoOrNull(b.at));
+    assert.deepEqual(s.builds.map(b => BUILD_RANK[b.state]), s.builds.map(b => BUILD_RANK[b.state]).sort(), 'worst build first');
+
+    const id = s.prs[0].id;
+    for (const c of await host.prComments(ref, id)) {
+      assert.ok(typeof c.author === 'string' && c.text && typeof c.reply === 'boolean');
+      assert.ok((c.path === null || typeof c.path === 'string') && (c.line === null || Number.isInteger(c.line)));
+    }
+    const open = await host.openPrs(ref);
+    assert.ok(open.length);
+    for (const p of open) {
+      assert.ok(Number.isInteger(p.id) && typeof p.author.name === 'string' && isoOrNull(p.updated));
+      assert.ok(p.reviewers.every(r => typeof r.name === 'string' && 'uuid' in r && 'state' in r));
+    }
+    const activity = await host.prActivity(ref, id);
+    assert.ok(activity.length && activity.every(a => ACTIVITY.includes(a.what) && isoOrNull(a.at)));
+    assert.deepEqual(activity.map(a => a.at), activity.map(a => a.at).sort(), 'oldest first');
+    assert.ok(host.decisions.includes('approve') && host.decisions.includes('decline'));
+    await assert.rejects(host.decidePr(ref, id, 'no-such-decision'));
+    assert.equal(typeof (await host.check()).ok, 'boolean');
+    assert.ok(host.stats.requests > 0);
+    host.clearCache();
+  });
+}

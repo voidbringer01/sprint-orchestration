@@ -31,8 +31,10 @@ lib/                       server-side modules, plain functions; one concern per
   settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
   setup.mjs                seeds a workspace from workspace-template/
-  tracker/                 issue tracker layer: index.mjs (interface, registry, drift), one adapter per vendor
-  jenkins.mjs, bitbucket.mjs, git.mjs, sessions.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
+  tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
+  code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs
+  ci/                      CI port (jobs per repo, builds, failures): index.mjs, jenkins.mjs
+  git.mjs, sessions.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
 public/                    the page: no framework, no bundler; ES modules served as is
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
@@ -56,9 +58,11 @@ test/                      node:test files; fixtures/hq is a fake workspace
 - **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or
   not configured, its routes answer with `configured: false` and the page shows how to set it up.
-- **A new issue tracker** is a new file in `lib/tracker/` exporting `create<Name>(config)` with the methods listed at
-  the top of `lib/tracker/index.mjs`, registered in `TRACKERS`, plus a test against a fake server (see
-  `test/tracker.test.mjs`). Nothing outside `lib/tracker/` may know which vendor is in use.
+- **A new integration** (issue tracker, code host, CI) is a new file in `lib/tracker/`, `lib/code-host/` or `lib/ci/`
+  exporting `create<Name>(config)` with the methods listed at the top of that folder's `index.mjs`, registered there,
+  plus a test against a fake server (see `test/tracker.test.mjs`). Code host and CI adapters must also pass the
+  conformance kit in `test/contracts/`. Only the folder's `index.mjs` imports an adapter, only
+  `lib/runtime/container.mjs` creates one, and nothing else may know which vendor is in use.
 - **Routes** live in `lib/routes/<group>.mjs`: `export default app => [{ method, path, scope, handler }]`. `scope` is
   `none`, `sprint` (handler gets `{ q | b, n, sprint }`) or `ticket` (also `t`, and for POST `readmePath`, `planPath`).
   GET handlers get the query as `q` (URLSearchParams) and answer `{ error }` for a 400; POST handlers get the body as

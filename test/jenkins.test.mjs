@@ -2,7 +2,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { createJenkins } from '../lib/jenkins.mjs';
+import { createJenkins } from '../lib/ci/jenkins.mjs';
+import { ciContract } from './contracts/ci.contract.mjs';
 
 let server, url, calls = [];
 const REPO_JOBS = {
@@ -18,6 +19,9 @@ before(async () => {
     const json = body => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (req.url.startsWith('/job/api/job/ci/job/feature%252FPROJ-1/lastBuild/api/json'))
       return json({ number: 7, result: 'FAILURE', building: false, timestamp: Date.parse('2026-11-30T12:00:00Z'), url: 'x/7/' });
+    if (req.url.startsWith('/job/api/job/ci/job/feature%252FPROJ-1/api/json?tree=builds')) return json({ builds: [
+      { number: 7, result: 'FAILURE', building: false, timestamp: Date.parse('2026-11-30T12:00:00Z'), url: 'x/7/' },
+      { number: 8, result: null, building: true, timestamp: Date.parse('2026-11-30T13:00:00Z'), url: 'x/8/' }] });
     if (req.url.startsWith('/job/api/job/ci/job/feature%252FPROJ-2/lastBuild/api/json'))
       return json({ number: 3, result: null, building: true, timestamp: 0, url: 'x/3/' });
     if (req.url.includes('PROJ-3')) return res.writeHead(403).end();
@@ -68,3 +72,5 @@ test('runJob: parameters with {branch}, plain build without them, CI builds the 
   await assert.rejects(runJob('web', 'deploy', 'main'), /No deploy job for web/);
   await assert.rejects(runJob('single', 'artifact', 'main'), /No artifact job for single/);
 });
+
+ciContract('Jenkins', { create: auth => client(auth), auth: { user: 'me', token: 'tok' }, repo: 'api', branch: 'feature/PROJ-1' });

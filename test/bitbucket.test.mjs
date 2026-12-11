@@ -2,7 +2,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { bitbucketRepo, branchLinks, createBitbucket } from '../lib/bitbucket.mjs';
+import { bitbucketRepo, branchLinks, createBitbucket } from '../lib/code-host/bitbucket.mjs';
+import { codeHostContract } from './contracts/code-host.contract.mjs';
 
 let server, api, calls = [];
 before(async () => {
@@ -17,7 +18,7 @@ before(async () => {
         created_on: '2026-11-30T09:00:00Z', updated_on: '2026-11-30T10:00:00Z',
         reviewers: [{ display_name: 'Me', uuid: '{me}' }, { display_name: 'Ben', uuid: '{b}' }],
         participants: [{ role: 'REVIEWER', state: 'approved', user: { uuid: '{b}' } }] }] });
-    if (req.url.startsWith('/repositories/acme/open/pullrequests/7/activity')) return json({ values: [
+    if (/^\/repositories\/acme\/(open\/pullrequests\/7|billing\/pullrequests\/42)\/activity/.test(req.url)) return json({ values: [
       { update: { state: 'MERGED', date: '2026-11-30T12:00:00Z', author: { display_name: 'Ana' } } },
       { comment: { created_on: '2026-11-30T11:00:00Z', user: { display_name: 'Ben' }, content: { raw: 'why\n this?' } } },
       { approval: { date: '2026-11-30T11:30:00Z', user: { display_name: 'Ben' } } },
@@ -50,24 +51,24 @@ after(() => server.close());
 const client = (auth = {}) => createBitbucket({ api, ...auth });
 
 test('bitbucketRepo + branchLinks', async () => {
-  assert.deepEqual(bitbucketRepo('https://ada@bitbucket.org/acme/orders-service.git'), { ws: 'acme', repo: 'orders-service' });
-  assert.deepEqual(bitbucketRepo('git@bitbucket.org:acme/billing.git'), { ws: 'acme', repo: 'billing' });
+  assert.deepEqual(bitbucketRepo('https://ada@bitbucket.org/acme/orders-service.git'), { owner: 'acme', name: 'orders-service' });
+  assert.deepEqual(bitbucketRepo('git@bitbucket.org:acme/billing.git'), { owner: 'acme', name: 'billing' });
   assert.equal(bitbucketRepo('https://github.com/x/y.git'), null);
-  assert.deepEqual(branchLinks({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1'), {
+  assert.deepEqual(branchLinks({ owner: 'acme', name: 'billing' }, 'feature/DEMO-1'), {
     branch: 'https://bitbucket.org/acme/billing/branch/feature/DEMO-1',
     newPr: 'https://bitbucket.org/acme/billing/pull-requests/new?source=feature%2FDEMO-1&t=1',
   });
 });
 
 test('branchStatus: null without token; PRs + worst build first with one; errors reported', async () => {
-  assert.equal(await client().branchStatus({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1', 'abc123'), null);
+  assert.equal(await client().branchStatus({ owner: 'acme', name: 'billing' }, 'feature/DEMO-1', 'abc123'), null);
 
   const basic = client({ user: 'me@example.com', token: 'tok' });
-  const s = await basic.branchStatus({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1', 'abc123');
+  const s = await basic.branchStatus({ owner: 'acme', name: 'billing' }, 'feature/DEMO-1', 'abc123');
   assert.deepEqual(s.prs, [{ id: 42, title: '[DEMO-1] x', state: 'OPEN', url: 'https://bitbucket.org/acme/billing/pull-requests/42', created: null,
     approvals: ['Ana'], changesRequested: ['Ben'], reviewers: ['Ana', 'Ben'], comments: 3, tasks: 1, conflicts: 1 }]);
   assert.match(decodeURIComponent(calls.find(c => c.url.includes('pullrequests?')).url), /fields=\+values\.participants/);
-  assert.deepEqual(await basic.prComments({ ws: 'acme', repo: 'billing' }, 42), [
+  assert.deepEqual(await basic.prComments({ owner: 'acme', name: 'billing' }, 42), [
     { id: 1, author: 'Ben', text: 'Use a constant here', path: 'src/A.java', line: 12, reply: false, at: undefined },
     { id: 4, author: 'Me', text: 'Will do', path: null, line: null, reply: true, at: undefined }]); // resolved + deleted left out
   assert.deepEqual(s.builds.map(b => [b.on, b.state, b.url]),
@@ -76,34 +77,34 @@ test('branchStatus: null without token; PRs + worst build first with one; errors
   assert.match(decodeURIComponent(calls.find(c => c.url.includes('pullrequests')).url), /q=source\.branch\.name="feature\/DEMO-1"/);
 
   const n = calls.length;
-  await basic.branchStatus({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1', 'abc123');
+  await basic.branchStatus({ owner: 'acme', name: 'billing' }, 'feature/DEMO-1', 'abc123');
   assert.equal(calls.length, n); // cached
 
   const bearer = client({ token: 'tok' });
-  const e = await bearer.branchStatus({ ws: 'acme', repo: 'other' }, 'feature/DEMO-1', 'abc123');
+  const e = await bearer.branchStatus({ owner: 'acme', name: 'other' }, 'feature/DEMO-1', 'abc123');
   assert.match(e.error, /Bitbucket 401 — token not accepted: needs an Atlassian API token \*with scopes\*/);
   assert.equal(calls.at(-1).auth, 'Bearer tok');
   const m = calls.length;
-  assert.match((await bearer.branchStatus({ ws: 'acme', repo: 'other' }, 'feature/DEMO-1', 'abc123')).error, /401/);
+  assert.match((await bearer.branchStatus({ owner: 'acme', name: 'other' }, 'feature/DEMO-1', 'abc123')).error, /401/);
   assert.equal(calls.length, m); // a rejected token is not retried on every page load
   assert.equal(bearer.stats.lastError, 'HTTP 401');
   assert.equal(basic.stats.lastError, null, 'each client keeps its own stats');
 });
 
 test('openPrs: reviewers with their state; prActivity: oldest first, in words', async () => {
-  assert.equal(await client().openPrs({ ws: 'acme', repo: 'open' }), null); // no token
+  assert.equal(await client().openPrs({ owner: 'acme', name: 'open' }), null); // no token
   const bb = client({ token: 'tok' });
-  const [p] = await bb.openPrs({ ws: 'acme', repo: 'open' });
+  const [p] = await bb.openPrs({ owner: 'acme', name: 'open' });
   assert.deepEqual(p, { id: 7, title: 'Fix', url: 'u7', author: { name: 'Ana', uuid: '{a}' }, source: 'feature/DEMO-9', destination: 'develop',
     commit: 'abc123def456', created: '2026-11-30T09:00:00Z', updated: '2026-11-30T10:00:00Z', comments: 2,
     reviewers: [{ name: 'Me', uuid: '{me}', state: null }, { name: 'Ben', uuid: '{b}', state: 'approved' }] });
-  assert.deepEqual((await bb.prActivity({ ws: 'acme', repo: 'open' }, 7)).map(a => [a.what, a.who, a.text]), [
+  assert.deepEqual((await bb.prActivity({ owner: 'acme', name: 'open' }, 7)).map(a => [a.what, a.who, a.text]), [
     ['updated', 'Ana', undefined], ['commented', 'Ben', 'why this?'], ['approved', 'Ben', undefined], ['merged', 'Ana', undefined]]);
 });
 
 test('decidePr: posts the decision, asks for the repo PRs again afterwards, and reports what Bitbucket refused', async () => {
   const bb = client({ token: 'tok' });
-  const pr = { ws: 'acme', repo: 'open' };
+  const pr = { owner: 'acme', name: 'open' };
   await bb.openPrs(pr);
   const n = calls.length;
   await bb.decidePr(pr, 7, 'approve');
@@ -112,4 +113,10 @@ test('decidePr: posts the decision, asks for the repo PRs again afterwards, and 
   assert.equal(calls.length, n + 2, 'the open PR list is asked again after a decision');
   await assert.rejects(bb.decidePr(pr, 7, 'decline'), /Bitbucket 400: Already merged/);
   await assert.rejects(bb.decidePr(pr, 7, 'merge'), /Unknown decision/);
+});
+
+codeHostContract('Bitbucket', {
+  create: auth => client(auth), auth: { user: 'me@example.com', token: 'tok' },
+  remoteUrl: 'https://ada@bitbucket.org/acme/billing.git', foreignUrl: 'https://example.com/acme/billing.git',
+  branch: 'feature/DEMO-1', sha: 'abc123',
 });

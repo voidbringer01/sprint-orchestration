@@ -12,7 +12,6 @@ import { flatPrompt } from './lib/edit.mjs';
 import { listSessions, warmSessions, sessionKeys, sessionState, sumUsage, usageTotal, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
 import { checkTicket } from './lib/checks.mjs';
 import { knownRepos, resolveRepoPath, insideRoot } from './lib/repos.mjs';
-import { bitbucketRepo, branchLinks } from './lib/bitbucket.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
 import { isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
@@ -21,13 +20,12 @@ import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { TRACKERS } from './lib/tracker/index.mjs';
 import { workspaceDir, projectKey, keyNum, fullKey, branchConfig } from './lib/project.mjs';
 import { seedWorkspace } from './lib/setup.mjs';
-import { isFailed, failureSummary } from './lib/jenkins.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 
 const services = createContainer(process.env.HQ_LEGACY_ENV === 'off' ? { legacyEnv: {} } : {});
-const { secrets, bitbucket, jenkins, tracker, trackerName, trackerConfigured } = services;
+const { secrets, codeHost, ci, tracker, trackerName, trackerConfigured } = services;
 
 const HQ = workspaceDir();
 let ROOT = HQ, WORKTREE_ROOT = HQ;
@@ -148,19 +146,20 @@ async function ticketRepos(ticket) {
 const publicRepo = ({ scan, state: { origin, ...state }, ...r }) => ({ ...r, state }); // origin URL carries the user name
 
 /**
- * Bitbucket links for a pushed ticket branch; with a token also its PRs and Jenkins/CI build statuses.
- * withMerged=false skips the API for merged branches (the board: saves calls, the ticket view has them).
+ * Code host links for a pushed ticket branch; with a token also its PRs and commit statuses, and its CI job's last build.
+ * withMerged=false skips the APIs for merged branches (the board: saves calls, the ticket view has them).
  */
 async function remoteOf(st, withMerged = true, folder = null) {
-  const bb = bitbucketRepo(st.origin);
-  if (!bb || !st.branch || !st.hasRemote) return null;
+  const host = codeHost(), build = ci();
+  const ref = host.repoOf(st.origin);
+  if (!ref || !st.branch || !st.hasRemote) return null;
   const ask = withMerged || st.stage !== 'merged';
-  const job = jenkins().branchJob(folder ?? bb.repo, st.branch);
-  const [status, last] = await Promise.all([ask ? bitbucket().branchStatus(bb, st.branch, st.remoteSha) : null, job && ask ? jenkins().lastBuild(job) : null]);
-  return { links: branchLinks(bb, st.branch), status, jenkins: job ? { job, last } : null };
+  const job = build.branchJob(folder ?? ref.name, st.branch);
+  const [status, last] = await Promise.all([ask ? host.branchStatus(ref, st.branch, st.remoteSha) : null, job && ask ? build.lastBuild(job) : null]);
+  return { links: host.branchLinks(ref, st.branch), status, jenkins: job ? { job, last } : null };
 }
 
-/** One CI state per repo, in Bitbucket's words: the branch's own Jenkins build first, else what Bitbucket has. */
+/** One CI state per repo, in the code host's words: the branch's own CI build first, else the code host's commit statuses. */
 const J2B = { SUCCESS: 'SUCCESSFUL', FAILURE: 'FAILED', UNSTABLE: 'FAILED', ABORTED: 'STOPPED', RUNNING: 'INPROGRESS' };
 const ciState = rm => J2B[rm?.jenkins?.last?.state] ?? rm?.status?.builds?.[0]?.state ?? null;
 
@@ -173,7 +172,7 @@ async function withRemotes(repos, withMerged) {
   return remotes;
 }
 
-/** Cleanup plan per ticket repo that has a worktree (merged via git or a Bitbucket PR). */
+/** Cleanup plan per ticket repo that has a worktree (merged via git or a PR). */
 async function cleanupItems(t, sprint) {
   const repos = await ticketRepos(t);
   await withRemotes(repos, true); // a merged PR marks the stage merged
@@ -195,9 +194,9 @@ async function openPrComments(repos) {
   const out = await Promise.all(repos.map(async r => {
     const rm = await remoteOf(r.state, true, basename(r.path));
     const pr = rm?.status?.prs?.[0];
-    const bb = bitbucketRepo(r.state.origin);
-    if (!pr || pr.state !== 'OPEN' || !pr.comments || !bb) return null;
-    const cs = await bitbucket().prComments(bb, pr.id).catch(() => []);
+    const ref = codeHost().repoOf(r.state.origin);
+    if (!pr || pr.state !== 'OPEN' || !pr.comments || !ref) return null;
+    const cs = await codeHost().prComments(ref, pr.id).catch(() => []);
     if (!cs?.length) return null;
     const lines = cs.map(c => `${c.path ? `[${c.path}${c.line ? `:${c.line}` : ''}] ` : ''}${c.reply ? '(reply) ' : ''}${c.author}: ${c.text.replace(/\s+/g, ' ').slice(0, 400)}`);
     return `${r.name} PR #${pr.id} (${pr.url}), ${cs.length} open comment${cs.length > 1 ? 's' : ''}: ${lines.join(' || ')}`.slice(0, 2500);
@@ -205,12 +204,13 @@ async function openPrComments(repos) {
   return out.filter(Boolean);
 }
 
-/** One prompt line per repo whose branch build fails on Jenkins (stage, tests, log errors). */
-async function jenkinsFailures(repos) {
+/** One prompt line per repo whose branch build fails on CI (stage, tests, log errors). */
+async function ciFailures(repos) {
   const out = await Promise.all(repos.map(async r => {
     const last = (await remoteOf(r.state, true, basename(r.path)))?.jenkins?.last;
-    if (!last?.url || !isFailed(last.state)) return null;
-    return failureSummary(r.name, last, await jenkins().buildFailure(last.url).catch(() => null));
+    const build = ci();
+    if (!last?.url || !build.isFailed(last.state)) return null;
+    return build.failureSummary(r.name, last, await build.buildFailure(last.url).catch(() => null));
   }));
   return out.filter(Boolean);
 }
@@ -276,30 +276,31 @@ const lastBuild = ss => ss.map(s => s.lastBuild).filter(Boolean).sort((a, b) => 
 const BUILD_WORD = { SUCCESS: 'passed', FAILURE: 'failed', UNSTABLE: 'unstable', ABORTED: 'aborted', RUNNING: 'running',
   SUCCESSFUL: 'passed', FAILED: 'failed', STOPPED: 'stopped', INPROGRESS: 'running' };
 
-/** Everything that happened on a ticket, newest first: plan edits, commits, pushes, PR events, Jenkins runs, Claude sessions. */
+/** Everything that happened on a ticket, newest first: plan edits, commits, pushes, PR events, CI runs, Claude sessions. */
 async function timeline(t, sprint) {
   const repos = await ticketRepos(t);
   const remotes = await withRemotes(repos, true);
+  const host = codeHost(), build = ci();
   const ev = [];
   const add = (at, kind, text, extra = {}) => { if (at) ev.push({ at: new Date(at).toISOString(), kind, text, ...extra }); };
   const hqLog = file => logEntries(HQ, ['--follow', '--', file]).catch(() => []);
   for (const c of t.md ? await hqLog(t.planPath) : []) add(c.date, 'plan', c.subject, { ref: c.hash });
   for (const c of t.release ? await hqLog(t.releasePath) : []) add(c.date, 'plan', `Release info: ${c.subject}`, { ref: c.hash });
   await Promise.all(repos.map(async (r, i) => {
-    const st = r.state, rm = remotes[i], repo = r.name, bb = bitbucketRepo(st.origin);
+    const st = r.state, rm = remotes[i], repo = r.name, ref = host.repoOf(st.origin);
     const [commits, pushed, builds] = await Promise.all([
       st.ref ? logEntries(r.path, [st.ref, ...(st.baseRef ? ['--not', st.baseRef] : [])]).catch(() => []) : [],
       st.hasRemote ? pushes(r.path, st.branch) : [],
-      rm?.jenkins ? jenkins().jobBuilds(rm.jenkins.job) : [],
+      rm?.jenkins ? build.jobBuilds(rm.jenkins.job) : [],
     ]);
     for (const c of commits) add(c.date, 'commit', c.subject, { repo, ref: c.hash });
     for (const p of pushed) add(p.date, 'push', `Pushed ${st.branch}`, { repo, ref: p.hash });
-    for (const b of builds) add(b.at, 'jenkins', `Jenkins #${b.number} ${BUILD_WORD[b.state] ?? b.state}`, { repo, url: b.url, state: b.state });
+    for (const b of builds) add(b.at, 'jenkins', `${build.name} #${b.number} ${BUILD_WORD[b.state] ?? b.state}`, { repo, url: b.url, state: b.state });
     for (const b of (rm?.status?.builds ?? []).filter(x => x.on === 'merge'))
-      add(b.at, 'jenkins', `Jenkins ${String(b.name || 'build').split('/').pop()} after merge ${BUILD_WORD[b.state] ?? b.state}`, { repo, url: b.url, state: b.state });
+      add(b.at, 'jenkins', `${build.name} ${String(b.name || 'build').split('/').pop()} after merge ${BUILD_WORD[b.state] ?? b.state}`, { repo, url: b.url, state: b.state });
     for (const p of rm?.status?.prs ?? []) {
       add(p.created, 'pr', `PR #${p.id} opened: ${p.title}`, { repo, url: p.url });
-      for (const a of bb ? await bitbucket().prActivity(bb, p.id).catch(() => []) : []) {
+      for (const a of ref ? await host.prActivity(ref, p.id).catch(() => []) : []) {
         if (a.what === 'updated' && p.created && Math.abs(Date.parse(a.at) - Date.parse(p.created)) < 60_000) continue; // the opening itself
         add(a.at, a.what === 'merged' || a.what === 'declined' ? 'pr' : 'review', `PR #${p.id} ${a.what}${a.who ? ` by ${a.who}` : ''}`, { repo, url: p.url, detail: a.text });
       }
@@ -314,7 +315,7 @@ async function timeline(t, sprint) {
   return ev.sort((a, b) => b.at.localeCompare(a.at));
 }
 
-// --- Bitbucket PRs to review -----------------------------------------------------
+// --- PRs to review -----------------------------------------------------------
 const REVIEWS = join(HQ, 'reviews');
 const REVIEW_SCRIPT = join(HQ, '.claude', 'skills', 'review-pr', 'review-pr.ps1');
 const reviewJobs = new Map(); // "<repo>-PR<id>" -> { repo, id, startedAt, finishedAt, ok, output }
@@ -355,47 +356,47 @@ function savedReviews() {
   }).filter(Boolean).sort((a, b) => String(b.reviewedAt).localeCompare(String(a.reviewedAt)));
 }
 
-/** Bitbucket repos among the known clones: [{ folder, bb }], one per Bitbucket repository. */
-async function bitbucketClones() {
+/** Code host repos among the known clones: [{ folder, ref }], one per repository. */
+async function codeHostClones() {
   const { known, map } = await scans();
   const seen = new Set();
   const out = [];
   for (const r of known) {
-    const bb = bitbucketRepo((await map.get(normPath(r.path)).scan).origin);
+    const ref = codeHost().repoOf((await map.get(normPath(r.path)).scan).origin);
     const only = loadSettings().instance.gitWorkspace;
-    if (!bb || seen.has(`${bb.ws}/${bb.repo}`) || (only && bb.ws.toLowerCase() !== only.toLowerCase())) continue;
-    seen.add(`${bb.ws}/${bb.repo}`);
-    out.push({ folder: basename(r.path), bb });
+    if (!ref || seen.has(`${ref.owner}/${ref.name}`) || (only && ref.owner.toLowerCase() !== only.toLowerCase())) continue;
+    seen.add(`${ref.owner}/${ref.name}`);
+    out.push({ folder: basename(r.path), ref });
   }
   return out;
 }
 
 /**
- * Open PRs in every Bitbucket repo of REPOS.md, and who "me" is: the token's user (needs read:user:bitbucket), else the
+ * Open PRs in every code host repo of REPOS.md, and who "me" is: the token's user, else the
  * author of the open PRs on this sprint's ticket branches.
  */
 async function prList(sprint) {
   const reviews = savedReviews();
   const cli = await which(CLAUDE);
-  const bb = bitbucket(), ci = jenkins();
-  if (!bb.configured()) return { configured: false, prs: [], errors: [], me: null, reviews, cli };
-  const clones = await bitbucketClones();
-  const lists = await Promise.all(clones.map(c => bb.openPrs(c.bb).then(prs => prs.map(p => ({ ...p, repo: c.folder })), e => ({ error: e.message, repo: c.folder }))));
+  const host = codeHost(), build = ci();
+  if (!host.configured()) return { configured: false, prs: [], errors: [], me: null, reviews, cli };
+  const clones = await codeHostClones();
+  const lists = await Promise.all(clones.map(c => host.openPrs(c.ref).then(prs => prs.map(p => ({ ...p, repo: c.folder })), e => ({ error: e.message, repo: c.folder }))));
   const prs = lists.filter(Array.isArray).flat();
   const errors = lists.filter(l => !Array.isArray(l));
   const keys = sprint.tickets.map(t => num(t.key));
   const own = prs.filter(p => keys.some(k => keyRegex(k).test(p.source ?? ''))).map(p => p.author.uuid).filter(Boolean);
   const guess = own.sort((a, b) => own.filter(x => x === b).length - own.filter(x => x === a).length)[0];
-  const token = await bb.me();
+  const token = await host.me();
   const me = token ? { ...token, how: 'token' }
     : guess ? { uuid: guess, name: prs.find(p => p.author.uuid === guess).author.name, how: 'sprint PRs' } : null;
   const byName = new Map(reviews.map(r => [r.name, r]));
-  const jenkinsByPr = new Map(ci.configured() ? await Promise.all(prs.filter(p => p.source).map(async p => {
-    const job = ci.branchJob(p.repo, p.source);
-    return [`${p.repo}-PR${p.id}`, { job, last: await ci.lastBuild(job) }];
+  const jenkinsByPr = new Map(build.configured() ? await Promise.all(prs.filter(p => p.source).map(async p => {
+    const job = build.branchJob(p.repo, p.source);
+    return [`${p.repo}-PR${p.id}`, { job, last: await build.lastBuild(job) }];
   })) : []);
   return {
-    configured: true, me, errors, reviews, cli, jenkins: ci.configured(),
+    configured: true, me, errors, reviews, cli, jenkins: build.configured(),
     prs: prs.map(p => {
       const name = `${p.repo}-PR${p.id}`, rv = byName.get(name);
       return { ...p, name, jenkins: jenkinsByPr.get(name) ?? null, mine: !!me && p.author.uuid === me.uuid, reviewer: !!me && p.reviewers.some(r => r.uuid === me.uuid),
@@ -416,7 +417,7 @@ async function runReviewScript(repo, id, extra = []) {
     if (job && !job.finishedAt) throw httpError(409, `${name} is already being reviewed.`);
     if ([...reviewJobs.values()].filter(j => !j.finishedAt).length >= 2) throw httpError(409, 'Two reviews are running already — wait for one to finish.');
   }
-  if (!(await bitbucketClones()).some(c => c.folder === repo)) throw httpError(400, `${repo} is not a Bitbucket clone in ${ROOT}.`);
+  if (!(await codeHostClones()).some(c => c.folder === repo)) throw httpError(400, `${repo} is not a ${codeHost().name} clone in ${ROOT}.`);
   if (!existsSync(REVIEW_SCRIPT)) throw httpError(409, `No review script at ${REVIEW_SCRIPT}.`);
   const [cli, pwsh] = await Promise.all([which(CLAUDE), which('pwsh.exe')]);
   if (!cli && !posting) throw httpError(409, 'Claude Code CLI not found — install it, then try again.');
@@ -564,7 +565,7 @@ const testPlanSteps = t => `When the implementation is done, write the full test
  * Ready prompts for a ticket session. Each starts with "<key>:" so the session links to the ticket.
  * repos: ticketRepos(t); build: the newest build result of the ticket's sessions (or null).
  */
-function sessionPresets(t, repos, build, jenkinsFailures = [], prComments = []) {
+function sessionPresets(t, repos, build, buildFailures = [], prComments = []) {
   const head = `${t.key}: ${t.plan?.title || t.title}.`;
   const read = `Read CLAUDE.md, REPOS.md and the plan ${t.planPath} in ${HQ} first, and follow them.`;
   const where = `Work only in this ticket's worktrees under ${WORKTREE_ROOT} (create missing ones as CLAUDE.md says), never on a clone's checked-out branch.`;
@@ -595,8 +596,8 @@ function sessionPresets(t, repos, build, jenkinsFailures = [], prComments = []) 
       `From the plan and git log / git diff of each branch against its base, write the pull request title and description (what and why, changes per repo, testing done, ${trackerName()} link) to ${prFile} in ${HQ}.`,
       'One section per repo if several. Do not push or create pull requests.'] },
     { id: 'fixbuild', label: 'Fix the failing build', prompt: [head, read, where,
-      // Jenkins is the real gate: its failures first; the session's own last local build otherwise.
-      jenkinsFailures.length ? `Jenkins fails on this ticket's branches. ${jenkinsFailures.join('. ')}.`
+      // CI is the real gate: its failures first; the session's own last local build otherwise.
+      buildFailures.length ? `${ci().name} fails on this ticket's branches. ${buildFailures.join('. ')}.`
         : build && !build.ok ? `The last local build failed${failed ? `: ${failed}` : ''}.` : `Run ${buildCmd}.`,
       'Reproduce the failure locally in the ticket worktree, find the root cause, fix it, and rerun until green. Report what failed and why; ask me before pushing.'] },
     { id: 'prcomments', label: 'Address PR comments', prompt: [head, read, where,
@@ -674,32 +675,9 @@ const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secre
 
 async function testService(feature) {
   await servicesReady;
-  const names = { bitbucket: 'Bitbucket', jenkins: 'Jenkins', tracker: 'The issue tracker' };
-  if (names[feature] && !isOn(loadSettings(), feature)) return { ok: false, text: `${names[feature]} is turned off in this profile.` };
-  if (feature === 'tracker') {
-    if (!trackerConfigured()) return { ok: false, text: 'No URL or token: enter both and save first.' };
-    tracker().clearCache();
-    try { const m = await tracker().me(); return { ok: true, text: `${tracker().name}: signed in as ${m.name}.` }; }
-    catch (e) { return { ok: false, text: e.message.slice(0, 200) }; }
-  }
-  if (feature === 'bitbucket') {
-    const bb = bitbucket();
-    if (!bb.configured()) return { ok: false, text: 'No token: enter one and save it first.' };
-    const me = await bb.me();
-    if (me) return { ok: true, text: `Signed in as ${me.name}.` };
-    const err = String(bb.stats.lastError ?? '');
-    if (/403/.test(err)) return { ok: true, text: 'Token accepted. It has no read:user scope, so "requested from me" falls back to guessing.' };
-    return { ok: false, text: err ? `Bitbucket refused: ${err.slice(0, 200)}` : 'Bitbucket did not answer.' };
-  }
-  if (feature === 'jenkins') {
-    const ci = jenkins();
-    if (!ci.configured()) return { ok: false, text: 'No user or token: enter both and save first.' };
-    try {
-      const status = await ci.checkAuth();
-      return status >= 200 && status < 300 ? { ok: true, text: `Jenkins at ${ci.url} accepts the token.` } : { ok: false, text: `Jenkins answered HTTP ${status}.` };
-    } catch (e) { return { ok: false, text: `Jenkins at ${ci.url} did not answer (${e.cause?.code ?? e.message}).` }; }
-  }
-  throw httpError(400, `No test for ${feature}.`);
+  const result = await services.check(feature);
+  if (!result) throw httpError(400, `No test for ${feature}.`);
+  return result;
 }
 
 /** First start: instance settings, tracker and Jenkins, then the workspace folder (templates, CLAUDE.md, REPOS.md, optional git). */
@@ -805,7 +783,7 @@ const app = {
   addTicketPlan,
   allSessions,
   applyServices,
-  bitbucketClones,
+  codeHostClones,
   checksFor,
   ciState,
   cleanupItems,
@@ -816,7 +794,7 @@ const app = {
   fetchJob: () => fetchJob,
   httpError,
   isDone,
-  jenkinsFailures,
+  ciFailures,
   lastBuild,
   launchClaude,
   listeners,
