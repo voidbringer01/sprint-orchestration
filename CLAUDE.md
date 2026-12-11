@@ -25,7 +25,9 @@ server.mjs                 server state, caches and helpers; builds the `app` ob
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, settings, system)
-  project.mjs              workspace path, project key, branch prefixes (set from settings at start and on save)
+  runtime/container.mjs    composition root: builds the Bitbucket, Jenkins and tracker clients and the token store from
+                           settings + secrets, again on every settings/token change; routes get them as app.services
+  project.mjs              workspace path, project key, branch prefixes (written only by the container)
   settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
   setup.mjs                seeds a workspace from workspace-template/
@@ -48,8 +50,9 @@ test/                      node:test files; fixtures/hq is a fake workspace
   OneDrive or the user's home. `workspace/` is git-ignored; never add it, and never commit anything from `.config/`.
 - **No hard-coded project key, branch prefix or base branch.** Use `projectKey()`, `fullKey()`, `keyNum()` and
   `branchConfig()` on the server; `pkey()` / `kn()` in `public/ws/sprint/core.js` on the page.
-- **Tokens** are read through `secrets.mjs` and handed to service modules in `applyServices()`. A token never goes back
-  to the page, into a log, a prompt or an error message.
+- **Tokens** are read through `secrets.mjs` and handed to clients only in `lib/runtime/container.mjs`; route handlers
+  and server helpers use `app.services.bitbucket()`, `.jenkins()`, `.tracker()`, never a module-level client or
+  `process.env`. A token never goes back to the page, into a log, a prompt or an error message.
 - **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or
   not configured, its routes answer with `configured: false` and the page shows how to set it up.

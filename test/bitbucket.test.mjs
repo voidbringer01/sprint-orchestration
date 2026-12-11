@@ -2,11 +2,9 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { bitbucketRepo, branchLinks, createBitbucket } from '../lib/bitbucket.mjs';
 
-let server, calls = [];
-// Set (empty) before the module loads, so it never falls back to the real token in the Windows user environment.
-process.env.BITBUCKET_USER = '';
-process.env.BITBUCKET_TOKEN = '';
+let server, api, calls = [];
 before(async () => {
   server = http.createServer((req, res) => {
     calls.push({ url: req.url, auth: req.headers.authorization, method: req.method });
@@ -45,14 +43,13 @@ before(async () => {
     res.writeHead(401).end();
   }).listen(0, '127.0.0.1');
   await new Promise(r => server.once('listening', r));
-  process.env.BITBUCKET_API = `http://127.0.0.1:${server.address().port}`;
+  api = `http://127.0.0.1:${server.address().port}`;
 });
 after(() => server.close());
 
-const load = () => import('../lib/bitbucket.mjs');
+const client = (auth = {}) => createBitbucket({ api, ...auth });
 
 test('bitbucketRepo + branchLinks', async () => {
-  const { bitbucketRepo, branchLinks } = await load();
   assert.deepEqual(bitbucketRepo('https://ada@bitbucket.org/acme/orders-service.git'), { ws: 'acme', repo: 'orders-service' });
   assert.deepEqual(bitbucketRepo('git@bitbucket.org:acme/billing.git'), { ws: 'acme', repo: 'billing' });
   assert.equal(bitbucketRepo('https://github.com/x/y.git'), null);
@@ -63,18 +60,14 @@ test('bitbucketRepo + branchLinks', async () => {
 });
 
 test('branchStatus: null without token; PRs + worst build first with one; errors reported', async () => {
-  const { branchStatus, clearBitbucketCache } = await load();
-  delete process.env.BITBUCKET_TOKEN;
-  assert.equal(await branchStatus({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1', 'abc123'), null);
+  assert.equal(await client().branchStatus({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1', 'abc123'), null);
 
-  process.env.BITBUCKET_USER = 'me@example.com';
-  process.env.BITBUCKET_TOKEN = 'tok';
-  const s = await branchStatus({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1', 'abc123');
+  const basic = client({ user: 'me@example.com', token: 'tok' });
+  const s = await basic.branchStatus({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1', 'abc123');
   assert.deepEqual(s.prs, [{ id: 42, title: '[DEMO-1] x', state: 'OPEN', url: 'https://bitbucket.org/acme/billing/pull-requests/42', created: null,
     approvals: ['Ana'], changesRequested: ['Ben'], reviewers: ['Ana', 'Ben'], comments: 3, tasks: 1, conflicts: 1 }]);
   assert.match(decodeURIComponent(calls.find(c => c.url.includes('pullrequests?')).url), /fields=\+values\.participants/);
-  const { prComments } = await load();
-  assert.deepEqual(await prComments({ ws: 'acme', repo: 'billing' }, 42), [
+  assert.deepEqual(await basic.prComments({ ws: 'acme', repo: 'billing' }, 42), [
     { id: 1, author: 'Ben', text: 'Use a constant here', path: 'src/A.java', line: 12, reply: false, at: undefined },
     { id: 4, author: 'Me', text: 'Will do', path: null, line: null, reply: true, at: undefined }]); // resolved + deleted left out
   assert.deepEqual(s.builds.map(b => [b.on, b.state, b.url]),
@@ -83,46 +76,40 @@ test('branchStatus: null without token; PRs + worst build first with one; errors
   assert.match(decodeURIComponent(calls.find(c => c.url.includes('pullrequests')).url), /q=source\.branch\.name="feature\/DEMO-1"/);
 
   const n = calls.length;
-  await branchStatus({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1', 'abc123');
+  await basic.branchStatus({ ws: 'acme', repo: 'billing' }, 'feature/DEMO-1', 'abc123');
   assert.equal(calls.length, n); // cached
 
-  delete process.env.BITBUCKET_USER;
-  clearBitbucketCache();
-  const e = await branchStatus({ ws: 'acme', repo: 'other' }, 'feature/DEMO-1', 'abc123');
+  const bearer = client({ token: 'tok' });
+  const e = await bearer.branchStatus({ ws: 'acme', repo: 'other' }, 'feature/DEMO-1', 'abc123');
   assert.match(e.error, /Bitbucket 401 — token not accepted: needs an Atlassian API token \*with scopes\*/);
   assert.equal(calls.at(-1).auth, 'Bearer tok');
   const m = calls.length;
-  assert.match((await branchStatus({ ws: 'acme', repo: 'other' }, 'feature/DEMO-1', 'abc123')).error, /401/);
+  assert.match((await bearer.branchStatus({ ws: 'acme', repo: 'other' }, 'feature/DEMO-1', 'abc123')).error, /401/);
   assert.equal(calls.length, m); // a rejected token is not retried on every page load
-  delete process.env.BITBUCKET_TOKEN;
+  assert.equal(bearer.stats.lastError, 'HTTP 401');
+  assert.equal(basic.stats.lastError, null, 'each client keeps its own stats');
 });
 
 test('openPrs: reviewers with their state; prActivity: oldest first, in words', async () => {
-  const { openPrs, prActivity, clearBitbucketCache } = await load();
-  clearBitbucketCache();
-  assert.equal(await openPrs({ ws: 'acme', repo: 'open' }), null); // no token
-  process.env.BITBUCKET_TOKEN = 'tok';
-  const [p] = await openPrs({ ws: 'acme', repo: 'open' });
+  assert.equal(await client().openPrs({ ws: 'acme', repo: 'open' }), null); // no token
+  const bb = client({ token: 'tok' });
+  const [p] = await bb.openPrs({ ws: 'acme', repo: 'open' });
   assert.deepEqual(p, { id: 7, title: 'Fix', url: 'u7', author: { name: 'Ana', uuid: '{a}' }, source: 'feature/DEMO-9', destination: 'develop',
     commit: 'abc123def456', created: '2026-11-30T09:00:00Z', updated: '2026-11-30T10:00:00Z', comments: 2,
     reviewers: [{ name: 'Me', uuid: '{me}', state: null }, { name: 'Ben', uuid: '{b}', state: 'approved' }] });
-  assert.deepEqual((await prActivity({ ws: 'acme', repo: 'open' }, 7)).map(a => [a.what, a.who, a.text]), [
+  assert.deepEqual((await bb.prActivity({ ws: 'acme', repo: 'open' }, 7)).map(a => [a.what, a.who, a.text]), [
     ['updated', 'Ana', undefined], ['commented', 'Ben', 'why this?'], ['approved', 'Ben', undefined], ['merged', 'Ana', undefined]]);
-  delete process.env.BITBUCKET_TOKEN;
 });
 
 test('decidePr: posts the decision, asks for the repo PRs again afterwards, and reports what Bitbucket refused', async () => {
-  const { decidePr, openPrs, clearBitbucketCache } = await load();
-  clearBitbucketCache();
-  process.env.BITBUCKET_TOKEN = 'tok';
+  const bb = client({ token: 'tok' });
   const pr = { ws: 'acme', repo: 'open' };
-  await openPrs(pr);
+  await bb.openPrs(pr);
   const n = calls.length;
-  await decidePr(pr, 7, 'approve');
+  await bb.decidePr(pr, 7, 'approve');
   assert.deepEqual([calls.at(-1).method, calls.at(-1).url], ['POST', '/repositories/acme/open/pullrequests/7/approve']);
-  await openPrs(pr);
+  await bb.openPrs(pr);
   assert.equal(calls.length, n + 2, 'the open PR list is asked again after a decision');
-  await assert.rejects(decidePr(pr, 7, 'decline'), /Bitbucket 400: Already merged/);
-  await assert.rejects(decidePr(pr, 7, 'merge'), /Unknown decision/);
-  delete process.env.BITBUCKET_TOKEN;
+  await assert.rejects(bb.decidePr(pr, 7, 'decline'), /Bitbucket 400: Already merged/);
+  await assert.rejects(bb.decidePr(pr, 7, 'merge'), /Unknown decision/);
 });

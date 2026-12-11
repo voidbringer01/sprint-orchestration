@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createJira, markdownToWiki } from '../lib/tracker/jira.mjs';
-import { configureTracker, tracker, trackerConfigured, driftOf } from '../lib/tracker/index.mjs';
+import { createTracker, driftOf } from '../lib/tracker/index.mjs';
 
 let server, url, calls = [];
 const issue = (key, status, cat, subtask = false) => ({ key, fields: { summary: `S ${key}`, status: { name: status, statusCategory: { key: cat } }, issuetype: { name: subtask ? 'Sub-task' : 'Story', subtask } } });
@@ -71,14 +71,12 @@ test('markdownToWiki: headings, lists, code blocks, tables, links', () => {
     'h1. T\n* a *b*\n** c\n{noformat}\nx | y\n{noformat}\n|| A || B ||\n| 1 | 2 |\n[l|https://e.x]');
 });
 
-test('configureTracker picks the adapter; unknown type or no URL is not configured', () => {
-  configureTracker({ type: 'jira', url, token: 't' });
-  assert.equal(tracker().name, 'Jira');
-  assert.equal(trackerConfigured(), true);
-  configureTracker({ type: 'nope', url });
-  assert.equal(tracker(), null);
-  configureTracker({});
-  assert.equal(trackerConfigured(), false);
+test('createTracker picks the adapter; unknown type or no URL is not configured', () => {
+  const t = createTracker({ type: 'jira', url, token: 't' });
+  assert.equal(t.name, 'Jira');
+  assert.equal(t.configured(), true);
+  assert.equal(createTracker({ type: 'nope', url }), null);
+  assert.equal(createTracker({}).configured(), false);
 });
 
 test('driftOf: missing, extra, and statuses worth fixing', () => {

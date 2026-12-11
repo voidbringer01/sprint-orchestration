@@ -1,6 +1,6 @@
 # Sprint HQ architecture — target design
 
-Status: in progress (2026-12). Step 1 is done; the rest describes where the code should go and the steps to get there
+Status: in progress (2026-12). Steps 1 and 2 are done; the rest describes where the code should go and the steps to get there
 without a rewrite.
 
 ## 1. Why change
@@ -255,7 +255,7 @@ Each step is one or a few PRs, behaviour unchanged, `npm test` green. Steps 1–
 | Step | Change | Done when |
 |---|---|---|
 | 1 ✅ | **Router + route table.** `lib/http/router.mjs`; the 51 handlers moved unchanged from `server.mjs` into `lib/routes/<group>.mjs` (8 groups), resolved by scope in `resolveRoute()`; `test/boundaries.test.mjs` checks forbidden imports. Folders move to `server/` together with the module manifests (step 4). | Done: `server.mjs` 1,338 → 963 lines, no `if (path === …)` |
-| 2 | **Composition root, no globals.** `runtime/container.mjs` builds Bitbucket, Jenkins, tracker, project config from settings; adapters take config objects instead of `process.env` and module singletons. | No writes to `process.env`; `setRepoJobs`/`setProjectKey`/`configureTracker` gone |
+| 2 ✅ | **Composition root, no globals.** `lib/runtime/container.mjs` builds the Bitbucket, Jenkins and tracker clients and the token store from settings + secrets and builds them anew on every settings or token change; `createBitbucket()` / `createJenkins()` take config objects and own their cache and stats; routes reach them through `app.services`. Project key and branch prefixes stay one object in `lib/project.mjs`, written only by the container (`setInstance`), because ~20 pure helpers and prompt builders read them. The legacy Windows-environment token fallback (`readUserEnv`, Settings > Import) lives in the container only; `HQ_LEGACY_ENV=off` turns it off (tests). `test/boundaries.test.mjs` checks that routes don't import integration modules, only the container builds clients, and nothing writes `process.env`. | Done: no writes to `process.env`; `setRepoJobs`/`setProjectKey`/`applyInstance`/`configureTracker` gone |
 | 3 | **Ports for CodeHost and CI** (+ conformance kits); Bitbucket and Jenkins become adapters; extract services from `server.mjs` (ticket view, repo state, sessions, PR list, timeline, prompts → `core/prompts.mjs`). | Routes contain no integration calls; GitHub adapter can be written without touching services |
 | 4 | **Module contract.** Manifests for sprint, notes, vault, setup, settings, today; settings page, feature switches and Today built from manifests; delete `features.js` list. | A new module is one folder on each side |
 | 5 | **API v1 + generated client.** `/api/v1` with schemas, `_routes`, client generator; move UI calls to the client page by page; then controller/view split. | No hand-written `/api/` URL in `ui/`; views unit-tested |

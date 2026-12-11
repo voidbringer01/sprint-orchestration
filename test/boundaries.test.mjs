@@ -58,6 +58,17 @@ test('integration adapters do not import routes, workspaces or the router', () =
   assert.deepEqual(violations(adapters, i => /^lib\/(routes|ws|http)\//.test(i)), []);
 });
 
+test('routes reach integrations only through app.services', () => {
+  assert.deepEqual(violations(files('lib/routes/'), i => /^lib\/(bitbucket|jenkins|runtime\/)|^lib\/tracker\/(?!index\.mjs$)/.test(i)), []);
+});
+
+test('only the composition root builds clients, and nothing writes process.env', () => {
+  const builders = Object.keys(graph).filter(f => /\b(createBitbucket|createJenkins|createTracker|setInstance)\(/.test(readFileSync(join(ROOT, f), 'utf8')));
+  assert.deepEqual(builders.filter(f => !['lib/runtime/container.mjs', 'lib/bitbucket.mjs', 'lib/jenkins.mjs', 'lib/tracker/index.mjs', 'lib/project.mjs'].includes(f)), []);
+  const writes = /process\.env(\.\w+|\[[^\]]+\])\s*(=(?!=)|\?\?=|\|\|=)|Object\.assign\(\s*process\.env|delete\s+process\.env/;
+  assert.deepEqual(Object.keys(graph).filter(f => writes.test(readFileSync(join(ROOT, f), 'utf8'))), []);
+});
+
 test('the boundary check sees the code it guards', () => {
   assert.ok(graph['server.mjs'].includes('lib/routes/index.mjs'));
   assert.ok(files('lib/routes/').length >= 8 && files('public/').length > 20);

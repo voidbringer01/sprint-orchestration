@@ -2,10 +2,15 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { createJenkins } from '../lib/jenkins.mjs';
 
-let server, calls = [];
-// Set before the module loads, so it never falls back to real credentials in the Windows user environment.
-Object.assign(process.env, { JENKINS_USER: '', JENKINS_TOKEN: '', JENKINS_URL: '' });
+let server, url, calls = [];
+const REPO_JOBS = {
+  api: { ci: 'job/api/job/ci', artifact: 'job/api/job/release', artifactParams: 'BRANCH={branch}, BUMP=patch', deploy: '/job/api/job/deploy/' },
+  web: { ci: 'job/web/job/ci', ciBuildsArtifact: true },
+  single: { ci: 'https://other.example/job/single', multibranch: false },
+};
+const client = (auth = {}) => createJenkins({ url, repoJobs: REPO_JOBS, ...auth });
 
 before(async () => {
   server = http.createServer((req, res) => {
@@ -24,20 +29,14 @@ before(async () => {
     res.writeHead(404).end();
   }).listen(0, '127.0.0.1');
   await new Promise(r => server.once('listening', r));
-  process.env.JENKINS_URL = `http://127.0.0.1:${server.address().port}/`;
-  const { setRepoJobs } = await import('../lib/jenkins.mjs');
-  setRepoJobs({
-    api: { ci: 'job/api/job/ci', artifact: 'job/api/job/release', artifactParams: 'BRANCH={branch}, BUMP=patch', deploy: '/job/api/job/deploy/' },
-    web: { ci: 'job/web/job/ci', ciBuildsArtifact: true },
-    single: { ci: 'https://other.example/job/single', multibranch: false },
-  });
+  url = `http://127.0.0.1:${server.address().port}/`;
 });
 after(() => server.close());
 
-const base = () => process.env.JENKINS_URL.replace(/\/$/, '');
+const base = () => url.replace(/\/$/, '');
 
 test('branchJob: multibranch CI gets the branch encoded twice; a plain job is used as is; no CI = null', async () => {
-  const { branchJob, repoJobsOf } = await import('../lib/jenkins.mjs');
+  const { branchJob, repoJobsOf } = client();
   assert.equal(branchJob('api', 'feature/PROJ-4122'), `${base()}/job/api/job/ci/job/feature%252FPROJ-4122/`);
   assert.equal(branchJob('single', 'feature/PROJ-1'), 'https://other.example/job/single/');
   assert.equal(branchJob('unknown', 'main'), null);
@@ -47,22 +46,20 @@ test('branchJob: multibranch CI gets the branch encoded twice; a plain job is us
 });
 
 test('lastBuild: null without credentials; failed, running, no build, refused', async () => {
-  const { branchJob, lastBuild } = await import('../lib/jenkins.mjs');
-  const job = k => branchJob('api', `feature/PROJ-${k}`);
-  assert.equal(await lastBuild(job(1)), null);
-  Object.assign(process.env, { JENKINS_USER: 'me', JENKINS_TOKEN: 'tok' });
+  const job = k => client().branchJob('api', `feature/PROJ-${k}`);
+  assert.equal(await client().lastBuild(job(1)), null);
+  const { lastBuild, stats } = client({ user: 'me', token: 'tok' });
   assert.deepEqual(await lastBuild(job(1)), { number: 7, state: 'FAILURE', url: 'x/7/', at: '2026-11-30T12:00:00.000Z' });
   assert.equal(calls.at(-1).auth, `Basic ${Buffer.from('me:tok').toString('base64')}`);
   assert.equal((await lastBuild(job(2))).state, 'RUNNING');
   assert.deepEqual(await lastBuild(job(9)), { none: true });
   assert.match((await lastBuild(job(3))).error, /Jenkins 403 — check JENKINS_USER/);
-  Object.assign(process.env, { JENKINS_USER: '', JENKINS_TOKEN: '' });
+  assert.equal(stats.lastError, 'HTTP 403');
 });
 
 test('runJob: parameters with {branch}, plain build without them, CI builds the artifact, crumb retry, errors', async () => {
-  const { runJob } = await import('../lib/jenkins.mjs');
-  await assert.rejects(runJob('api', 'artifact', 'develop'), /Jenkins is not set up/);
-  Object.assign(process.env, { JENKINS_USER: 'me', JENKINS_TOKEN: 't' });
+  await assert.rejects(client().runJob('api', 'artifact', 'develop'), /Jenkins is not set up/);
+  const { runJob } = client({ user: 'me', token: 't' });
   calls = [];
   assert.deepEqual(await runJob('api', 'artifact', 'develop'), { queued: 'q/1/' });
   assert.equal(calls[0].url, '/job/api/job/release/buildWithParameters?BRANCH=develop&BUMP=patch');
@@ -70,5 +67,4 @@ test('runJob: parameters with {branch}, plain build without them, CI builds the 
   assert.deepEqual(await runJob('web', 'artifact', 'main'), { queued: 'q/4/' });
   await assert.rejects(runJob('web', 'deploy', 'main'), /No deploy job for web/);
   await assert.rejects(runJob('single', 'artifact', 'main'), /No artifact job for single/);
-  Object.assign(process.env, { JENKINS_USER: '', JENKINS_TOKEN: '' });
 });

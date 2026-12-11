@@ -29,7 +29,7 @@ before(async () => {
   git('commit', '-q', '-m', 'fixture');
   server = spawn(process.execPath, [APP], { env: { ...process.env, ...gitEnv, HQ_DIR: dir, PORT: String(PORT), CLAUDE_PROJECTS: join(dir, 'projects'),
     HQ_CLAUDE: 'hq-test-no-such-claude-cli', // never launch a real terminal from tests
-    BITBUCKET_TOKEN: '', BITBUCKET_USER: '', JENKINS_USER: '', JENKINS_TOKEN: '', // nor call the real Bitbucket or Jenkins
+    HQ_LEGACY_ENV: 'off', // nor call the real Bitbucket or Jenkins with tokens from the Windows environment
     HQ_FETCH_MINUTES: '0', // nor fetch the real repos
     HQ_SETTINGS: join(dir, '.config', 'settings.json'), // nor touch the app's own workspace settings
     HQ_NOTES_DATA: join(dir, 'notes-data'),

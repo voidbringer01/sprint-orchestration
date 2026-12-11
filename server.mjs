@@ -12,50 +12,31 @@ import { flatPrompt } from './lib/edit.mjs';
 import { listSessions, warmSessions, sessionKeys, sessionState, sumUsage, usageTotal, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
 import { checkTicket } from './lib/checks.mjs';
 import { knownRepos, resolveRepoPath, insideRoot } from './lib/repos.mjs';
-import { bitbucketRepo, branchLinks, branchStatus, bitbucketConfigured, clearBitbucketCache, prComments, bitbucketStats, bitbucketMe, openPrs, prActivity } from './lib/bitbucket.mjs';
+import { bitbucketRepo, branchLinks } from './lib/bitbucket.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
-import { createSecrets, removeUserEnv } from './lib/secrets.mjs';
-import { loadUserEnv } from './lib/userenv.mjs';
 import { isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
 import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
-import { configureTracker, tracker, trackerName, trackerConfigured, TRACKERS } from './lib/tracker/index.mjs';
-import { workspaceDir, projectKey, keyNum, fullKey, applyInstance, branchConfig } from './lib/project.mjs';
+import { TRACKERS } from './lib/tracker/index.mjs';
+import { workspaceDir, projectKey, keyNum, fullKey, branchConfig } from './lib/project.mjs';
 import { seedWorkspace } from './lib/setup.mjs';
-import { branchJob, lastBuild as jenkinsLastBuild, jenkinsConfigured, clearJenkinsCache, isFailed, buildFailure, failureSummary, jenkinsUrl, jobBuilds, setRepoJobs } from './lib/jenkins.mjs';
+import { isFailed, failureSummary } from './lib/jenkins.mjs';
+import { createContainer } from './lib/runtime/container.mjs';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 
-// Values the bitbucket/jenkins modules read from the Windows user environment at import: the fallback until moved into secrets.bin.
-const SERVICE_ENV = ['BITBUCKET_USER', 'BITBUCKET_TOKEN', 'JENKINS_URL', 'JENKINS_USER', 'JENKINS_TOKEN'];
-loadUserEnv(SERVICE_ENV);
-const ENV_FALLBACK = Object.fromEntries(SERVICE_ENV.map(n => [n, process.env[n] ?? '']));
-const secrets = createSecrets({ env: { read: n => ENV_FALLBACK[n] || null, remove: removeUserEnv } });
+const services = createContainer(process.env.HQ_LEGACY_ENV === 'off' ? { legacyEnv: {} } : {});
+const { secrets, bitbucket, jenkins, tracker, trackerName, trackerConfigured } = services;
 
 const HQ = workspaceDir();
 let ROOT = HQ, WORKTREE_ROOT = HQ;
 
-/** Instance paths and project key, then the active profile's switches, fields and tokens where the service modules read them. */
+/** Instance paths, then the integration clients for the active profile. */
 async function applyServices(s = loadSettings()) {
-  applyInstance(s.instance);
   ROOT = process.env.HQ_REPOS_ROOT ?? s.instance.reposRoot ?? join(HQ, '..');
   WORKTREE_ROOT = process.env.HQ_WORKTREES ?? s.instance.worktreesRoot ?? join(ROOT, '_worktrees');
-  setRepoJobs(s.workspaces.jenkins?.repos);
-  const stored = await secrets.load().catch(e => { console.warn(`[settings] token file: ${e.message}`); return {}; });
-  const ws = s.workspaces, on = id => isOn(s, id);
-  const values = {
-    BITBUCKET_USER: on('bitbucket') ? ws.bitbucket?.user || ENV_FALLBACK.BITBUCKET_USER : '',
-    BITBUCKET_TOKEN: on('bitbucket') ? stored.BITBUCKET_TOKEN || ENV_FALLBACK.BITBUCKET_TOKEN : '',
-    JENKINS_URL: ws.jenkins?.url || ENV_FALLBACK.JENKINS_URL,
-    JENKINS_USER: on('jenkins') ? ws.jenkins?.user || ENV_FALLBACK.JENKINS_USER : '',
-    JENKINS_TOKEN: on('jenkins') ? stored.JENKINS_TOKEN || ENV_FALLBACK.JENKINS_TOKEN : '',
-  };
-  for (const [k, v] of Object.entries(values)) process.env[k] = v ?? '';
-  const t = ws.tracker ?? {};
-  configureTracker(on('tracker') ? { type: t.type ?? 'jira', url: t.url, user: t.user, board: t.board, token: stored.TRACKER_TOKEN } : {});
-  clearBitbucketCache();
-  clearJenkinsCache();
+  await services.rebuild(s);
 }
 const servicesReady = applyServices();
 const PORT = Number(process.env.PORT ?? 4777);
@@ -174,8 +155,8 @@ async function remoteOf(st, withMerged = true, folder = null) {
   const bb = bitbucketRepo(st.origin);
   if (!bb || !st.branch || !st.hasRemote) return null;
   const ask = withMerged || st.stage !== 'merged';
-  const job = branchJob(folder ?? bb.repo, st.branch);
-  const [status, last] = await Promise.all([ask ? branchStatus(bb, st.branch, st.remoteSha) : null, job && ask ? jenkinsLastBuild(job) : null]);
+  const job = jenkins().branchJob(folder ?? bb.repo, st.branch);
+  const [status, last] = await Promise.all([ask ? bitbucket().branchStatus(bb, st.branch, st.remoteSha) : null, job && ask ? jenkins().lastBuild(job) : null]);
   return { links: branchLinks(bb, st.branch), status, jenkins: job ? { job, last } : null };
 }
 
@@ -216,7 +197,7 @@ async function openPrComments(repos) {
     const pr = rm?.status?.prs?.[0];
     const bb = bitbucketRepo(r.state.origin);
     if (!pr || pr.state !== 'OPEN' || !pr.comments || !bb) return null;
-    const cs = await prComments(bb, pr.id).catch(() => []);
+    const cs = await bitbucket().prComments(bb, pr.id).catch(() => []);
     if (!cs?.length) return null;
     const lines = cs.map(c => `${c.path ? `[${c.path}${c.line ? `:${c.line}` : ''}] ` : ''}${c.reply ? '(reply) ' : ''}${c.author}: ${c.text.replace(/\s+/g, ' ').slice(0, 400)}`);
     return `${r.name} PR #${pr.id} (${pr.url}), ${cs.length} open comment${cs.length > 1 ? 's' : ''}: ${lines.join(' || ')}`.slice(0, 2500);
@@ -229,7 +210,7 @@ async function jenkinsFailures(repos) {
   const out = await Promise.all(repos.map(async r => {
     const last = (await remoteOf(r.state, true, basename(r.path)))?.jenkins?.last;
     if (!last?.url || !isFailed(last.state)) return null;
-    return failureSummary(r.name, last, await buildFailure(last.url).catch(() => null));
+    return failureSummary(r.name, last, await jenkins().buildFailure(last.url).catch(() => null));
   }));
   return out.filter(Boolean);
 }
@@ -309,7 +290,7 @@ async function timeline(t, sprint) {
     const [commits, pushed, builds] = await Promise.all([
       st.ref ? logEntries(r.path, [st.ref, ...(st.baseRef ? ['--not', st.baseRef] : [])]).catch(() => []) : [],
       st.hasRemote ? pushes(r.path, st.branch) : [],
-      rm?.jenkins ? jobBuilds(rm.jenkins.job) : [],
+      rm?.jenkins ? jenkins().jobBuilds(rm.jenkins.job) : [],
     ]);
     for (const c of commits) add(c.date, 'commit', c.subject, { repo, ref: c.hash });
     for (const p of pushed) add(p.date, 'push', `Pushed ${st.branch}`, { repo, ref: p.hash });
@@ -318,7 +299,7 @@ async function timeline(t, sprint) {
       add(b.at, 'jenkins', `Jenkins ${String(b.name || 'build').split('/').pop()} after merge ${BUILD_WORD[b.state] ?? b.state}`, { repo, url: b.url, state: b.state });
     for (const p of rm?.status?.prs ?? []) {
       add(p.created, 'pr', `PR #${p.id} opened: ${p.title}`, { repo, url: p.url });
-      for (const a of bb ? await prActivity(bb, p.id).catch(() => []) : []) {
+      for (const a of bb ? await bitbucket().prActivity(bb, p.id).catch(() => []) : []) {
         if (a.what === 'updated' && p.created && Math.abs(Date.parse(a.at) - Date.parse(p.created)) < 60_000) continue; // the opening itself
         add(a.at, a.what === 'merged' || a.what === 'declined' ? 'pr' : 'review', `PR #${p.id} ${a.what}${a.who ? ` by ${a.who}` : ''}`, { repo, url: p.url, detail: a.text });
       }
@@ -396,24 +377,25 @@ async function bitbucketClones() {
 async function prList(sprint) {
   const reviews = savedReviews();
   const cli = await which(CLAUDE);
-  if (!bitbucketConfigured()) return { configured: false, prs: [], errors: [], me: null, reviews, cli };
+  const bb = bitbucket(), ci = jenkins();
+  if (!bb.configured()) return { configured: false, prs: [], errors: [], me: null, reviews, cli };
   const clones = await bitbucketClones();
-  const lists = await Promise.all(clones.map(c => openPrs(c.bb).then(prs => prs.map(p => ({ ...p, repo: c.folder })), e => ({ error: e.message, repo: c.folder }))));
+  const lists = await Promise.all(clones.map(c => bb.openPrs(c.bb).then(prs => prs.map(p => ({ ...p, repo: c.folder })), e => ({ error: e.message, repo: c.folder }))));
   const prs = lists.filter(Array.isArray).flat();
   const errors = lists.filter(l => !Array.isArray(l));
   const keys = sprint.tickets.map(t => num(t.key));
   const own = prs.filter(p => keys.some(k => keyRegex(k).test(p.source ?? ''))).map(p => p.author.uuid).filter(Boolean);
   const guess = own.sort((a, b) => own.filter(x => x === b).length - own.filter(x => x === a).length)[0];
-  const token = await bitbucketMe();
+  const token = await bb.me();
   const me = token ? { ...token, how: 'token' }
     : guess ? { uuid: guess, name: prs.find(p => p.author.uuid === guess).author.name, how: 'sprint PRs' } : null;
   const byName = new Map(reviews.map(r => [r.name, r]));
-  const jenkinsByPr = new Map(jenkinsConfigured() ? await Promise.all(prs.filter(p => p.source).map(async p => {
-    const job = branchJob(p.repo, p.source);
-    return [`${p.repo}-PR${p.id}`, { job, last: await jenkinsLastBuild(job) }];
+  const jenkinsByPr = new Map(ci.configured() ? await Promise.all(prs.filter(p => p.source).map(async p => {
+    const job = ci.branchJob(p.repo, p.source);
+    return [`${p.repo}-PR${p.id}`, { job, last: await ci.lastBuild(job) }];
   })) : []);
   return {
-    configured: true, me, errors, reviews, cli, jenkins: jenkinsConfigured(),
+    configured: true, me, errors, reviews, cli, jenkins: ci.configured(),
     prs: prs.map(p => {
       const name = `${p.repo}-PR${p.id}`, rv = byName.get(name);
       return { ...p, name, jenkins: jenkinsByPr.get(name) ?? null, mine: !!me && p.author.uuid === me.uuid, reviewer: !!me && p.reviewers.some(r => r.uuid === me.uuid),
@@ -701,20 +683,21 @@ async function testService(feature) {
     catch (e) { return { ok: false, text: e.message.slice(0, 200) }; }
   }
   if (feature === 'bitbucket') {
-    if (!bitbucketConfigured()) return { ok: false, text: 'No token: enter one and save it first.' };
-    const me = await bitbucketMe();
+    const bb = bitbucket();
+    if (!bb.configured()) return { ok: false, text: 'No token: enter one and save it first.' };
+    const me = await bb.me();
     if (me) return { ok: true, text: `Signed in as ${me.name}.` };
-    const err = String(bitbucketStats.lastError ?? '');
+    const err = String(bb.stats.lastError ?? '');
     if (/403/.test(err)) return { ok: true, text: 'Token accepted. It has no read:user scope, so "requested from me" falls back to guessing.' };
     return { ok: false, text: err ? `Bitbucket refused: ${err.slice(0, 200)}` : 'Bitbucket did not answer.' };
   }
   if (feature === 'jenkins') {
-    if (!jenkinsConfigured()) return { ok: false, text: 'No user or token: enter both and save first.' };
-    const auth = 'Basic ' + Buffer.from(`${process.env.JENKINS_USER}:${process.env.JENKINS_TOKEN}`).toString('base64');
+    const ci = jenkins();
+    if (!ci.configured()) return { ok: false, text: 'No user or token: enter both and save first.' };
     try {
-      const r = await fetch(`${jenkinsUrl()}/me/api/json`, { headers: { authorization: auth }, signal: AbortSignal.timeout(10_000) });
-      return r.ok ? { ok: true, text: `Jenkins at ${jenkinsUrl()} accepts the token.` } : { ok: false, text: `Jenkins answered HTTP ${r.status}.` };
-    } catch (e) { return { ok: false, text: `Jenkins at ${jenkinsUrl()} did not answer (${e.cause?.code ?? e.message}).` }; }
+      const status = await ci.checkAuth();
+      return status >= 200 && status < 300 ? { ok: true, text: `Jenkins at ${ci.url} accepts the token.` } : { ok: false, text: `Jenkins answered HTTP ${status}.` };
+    } catch (e) { return { ok: false, text: `Jenkins at ${ci.url} did not answer (${e.cause?.code ?? e.message}).` }; }
   }
   throw httpError(400, `No test for ${feature}.`);
 }
@@ -816,7 +799,6 @@ function assetFile(pathname) {
 const app = {
   CACHE_MS,
   CLAUDE,
-  ENV_FALLBACK,
   HQ,
   REVIEWS,
   REVIEW_KINDS,
@@ -857,7 +839,7 @@ const app = {
   scanAt: () => scanCache.at,
   scanSize: () => scanCache.map?.size,
   scans,
-  secrets,
+  services,
   sessionFolders,
   sessionPresets,
   sessionsByKey,
@@ -882,6 +864,7 @@ const router = createRouter(ROUTE_GROUPS.flatMap(group => group(app)));
 
 /** Builds the handler context for the route's scope: the sprint from ?sprint= / body.sprint, the ticket from key. */
 async function resolveRoute(route, input, method) {
+  await servicesReady;
   const get = method === 'GET';
   const base = get ? { q: input } : { b: input };
   if (route.scope === 'none') return route.handler(base);
