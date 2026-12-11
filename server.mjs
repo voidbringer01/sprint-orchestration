@@ -1,30 +1,29 @@
-// Sprint HQ app — read-only. Run: node server.mjs  →  http://127.0.0.1:4777
+// Sprint HQ server: state, caches and helpers; HTTP routes live in lib/routes/. Run: node server.mjs  →  http://127.0.0.1:4777
 import http from 'node:http';
-import { readFileSync, readdirSync, existsSync, writeFileSync, watch, realpathSync, statSync, rmSync, mkdirSync, cpSync } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, writeFileSync, watch, realpathSync, statSync } from 'node:fs';
 import { join, dirname, relative, basename, resolve, extname, sep } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { parsePlan, parseSprintReadme, parseReposMd, groupByPerson, sections } from './lib/parse.mjs';
-import { reviewMarkdown } from './lib/review.mjs';
-import { scanRepo, repoState, repoDiff, ticketBranches, normPath, clearGitCache, dirtyCount, fileHistory, keyRegex,
-  git, fetchAll, worktreePlan, planChanges, commitPlans, commitsSince, filesAt, cleanupPlan, logEntries, pushes } from './lib/git.mjs';
-import { lastWorkday, answeredSince, standupMarkdown } from './lib/standup.mjs';
-import { STATUSES, setPlanStatus, setReadmeStatus, answerQuestion, flatPrompt } from './lib/edit.mjs';
+import { parsePlan, parseSprintReadme, parseReposMd } from './lib/parse.mjs';
+import { scanRepo, repoState, ticketBranches, normPath, clearGitCache, dirtyCount, keyRegex, git, fetchAll, worktreePlan, planChanges, commitPlans, commitsSince, filesAt, cleanupPlan, logEntries, pushes } from './lib/git.mjs';
+import { flatPrompt } from './lib/edit.mjs';
 import { listSessions, warmSessions, sessionKeys, sessionState, sumUsage, usageTotal, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
 import { checkTicket } from './lib/checks.mjs';
 import { knownRepos, resolveRepoPath, insideRoot } from './lib/repos.mjs';
-import { bitbucketRepo, branchLinks, branchStatus, bitbucketConfigured, clearBitbucketCache, prComments, bitbucketStats, bitbucketMe, openPrs, prActivity, decidePr, PR_DECISIONS } from './lib/bitbucket.mjs';
+import { bitbucketRepo, branchLinks, branchStatus, bitbucketConfigured, clearBitbucketCache, prComments, bitbucketStats, bitbucketMe, openPrs, prActivity } from './lib/bitbucket.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
 import { createSecrets, removeUserEnv } from './lib/secrets.mjs';
 import { loadUserEnv } from './lib/userenv.mjs';
 import { isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
-import { configureTracker, tracker, trackerName, trackerConfigured, driftOf, TRACKERS } from './lib/tracker/index.mjs';
+import { createRouter } from './lib/http/router.mjs';
+import { ROUTE_GROUPS } from './lib/routes/index.mjs';
+import { configureTracker, tracker, trackerName, trackerConfigured, TRACKERS } from './lib/tracker/index.mjs';
 import { workspaceDir, projectKey, keyNum, fullKey, applyInstance, branchConfig } from './lib/project.mjs';
 import { seedWorkspace } from './lib/setup.mjs';
-import { branchJob, lastBuild as jenkinsLastBuild, jenkinsConfigured, clearJenkinsCache, isFailed, buildFailure, failureSummary, jenkinsStats, jenkinsUrl, jobBuilds, setRepoJobs, repoJobsOf, runJob } from './lib/jenkins.mjs';
+import { branchJob, lastBuild as jenkinsLastBuild, jenkinsConfigured, clearJenkinsCache, isFailed, buildFailure, failureSummary, jenkinsUrl, jobBuilds, setRepoJobs } from './lib/jenkins.mjs';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 
@@ -291,271 +290,6 @@ const needsYou = s => s.state === 'waiting' || s.state === 'approval';
 
 /** Newest build result among a ticket's sessions. */
 const lastBuild = ss => ss.map(s => s.lastBuild).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0] ?? null;
-
-// --- API -----------------------------------------------------------------
-async function api(path, q) {
-  if (path === '/api/sprints') return sprints();
-
-  // Sync page: what keeps the app current, and when each part last ran.
-  if (path === '/api/sync') {
-    const [plans, last] = await Promise.all([planChanges(HQ).catch(() => []), git(HQ, ['log', '-1', '--format=%h%x09%s%x09%aI']).catch(() => '')]);
-    const [hash, subject, date] = last.trim().split('\t');
-    return {
-      fetch: { ...fetchJob, every: fetchEvery(), repos: repoList().length },
-      scan: { at: scanCache.at || null, cacheSeconds: CACHE_MS / 1000, repos: scanCache.map?.size ?? 0 },
-      bitbucket: { configured: bitbucketConfigured(), ...bitbucketStats },
-      jenkins: { configured: jenkinsConfigured(), url: jenkinsUrl(), ...jenkinsStats },
-      live: { watchers: watchStats, events: eventStats, pages: listeners.size },
-      plans: { changed: plans.map(f => f.file), lastCommit: hash ? { hash, subject, date } : null },
-    };
-  }
-  if (path === '/api/newsprint') return { cli: await which(CLAUDE), hq: HQ, tracker: trackerName(), trackerSprints: await trackerSprints(), ...sprintPlan(Object.fromEntries(q)) };
-  if (path === '/api/job') return { ...fetchJob, every: fetchEvery(), scanEvery: CACHE_MS / 60_000 };
-  if (path === '/api/hq') {
-    const files = await planChanges(HQ);
-    const keys = [...new Set(files.flatMap(f => f.file.match(new RegExp(`${projectKey()}-\\d+`, 'g')) ?? []))];
-    const sprintsTouched = [...new Set(files.flatMap(f => f.file.match(/sprint-\d+/g) ?? []))];
-    const message = files.length
-      ? `Update ${sprintsTouched.join(', ') || 'HQ'} plans${keys.length ? `: ${keys.join(', ')}` : ''}` : '';
-    return { files, message };
-  }
-
-  const n = Number(q.get('sprint')) || sprints()[0];
-  if (!n && path === '/api/palette') return { n: null, title: '', tickets: [], questions: [], repos: repoList().map(r => r.label) };
-  if (!n) return path === '/api/sprint' ? { noSprint: true, hq: HQ } : { error: 'no sprint-<N> folder in ' + HQ };
-  const sprint = loadSprint(n);
-
-  if (path === '/api/sprint') {
-    const sessions = sessionsByKey(sprint);
-    const tickets = await Promise.all(sprint.tickets.map(async t => {
-      const repos = await ticketRepos(t);
-      const ss = sessions.get(num(t.key)) ?? [];
-      const remotes = await withRemotes(repos, false);
-      return {
-        key: t.key, title: t.title, typeSp: t.typeSp, status: t.status, planStatus: t.plan?.status ?? null,
-        hasPlan: !!t.plan, done: isDone(t), release: !!t.release,
-        openQuestions: t.plan?.questions.filter(x => x.open).length ?? 0,
-        repos: repos.map((r, i) => ({ name: r.name, planned: r.planned, stage: r.state.stage, dirty: r.state.dirty ?? 0,
-          prs: remotes[i]?.status?.prs?.map(p => p.state) ?? [], ci: ciState(remotes[i]),
-          review: (p => p?.state === 'OPEN' ? { comments: p.comments, changes: p.changesRequested.length, conflicts: p.conflicts, approvals: p.approvals.length } : null)(remotes[i]?.status?.prs?.[0]) })),
-        checks: checksFor(t, repos),
-        sessions: { count: ss.length, active: ss.filter(s => s.active).length, waiting: isDone(t) ? 0 : ss.filter(needsYou).length,
-          lastAt: ss[0]?.lastAt ?? null, title: ss[0]?.title ?? null, build: lastBuild(ss) },
-      };
-    }));
-    return { n, sprints: sprints(), title: sprint.title, readme: sprint.readme, tickets, scannedAt: scanCache.at, bitbucket: bitbucketConfigured() };
-  }
-
-  if (path === '/api/questions')
-    return groupByPerson(sprint.tickets.flatMap(t => (t.plan?.questions ?? []).map((qq, index) => ({ key: t.key, title: t.plan.title || t.title, index, ...qq }))));
-
-
-  // Small, polled every ~20 s: drives the header badge and notifications.
-  if (path === '/api/attention') {
-    const byKey = sessionsByKey(sprint);
-    return sprint.tickets.filter(t => !isDone(t)).flatMap(t => (byKey.get(num(t.key)) ?? []).map(s => ({
-      key: t.key, id: s.id, title: clip(s.title || s.firstPrompt?.split('\n')[0] || s.id, 80), state: s.state,
-      pendingTool: s.pendingTool, lastBuild: s.lastBuild, lastAt: s.lastAt,
-    })));
-  }
-
-  if (path === '/api/standup') {
-    const day = /^\d{4}-\d{2}-\d{2}$/.test(q.get('since') ?? '') ? q.get('since') : lastWorkday().toLocaleDateString('sv-SE');
-    const since = new Date(`${day}T00:00:00`); // local midnight
-    const iso = since.toISOString();
-    const byKey = sessionsByKey(sprint);
-    const withPlan = sprint.tickets.filter(t => t.md);
-    const plansThen = new Map((await filesAt(HQ, withPlan.map(t => t.planPath), iso)).map((md, i) => [withPlan[i], md]));
-    const tickets = await Promise.all(sprint.tickets.map(async t => {
-      const repos = await ticketRepos(t), before = plansThen.get(t) ?? null;
-      // A branch whose tip is older than the day has nothing since: no git process for it.
-      const commits = (await Promise.all(repos.filter(r => r.state.ref && !(Date.parse(r.state.lastCommit?.date) < since)).map(async r =>
-        ({ repo: r.name, subjects: await commitsSince(r.path, r.state.ref, r.state.baseRef, iso).catch(() => []) }))))
-        .filter(c => c.subjects.length);
-      const ss = (byKey.get(num(t.key)) ?? []).filter(s => s.lastAt >= iso);
-      return {
-        key: t.key, title: t.plan?.title || t.title, status: t.plan?.status ?? t.status,
-        statusBefore: before == null ? null : parsePlan(before).status,
-        commits, answered: (t.plan?.questions ?? []).filter(x => answeredSince(x, day)).map(x => x.text),
-        sessions: ss.map(s => ({ title: s.title, state: s.state })), build: lastBuild(ss),
-      };
-    }));
-    const people = groupByPerson(sprint.tickets.flatMap(t => (t.plan?.questions ?? []).map(x => ({ ...x, key: t.key }))))
-      .filter(g => g.person !== 'Unassigned' && /^\p{Lu}/u.test(g.person))
-      .map(g => { const open = g.questions.filter(x => x.open); return { person: g.person, open: open.length, keys: [...new Set(open.map(x => x.key))] }; });
-    return { since: day, markdown: standupMarkdown({ sprint: sprint.title.split(/\s+—\s+/)[0], since, tickets, people }) };
-  }
-
-  if (path === '/api/sessions') return { sessions: allSessions(sprint), since: new Date(sprintSince(sprint)).toISOString() };
-
-  // Claude usage of the sprint, per day, ticket and session (tokens from the transcripts, subagents included).
-  if (path === '/api/usage') {
-    const sessions = allSessions(sprint).filter(s => s.tokens.total);
-    const of = list => sumUsage(list.map(s => s.usage));
-    return {
-      since: sprintDay(sprint), usage: of(sessions),
-      tickets: sprint.tickets.map(t => {
-        const list = sessions.filter(s => s.keys.some(k => k.key === t.key));
-        return { key: t.key, title: t.plan?.title || t.title, done: isDone(t), sessions: list.length, usage: of(list) };
-      }),
-      other: (list => ({ sessions: list.length, usage: of(list) }))(sessions.filter(s => !s.keys.some(k => k.onBoard))),
-      sessions: sessions.map(s => ({ id: s.id, title: s.title, firstPrompt: s.firstPrompt, keys: s.keys, cwd: s.cwd, lastAt: s.lastAt, state: s.state, usage: s.usage })),
-    };
-  }
-
-  if (path === '/api/addticket') return { cli: await which(CLAUDE), hq: HQ, tracker: trackerName(), ...addTicketPlan(sprint, Object.fromEntries(q)) };
-
-  if (path === '/api/prs') return prList(sprint);
-  if (path === '/api/prs/review') {
-    const name = reviewName(q.get('repo'), q.get('id'));
-    const review = loadReview(name);
-    if (!review) return { error: `No review of ${name} yet.` };
-    return { meta: { ...readJsonOr(join(REVIEWS, `${name}.meta.json`)), reviewedAt: review.reviewedAt }, review, job: reviewJobs.get(name) ?? null };
-  }
-
-  // Ctrl+K palette: everything you can jump to, without touching git.
-  if (path === '/api/palette') return {
-    n, title: sprint.title,
-    tickets: sprint.tickets.map(t => ({ key: t.key, title: t.plan?.title || t.title, status: t.plan?.status ?? t.status })),
-    questions: sprint.tickets.flatMap(t => (t.plan?.questions ?? []).map((x, index) => ({ key: t.key, index, open: x.open, text: x.text.slice(0, 160), who: x.who }))).filter(x => x.open),
-    repos: repoList().map(r => r.label),
-  };
-
-  if (path === '/api/review') {
-    const JW = { SUCCESS: 'passed', FAILURE: 'failed', UNSTABLE: 'unstable', ABORTED: 'aborted', RUNNING: 'running',
-      SUCCESSFUL: 'passed', FAILED: 'failed', STOPPED: 'stopped', INPROGRESS: 'running' };
-    const tickets = await Promise.all(sprint.tickets.map(async t => {
-      const repos = await ticketRepos(t);
-      const remotes = await withRemotes(repos, true);
-      return {
-        key: t.key, title: t.plan?.title || t.title, typeSp: t.typeSp, status: t.plan?.status ?? t.status,
-        goal: (sections(t.md ?? '').goal ?? '').trim().split(/\r?\n\s*\r?\n/)[0] ?? '',
-        openQuestions: t.plan?.questions.filter(x => x.open).length ?? 0,
-        repos: await Promise.all(repos.map(async (r, i) => {
-          const rm = remotes[i], p = rm?.status?.prs?.[0], last = rm?.jenkins?.last, b = rm?.status?.builds?.[0];
-          const ci = last?.number ? { label: `#${last.number}`, state: JW[last.state] ?? last.state, url: last.url }
-            : b ? { label: `${String(b.name || 'build').split('/').pop()}${b.on === 'merge' ? ' (after merge)' : ''}`, state: JW[b.state] ?? b.state, url: b.url } : null;
-          return {
-            name: r.name, stage: r.state.stage, ci,
-            pr: p ? { id: p.id, title: p.title, state: p.state, url: p.url } : null,
-            commits: r.state.ref ? await commitsSince(r.path, r.state.ref, r.state.baseRef, '1970-01-02T00:00:00Z').catch(() => []) : [],
-          };
-        })),
-      };
-    }));
-    const [name, dates] = sprint.title.split(/\s+—\s+/);
-    return { markdown: reviewMarkdown({ sprint: name, dates, tickets }) };
-  }
-
-  // PR review state of open tickets, polled for notifications (Bitbucket answers come from the 5-min cache).
-  if (path === '/api/prwatch') {
-    const out = [];
-    for (const t of sprint.tickets.filter(x => !isDone(x))) {
-      const repos = await ticketRepos(t);
-      const remotes = await withRemotes(repos, false);
-      remotes.forEach((rm, i) => {
-        const p = rm?.status?.prs?.[0];
-        if (p) out.push({ key: t.key, repo: repos[i].name, id: p.id, url: p.url, state: p.state, comments: p.comments,
-          changesRequested: p.changesRequested.length, approvals: p.approvals.length });
-      });
-    }
-    return out;
-  }
-
-
-  if (path === '/api/repos') {
-    const { known, map } = await scans(sprint.tickets.flatMap(t => t.plan?.repos ?? []));
-    const sprintKeys = sprint.tickets.map(t => num(t.key));
-    const planned = new Map(); // normPath -> [ticket keys]
-    for (const t of sprint.tickets) for (const r of t.plan?.repos ?? []) if (r.path) {
-      const k = normPath(r.path);
-      planned.set(k, [...(planned.get(k) ?? []), t.key]);
-    }
-    const seen = new Set();
-    const rows = [];
-    for (const r of known) {
-      const s = await map.get(normPath(r.path)).scan;
-      if (s.commonDir && seen.has(s.commonDir)) continue; // 2nd clone that is a worktree of an earlier row
-      if (s.commonDir) seen.add(s.commonDir);
-      const tickets = new Set(planned.get(normPath(r.path)) ?? []);
-      for (const k of sprintKeys) if (ticketBranches(s, k).length) tickets.add(fullKey(k));
-      const [main, ...wts] = s.worktreeList ?? [];
-      rows.push({
-        name: r.label, path: r.path, listed: !r.discovered, error: s.error ?? null, baseRef: s.baseRef ?? null,
-        head: main ? (main.branch ?? 'detached') : null,
-        mainDirty: main ? await dirty(main.path) : null,
-        tickets: [...tickets],
-        worktrees: await Promise.all(wts.map(async w => {
-          const key = new RegExp(`${projectKey()}-(\\d+)`, 'i').exec(`${w.branch ?? ''} ${w.path}`)?.[1] ?? null;
-          // Detached worktrees are agent scratch copies (Codex, Claude); skipping their status saves seconds.
-          return { ...w, key, inSprint: !!key && sprintKeys.includes(key), dirty: w.prunable || w.detached ? null : await dirty(w.path) };
-        })),
-      });
-    }
-    return { rows, scannedAt: scanCache.at };
-  }
-
-  if (path === '/api/tracker/drift') {
-    if (!trackerConfigured()) return { configured: false, name: trackerName() };
-    try {
-      const g = await tracker().activeSprint(projectKey());
-      return { configured: true, name: trackerName(), sprint: g.sprint, browse: tracker().browseUrl(''),
-        drift: driftOf(sprint.tickets.map(x => ({ key: x.key, title: x.plan?.title || x.title, status: x.status })), g, trackerName()) };
-    } catch (e) { return { configured: true, name: trackerName(), error: e.message }; }
-  }
-
-  const t = sprint.tickets.find(x => x.key === fullKey(q.get('key')));
-  if (!t) return { error: 'ticket not on this sprint board' };
-
-  if (path === '/api/ticket') {
-    const repos = await ticketRepos(t);
-    const remotes = await withRemotes(repos, true);
-    return {
-      n, key: t.key, title: t.plan?.title || t.title, readmeStatus: t.status, plan: t.plan, md: t.md, planPath: t.planPath,
-      done: isDone(t), release: t.release, releasePath: t.releasePath, testPlan: t.testPlan, testPlanPath: t.testPlanPath,
-      repos: repos.map((r, i) => ({ ...publicRepo(r), remote: remotes[i], jobs: repoJobsOf(basename(r.path), r.state.baseRef?.replace(/^origin\//, '')) })), bitbucket: bitbucketConfigured(), jenkins: jenkinsConfigured(), checks: checksFor(t, repos), sessions: sessionsByKey(sprint).get(num(t.key)) ?? [], scannedAt: scanCache.at,
-    };
-  }
-  if (path === '/api/history') {
-    if (!t.md) return { error: 'no plan file' };
-    try { return { planPath: t.planPath, ...(await fileHistory(HQ, t.planPath)) }; } catch (e) { return { error: `HQ git history unavailable: ${e.message}` }; }
-  }
-  if (path === '/api/diff') {
-    const r = (await ticketRepos(t))[Number(q.get('repo'))];
-    if (!r) return { error: 'unknown repo index' };
-    return { repo: r.name, state: r.state, ...(await repoDiff(r.scan, r.state)) };
-  }
-  if (path === '/api/session') {
-    const [cli, folders, repos] = await Promise.all([which(CLAUDE), sessionFolders(t), ticketRepos(t)]);
-    const [jf, pc] = await Promise.all([jenkinsFailures(repos), openPrComments(repos)]);
-    const presets = sessionPresets(t, repos, lastBuild(sessionsByKey(sprint).get(num(t.key)) ?? []), jf, pc);
-    return { cli, hq: HQ, folders, presets, prompt: presets[0].prompt };
-  }
-  if (path === '/api/cleanup') return { items: await cleanupItems(t, sprint) };
-  if (path === '/api/tracker/ticket') {
-    if (!trackerConfigured()) return { configured: false, name: trackerName() };
-    try {
-      const tr = tracker();
-      const [i, comments, choices] = await Promise.all([tr.issue(t.key), tr.comments(t.key), tr.statusChoices(t.key)]);
-      const posted = kind => comments.filter(c => c.text.includes(kind)).map(c => c.createdAt).sort().at(-1) ?? null;
-      return { configured: true, name: tr.name, url: tr.browseUrl(t.key), ...i, choices,
-        posted: { release: posted('RELEASE INFO:'), tests: posted('Test results (HQ)') } };
-    } catch (e) { return { configured: true, name: trackerName(), error: e.message }; }
-  }
-  if (path === '/api/timeline') return { events: await timeline(t, sprint) };
-  if (path === '/api/jenkins') {
-    const repos = await ticketRepos(t);
-    const r = repos[Number(q.get('repo'))];
-    if (!r) return { error: 'unknown repo index' };
-    const last = (await remoteOf(r.state, true, basename(r.path)))?.jenkins?.last ?? null;
-    return { last, failure: last?.url && isFailed(last.state) ? await buildFailure(last.url) : null };
-  }
-  if (path === '/api/worktree') {
-    const { r, plan } = await worktreeFor(t, q.get('repo'));
-    return { repo: r.name, path: plan.path, command: `git -C "${r.path}" ${plan.args.map(a => (/\s/.test(a) ? `"${a}"` : a)).join(' ')}` };
-  }
-  return null;
-}
 
 // --- ticket timeline --------------------------------------------------------
 const BUILD_WORD = { SUCCESS: 'passed', FAILURE: 'failed', UNSTABLE: 'unstable', ABORTED: 'aborted', RUNNING: 'running',
@@ -1010,209 +744,6 @@ async function setup(b) {
   return { ...await settingsView(), seeded };
 }
 
-async function settingsAction(path, b) {
-  if (path === '/api/settings') {
-    const s = saveSettings(b);
-    await applyServices(s);
-    return settingsView(s);
-  }
-  if (path === '/api/settings/secret') {
-    await secrets.set(String(b.name ?? ''), b.value ?? '');
-    await applyServices();
-    return settingsView();
-  }
-  if (path === '/api/settings/import') {
-    const moved = await secrets.importFromEnvironment();
-    const fields = { bitbucket: { user: ENV_FALLBACK.BITBUCKET_USER }, jenkins: { user: ENV_FALLBACK.JENKINS_USER, url: ENV_FALLBACK.JENKINS_URL } };
-    const s = loadSettings();
-    const patch = Object.fromEntries(Object.entries(fields).map(([id, f]) => [id, Object.fromEntries(Object.entries(f).filter(([k, v]) => v && !s.workspaces[id]?.[k]))]));
-    const saved = saveSettings({ workspaces: patch });
-    for (const n of ['BITBUCKET_USER', 'JENKINS_USER', 'JENKINS_URL']) removeUserEnv(n);
-    await applyServices(saved);
-    return { ...await settingsView(saved), moved };
-  }
-  if (path === '/api/settings/test') return testService(String(b.feature ?? ''));
-  if (path === '/api/settings/setup') return setup(b);
-  throw httpError(404, 'Not found.');
-}
-
-async function action(path, b) {
-  if (path === '/api/refresh') { scanCache = { at: 0, map: null, dirty: new Map() }; clearBitbucketCache(); clearJenkinsCache(); tracker()?.clearCache(); return { ok: true }; }
-
-  if (path === '/api/fetch') {
-    if (fetchJob && !fetchJob.finishedAt) throw httpError(409, 'A fetch is already running.');
-    return startFetch(false);
-  }
-
-  if (path === '/api/hq/commit') {
-    const message = String(b.message ?? '').trim();
-    if (!message) throw httpError(400, 'Commit message is empty.');
-    return { hash: await commitPlans(HQ, Array.isArray(b.files) ? b.files.map(String) : [], message) };
-  }
-
-  if (path === '/api/newsprint') {
-    const { n } = sprintPlan(b);
-    await launchClaude(HQ, b.prompt, `Sprint ${n} planning`, 'plan');
-    return { ok: true };
-  }
-
-  const n = Number(b.sprint) || sprints()[0];
-  const sprint = loadSprint(n);
-
-  // Resume any session of this sprint (Sessions page) — same rules as the ticket's Sessions tab.
-  if (path === '/api/sessions/resume') {
-    const id = String(b.id ?? '');
-    if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError(400, 'Not a session id.');
-    const s = allSessions(sprint).find(x => x.id === id);
-    if (!s) throw httpError(409, 'Session not found (any more) — reload.');
-    if (s.state === 'working') throw httpError(409, 'That session is working right now — resume it once it is waiting.');
-    if (!s.cwd || !existsSync(s.cwd)) throw httpError(409, `Its folder is gone: ${s.cwd}`);
-    await openTerminal(s.cwd, `${s.keys[0]?.key ?? 'Claude'} (resumed)`, ['-Resume', id]);
-    return { ok: true, cwd: s.cwd };
-  }
-
-  if (path === '/api/addticket') {
-    const plan = addTicketPlan(sprint, b);
-    if (!plan.keys.length) throw httpError(400, `Name at least one ticket (e.g. ${projectKey()}-123).`);
-    if (String(b.prompt ?? '').includes(plan.placeholder)) throw httpError(400, `The prompt still says ${plan.placeholder} — put the ticket keys in.`);
-    await launchClaude(HQ, b.prompt, `${plan.keys[0]} (add to sprint ${n})`, 'plan');
-    return { ok: true };
-  }
-
-  // Two interactive Claude sessions (ponytail-review, code-review) in a detached worktree at the PR head.
-  if (path === '/api/prs/review') {
-    const repo = String(b.repo ?? ''), name = reviewName(repo, b.id);
-    const clone = (await bitbucketClones()).find(c => c.folder === repo);
-    if (!clone) throw httpError(400, `${repo} is not a Bitbucket clone in ${ROOT}.`);
-    const pr = (await openPrs(clone.bb)).find(p => String(p.id) === String(b.id));
-    if (!pr) throw httpError(409, `${name} is not open (any more) — reload.`);
-    const repoPath = join(ROOT, repo), wt = join(ROOT, '_worktrees', `review-${name}`), head = `origin/${pr.source}`;
-    await git(repoPath, ['fetch', '--quiet', 'origin', `+refs/heads/${pr.source}:refs/remotes/${head}`, `+refs/heads/${pr.destination}:refs/remotes/origin/${pr.destination}`],
-      { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, timeout: 180_000 });
-    await (existsSync(wt) ? git(wt, ['checkout', '--quiet', '--detach', head]) : git(repoPath, ['worktree', 'add', '--quiet', '--detach', wt, head]));
-    const commit = (await git(repoPath, ['rev-parse', head])).trim();
-    for (const f of [reviewFile(name), ...REVIEW_KINDS.map(k => reviewFile(name, k))]) rmSync(f, { force: true });
-    writeFileSync(join(REVIEWS, `${name}.meta.json`), JSON.stringify({ repo, id: pr.id, title: pr.title, url: pr.url, author: pr.author.name,
-      source: pr.source, destination: pr.destination, commit, rules: REVIEW_KINDS.join(' + ') }, null, 2));
-    const about = `Bitbucket PR #${pr.id} of ${repo} (${pr.source} -> ${pr.destination}, ${pr.url}). This folder is a detached checkout of the PR head; the change is git diff origin/${pr.destination}...HEAD. Read-only review: change no code and post nothing to Bitbucket.`;
-    const save = kind => `When the review is done, save it for Sprint HQ as UTF-8 JSON in ${reviewFile(name, kind)}, the only file you write. It is one JSON object (standard JSON, double quotes) with summary (the verdict in one or two sentences) and findings: an array, empty when nothing is wrong, of objects with file (repo-relative path), line (integer line in the new file, or null), severity (blocker, major or minor), category (one word: bug, security, tests, lean ...), issue (what is wrong, with the concrete case), suggested_fix and detected_pattern (a short-slug).`;
-    await launchClaude(wt, `/ponytail-review ${about} ${save('ponytail-review')} Severity: Must fix = blocker, Should fix = major, Nice to have = minor.`, `${name} ponytail-review`);
-    await launchClaude(wt, `Use the code-review skill to review ${about} ${save('code-review')} Severity: important = major (blocker if it breaks production, loses data or opens a security hole), pre_existing and nit = minor.`, `${name} code-review`);
-    return { ok: true, folder: wt };
-  }
-
-  // Approve / request changes / decline as the token's user; the user confirmed it in the dialog.
-  if (path === '/api/prs/decide') {
-    const repo = String(b.repo ?? ''), id = Number(b.id), decision = String(b.decision ?? '');
-    if (!PR_DECISIONS.includes(decision) || !(id > 0) || !Number.isInteger(id)) throw httpError(400, 'Needs repo, id and a decision: approve, request-changes or decline.');
-    const clone = (await bitbucketClones()).find(c => c.folder === repo);
-    if (!clone) throw httpError(400, `${repo} is not a Bitbucket clone in ${ROOT}.`);
-    await decidePr(clone.bb, id, decision).catch(e => { throw httpError(502, e.message); });
-    return { ok: true };
-  }
-
-  // Post a saved review as one PR comment; the user confirmed it in the dialog.
-  if (path === '/api/prs/post') {
-    const name = reviewName(String(b.repo ?? ''), b.id);
-    const review = loadReview(name);
-    if (!review) throw httpError(409, `No review of ${name} to post.`);
-    // review-pr.ps1 -Post reads <name>.json: give it the merged findings of the review sessions.
-    if (REVIEW_KINDS.some(k => existsSync(reviewFile(name, k)))) writeFileSync(reviewFile(name), JSON.stringify({ summary: review.summary, findings: review.findings }, null, 2));
-    const run = await (await runReviewScript(String(b.repo), b.id, ['-Post', '-Yes'])).done;
-    if (!run.ok) throw httpError(502, run.output.trim().split('\n').slice(-2).join(' ') || 'Posting failed.');
-    return { ok: true, url: /Posted: (\S+)/.exec(run.output)?.[1] ?? null };
-  }
-
-  const t = sprint.tickets.find(x => x.key === fullKey(b.key));
-  if (!t) throw httpError(400, 'Ticket not on this sprint board.');
-
-  if (path === '/api/jenkins/run') {
-    const kind = String(b.kind ?? '');
-    if (!['artifact', 'deploy'].includes(kind)) throw httpError(400, 'kind must be artifact or deploy.');
-    const r = (await ticketRepos(t))[Number(b.repo)];
-    if (!r) throw httpError(400, 'Unknown repo.');
-    const base = r.state.baseRef?.replace(/^origin\//, '');
-    if (!base) throw httpError(409, `${r.name} has no origin base branch — fetch first.`);
-    return { ...await runJob(basename(r.path), kind, base), repo: r.name, branch: base };
-  }
-
-  if (path === '/api/tracker/comment') {
-    if (!trackerConfigured()) throw httpError(409, 'The issue tracker is not set up: Settings > Services > Issue tracker.');
-    const text = String(b.text ?? '').trim();
-    if (!text || text.length > 20_000) throw httpError(400, 'Comment must be 1–20000 characters.');
-    await tracker().addComment(t.key, text);
-    return { ok: true, url: tracker().browseUrl(t.key) };
-  }
-  if (path === '/api/tracker/transition') {
-    if (!trackerConfigured()) throw httpError(409, 'The issue tracker is not set up: Settings > Services > Issue tracker.');
-    const to = (await tracker().statusChoices(t.key)).find(c => c.id === String(b.toStatusId ?? ''));
-    if (!to) throw httpError(400, 'Not a transition the workflow offers for this ticket now.');
-    await tracker().transition(t.key, to.id);
-    return { ok: true, status: to.name };
-  }
-  const readmePath = join(HQ, `sprint-${n}`, 'README.md');
-  const planPath = join(HQ, t.planPath);
-
-  if (path === '/api/ticket/status') {
-    if (!STATUSES.includes(b.status)) throw httpError(400, `Status must be one of: ${STATUSES.join(', ')}.`);
-    // Compute both edits before writing either, so a conflict leaves both files untouched.
-    const plan = t.md ? setPlanStatus(t.md, b.status, b.expect) : null;
-    const readme = setReadmeStatus(sprint.readme, t.key, b.status, b.note);
-    if (plan) writeFileSync(planPath, plan);
-    writeFileSync(readmePath, readme);
-    return { ok: true };
-  }
-
-  if (path === '/api/ticket/answer') {
-    if (!t.md) throw httpError(400, 'No plan file.');
-    if (String(b.answer ?? '').length > 4000) throw httpError(400, 'Answer is too long (4000 characters max).');
-    writeFileSync(planPath, answerQuestion(t.md, Number(b.index), b.expect, b.answer, today()));
-    return { ok: true };
-  }
-
-  if (path === '/api/session') {
-    const folder = (await sessionFolders(t))[Number(b.folder)];
-    if (!folder) throw httpError(400, 'Unknown folder.');
-    await launchClaude(folder.path, b.prompt, t.key);
-    return { ok: true, folder: folder.path };
-  }
-
-  // Remove merged worktrees (+ local branches identical to origin). Re-planned here, never trusted from the page.
-  if (path === '/api/cleanup') {
-    const want = new Set((Array.isArray(b.repos) ? b.repos : []).map(Number));
-    const results = [];
-    for (const it of (await cleanupItems(t, sprint)).filter(i => want.has(i.idx))) {
-      if (!it.ok) { results.push({ repo: it.repo, ok: false, error: it.reason }); continue; }
-      try {
-        for (const step of it.steps) await git(it.path, step);
-        results.push({ repo: it.repo, ok: true, keptBranch: it.keepBranch });
-      } catch (e) { results.push({ repo: it.repo, ok: false, error: e.message.split('\n')[0] }); }
-    }
-    scanCache = { at: 0, map: null, dirty: new Map() };
-    return { results };
-  }
-
-  // Resume one of this ticket's sessions (`claude --resume <id>`) in its own folder.
-  if (path === '/api/session/resume') {
-    const id = String(b.id ?? '');
-    if (!/^[0-9a-f-]{36}$/i.test(id)) throw httpError(400, 'Not a session id.');
-    const s = (sessionsByKey(sprint).get(num(t.key)) ?? []).find(x => x.id === id);
-    if (!s) throw httpError(409, 'That session is not linked to this ticket (any more) — reload.');
-    if (s.state === 'working') throw httpError(409, 'That session is working right now — resume it once it is waiting.');
-    if (!s.cwd || !existsSync(s.cwd)) throw httpError(409, `Its folder is gone: ${s.cwd}`);
-    await openTerminal(s.cwd, `${t.key} (resumed)`, ['-Resume', id]);
-    return { ok: true, cwd: s.cwd };
-  }
-
-  if (path === '/api/worktree') {
-    const { r, plan } = await worktreeFor(t, b.repo);
-    await git(r.path, plan.args);
-    scanCache = { at: 0, map: null, dirty: new Map() };
-    return { ok: true, path: plan.path };
-  }
-  return null;
-}
-
 /** POSTs must come from this page: JSON + custom header (forces a CORS preflight we never answer) + same Origin. */
 function sameOrigin(req) {
   const origin = req.headers.origin;
@@ -1281,11 +812,102 @@ function assetFile(pathname) {
   return file.startsWith(PUBLIC + sep) && existsSync(file) ? file : null;
 }
 
+// --- routes ----------------------------------------------------------------
+const app = {
+  CACHE_MS,
+  CLAUDE,
+  ENV_FALLBACK,
+  HQ,
+  REVIEWS,
+  REVIEW_KINDS,
+  addTicketPlan,
+  allSessions,
+  applyServices,
+  bitbucketClones,
+  checksFor,
+  ciState,
+  cleanupItems,
+  clip,
+  dirty,
+  eventStats,
+  fetchEvery,
+  fetchJob: () => fetchJob,
+  httpError,
+  isDone,
+  jenkinsFailures,
+  lastBuild,
+  launchClaude,
+  listeners,
+  loadReview,
+  needsYou,
+  num,
+  openPrComments,
+  openTerminal,
+  prList,
+  publicRepo,
+  readJsonOr,
+  remoteOf,
+  repoList,
+  resetScans: () => { scanCache = { at: 0, map: null, dirty: new Map() }; },
+  reviewFile,
+  reviewJobs,
+  reviewName,
+  root: () => ROOT,
+  runReviewScript,
+  scanAt: () => scanCache.at,
+  scanSize: () => scanCache.map?.size,
+  scans,
+  secrets,
+  sessionFolders,
+  sessionPresets,
+  sessionsByKey,
+  settingsView,
+  setup,
+  sprintDay,
+  sprintPlan,
+  sprintSince,
+  sprints,
+  startFetch,
+  testService,
+  ticketRepos,
+  timeline,
+  today,
+  trackerSprints,
+  watchStats,
+  which,
+  withRemotes,
+  worktreeFor,
+};
+const router = createRouter(ROUTE_GROUPS.flatMap(group => group(app)));
+
+/** Builds the handler context for the route's scope: the sprint from ?sprint= / body.sprint, the ticket from key. */
+async function resolveRoute(route, input, method) {
+  const get = method === 'GET';
+  const base = get ? { q: input } : { b: input };
+  if (route.scope === 'none') return route.handler(base);
+  const n = Number(get ? input.get('sprint') : input.sprint) || sprints()[0];
+  if (get && !n) return route.noSprint ? route.noSprint() : { error: 'no sprint-<N> folder in ' + HQ };
+  const sprint = loadSprint(n);
+  if (route.scope === 'sprint') return route.handler({ ...base, n, sprint });
+  const t = sprint.tickets.find(x => x.key === fullKey(get ? input.get('key') : input.key));
+  if (!t) {
+    if (get) return { error: 'ticket not on this sprint board' };
+    throw httpError(400, 'Ticket not on this sprint board.');
+  }
+  return route.handler({ ...base, n, sprint, t, readmePath: join(HQ, `sprint-${n}`, 'README.md'), planPath: join(HQ, t.planPath) });
+}
+
+/** GET through the route table, for workspace summaries; null when no route matches. */
+const apiGet = (path, params = {}) => {
+  const hit = router.match('GET', path);
+  return hit ? resolveRoute(hit.route, new URLSearchParams(params), 'GET') : null;
+};
+
 /** What workspace routes and summaries get from the server. */
 const workspaceCtx = (req, res) => ({
   root: HQ, app: APP, settings: loadSettings(), get env() { return this.settings.env; },
   json: (r, status, body) => r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)),
-  readBody: () => readJson(req), api: (path, params = {}) => api(path, new URLSearchParams(params)),
+  readBody: () => readJson(req), api: apiGet,
   changed: kind => changed(kind, 0), httpError, req, res, launchClaude,
 });
 
@@ -1297,12 +919,13 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'POST') {
       if (!sameOrigin(req)) { json(403, { error: 'Cross-site request refused.' }); return; }
-      if (url.pathname.startsWith('/api/settings')) { json(200, await settingsAction(url.pathname, await readJson(req))); return; }
       const ws = await dispatchWorkspace(req, res, url.pathname, workspaceCtx(req, res));
       if (ws === false) { json(404, { error: 'Not found.' }); return; }
       if (ws) return;
+      const hit = router.match('POST', url.pathname);
+      if (!hit) { json(404, { error: 'Not found.' }); return; }
       sprintCache.clear(); // a write must see the plans as they are on disk, and so must the reads right after it
-      const result = await action(url.pathname, await readJson(req)).finally(() => sprintCache.clear());
+      const result = await resolveRoute(hit.route, await readJson(req), 'POST').finally(() => sprintCache.clear());
       if (result === null) { res.writeHead(404).end(); return; }
       json(200, result);
       return;
@@ -1314,8 +937,6 @@ http.createServer(async (req, res) => {
       req.on('close', () => listeners.delete(res));
       return;
     }
-    if (url.pathname === '/api/settings') { json(200, await settingsView()); return; }
-    if (url.pathname === '/api/settings/repos') { json(200, { repos: repoList().map(r => ({ folder: basename(r.path), label: r.label, path: r.path })), root: ROOT }); return; }
     if (url.pathname === '/api/today') { json(200, await todayFor(workspaceCtx(req, res))); return; }
     const ws = await dispatchWorkspace(req, res, url.pathname, workspaceCtx(req, res));
     if (ws === false) { json(404, { error: 'Not found.' }); return; }
@@ -1328,7 +949,8 @@ http.createServer(async (req, res) => {
       else res.writeHead(200, { 'content-type': `${type}; charset=utf-8` }).end(read(join(APP, file)));
       return;
     }
-    const body = url.pathname.startsWith('/api/') ? await api(url.pathname, url.searchParams) : null;
+    const hit = url.pathname.startsWith('/api/') ? router.match('GET', url.pathname) : null;
+    const body = hit ? await resolveRoute(hit.route, url.searchParams, 'GET') : null;
     if (body === null) { res.writeHead(404).end(); return; }
     res.writeHead(body.error ? 400 : 200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   } catch (e) {

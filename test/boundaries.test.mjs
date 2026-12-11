@@ -1,0 +1,64 @@
+// Import rules from docs/architecture.md; add to SHARED only on purpose.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, dirname, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const rel = p => relative(ROOT, p).replace(/\\/g, '/');
+const SKIP = new Set(['node_modules', '.git', 'workspace', 'test', 'workspace-template']);
+
+const sourceFiles = dir => readdirSync(dir).flatMap(f => {
+  const p = join(dir, f);
+  if (statSync(p).isDirectory()) return SKIP.has(f) ? [] : sourceFiles(p);
+  return /\.(mjs|cjs|js)$/.test(f) && f !== 'marked.js' ? [p] : [];
+});
+
+const importsOf = file => [...readFileSync(file, 'utf8').matchAll(/(?:^|\n)\s*import\s[^'"]*?['"]([^'"]+)['"]|require\(\s*['"]([^'"]+)['"]\s*\)|import\(\s*['"]([^'"]+)['"]\s*\)/g)]
+  .map(m => m[1] ?? m[2] ?? m[3])
+  .map(spec => (spec.startsWith('.') ? rel(resolve(dirname(file), spec)) : spec));
+
+const graph = Object.fromEntries(sourceFiles(ROOT).map(f => [rel(f), importsOf(f)]));
+const files = prefix => Object.keys(graph).filter(f => f.startsWith(prefix));
+
+const SHARED = ['public/shell/features.js', 'public/ws/notes/model.js', 'public/ws/notes/core/scheduler.js'];
+const PURE = ['lib/parse.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/http/router.mjs'];
+const IO = /^node:(fs|fs\/promises|child_process|http|https|net|os|worker_threads)$/;
+
+function violations(from, bad) {
+  return from.flatMap(f => graph[f].filter(i => bad(i, f)).map(i => `${f} → ${i}`));
+}
+
+test('the page (public/) imports nothing from the server', () => {
+  assert.deepEqual(violations(files('public/'), i => i === 'server.mjs' || i.startsWith('lib/') || i.startsWith('node:')), []);
+});
+
+test('server code uses only the listed shared browser modules', () => {
+  const server = [...files('lib/'), 'server.mjs'];
+  assert.deepEqual(violations(server, i => i.startsWith('public/') && !SHARED.includes(i)), []);
+});
+
+test('nothing imports server.mjs', () => {
+  assert.deepEqual(violations(Object.keys(graph), i => i === 'server.mjs'), []);
+});
+
+test('pure modules do no I/O and import only other pure modules', () => {
+  const allowed = new Set([...PURE, 'lib/project.mjs']);
+  assert.deepEqual(violations(PURE, i => IO.test(i) || (i.startsWith('lib/') && !allowed.has(i)) || i.startsWith('public/')), []);
+});
+
+test('route groups do not import each other, and nothing below them imports routes', () => {
+  assert.deepEqual(violations(files('lib/routes/').filter(f => f !== 'lib/routes/index.mjs'), i => i.startsWith('lib/routes/')), []);
+  assert.deepEqual(violations(files('lib/').filter(f => !f.startsWith('lib/routes/')), i => i.startsWith('lib/routes/')), []);
+});
+
+test('integration adapters do not import routes, workspaces or the router', () => {
+  const adapters = ['lib/tracker/jira.mjs', 'lib/jenkins.mjs', 'lib/bitbucket.mjs'];
+  assert.deepEqual(violations(adapters, i => /^lib\/(routes|ws|http)\//.test(i)), []);
+});
+
+test('the boundary check sees the code it guards', () => {
+  assert.ok(graph['server.mjs'].includes('lib/routes/index.mjs'));
+  assert.ok(files('lib/routes/').length >= 8 && files('public/').length > 20);
+});

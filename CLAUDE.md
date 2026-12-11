@@ -21,8 +21,10 @@ npm test           # node --test, ~2 minutes; must stay green
 ## Layout
 
 ```
-server.mjs                 HTTP server: GET /api/* reads (api()), POST writes (action(), settingsAction(), setup())
+server.mjs                 server state, caches and helpers; builds the `app` object and the router; resolveRoute()
 lib/                       server-side modules, plain functions; one concern per file
+  http/router.mjs          route table matching (method, path with :params, scope)
+  routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, settings, system)
   project.mjs              workspace path, project key, branch prefixes (set from settings at start and on save)
   settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
@@ -54,6 +56,13 @@ test/                      node:test files; fixtures/hq is a fake workspace
 - **A new issue tracker** is a new file in `lib/tracker/` exporting `create<Name>(config)` with the methods listed at
   the top of `lib/tracker/index.mjs`, registered in `TRACKERS`, plus a test against a fake server (see
   `test/tracker.test.mjs`). Nothing outside `lib/tracker/` may know which vendor is in use.
+- **Routes** live in `lib/routes/<group>.mjs`: `export default app => [{ method, path, scope, handler }]`. `scope` is
+  `none`, `sprint` (handler gets `{ q | b, n, sprint }`) or `ticket` (also `t`, and for POST `readmePath`, `planPath`).
+  GET handlers get the query as `q` (URLSearchParams) and answer `{ error }` for a 400; POST handlers get the body as
+  `b` and throw `httpError(status, message)`. Server helpers come from `app` (add new ones to the `app` object in
+  `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/`.
+- **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
+  (`parse`, `checks`, `edit`, `standup`, `review`, `http/router`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

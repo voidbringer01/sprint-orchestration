@@ -27,6 +27,13 @@ Thanks for helping. Bug reports, fixes, new tracker adapters and docs are all we
 - Never put real company names, hosts, ticket keys, repos, people, emails or tokens in code, fixtures, screenshots or
   commit messages. Use `DEMO-123`, `example.com` and made-up names.
 
+## Adding an API route
+
+Routes are grouped by area in `lib/routes/` (`sprint`, `planning`, `sessions`, `repos`, `prs`, `tracker`, `settings`,
+`system`). Add an entry `{ method, path, scope, handler }` to the group it belongs to, or a new group file registered in
+`lib/routes/index.mjs`. The conventions (scopes, what a handler receives, how it reports errors) are in
+[CLAUDE.md](CLAUDE.md#rules). Put the logic in a `lib/` module with its own test and keep the handler to a few lines.
+
 ## Adding an issue tracker
 
 Trackers plug in through `lib/tracker/index.mjs`:
