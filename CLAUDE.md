@@ -68,8 +68,8 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   not configured, its routes answer with `configured: false` and the page shows how to set it up.
 - **A new integration** (issue tracker, code host, CI) is a new file in `lib/tracker/`, `lib/code-host/` or `lib/ci/`
   exporting `create<Name>(config)` with the methods listed at the top of that folder's `index.mjs`, registered there,
-  plus a test against a fake server (see `test/tracker.test.mjs`). Code host and CI adapters must also pass the
-  conformance kit in `test/contracts/`. Only the folder's `index.mjs` imports an adapter, only
+  plus a test against a fake server (see `test/tracker.test.mjs`) that runs that kind's conformance kit in
+  `test/contracts/`. The steps, and how to add a new kind: `docs/adding-an-adapter.md`. Only the folder's `index.mjs` imports an adapter, only
   `lib/runtime/container.mjs` creates one, and nothing else may know which vendor is in use.
 - **Routes** live in `lib/routes/<group>.mjs`: `export default app => [{ method, path, scope, handler }]`. `scope` is
   `none`, `sprint` (handler gets `{ q | b, n, sprint }`) or `ticket` (also `t`, and for POST `readmePath`, `planPath`).

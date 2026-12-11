@@ -1,0 +1,50 @@
+// Conformance kit for the issue tracker port (lib/tracker/index.mjs). An adapter's test calls it with its fake server.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { TRACKER_PORT } from '../../lib/tracker/index.mjs';
+
+const CATEGORIES = ['todo', 'inprogress', 'done', null];
+const day = d => d === null || /^\d{4}-\d{2}-\d{2}$/.test(d);
+const issue = i => typeof i.key === 'string' && typeof i.summary === 'string' && typeof i.type === 'string'
+  && typeof i.subtask === 'boolean' && typeof i.status === 'string' && CATEGORIES.includes(i.category);
+
+/**
+ * create(auth) builds the adapter against the fake server (no auth = no credentials). The fake has an active sprint of
+ * `project` with issues assigned to me, the issue `key` with at least one transition and one comment, and no `missing`.
+ */
+export function trackerContract(name, { create, auth, project, key, missing }) {
+  test(`${name}: tracker port without credentials: not configured, no calls`, async () => {
+    const tr = create();
+    for (const m of TRACKER_PORT) assert.ok(m in tr, `missing ${m}`);
+    assert.equal(tr.configured(), false);
+    assert.equal((await tr.check()).ok, false);
+    await assert.rejects(tr.me(), e => e.status === 409, 'not set up is a 409 the page explains');
+    assert.equal(typeof tr.browseUrl(key), 'string');
+    assert.equal(tr.stats.requests, 0);
+  });
+
+  test(`${name}: tracker port with credentials: shapes the board drift, ticket page and planning rely on`, async () => {
+    const tr = create(auth);
+    assert.equal(tr.configured(), true);
+    assert.equal(typeof tr.name, 'string');
+    assert.equal(typeof tr.capabilities, 'object');
+    assert.equal(typeof (await tr.me()).name, 'string');
+    const sprints = await tr.sprints(project);
+    assert.ok(sprints.length && sprints.every(s => s.id != null && typeof s.name === 'string' && ['active', 'future', 'closed'].includes(s.state)
+      && day(s.start) && day(s.end) && s.issues.every(issue)));
+    const active = await tr.activeSprint(project);
+    assert.ok(active.sprint && typeof active.sprint.name === 'string' && day(active.sprint.start) && day(active.sprint.end));
+    assert.ok(active.issues.length && active.issues.every(issue));
+    assert.ok(issue(await tr.issue(key)));
+    await assert.rejects(tr.issue(missing), e => Number.isInteger(e.status));
+    const choices = await tr.statusChoices(key);
+    assert.ok(choices.length && choices.every(c => typeof c.id === 'string' && typeof c.name === 'string' && typeof c.action === 'string' && CATEGORIES.includes(c.category)));
+    await tr.transition(key, choices[0].id);
+    const comments = await tr.comments(key);
+    assert.ok(comments.length && comments.every(c => typeof c.text === 'string' && !Number.isNaN(Date.parse(c.createdAt))));
+    await tr.addComment(key, '**Test results (HQ)**\n- passed');
+    assert.equal(typeof (await tr.check()).ok, 'boolean');
+    assert.ok(tr.stats.requests > 0);
+    tr.clearCache();
+  });
+}

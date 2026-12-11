@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { createJira, markdownToWiki } from '../lib/tracker/jira.mjs';
 import { createTracker, driftOf } from '../lib/tracker/index.mjs';
+import { trackerContract } from './contracts/tracker.contract.mjs';
 
 let server, url, calls = [];
 const issue = (key, status, cat, subtask = false) => ({ key, fields: { summary: `S ${key}`, status: { name: status, statusCategory: { key: cat } }, issuetype: { name: subtask ? 'Sub-task' : 'Story', subtask } } });
@@ -35,6 +36,8 @@ before(async () => {
   url = `http://127.0.0.1:${server.address().port}`;
 });
 after(() => server.close());
+
+trackerContract('Jira', { create: (a = {}) => createJira({ url, ...a }), auth: { user: 'a@x', token: 't' }, project: 'PROJ', key: 'PROJ-1', missing: 'NOPE-1' });
 
 test('Jira: not configured without URL or token; Basic with an email, Bearer without', async () => {
   assert.equal(createJira({ url }).configured(), false);

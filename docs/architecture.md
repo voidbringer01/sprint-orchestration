@@ -261,7 +261,7 @@ Each step is one or a few PRs, behaviour unchanged, `npm test` green. Steps 1–
 | 5 | **API v1 + generated client.** `/api/v1` with schemas, `_routes`, client generator; move UI calls to the client page by page; then controller/view split. | No hand-written `/api/` URL in `ui/`; views unit-tested |
 | 6 | **Cache + job runner + error kinds** replace the hand-written caches and ad-hoc errors. | One cache module; every slow action is a job |
 | 7 | **Platform ports** (SecretStore, Terminal) with a file-based secret store fallback; run tests on macOS/Linux in CI. | `npm test` passes on all three OSes |
-| 8 | **First outside adapters** as reference contributions: GitHub (code host + Actions), Linear or GitLab tracker. | `docs/adding-an-adapter.md` walks through one of them |
+| 8 | **First outside adapters** as reference contributions: GitHub (code host + Actions), Linear or GitLab tracker. [adding-an-adapter.md](adding-an-adapter.md) is written (with the tracker kit); the adapters are not. | `docs/adding-an-adapter.md` walks through one of them |
 
 ## 8. What to revisit as it grows
 
