@@ -28,6 +28,7 @@ lib/                       server-side modules, plain functions; one concern per
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins and tracker clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE
+  observe.mjs              pure diff of two snapshots → events; services/observer.mjs takes the snapshots (events/state.json)
   project.mjs              workspace path, project key, branch prefixes (written only by the container)
   settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
@@ -75,7 +76,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `checks`, `edit`, `standup`, `review`, `prompts`, `keys`, `http/router`) do no I/O, route groups don't import each other.
+  (`parse`, `checks`, `edit`, `standup`, `review`, `prompts`, `keys`, `observe`, `http/router`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

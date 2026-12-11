@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import { createRemote } from '../lib/services/remote.mjs';
 import { createTrackerViews } from '../lib/services/tracker.mjs';
 import { sessionPresets } from '../lib/prompts.mjs';
+import { createObserver } from '../lib/services/observer.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 
@@ -75,4 +79,44 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
   assert.match(presets.release.prompt, /with the issue tracker MCP tools/);
   assert.doesNotMatch(Object.values(presets).map(p => p.prompt).join(' '), /Jenkins|Bitbucket|Jira/);
+});
+
+test('observer: the first look records nothing, later looks record what changed, a restart compares with the saved look', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-observer-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const logged = [];
+  const world = { session: 'working', comments: 1, tracker: 'In Progress', codeHostUp: true };
+  const sprint = { tickets: [{ key: 'DEMO-1', status: 'in progress' }, { key: 'DEMO-2', status: 'done' }] };
+  const make = () => createObserver({
+    events: { append: async ev => logged.push(ev) }, dir,
+    sprints: () => [57], loadSprint: () => sprint,
+    sessionsByKey: () => new Map([['1', [{ id: 's1', title: 'Fix the gateway', state: world.session, lastBuild: null }]], ['2', [{ id: 's2', title: 'old', state: 'waiting' }]]]),
+    ticketRepos: async tk => [repo(`feature/${tk.key}`)],
+    withRemotes: async () => [world.codeHostUp ? { status: { prs: [{ id: 5, url: 'https://git.example.com/pr/5', state: 'OPEN', comments: world.comments, changesRequested: [], approvals: [] }], builds: [] } } : null],
+    ciState: () => null,
+    trackerDrift: async () => ({ configured: true, name: 'Acme Tracker', drift: { status: [{ key: 'DEMO-1', tracker: world.tracker }] } }),
+    fetchJob: () => null,
+  });
+  const obs = make();
+  await obs.run({ remote: true });
+  assert.deepEqual(logged, [], 'baseline');
+  assert.ok(obs.remoteAt() > 0);
+
+  Object.assign(world, { session: 'waiting', comments: 3, tracker: 'In Review' });
+  await obs.run();
+  assert.deepEqual(logged.map(e => e.kind), ['session.waiting'], 'a local look does not ask the code host or tracker');
+  await obs.run({ remote: true });
+  assert.deepEqual(logged.map(e => e.kind), ['session.waiting', 'pr.commented', 'ticket.status']);
+  assert.equal(logged[2].text, 'Acme Tracker status: In Progress → In Review');
+
+  world.codeHostUp = false;
+  await obs.run({ remote: true });
+  world.codeHostUp = true;
+  await obs.run({ remote: true });
+  assert.equal(logged.length, 3, 'the code host not answering is not a change');
+
+  world.comments = 4;
+  await make().run({ remote: true });
+  assert.deepEqual(logged.slice(3).map(e => [e.kind, e.key]), [['pr.commented', 'DEMO-1']], 'after a restart: only what changed meanwhile');
+  assert.ok(!logged.some(e => e.key === 'DEMO-2'), 'done tickets are not watched');
 });

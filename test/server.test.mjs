@@ -74,7 +74,9 @@ test('answer a question', async () => {
 test('a dialog write goes into the event log once, and open pages get it; a refused write does not', async () => {
   const stream = await fetch(BASE + '/api/events');
   const reader = stream.body.getReader();
-  const logged = () => readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l));
+  // The observer may record session events meanwhile; only HQ's own writes are counted.
+  const logged = () => readdirSync(join(dir, 'events')).filter(f => f.endsWith('.jsonl'))
+    .flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l)).filter(e => e.kind.startsWith('hq.'));
   const before = logged().length;
   assert.equal((await post('/api/ticket/status', { key: '4123', status: 'shipped' })).status, 400);
   assert.equal(logged().length, before, 'a refused write is not logged');

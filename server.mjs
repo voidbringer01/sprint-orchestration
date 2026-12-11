@@ -28,6 +28,7 @@ import { isDone } from './lib/checks.mjs';
 import { createTicketViews } from './lib/services/ticket.mjs';
 import { createPrs, REVIEW_KINDS, readJsonOr } from './lib/services/prs.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
+import { createObserver } from './lib/services/observer.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
 import { parseKeys } from './lib/keys.mjs';
 
@@ -172,6 +173,7 @@ function fetchEvery(s = loadSettings()) {
 }
 let lastAutoFetch = Date.now();
 setInterval(() => {
+  if (Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true });
   const minutes = fetchEvery();
   if (!minutes || Date.now() - lastAutoFetch < minutes * 60_000) return;
   lastAutoFetch = Date.now();
@@ -243,6 +245,8 @@ function changed(kind, ms) {
   timers.set(kind, setTimeout(() => {
     timers.delete(kind);
     eventStats[kind] = Date.now();
+    if (kind === 'git') observer.run({ remote: true });
+    else if (kind === 'sessions' || kind === 'plans') observer.run();
     for (const res of listeners) res.write(`data: ${JSON.stringify({ kind })}\n\n`);
   }, ms));
 }
@@ -289,6 +293,9 @@ const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: 
 const prs = createPrs({ hq: HQ, root: () => ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, codeHost, ci,
   which, claude: CLAUDE, launchClaude, changed, httpError });
 const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigured, httpError });
+const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
+  trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
+servicesReady.then(() => observer.run({ remote: true }));
 
 const app = {
   CACHE_MS,

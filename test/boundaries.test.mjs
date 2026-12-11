@@ -23,7 +23,7 @@ const graph = Object.fromEntries(sourceFiles(ROOT).map(f => [rel(f), importsOf(f
 const files = prefix => Object.keys(graph).filter(f => f.startsWith(prefix));
 
 const SHARED = ['public/shell/features.js', 'public/ws/notes/model.js', 'public/ws/notes/core/scheduler.js'];
-const PURE = ['lib/parse.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/prompts.mjs', 'lib/keys.mjs', 'lib/http/router.mjs'];
+const PURE = ['lib/parse.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/prompts.mjs', 'lib/keys.mjs', 'lib/observe.mjs', 'lib/http/router.mjs'];
 const ADAPTERS = ['lib/tracker/jira.mjs', 'lib/code-host/bitbucket.mjs', 'lib/ci/jenkins.mjs'];
 const IO = /^node:(fs|fs\/promises|child_process|http|https|net|os|worker_threads)$/;
 
