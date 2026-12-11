@@ -13,6 +13,13 @@ function waitingList(items) {
     ${w.href ? button(w.action ?? 'Open', { href: w.href, size: 'sm' }) : ''}</div>`).join('');
 }
 
+function recentList(events = []) {
+  if (!events.length) return empty('Nothing happened in the last day', 'Sessions waiting, PR and CI changes, tracker status and what you did in HQ show up here.');
+  return events.map(e => `<a class="k-list-row" href="${esc(e.key ? `#/sprint/t/${e.key.split('-').pop()}` : '#/sprint/sync')}" style="color:var(--text)">
+    <div class="k-grow"><div class="k-title">${e.key ? `<span class="mono" style="color:var(--accent);margin-right:8px">${esc(e.key)}</span>` : ''}${esc(e.text)}</div>
+    <div class="k-meta">${esc(ago(e.at))}</div></div></a>`).join('');
+}
+
 function workspaceCard(id, fallbackTitle, s) {
   const c = s?.card;
   const title = c?.title ?? fallbackTitle;
@@ -50,6 +57,7 @@ const home = livePage(d => {
       <div class="k-row">${button('Standup report', { href: '#/sprint/standup' })}${button('Claude sessions', { href: '#/sprint/sessions', tone: 'primary' })}</div>
     </div>
     ${card({ title: 'Waiting on you', meta: 'Oldest first · from every workspace', flush: true, body: waitingList(d.waiting) })}
+    ${card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) })}
     <div class="k-grid">${CARDS.map(([id, t]) => workspaceCard(id, t, ws[id])).join('')}</div>
   </div>`;
 });

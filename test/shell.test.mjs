@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
+import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { aggregate } from '../lib/ws/today/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
@@ -125,4 +126,25 @@ test('settings: profiles switch, copy, rename, delete', () => {
     assert.throws(() => saveSettings({ profile: 'nope' }, file), /No profile/);
     assert.throws(() => saveSettings({ newProfile: ' ' }, file), /needs a name/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('sprint events: which pop up, with links to the ticket tab; HQ\'s own writes and noise do not', () => {
+  const href = (key, tab) => `#/sprint/t/${key.split('-')[1]}/${tab}`;
+  assert.deepEqual(notification({ kind: 'session.waiting', key: 'DEMO-1', text: 'Claude is waiting for you: Fix it' }, href),
+    { title: 'DEMO-1 · Claude is waiting for you: Fix it', body: '', href: '#/sprint/t/1/sessions', tone: '' });
+  assert.equal(notification({ kind: 'pr.changes', key: 'DEMO-2', text: 'api PR #7: changes requested' }, href).tone, 'error');
+  assert.equal(notification({ kind: 'pr.merged', key: 'DEMO-2', text: 'x' }, href).href, '#/sprint/t/2/repos');
+  assert.equal(notification({ kind: 'fetch.failed', text: 'Fetched 2/3 repos (failed: api)' }, href).href, '#/sprint/sync');
+  for (const kind of ['hq.ticket.status', 'ci.running', 'ci.passed', 'pr.opened', 'nonsense']) assert.equal(notification({ kind, text: 'x' }, href), null, kind);
+  assert.ok(NOTIFY_KINDS.includes('session.approval') && !NOTIFY_KINDS.includes('hq.ticket.status'));
+});
+
+test('sprint events: one summary for what happened while you were away', () => {
+  assert.equal(awaySummary([]), null);
+  assert.equal(awaySummary([{ kind: 'hq.settings', text: 'Saved settings' }]), null);
+  const evs = ['a', 'b', 'c', 'd'].map(t => ({ kind: 'pr.approved', key: 'DEMO-1', text: t }));
+  const s = awaySummary([...evs, { kind: 'ci.failed', text: 'CI failed on api' }]);
+  assert.equal(s.title, '5 things happened while you were away');
+  assert.equal(s.body, 'DEMO-1: a · DEMO-1: b · DEMO-1: c · +2 more on Today');
+  assert.equal(s.tone, 'error');
 });

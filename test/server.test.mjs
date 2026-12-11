@@ -88,6 +88,15 @@ test('a dialog write goes into the event log once, and open pages get it; a refu
   while (!seen.includes('hq.ticket.status')) seen += new TextDecoder().decode((await reader.read()).value);
   assert.match(seen, /"kind":"event".*"key":"DEMO-4123"/);
   await reader.cancel();
+
+  const recent = q => fetch(`${BASE}/api/events/recent?${q}`).then(async r => [r.status, await r.json()]);
+  const [, mine] = await recent('key=4123&kinds=hq.ticket.status,hq.ticket.answer');
+  assert.deepEqual(mine.events.map(e => e.kind), ['hq.ticket.status', 'hq.ticket.answer'], 'newest first, this ticket, these kinds');
+  assert.deepEqual((await recent(`since=${encodeURIComponent(new Date(Date.now() + 60_000).toISOString())}`))[1].events, []);
+  assert.equal((await recent('limit=1'))[1].events.length, 1);
+  assert.equal((await recent('since=yesterday-ish'))[0], 400);
+  const today = await (await fetch(BASE + '/api/today')).json();
+  assert.ok(today.recent.some(e => e.kind === 'hq.ticket.status'), 'Today gets the last day of events');
 });
 
 test('start session: preview offers HQ folder + prompt with the ticket key; launch refused without CLI', async () => {

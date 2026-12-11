@@ -1,0 +1,45 @@
+// Which server events pop up as notifications on the sprint page, and how. Pure, so node tests it.
+
+const NOTIFY = {
+  'session.waiting': { tab: 'sessions' },
+  'session.approval': { tab: 'sessions' },
+  'local.build.passed': { tab: 'sessions', tone: 'ok' },
+  'local.build.failed': { tab: 'sessions', tone: 'error' },
+  'ci.failed': { tab: 'repos', tone: 'error' },
+  'pr.commented': { tab: 'repos', body: 'Address PR comments starts a Claude session with them' },
+  'pr.changes': { tab: 'repos', tone: 'error' },
+  'pr.approved': { tab: 'repos', tone: 'ok' },
+  'pr.merged': { tab: 'repos', tone: 'ok', body: 'Clean up its worktree from the Repos tab' },
+  'pr.declined': { tab: 'repos', tone: 'error' },
+  'ticket.status': { tab: 'plan' },
+  'sprint.ready': { href: '#/sprint', body: 'Pick it in the sprint list of the Sprint menu.' },
+  'fetch.done': { href: '#/sprint/sync', tone: 'ok' },
+  'fetch.failed': { href: '#/sprint/sync', tone: 'error' },
+};
+
+export const NOTIFY_KINDS = Object.keys(NOTIFY);
+
+/** { title, body, href, tone } for an event worth a notification, else null. ticketHref(key, tab) builds ticket links. */
+export function notification(ev, ticketHref) {
+  const n = NOTIFY[ev?.kind];
+  if (!n) return null;
+  return {
+    title: ev.key ? `${ev.key} · ${ev.text}` : ev.text,
+    body: n.body ?? '',
+    href: n.href ?? (ev.key ? ticketHref(ev.key, n.tab) : ''),
+    tone: n.tone ?? '',
+  };
+}
+
+/** One notification for what happened while no HQ page was open; null when nothing did. */
+export function awaySummary(events) {
+  const worth = events.filter(e => NOTIFY[e.kind]);
+  if (!worth.length) return null;
+  const shown = worth.slice(0, 3).map(e => (e.key ? `${e.key}: ${e.text}` : e.text));
+  return {
+    title: `${worth.length} thing${worth.length > 1 ? 's' : ''} happened while you were away`,
+    body: shown.join(' · ') + (worth.length > 3 ? ` · +${worth.length - 3} more on Today` : ''),
+    href: '#/today',
+    tone: worth.some(e => NOTIFY[e.kind].tone === 'error') ? 'error' : '',
+  };
+}

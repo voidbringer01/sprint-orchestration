@@ -44,7 +44,7 @@ test('tracker status, new sprint board, finished fetch', () => {
   const fetch = (o = {}) => snap({ fetch: { finishedAt: 2, total: 3, failed: [], auto: false, ...o } });
   assert.deepEqual(diff(snap(), fetch()).map(e => e.text), ['Fetched 3/3 repos']);
   assert.deepEqual(kinds(snap(), fetch({ auto: true })), [], 'a background fetch that worked is not news');
-  assert.deepEqual(diff(snap(), fetch({ auto: true, failed: ['api'] })).map(e => e.text), ['Fetched 2/3 repos (failed: api)']);
+  assert.deepEqual(diff(snap(), fetch({ auto: true, failed: ['api'] })).map(e => [e.kind, e.text]), [['fetch.failed', 'Fetched 2/3 repos (failed: api)']]);
   assert.deepEqual(kinds(fetch(), fetch()), []);
 });
 

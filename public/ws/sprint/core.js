@@ -10,7 +10,7 @@ export const state = {
   pendingReviews: new Set(),
   sessions: [],
   prs: null,
-  polls: { attention: null, prs: null, rescan: null },
+  polls: { rescan: null },
 };
 
 export const H = (path = '') => `#/sprint${path}`;

@@ -314,6 +314,7 @@ const app = {
   decide: prs.decide,
   dirty,
   eventStats,
+  events,
   fetchEvery,
   fetchJob: gitRepos.fetchJob,
   httpError,
@@ -324,6 +325,7 @@ const app = {
   listeners,
   loadReview: prs.loadReview,
   num,
+  observer,
   openPrComments,
   openTerminal,
   prList: prs.prList,
@@ -434,7 +436,11 @@ http.createServer(async (req, res) => {
       req.on('close', () => listeners.delete(res));
       return;
     }
-    if (url.pathname === '/api/today') { json(200, await todayFor(workspaceCtx(req, res))); return; }
+    if (url.pathname === '/api/today') {
+      const recent = await events.read({ since: new Date(Date.now() - 864e5).toISOString(), limit: 8 });
+      json(200, { ...await todayFor(workspaceCtx(req, res)), recent });
+      return;
+    }
     const ws = await dispatchWorkspace(req, res, url.pathname, workspaceCtx(req, res));
     if (ws === false) { json(404, { error: 'Not found.' }); return; }
     if (ws) return;

@@ -1,11 +1,12 @@
-import { state, toast, icon, notify, needsYou, buildCmd, currentPage, rerender, inSprint, tHref, post } from './core.js';
+import { state, toast, icon, notify, currentPage, rerender, inSprint, tHref, post } from './core.js';
 import * as d from './dialogs.js';
+import { notification, awaySummary, NOTIFY_KINDS } from './events.js';
 
 const $ = s => document.querySelector(s);
-let watchingFetch = false, lastJobEnd, jobTimer = null;
+let lastJobEnd, jobTimer = null;
 
 export async function fetchNow() {
-  try { await post('/api/fetch'); watchingFetch = true; pollJob(); } catch (e) { toast(e.message, 'error'); }
+  try { await post('/api/fetch'); pollJob(); } catch (e) { toast(e.message, 'error'); }
 }
 
 export async function rescanNow() {
@@ -18,54 +19,28 @@ async function pollJob() {
   const running = !!j.startedAt && !j.finishedAt;
   $('#sync').hidden = !running;
   $('#sync').innerHTML = running ? `${icon('history', 'sm')}Fetching ${j.done}/${j.total}` : '';
-  const failed = j.failed ?? [];
   if (currentPage()?.name === 'sync' && (running || j.finishedAt !== lastJobEnd)) rerender();
   lastJobEnd = j.finishedAt;
-  if (running) { jobTimer = setTimeout(pollJob, 1500); return; }
-  if (watchingFetch && j.finishedAt) {
-    watchingFetch = false;
-    notify(`Fetched ${j.total - failed.length}/${j.total} repos`, failed.length ? `failed: ${failed.map(f => f.repo).join(', ')}` : '', '', failed.length ? 'error' : 'ok');
-  }
+  if (running) jobTimer = setTimeout(pollJob, 1500);
 }
 
-let seen = null, attnTimer = null;
-async function pollAttention() {
-  clearTimeout(attnTimer);
-  attnTimer = setTimeout(pollAttention, 20_000);
-  if (!state.n) return;
-  const n = state.n;
-  const list = await fetch(`/api/attention?sprint=${n}`).then(r => r.json()).catch(() => null);
-  if (!Array.isArray(list) || n !== state.n) return;
-  state.polls.attention = Date.now();
-  const byId = new Map(list.map(s => [s.id, s]));
-  if (seen) for (const s of byId.values()) {
-    const before = seen.get(s.id), href = tHref(s.key, 'sessions');
-    if (needsYou(s) && before?.state !== s.state)
-      notify(s.state === 'waiting' ? `${s.key} is waiting for you` : `${s.key}: ${s.pendingTool ?? 'a tool'} quiet for 2+ min — approval?`, s.title, href);
-    if (s.lastBuild && s.lastBuild.at !== before?.buildAt)
-      notify(`${s.key}: build ${s.lastBuild.ok ? 'passed' : 'FAILED'}`, buildCmd(s.lastBuild) ?? s.title, href, s.lastBuild.ok ? 'ok' : 'error');
-  }
-  seen = new Map([...byId.values()].map(s => [s.id, { state: s.state, buildAt: s.lastBuild?.at }]));
+const SEEN = 'hq-events-seen';
+
+/** A server event: a notification if it is one worth having (events.js decides), and the time this page has seen up to. */
+function onEvent(ev) {
+  const n = notification(ev, tHref);
+  if (n) notify(n.title, n.body, n.href, n.tone);
+  localStorage.setItem(SEEN, ev.at);
 }
 
-let prSeen = null, prTimer = null;
-async function pollPrs() {
-  clearTimeout(prTimer);
-  prTimer = setTimeout(pollPrs, 60_000);
-  if (!state.n) return;
-  const n = state.n;
-  const list = await fetch(`/api/prwatch?sprint=${n}`).then(r => r.json()).catch(() => null);
-  if (!Array.isArray(list) || n !== state.n) return;
-  state.polls.prs = Date.now();
-  if (prSeen) for (const p of list) {
-    const b = prSeen.get(`${p.repo}#${p.id}`), href = tHref(p.key, 'repos'), what = `${p.key} · ${p.repo} PR #${p.id}`;
-    if (!b) continue;
-    if (p.comments > b.comments) notify(`${what}: ${p.comments - b.comments} new comment${p.comments - b.comments > 1 ? 's' : ''}`, 'Address PR comments starts a Claude session with them', href);
-    if (p.changesRequested > b.changesRequested) notify(`${what}: changes requested`, '', href, 'error');
-    if (p.approvals > b.approvals) notify(`${what}: approved (${p.approvals})`, '', href);
-    if (p.state !== b.state && p.state === 'MERGED') notify(`${what} merged`, 'Clean up its worktree from the Repos tab', href);
-  }
-  prSeen = new Map(list.map(p => [`${p.repo}#${p.id}`, p]));
+/** What happened since a page was last open, as one notification. The first visit only starts counting. */
+async function catchUpEvents() {
+  const since = localStorage.getItem(SEEN);
+  localStorage.setItem(SEEN, new Date().toISOString());
+  if (!since) return;
+  const r = await fetch(`/api/events/recent?since=${encodeURIComponent(since)}&kinds=${NOTIFY_KINDS.join(',')}`).then(x => x.json()).catch(() => null);
+  const s = awaySummary((r?.events ?? []).filter(e => e.at > since));
+  if (s) notify(s.title, s.body, s.href, s.tone);
 }
 
 async function checkReviews() {
@@ -92,7 +67,6 @@ const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', '
 const busy = () => $('#k-dialog')?.open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
-  if (kind === 'sessions') pollAttention();
   if (kind === 'reviews') checkReviews();
   if (kind === 'plans') { refreshCommit(); state.ctx.refreshMenu?.(); }
   if (kind === 'fetch' || kind === 'git') pollJob();
@@ -111,13 +85,9 @@ function liveUpdate(kind) {
 }
 const catchUp = () => setTimeout(() => { if (livePending && !busy()) liveUpdate(livePending); }, 0);
 
-let knownSprints = null;
 export function fillSprints(ns) {
-  const fresh = knownSprints ? ns.filter(n => !knownSprints.includes(n)) : [];
-  knownSprints = ns;
   $('#sprint').innerHTML = ns.map(n => `<option value="${n}">Sprint ${n}</option>`).join('');
   $('#sprint').value = state.n;
-  for (const n of fresh) notify(`Sprint ${n} board is ready`, 'Pick it in the sprint list of the Sprint menu.', '#/sprint');
 }
 
 function onClick(e) {
@@ -172,10 +142,8 @@ export async function init(ctx) {
   fillSprints(ns);
   $('#sprint').onchange = e => {
     state.n = Number(e.target.value);
-    seen = null; prSeen = null;
     ctx.refreshMenu?.();
     if (inSprint()) location.hash.startsWith('#/sprint/t/') ? (location.hash = '#/sprint') : rerender();
-    pollAttention(); pollPrs();
   };
   $('#commit').onclick = () => d.commitDialog();
   $('#ws').addEventListener('click', onClick);
@@ -184,12 +152,13 @@ export async function init(ctx) {
     if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') && box) { e.preventDefault(); box.focus(); }
   });
   ctx.on('refresh', liveUpdate);
+  ctx.on('event', onEvent);
+  addEventListener('pagehide', () => localStorage.setItem(SEEN, new Date().toISOString()));
   ctx.on('sprint-changed', () => { refreshCommit(); ctx.refreshMenu?.(); });
   document.addEventListener('close', catchUp, true);
   addEventListener('focusout', catchUp);
   setInterval(() => { if (!document.hidden) { state.polls.rescan = Date.now(); liveUpdate('git'); } }, 120_000);
   refreshCommit();
   pollJob();
-  pollAttention();
-  pollPrs();
+  catchUpEvents();
 }

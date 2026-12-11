@@ -142,7 +142,7 @@ export const syncPage = page('sync', async el => {
       ['Last answer', when(x.lastAt)],
       x.lastErrorAt && ['Last error', `${esc(x.lastError)} · ${when(x.lastErrorAt)}`],
       ['Requests', `${x.requests} since the app started · answers cached ${x.ttlMinutes} min`],
-      ['Automatic', 'whenever a page needs it (board, ticket, prwatch every minute); “Rescan now” clears the cache'],
+      ['Automatic', 'whenever a page needs it (board, ticket) and when the event log looks for changes; “Rescan now” clears the cache'],
     ],
   });
   const w = s.live.watchers, ev = s.live.events;
@@ -182,11 +182,12 @@ export const syncPage = page('sync', async el => {
       ],
     })}
     ${card({
-      dot: polls.attention ? 'ok' : '', title: 'Notifications polls (this page)',
-      what: 'Sessions waiting for you and PR review activity — they drive the “N waiting” badge and desktop notifications.',
+      dot: s.observer.remoteAt ? 'ok' : '', title: 'Event log',
+      what: 'The server notices sessions waiting for you, local builds, PR activity, CI results, tracker status and new sprint boards, with or without a page open, and records them in <span class="mono">events/</span> in the workspace. They drive desktop notifications.',
       rows: [
-        ['Sessions waiting', `every 20 s and on every transcript change · last ${when(polls.attention)}`],
-        ['PR reviews', `every 60 s · last ${when(polls.prs)}`],
+        ['Sessions', 'on every transcript change'],
+        ['PRs, CI, tracker', `after each scan or fetch, and every ${s.fetch.every || 15} min · last ${when(s.observer.remoteAt)}`],
+        ['Last event', s.observer.lastEvent ? `${esc(s.observer.lastEvent.text)} · ${when(Date.parse(s.observer.lastEvent.at))}` : 'none yet'],
       ],
     })}
     ${card({
