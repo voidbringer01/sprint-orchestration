@@ -1,0 +1,14 @@
+{
+  "name": "sprint-hq-app",
+  "version": "1.0.0",
+  "description": "Local GUI over the sprint-orchestration HQ",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --import ./test/setup.mjs --test test/*.test.mjs test/*.test.cjs"
+  },
+  "type": "module",
+  "dependencies": {
+    "marked": "^16.4.2"
+  },
+  "private": true
+}

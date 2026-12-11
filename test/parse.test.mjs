@@ -1,0 +1,65 @@
+// Parser tests against the sample workspace in fixtures/hq (sprint-57). Run: npm test
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { parsePlan, parseSprintReadme, parseReposMd, parseQuestions } from '../lib/parse.mjs';
+import { keyRegex } from '../lib/git.mjs';
+
+const hq = p => readFileSync(new URL(`fixtures/hq/${p}`, import.meta.url), 'utf8');
+
+test('sprint README board', () => {
+  const b = parseSprintReadme(hq('sprint-57/README.md'));
+  assert.match(b.title, /Sprint 57/);
+  assert.deepEqual(b.tickets.map(t => t.key), ['DEMO-4109', 'DEMO-4094', 'DEMO-4033', 'DEMO-4122', 'DEMO-4123', 'DEMO-4061']);
+  assert.equal(b.tickets[0].planFile, 'DEMO-4109.md');
+});
+
+test('plan header, repos and questions', () => {
+  const p = parsePlan(hq('sprint-57/DEMO-4122.md'));
+  assert.equal(p.key, 'DEMO-4122');
+  assert.equal(p.status, 'planned');
+  assert.equal(p.branch, 'feature/DEMO-4122');
+  assert.equal(p.link, 'https://tracker.example.com/browse/DEMO-4122');
+  assert.equal(p.repos[0].name, 'simulator-common'); // "(`core`, …)" stripped
+  assert.equal(p.repos[0].path, 'C:\\code\\demo\\simulator-common');
+  assert.equal(p.repos[0].base, 'develop');
+  assert.equal(p.repos.filter(r => r.path).length, 4); // "—" rows are "no change"
+  assert.equal(parsePlan(hq('sprint-57/DEMO-4109.md')).branch, 'bugfix/DEMO-4109');
+});
+
+test('plan without a Repositories table', () => {
+  const p = parsePlan(hq('sprint-57/DEMO-4061.md'));
+  assert.equal(p.hasRepoTable, false);
+  assert.equal(p.branch, 'feature/DEMO-4061');
+});
+
+test('questions: open/answered, who, continuation lines', () => {
+  const qs = parseQuestions([
+    '- [ ] Q1 Is it X? Who to ask: Ada Lovelace (reporter).',
+    '- [ ] Q2 Which status',
+    '  counts? — Grace Hopper',
+    '- [x] Q3 done',
+    '- [ ] Q4 ANSWERED: yes',
+  ].join('\n'));
+  assert.deepEqual(qs.map(q => q.open), [true, true, false, false]);
+  assert.equal(qs[0].who, 'Ada Lovelace (reporter)');
+  assert.equal(qs[1].who, 'Grace Hopper');
+  assert.match(qs[1].text, /Which status counts\?/);
+});
+
+test('REPOS.md: names, paths, bases', () => {
+  const repos = parseReposMd(hq('REPOS.md'));
+  const by = n => repos.find(r => r.name === n);
+  assert.equal(by('legacy-gateway').path, 'C:\\code\\demo-old\\legacy-gateway');
+  assert.equal(by('events-lib').base, 'develop-1.0');
+  assert.equal(by('config-repo').base, 'master');
+  assert.equal(by('api-gateway').base, null); // falls back to develop at scan time
+  assert.ok(repos.length > 40);
+});
+
+test('branch key match does not hit longer keys', () => {
+  const re = keyRegex('4094');
+  assert.ok(re.test('feature/DEMO-4094'));
+  assert.ok(re.test('DEMO-4094-hub'));
+  assert.ok(!re.test('feature/DEMO-40941'));
+});

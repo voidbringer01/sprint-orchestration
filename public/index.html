@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Sprint HQ</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/ui/tokens.css">
+<link rel="stylesheet" href="/ws/sprint/sprint.css">
+<link rel="stylesheet" href="/shell/shell.css">
+</head>
+<body>
+<div class="app" id="app">
+  <nav class="rail" id="rail" aria-label="Workspaces"></nav>
+  <aside class="secmenu" id="secmenu" aria-label="Section menu">
+    <div class="m-title" id="m-title"></div>
+    <div class="m-context"><span id="m-context"></span>
+      <span id="sprint-pick" hidden><label class="sr-only" for="sprint">Sprint</label><select id="sprint"></select></span>
+    </div>
+    <div class="m-primary" id="m-primary" hidden></div>
+    <nav id="m-groups" aria-label="Pages"></nav>
+  </aside>
+  <div class="main-col">
+    <header class="topbar">
+      <div class="where">
+        <button type="button" class="k-btn icon menu-toggle" id="menu-toggle" aria-label="Show section menu" aria-expanded="false"></button>
+        <span class="crumb-ws" id="tb-ws"></span><span class="crumb-ws" aria-hidden="true">/</span><span class="title" id="tb-title"></span>
+      </div>
+      <div class="tools">
+        <button type="button" id="crumb" class="find" aria-label="Find or run anything (Ctrl+K)">
+          <span id="find-icon"></span><span class="ph">Find or run anything…</span><kbd>Ctrl K</kbd>
+        </button>
+        <a id="sync" href="#/sprint/sync" class="pill" role="status" hidden></a>
+        <button id="commit" class="pill" hidden>Commit plans<span class="n"></span></button>
+        <a id="waiting-all" class="pill waiting" href="#/today/waiting" hidden><span class="k-dot"></span><span class="lbl"></span></a>
+        <button type="button" id="jobs-btn" class="pill" aria-controls="jobs" aria-expanded="false"><span id="jobs-icon"></span><span class="lbl">Jobs</span></button>
+        <span class="avatar" id="avatar" title="You"></span>
+      </div>
+    </header>
+    <main id="ws"></main>
+  </div>
+</div>
+<aside class="drawer" id="jobs" aria-label="Jobs" hidden>
+  <div class="drawer-head"><h2>Jobs</h2><button type="button" class="k-btn sm" id="jobs-close">Close</button></div>
+  <div class="drawer-body" id="jobs-body"></div>
+</aside>
+<dialog id="palette" class="palette" aria-label="Find or run">
+  <input id="pq" role="combobox" aria-controls="pl" aria-expanded="true" aria-autocomplete="list" autocomplete="off"
+    placeholder="Jump to a page, ticket, repo, note or action…">
+  <ul id="pl" role="listbox" aria-label="Results"></ul>
+  <div class="palette-foot muted">↑↓ move · Enter open · Esc close</div>
+</dialog>
+<script src="/marked.js"></script>
+<script type="module" src="/shell/shell.js"></script>
+</body>
+</html>

@@ -1,0 +1,333 @@
+import { state, esc, icon, chip, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, STATUSES, STALE, rerender, kn, pkey } from './core.js';
+
+const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
+const hint = html => `<p class="hint muted">${html}</p>`;
+const copyBtn = id => `<button type="button" class="k-btn sm" id="${id}">${icon('copy', 'sm')}<span>Copy prompt</span></button>`;
+const fail = e => { if (e !== STALE) toast(e.message, 'error'); };
+const statusNote = s => String(s ?? '').split(/\s+[—–-]\s+/).slice(1).join(' — ');
+
+export function statusDialog(t, preset) {
+  const current = t.plan?.status ?? '';
+  dialog({
+    title: `Set status · ${t.key}`, confirm: 'Save status',
+    body: `${fld('Status', `<select name="status">${STATUSES.map(s => `<option ${s === (preset ?? current) ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
+      ${fld('Note in the sprint README <span class="muted">(optional, after “—”)</span>', `<input name="note" value="${esc(statusNote(t.readmeStatus))}" maxlength="200">`)}
+      ${hint(`Writes the <code>Status:</code> line of <code>${esc(t.planPath)}</code> and the ticket's row in the sprint README.`)}`,
+    run: async f => {
+      await post('/api/ticket/status', { key: kn(t.key), status: f.get('status'), note: f.get('note'), expect: t.plan ? current : null });
+      return `${t.key} → ${f.get('status')}`;
+    },
+  });
+}
+
+export function answerDialog(key, q) {
+  dialog({
+    title: `Answer · ${key}`, confirm: 'Save answer',
+    body: `<div class="quote" style="max-height:180px">${inlineMd(q.text)}</div>
+      ${fld('Answer', '<textarea name="answer" rows="5" required maxlength="4000"></textarea>')}
+      ${hint(`Ticks the question and adds <code>ANSWERED (${new Date().toLocaleDateString('sv-SE')}): …</code> under it in the plan.`)}`,
+    run: async f => {
+      await post('/api/ticket/answer', { key: kn(key), index: q.index, expect: q.text, answer: f.get('answer') });
+      return 'Answer saved to the plan';
+    },
+  });
+}
+
+export async function worktreeDialog(key, idx) {
+  let w;
+  try { w = await get(`/api/worktree?key=${key}&repo=${idx}`); } catch (e) { return fail(e); }
+  dialog({
+    title: `Create worktree · ${w.repo}`, confirm: 'Create worktree',
+    body: `<p>Runs, in that repo (local only — nothing is pushed):</p><pre class="cmd mono">${esc(w.command)}</pre>
+      ${hint("New branches start from the repo's origin base branch as of the last fetch.")}`,
+    run: async () => { const r = await post('/api/worktree', { key, repo: idx }); return `Worktree ready: ${r.path}`; },
+  });
+}
+
+export async function sessionDialog(t, presetId) {
+  const key = kn(t.key);
+  let s;
+  try { s = await get(`/api/session?key=${key}`); } catch (e) { return fail(e); }
+  const first = s.presets.find(p => p.id === presetId) ?? s.presets[0];
+  const form = dialog({
+    title: `Start Claude session · ${t.key}`, confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
+    body: `<div class="dgrid two">
+        ${fld('Task', `<select name="preset">${s.presets.map(p => `<option value="${p.id}" ${p === first ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`)}
+        ${fld('Start in', `<select name="folder">${s.folders.map((f, i) => `<option value="${i}">${esc(f.label)}</option>`).join('')}</select>`)}</div>
+      ${fld('Prompt <span class="muted">(picking a task replaces it)</span>', `<textarea name="prompt" rows="9" required maxlength="8000">${esc(first.prompt)}</textarea>`)}
+      <div class="drow">${copyBtn('ss-copy')}
+        ${hint(`${s.cli
+          ? 'Opens a new Windows Terminal window running <code>claude "&lt;prompt&gt;"</code>; you answer its permission prompts there.'
+          : `Claude Code CLI not found (<code>npm install -g @anthropic-ai/claude-code</code>), so paste the prompt into a Claude session started in <code>${esc(s.hq)}</code>.`}
+          Keep the prompt starting with <code>${esc(t.key)}:</code> — that links the session to this ticket.`)}</div>`,
+    run: async f => {
+      if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }
+      await post('/api/session', { key, folder: Number(f.get('folder')), prompt: f.get('prompt') });
+      return `Claude session for ${t.key} opened in Windows Terminal`;
+    },
+  });
+  const ta = form.elements.prompt;
+  form.elements.preset.onchange = e => { ta.value = s.presets.find(p => p.id === e.target.value).prompt; };
+  copyButton(form.querySelector('#ss-copy'), () => ta.value, 'Copy prompt');
+}
+
+function livePrompt(form, names, query) {
+  const ta = form.elements.prompt;
+  let edited = false, timer;
+  ta.addEventListener('input', () => { edited = true; });
+  const refresh = () => {
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const r = await fetch(query()).then(x => x.json()).catch(() => null);
+      if (!r || r.error) return;
+      names.after?.(r);
+      if (!edited) ta.value = r.prompt;
+    }, 250);
+  };
+  for (const n of names.fields) form.elements[n].addEventListener('input', refresh);
+  return ta;
+}
+
+export async function newSprintDialog() {
+  let s;
+  try { s = await get('/api/newsprint'); } catch (e) { return fail(e); }
+  const form = dialog({
+    title: 'Plan a new sprint with Claude', confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
+    body: `<div class="dgrid three">
+        ${fld('Sprint', `<input name="num" type="number" min="1" value="${s.n}" required>`)}
+        ${fld('Start', `<input name="start" type="date" value="${s.start}" required>`)}
+        ${fld('End', `<input name="end" type="date" value="${s.end}" required>`)}</div>
+      ${trackerSprintField(s)}
+      ${fld(`Tickets <span class="muted">(optional — empty: every ticket assigned to you in that ${esc(s.tracker)} sprint)</span>`, `<input name="keys" placeholder="${pkey()}-123, 124 …">`)}
+      <input type="hidden" name="trackerSprint" value="">
+      ${fld('Extra instructions <span class="muted">(optional)</span>', '<input name="notes" maxlength="2000" placeholder="e.g. skip 4061, it moves to the next sprint">')}
+      <p class="hint attn-text" id="ns-exists" ${s.exists ? '' : 'hidden'}>${icon('warn', 'sm')} <code>sprint-${s.n}</code> already exists — Claude will add to it.</p>
+      ${fld('Prompt <span class="muted">(edit freely; your edits stop the fields above from rewriting it)</span>', `<textarea name="prompt" rows="9" required maxlength="8000">${esc(s.prompt)}</textarea>`)}
+      <div class="drow">${copyBtn('ns-copy')}
+        ${hint(s.cli
+          ? `Opens Windows Terminal in the workspace folder running <code>claude --permission-mode plan "&lt;prompt&gt;"</code>: it researches read-only (${esc(s.tracker)}, Explore subagents per repo) and shows you the board and plans to approve before writing. Claude needs the ${esc(s.tracker)} MCP server there.`
+          : `Claude Code CLI not found, so paste the prompt into a new Claude session started in <code>${esc(s.hq)}</code> (desktop app or CLI), in Plan mode.`)}</div>`,
+    run: async f => {
+      if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }
+      await post('/api/newsprint', { num: Number(f.get('num')), prompt: f.get('prompt') });
+      return `Sprint ${f.get('num')} planning session opened in Windows Terminal`;
+    },
+  });
+  const fields = ['num', 'start', 'end', 'keys', 'notes', 'trackerSprint'];
+  const pick = form.querySelector('[name="pickSprint"]');
+  if (pick) pick.onchange = () => {
+    const sp = (s.trackerSprints ?? [])[Number(pick.value)];
+    form.elements.trackerSprint.value = sp?.name ?? '';
+    if (sp) {
+      form.elements.keys.value = sp.issues.filter(i => !i.subtask).map(i => i.key).join(', ');
+      if (sp.start) form.elements.start.value = sp.start;
+      if (sp.end) form.elements.end.value = sp.end;
+    }
+    form.elements.keys.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const ta = livePrompt(form, {
+    fields,
+    after: r => { form.querySelector('#ns-exists').hidden = !r.exists; form.querySelector('#ns-exists code').textContent = `sprint-${r.n}`; },
+  }, () => `/api/newsprint?${new URLSearchParams(Object.fromEntries(fields.map(k => [k, form.elements[k].value])))}`);
+  copyButton(form.querySelector('#ns-copy'), () => ta.value, 'Copy prompt');
+}
+
+export async function addTicketDialog(keys) {
+  let s;
+  try { s = await get('/api/addticket'); } catch (e) { return fail(e); }
+  const form = dialog({
+    title: `Add tickets to Sprint ${s.n}`, confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
+    body: `${fld('Tickets', `<input name="keys" required placeholder="${pkey()}-123, 124 …">`)}
+      ${fld('Extra instructions <span class="muted">(optional)</span>', '<input name="notes" maxlength="2000" placeholder="e.g. only the backend part, the GUI comes next sprint">')}
+      <p class="hint attn-text" id="at-on" hidden></p>
+      ${fld('Prompt <span class="muted">(edit freely; your edits stop the fields above from rewriting it)</span>', `<textarea name="prompt" rows="12" required maxlength="8000">${esc(s.prompt)}</textarea>`)}
+      <div class="drow">${copyBtn('at-copy')}
+        ${hint(`Starts <code>claude --permission-mode plan</code> in the workspace folder: it reads the tickets from ${esc(s.tracker ?? 'the tracker')}, analyses each repo with Explore subagents,
+          and shows you the board rows, plans and sprint impact to approve before it writes <code>sprint-${s.n}/</code>. Pasting into the desktop app instead? Pick Plan mode there first.`)}</div>`,
+    run: async f => {
+      if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }
+      await post('/api/addticket', { keys: f.get('keys'), prompt: f.get('prompt') });
+      return 'Claude session opened in Windows Terminal — the board shows the ticket once its row is written';
+    },
+  });
+  const on = form.querySelector('#at-on');
+  const ta = livePrompt(form, {
+    fields: ['keys', 'notes'],
+    after: r => {
+      on.hidden = !r.onBoard.length;
+      on.textContent = `${r.onBoard.join(', ')} ${r.onBoard.length > 1 ? 'are' : 'is'} already on the board — Claude will only refresh ${r.onBoard.length > 1 ? 'their plans' : 'its plan'}.`;
+    },
+  }, () => `/api/addticket?${new URLSearchParams({ keys: form.elements.keys.value, notes: form.elements.notes.value, sprint: s.n })}`);
+  copyButton(form.querySelector('#at-copy'), () => ta.value, 'Copy prompt');
+  if (keys) { form.elements.keys.value = keys; form.elements.keys.dispatchEvent(new Event('input', { bubbles: true })); }
+}
+
+export async function cleanupDialog(t, idx) {
+  const key = kn(t.key);
+  let items;
+  try { ({ items } = await get(`/api/cleanup?key=${key}`)); } catch (e) { return fail(e); }
+  items = items.filter(i => (idx == null ? i.ok || i.reason !== 'not merged yet' : i.idx === idx));
+  const ok = items.filter(i => i.ok), skipped = items.filter(i => !i.ok);
+  if (!items.length) { toast('Nothing to clean up'); return; }
+  dialog({
+    title: `Clean up merged worktrees · ${t.key}`, confirm: ok.length ? `Remove ${ok.length} worktree${ok.length > 1 ? 's' : ''}` : 'Close',
+    body: `${ok.length ? `<p>Runs, per repo (local only; origin and its branches stay):</p>
+      <pre class="cmd mono" style="max-height:240px;overflow:auto">${esc(ok.flatMap(i => i.commands).join('\n'))}</pre>
+      ${ok.some(i => i.keepBranch) ? hint(ok.filter(i => i.keepBranch).map(i => `${esc(i.repo)}: ${esc(i.keepBranch)}`).join('<br>')) : ''}
+      ${hint('A local branch is deleted only when it is identical to its origin copy, so it can always be checked out again. <code>git worktree remove</code> itself refuses a worktree with uncommitted files.')}` : ''}
+      ${skipped.length ? `<p><b>Not cleaned up</b></p><ul class="flist">${skipped.map(i => `<li>${esc(i.repo)} — ${esc(i.reason)}</li>`).join('')}</ul>` : ''}`,
+    run: async () => {
+      if (!ok.length) return true;
+      const { results } = await post('/api/cleanup', { key, repos: ok.map(i => i.idx) });
+      const done = results.filter(r => r.ok), failed = results.filter(r => !r.ok);
+      if (failed.length) {
+        rerender();
+        throw new Error(`Removed ${done.length}; failed: ${failed.map(f => `${f.repo} (${f.error})`).join('; ')}`);
+      }
+      return `Removed ${done.length} worktree${done.length > 1 ? 's' : ''}`;
+    },
+  });
+}
+
+function resumeBody(s, extra) {
+  return `<p><b>${esc(sessionTitle(s))}</b></p>
+    <p>Opens a new Windows Terminal window in <code>${esc(s.cwd)}</code> running</p>
+    <pre class="cmd mono">claude --resume ${esc(s.id)}</pre>${hint(extra)}`;
+}
+
+export function resumeDialog(t, s) {
+  if (!s) return;
+  dialog({
+    title: `Resume session · ${t.key}`, confirm: 'Open in Windows Terminal',
+    body: resumeBody(s, 'If this session is still open somewhere (another terminal, the Claude desktop app), carry on there instead — two windows on one conversation get confusing.'),
+    run: async () => { await post('/api/session/resume', { key: kn(t.key), id: s.id }); return 'Session resumed in Windows Terminal'; },
+  });
+}
+
+export function resumeAnyDialog(s) {
+  if (!s) return;
+  dialog({
+    title: 'Resume session', confirm: 'Open in Windows Terminal',
+    body: resumeBody(s, 'If this session is still open somewhere (another terminal, the Claude desktop app), carry on there instead.'),
+    run: async () => { await post('/api/sessions/resume', { id: s.id }); return 'Session resumed in Windows Terminal'; },
+  });
+}
+
+export async function commitDialog() {
+  const h = await fetch('/api/hq').then(r => r.json()).catch(() => ({}));
+  if (!h.files?.length) { toast('No plan changes to commit'); return; }
+  dialog({
+    title: 'Commit plan changes', confirm: `Commit ${h.files.length} file${h.files.length > 1 ? 's' : ''}`,
+    body: `<ul class="mono flist">${h.files.map(f => `<li>${chip(f.code)} ${esc(f.file)}</li>`).join('')}</ul>
+      ${fld('Message', `<input name="message" value="${esc(h.message)}" required maxlength="200">`)}
+      ${hint('Commits only plan files (sprint folders, ref, templates, REPOS.md, CLAUDE.md) in the HQ repo. Nothing is pushed.')}`,
+    run: async f => { const r = await post('/api/hq/commit', { files: h.files.map(x => x.file), message: f.get('message') }); return `Committed ${r.hash}`; },
+  });
+}
+
+export function reviewPrDialog(p) {
+  if (!p) return;
+  dialog({
+    title: `Review with Claude · ${p.repo} #${p.id}`, confirm: 'Start 2 sessions',
+    body: `<p><b>${esc(p.title)}</b><br><span class="muted">${esc(p.author.name)} · <span class="mono">${esc(p.source)} → ${esc(p.destination)}</span></span></p>
+      <p>Fetches both branches, checks the PR head out in <code>_worktrees\\review-${esc(p.name)}</code> and opens two Claude sessions there
+        in Windows Terminal: <b>ponytail-review</b> and <b>code-review</b>, both on <code>origin/${esc(p.destination)}...HEAD</code>.
+        Talk the findings through in each session. Nothing is posted to Bitbucket.</p>`,
+    run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
+  });
+}
+
+const PR_DECISION = {
+  approve: ['Approve', 'Approves the pull request'],
+  'request-changes': ['Request changes', 'Marks the pull request <b>changes requested</b>'],
+  decline: ['Decline', 'Declines (closes) the pull request; only its author can reopen it'],
+};
+
+export function decidePrDialog(p, decision) {
+  if (!p || !PR_DECISION[decision]) return;
+  const [label, what] = PR_DECISION[decision];
+  dialog({
+    title: `${label} · ${p.repo} #${p.id}`, confirm: label, danger: decision === 'decline',
+    body: `<p><b>${esc(p.title ?? '')}</b><br><span class="muted">${esc(p.author?.name ?? '')} · <span class="mono">${esc(p.source ?? '')} → ${esc(p.destination ?? '')}</span></span></p>
+      <p>${what} on Bitbucket, as you (<code>BITBUCKET_USER</code>).</p>
+      ${hint('Needs the <code>write:pullrequest:bitbucket</code> scope on the token.')}`,
+    run: async () => { await post('/api/prs/decide', { repo: p.repo, id: p.id, decision }); return `${label}: ${p.repo} #${p.id}`; },
+  });
+}
+
+export function postReviewDialog(rv) {
+  dialog({
+    title: `Post review · ${rv.repo} #${rv.id}`, confirm: 'Post comment',
+    body: `<p>Posts the summary and the ${rv.findings} finding${rv.findings === 1 ? '' : 's'} on this page as <b>one comment</b> on the pull request,
+        under your Bitbucket account (<code>BITBUCKET_USER</code>).</p>
+      ${hint(`Needs the <code>write:pullrequest:bitbucket</code> scope on the token. Remove findings you disagree with first by editing <code>reviews\\${esc(rv.name)}.json</code>, or post nothing and write your own comment.`)}`,
+    run: async () => { const r = await post('/api/prs/post', { repo: rv.repo, id: rv.id }); if (r.url) open(r.url, '_blank', 'noopener'); return 'Review posted to Bitbucket'; },
+  });
+}
+
+const releaseComment = t => {
+  const block = /RELEASE INFO:[^\n]*\n(?:[ \t]*-[^\n]*\n?)+/.exec(t.release ?? '')?.[0].trim();
+  return block ? `\`\`\`text\n${block}\n\`\`\`` : '';
+};
+const testsComment = t => {
+  const plan = t.testPlan ?? '';
+  const n = mark => (plan.match(new RegExp(`\\|\\s*${mark}\\s*\\|`, 'gu')) ?? []).length;
+  const cases = /^## Test cases\s*\n([\s\S]*?)(?=^## |(?![\s\S]))/m.exec(plan)?.[1].trim() ?? '';
+  return [`**Test results (HQ)** · ✅ ${n('✅')} passed · ❌ ${n('❌')} failed · ⏳ ${n('⏳')} not run yet`, cases && `\`\`\`text\n${cases}\n\`\`\``,
+    `Full plan and results log: ${t.testPlanPath} in the sprint HQ.`].filter(Boolean).join('\n\n');
+};
+
+export function trackerPostDialog(t, kind) {
+  const g = state.current.tracker;
+  const text = kind === 'release' ? releaseComment(t) : testsComment(t);
+  const posted = g?.posted?.[kind];
+  dialog({
+    title: `Post ${kind === 'release' ? 'RELEASE INFO' : 'test results'} to ${t.key}`, confirm: 'Post comment',
+    body: `${posted ? `<p class="hint attn-text">A ${kind === 'release' ? 'RELEASE INFO' : 'test results'} comment is already on the ticket (${esc(new Date(posted).toLocaleString('en-GB'))}). Posting adds another one.</p>` : ''}
+      ${fld('Comment <span class="muted">(Markdown; edit before posting)</span>', `<textarea name="text" rows="14" required maxlength="20000">${esc(text)}</textarea>`)}
+      <p class="hint">Posted as you, with your ${esc(g?.name ?? 'tracker')} token, as one comment on <a href="${esc(g?.url ?? '#')}" target="_blank" rel="noopener">${esc(t.key)}</a>. Never put a secret value in it.</p>`,
+    run: async f => {
+      await post('/api/tracker/comment', { key: kn(t.key), text: f.get('text') });
+      return `Comment posted on ${t.key}`;
+    },
+  });
+}
+
+export function trackerStatusDialog(t) {
+  const g = state.current.tracker;
+  if (!g?.choices?.length) return fail(new Error(g?.error ?? `No status change is offered for ${t.key} right now.`));
+  dialog({
+    title: `${esc(g.name)} status of ${t.key}`, confirm: 'Set status',
+    body: `${fld('Move to', `<select name="to">${g.choices.map(s => `<option value="${esc(s.id)}">${esc(s.name)}${s.action && s.action !== s.name ? ` (${esc(s.action)})` : ''}</option>`).join('')}</select>`)}
+      <p class="hint">Now: <b>${esc(g.status)}</b>. Only the transitions ${esc(g.name)}'s workflow offers are listed. The HQ plan status stays as it is (Set status changes that).</p>`,
+    run: async f => {
+      const r = await post('/api/tracker/transition', { key: kn(t.key), toStatusId: f.get('to') });
+      return `${t.key} is now ${r.status} in ${g.name}`;
+    },
+  });
+}
+
+export function jenkinsRunDialog(t, idx, kind) {
+  const r = t.repos[idx];
+  const job = r?.jobs?.[kind];
+  if (!job) return fail(new Error(`No ${kind} job for ${r?.name ?? 'this repo'}: Settings > Jenkins jobs per repo.`));
+  const base = String(r.state.baseRef ?? '').replace(/^origin\//, '');
+  const word = kind === 'artifact' ? 'Build artifact' : 'Deploy';
+  dialog({
+    title: `${word} · ${r.name}`, confirm: `Start ${kind} job`,
+    body: `<p>Starts <a href="${esc(job)}" target="_blank" rel="noopener">${esc(job)}</a> for <code>${esc(base || 'the base branch')}</code>${kind === 'artifact' && r.jobs.ciBuildsArtifact ? ' (the CI job builds the artifact)' : ''}, with the parameters set in Settings.</p>
+      ${hint('Everything merged into the base branch so far goes in, other tickets\' merges too.')}`,
+    run: async () => {
+      const res = await post('/api/jenkins/run', { key: kn(t.key), repo: idx, kind });
+      return `${word} started for ${res.repo} (${res.branch})`;
+    },
+  });
+}
+
+function trackerSprintField(s) {
+  if (s.trackerSprints?.error) return hint(`<span class="attn-text">${esc(s.tracker)}: ${esc(s.trackerSprints.error)}</span>`);
+  const list = Array.isArray(s.trackerSprints) ? s.trackerSprints : [];
+  if (!list.length) return '';
+  return fld(`From ${esc(s.tracker)} <span class="muted">(fills tickets and dates)</span>`, `<select name="pickSprint"><option value="">—</option>${list.map((sp, i) =>
+    `<option value="${i}">${esc(sp.name)} · ${esc(sp.state)} · ${sp.issues.length} ticket${sp.issues.length === 1 ? '' : 's'} for you</option>`).join('')}</select>`);
+}

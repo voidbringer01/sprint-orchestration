@@ -1,0 +1,99 @@
+import { esc, chip, icon, ext, ago, STAGES, STAGE_HELP } from './core.js';
+
+export const DOT = { SUCCESS: 'ok', FAILURE: 'danger', UNSTABLE: 'danger', ABORTED: '', RUNNING: 'attn',
+  SUCCESSFUL: 'ok', FAILED: 'danger', STOPPED: 'danger', INPROGRESS: 'attn' };
+export const WORD = { SUCCESS: 'passed', FAILURE: 'failed', UNSTABLE: 'unstable', ABORTED: 'aborted', RUNNING: 'running',
+  SUCCESSFUL: 'passed', FAILED: 'failed', STOPPED: 'stopped', INPROGRESS: 'running' };
+const PR_STATE = { OPEN: ['open', 'ok'], MERGED: ['merged', ''], DECLINED: ['declined', 'danger'], SUPERSEDED: ['superseded', ''] };
+
+export const stageLabel = s => `<span class="stage" title="${esc(STAGE_HELP[s])}"><i class="sw s-${s}"></i>${esc(s)}</span>`;
+export const stepper = s => `<div class="stepper" aria-hidden="true">${STAGES.slice(1).map((x, i) =>
+  `<i class="${STAGES.indexOf(s) > i ? 's-' + s : ''}"></i>`).join('')}</div>`;
+export const legend = () => `<div class="legend" aria-label="Stage legend">${STAGES.map(s =>
+  `<span title="${esc(STAGE_HELP[s])}"><i class="sw s-${s}"></i>${s}</span>`).join('')}</div>`;
+
+export function stageBar(repos) {
+  if (!repos.length) return '<span class="muted">—</span>';
+  const count = Object.fromEntries([...STAGES, 'error'].map(s => [s, repos.filter(r => r.stage === s).length]));
+  const order = ['merged', 'pushed', 'commits', 'branch', 'planned', 'error'].filter(s => count[s]);
+  const tip = repos.map(r => `${r.name}: ${r.stage}${r.dirty ? ` (${r.dirty} uncommitted)` : ''}${r.planned ? '' : ' — not in plan'}`).join('\n');
+  return `<div title="${esc(tip)}">
+    <div class="sbar" role="img" aria-label="${esc(order.map(s => `${count[s]} ${s}`).join(', '))}">${order.map(s =>
+      `<i class="s-${s}" style="width:${(count[s] / repos.length) * 100}%"></i>`).join('')}</div>
+    <div class="ssum">${order.map(s => `${count[s]} ${s}`).join(' · ')}</div></div>`;
+}
+
+export function remoteChips(repos) {
+  const prs = repos.flatMap(r => r.prs ?? []), ci = repos.map(r => r.ci).filter(Boolean);
+  const n = (list, ...st) => list.filter(x => st.includes(x)).length;
+  const [open, merged, failed, running, passed] = [n(prs, 'OPEN'), n(prs, 'MERGED'), n(ci, 'FAILED', 'STOPPED'), n(ci, 'INPROGRESS'), n(ci, 'SUCCESSFUL')];
+  const rv = repos.map(r => r.review).filter(Boolean);
+  const comments = rv.reduce((a, r) => a + (r.comments ?? 0), 0);
+  const out = [
+    open && chip(`${open} PR${open > 1 ? 's' : ''} open`, 'ok', 'branch'),
+    merged && chip(`${merged} PR${merged > 1 ? 's' : ''} merged`, '', 'branch'),
+    failed && chip(`Jenkins: ${failed} failed`, 'danger', 'warn'),
+    running && chip(`Jenkins: ${running} running`, 'attn', 'history'),
+    passed && !failed && chip(`Jenkins: ${passed} passed`, 'ok', 'check'),
+    rv.some(r => r.changes) && chip('changes requested', 'danger', 'warn'),
+    rv.some(r => r.conflicts) && chip('merge conflicts', 'danger', 'warn'),
+    comments && chip(`${comments} PR comment${comments > 1 ? 's' : ''}`, 'attn', 'message'),
+  ].filter(Boolean);
+  return out.length ? `<div class="chips">${out.join('')}</div>` : '';
+}
+
+function reviewChips(p) {
+  return [
+    p.approvals?.length ? `<span title="${esc(`Approved by ${p.approvals.join(', ')}`)}">${chip(`${p.approvals.length} approved`, 'ok', 'check')}</span>` : '',
+    p.changesRequested?.length ? `<span title="${esc(`Changes requested by ${p.changesRequested.join(', ')}`)}">${chip('changes requested', 'danger', 'warn')}</span>` : '',
+    p.comments ? chip(`${p.comments} comment${p.comments > 1 ? 's' : ''}`, 'attn', 'message') : '',
+    p.conflicts ? chip(`${p.conflicts} merge conflict${p.conflicts > 1 ? 's' : ''}`, 'danger', 'warn') : '',
+    !p.approvals?.length && !p.changesRequested?.length && !p.comments ? chip(`no review yet${p.reviewers?.length ? ` · ${p.reviewers.length} reviewers` : ''}`) : '',
+  ].join('');
+}
+
+export function prPart(rm, configured) {
+  if (rm.status?.error) return chip(rm.status.error, 'danger', 'warn');
+  const prs = (rm.status?.prs ?? []).slice(0, 1).map(p => `<span class="chips inline">${ext(p.url,
+      `<span title="${esc(`${p.title}${p.reviewers?.length ? `\nReviewers: ${p.reviewers.join(', ')}` : ''}`)}">${chip(`PR #${p.id} ${PR_STATE[p.state]?.[0] ?? p.state}`, PR_STATE[p.state]?.[1] ?? '', 'branch')}</span>`)}
+    ${p.state === 'OPEN' ? reviewChips(p) : ''}</span>`);
+  return prs.join('') || ext(rm.links.newPr, chip(rm.status ? 'no PR — create one' : 'Create PR', '', 'branch'))
+    + (rm.status || configured ? '' : '<span class="muted small" title="Settings → Services → Bitbucket"> PR status needs Bitbucket (Settings)</span>');
+}
+
+const pill = (href, dot, text, title) => `<${href ? `a href="${esc(href)}" target="_blank" rel="noopener"` : 'span'} class="jenkins" title="${esc(title)}">
+  <i class="dot ${dot}" role="img" aria-label="${esc(text)}"></i>${icon('jenkins')}<span>${esc(text)}</span></${href ? 'a' : 'span'}>`;
+
+export function jenkinsPill(rm, configured) {
+  const j = rm.jenkins, l = j?.last, b = rm.status?.builds?.[0];
+  if (l?.number) return pill(j.job, DOT[l.state] ?? '', `#${l.number} ${WORD[l.state] ?? l.state}`, `Jenkins ${rm.links.branch.split('/branch/')[1]} #${l.number}: ${WORD[l.state] ?? l.state} ${ago(l.at)} — opens the branch job`);
+  if (b) {
+    const label = `${String(b.name || 'build').split('/').pop()}${b.on === 'merge' ? ' (after merge)' : b.on === 'pr' ? ' (PR)' : ''}`;
+    return pill(b.url, DOT[b.state] ?? '', label, `Jenkins ${b.name}: ${WORD[b.state] ?? b.state} ${ago(b.at)}`);
+  }
+  if (j) return pill(j.job, '', l?.error ? 'status error' : l?.none ? 'no build yet' : 'branch job',
+    l?.error ?? (l?.none ? 'Jenkins has no build of this branch yet' : configured ? 'Jenkins branch job' : 'Jenkins branch job — build status needs Jenkins (Settings → Services)'));
+  return pill(null, '', 'no pipeline', 'No CI job set for this repo (Settings > Jenkins jobs per repo)');
+}
+
+export function remoteCell(r, t) {
+  const rm = r.remote;
+  if (!rm) return `<span class="muted" title="${r.state.branch ? 'branch not pushed, or origin is not on Bitbucket' : 'no branch yet'}">—</span>`;
+  return `<div>${jenkinsPill(rm, t.jenkins)}</div><div class="chips">${prPart(rm, t.bitbucket)}</div>
+    <div class="small" style="margin-top:6px">${ext(rm.links.branch, `Branch on Bitbucket ${icon('ext', 'sm')}`)}</div>`;
+}
+
+export const remoteInline = (r, t) => (r.remote ? `${jenkinsPill(r.remote, t.jenkins)}${prPart(r.remote, t.bitbucket)}` : '');
+
+export function renderPatch(patch, label, files) {
+  let fileNo = -1;
+  return patch.split('\n').map(line => {
+    if (line.startsWith('diff --git')) {
+      fileNo++;
+      return `<div class="fh" id="f-${label}-${fileNo}">${esc(files[fileNo]?.file ?? line.replace(/^diff --git a\/(\S+) b\/.*/, '$1'))}</div>`;
+    }
+    if (/^(index |--- |\+\+\+ |new file|deleted file|similarity|rename )/.test(line)) return '';
+    const cls = line.startsWith('@@') ? 'lh' : line.startsWith('+') ? 'la' : line.startsWith('-') ? 'ld' : '';
+    return `<span class="l ${cls}">${esc(line) || ' '}</span>`;
+  }).join('');
+}

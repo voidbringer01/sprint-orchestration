@@ -1,0 +1,90 @@
+// Jira adapter against a fake Jira, plus the board drift check.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { createJira, markdownToWiki } from '../lib/tracker/jira.mjs';
+import { configureTracker, tracker, trackerConfigured, driftOf } from '../lib/tracker/index.mjs';
+
+let server, url, calls = [];
+const issue = (key, status, cat, subtask = false) => ({ key, fields: { summary: `S ${key}`, status: { name: status, statusCategory: { key: cat } }, issuetype: { name: subtask ? 'Sub-task' : 'Story', subtask } } });
+
+before(async () => {
+  server = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    calls.push({ method: req.method, url: req.url, auth: req.headers.authorization, body: body && JSON.parse(body) });
+    const json = (b, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(b));
+    const u = req.url;
+    if (u === '/rest/api/2/myself') return json({ displayName: 'Ada' });
+    if (u.startsWith('/rest/agile/1.0/board?projectKeyOrId=PROJ')) return json({ values: [{ id: 42 }] });
+    if (u.startsWith('/rest/agile/1.0/board?projectKeyOrId=NONE')) return json({ values: [] });
+    if (u.startsWith('/rest/agile/1.0/board/42/sprint?state=active,future')) return json({ values: [
+      { id: 7, name: 'Sprint 7', state: 'active', startDate: '2026-12-01T09:00:00.000Z', endDate: '2026-12-15T09:00:00.000Z' },
+      { id: 8, name: 'Sprint 8', state: 'future' }] });
+    if (u.startsWith('/rest/agile/1.0/sprint/7/issue')) return json({ issues: [issue('PROJ-1', 'Done', 'done'), issue('PROJ-2', 'To Do', 'new'), issue('PROJ-3', 'Sub', 'new', true)] });
+    if (u.startsWith('/rest/agile/1.0/sprint/8/issue')) return json({ issues: [issue('PROJ-9', 'To Do', 'new')] });
+    if (u.startsWith('/rest/api/2/issue/PROJ-1?')) return json(issue('PROJ-1', 'Done', 'done'));
+    if (u.startsWith('/rest/api/2/issue/NOPE-1?')) return json({ errorMessages: ['Issue does not exist'] }, 404);
+    if (u === '/rest/api/2/issue/PROJ-1/transitions' && req.method === 'GET') return json({ transitions: [{ id: '31', name: 'Reopen', to: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } }] });
+    if (u === '/rest/api/2/issue/PROJ-1/transitions') return res.writeHead(204).end();
+    if (u.startsWith('/rest/api/2/issue/PROJ-1/comment') && req.method === 'GET') return json({ comments: [{ body: 'RELEASE INFO:\n- none', created: '2026-12-02T10:00:00.000+0000' }] });
+    if (u === '/rest/api/2/issue/PROJ-1/comment') return json({ id: '1' }, 201);
+    res.writeHead(404).end();
+  }).listen(0, '127.0.0.1');
+  await new Promise(r => server.once('listening', r));
+  url = `http://127.0.0.1:${server.address().port}`;
+});
+after(() => server.close());
+
+test('Jira: not configured without URL or token; Basic with an email, Bearer without', async () => {
+  assert.equal(createJira({ url }).configured(), false);
+  await assert.rejects(createJira({ url }).me(), /Jira is not set up/);
+  calls = [];
+  assert.deepEqual(await createJira({ url, user: 'a@x', token: 't' }).me(), { name: 'Ada' });
+  assert.equal(calls[0].auth, `Basic ${Buffer.from('a@x:t').toString('base64')}`);
+  await createJira({ url: url + '/', token: 'pat' }).me();
+  assert.equal(calls[1].auth, 'Bearer pat');
+});
+
+test('Jira: sprints with my issues, active sprint, issue, transitions, comments, errors', async () => {
+  const j = createJira({ url, user: 'a@x', token: 't' });
+  const sprints = await j.sprints('PROJ');
+  assert.deepEqual(sprints.map(s => [s.name, s.state, s.start, s.issues.length]), [['Sprint 7', 'active', '2026-12-01', 3], ['Sprint 8', 'future', null, 1]]);
+  assert.match(calls.find(c => c.url.includes('/sprint/7/issue')).url, /jql=assignee%20%3D%20currentUser\(\)/);
+  const active = await j.activeSprint('PROJ');
+  assert.deepEqual(active.sprint, { name: 'Sprint 7', start: '2026-12-01', end: '2026-12-15' });
+  assert.deepEqual(active.issues[0], { key: 'PROJ-1', summary: 'S PROJ-1', type: 'Story', subtask: false, status: 'Done', category: 'done' });
+  assert.deepEqual(await j.issue('PROJ-1'), { key: 'PROJ-1', summary: 'S PROJ-1', type: 'Story', subtask: false, status: 'Done', category: 'done' });
+  await assert.rejects(j.issue('NOPE-1'), /Jira 404 — not found or not visible to you: Issue does not exist/);
+  assert.deepEqual(await j.statusChoices('PROJ-1'), [{ id: '31', name: 'In Progress', action: 'Reopen', category: 'inprogress' }]);
+  await j.transition('PROJ-1', '31');
+  assert.deepEqual(calls.at(-1).body, { transition: { id: '31' } });
+  assert.deepEqual(await j.comments('PROJ-1'), [{ text: 'RELEASE INFO:\n- none', createdAt: '2026-12-02T10:00:00.000+0000' }]);
+  await j.addComment('PROJ-1', '**Test results (HQ)** · `x`');
+  assert.deepEqual(calls.at(-1).body, { body: '*Test results (HQ)* · {{x}}' });
+  assert.equal(j.browseUrl('PROJ-1'), `${url}/browse/PROJ-1`);
+  await assert.rejects(createJira({ url, token: 't' }).sprints('NONE'), /no scrum board for project NONE/);
+});
+
+test('markdownToWiki: headings, lists, code blocks, tables, links', () => {
+  assert.equal(markdownToWiki('# T\n- a **b**\n  - c\n```text\nx | y\n```\n| A | B |\n|---|---|\n| 1 | 2 |\n[l](https://e.x)'),
+    'h1. T\n* a *b*\n** c\n{noformat}\nx | y\n{noformat}\n|| A || B ||\n| 1 | 2 |\n[l|https://e.x]');
+});
+
+test('configureTracker picks the adapter; unknown type or no URL is not configured', () => {
+  configureTracker({ type: 'jira', url, token: 't' });
+  assert.equal(tracker().name, 'Jira');
+  assert.equal(trackerConfigured(), true);
+  configureTracker({ type: 'nope', url });
+  assert.equal(tracker(), null);
+  configureTracker({});
+  assert.equal(trackerConfigured(), false);
+});
+
+test('driftOf: missing, extra, and statuses worth fixing', () => {
+  const sprint = { issues: [{ key: 'P-1', status: 'Done', category: 'done' }, { key: 'P-2', status: 'To Do', category: 'todo' }, { key: 'P-3', category: 'todo' }, { key: 'P-4', subtask: true }] };
+  const d = driftOf([{ key: 'P-1', status: 'PR' }, { key: 'P-2', status: 'in progress' }, { key: 'P-9', title: 'x', status: 'planned' }], sprint, 'Jira');
+  assert.deepEqual(d.missing.map(i => i.key), ['P-3']);
+  assert.deepEqual(d.extra, [{ key: 'P-9', title: 'x' }]);
+  assert.deepEqual(d.status.map(s => s.hint), ['done in Jira, not on the board', 'work started, Jira still to do']);
+});

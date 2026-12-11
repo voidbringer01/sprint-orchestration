@@ -1,0 +1,107 @@
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const ICONS = {
+  today: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  sprint: '<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="7" rx="1"/>',
+  notes: '<path d="M5 3h10l4 4v14H5z"/><path d="M9 12h6M9 16h6M9 8h3"/>',
+  claude: '<path d="M4 5h16v11H8l-4 4z"/>',
+  sync: '<path d="M20 11a8 8 0 0 0-14.7-4.4L4 8M4 13a8 8 0 0 0 14.7 4.4L20 16M4 4v4h4M20 20v-4h-4"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
+  close: '<path d="M18 6 6 18M6 6l12 12"/>',
+  spinner: '<path d="M12 3a9 9 0 1 0 9 9"/>',
+  retry: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+};
+
+export const icon = (name, size = 20) =>
+  `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] ?? ''}</svg>`;
+
+export const chip = (text, tone = '') => `<span class="k-chip ${tone}">${esc(text)}</span>`;
+
+export const button = (label, { tone = '', href, act, size = '', attrs = '' } = {}) => href
+  ? `<a class="k-btn ${tone} ${size}" href="${esc(href)}" ${attrs}>${esc(label)}</a>`
+  : `<button type="button" class="k-btn ${tone} ${size}" ${act ? `data-act="${esc(act)}"` : ''} ${attrs}>${esc(label)}</button>`;
+
+export const card = ({ title, meta = '', action = '', body = '', flush = false }) => `<section class="k-card ${flush ? 'flush' : ''}">
+  ${title ? `<div class="k-card-head"><h2>${esc(title)}</h2>${meta ? `<span class="k-meta">${meta}</span>` : ''}${action}</div>` : ''}${body}</section>`;
+
+export const table = (headers, rows) => `<div class="k-table-box"><table class="k-table"><thead><tr>${headers.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+
+export const field = (label, control) => `<label class="k-field">${esc(label)}${control}</label>`;
+
+export const segmented = (name, options, value) => `<div class="k-seg" role="group" aria-label="${esc(name)}">${options.map(([v, l]) =>
+  `<button type="button" data-seg="${esc(name)}" data-value="${esc(v)}" aria-pressed="${v === value}">${esc(l)}</button>`).join('')}</div>`;
+
+export const tabs = (items, active) => `<nav class="k-tabs" role="tablist">${items.map(t =>
+  `<a role="tab" href="${esc(t.href)}" aria-selected="${t.id === active}">${esc(t.label)}${t.count != null ? ` ${chip(t.count)}` : ''}</a>`).join('')}</nav>`;
+
+export const empty = (title, text = '', action = '') => `<div class="k-empty"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}${action}</div>`;
+
+export const skeleton = (rows = 4) => Array.from({ length: rows }, (_, i) => `<div class="k-skel" style="width:${90 - (i % 3) * 18}%"></div>`).join('');
+
+export const unavailable = retryHref => `<div class="k-unavailable">Unavailable${retryHref ? ` · <a href="${esc(retryHref)}" data-retry>retry</a>` : ''}</div>`;
+
+export const ago = iso => {
+  if (!iso) return '';
+  const m = (Date.now() - new Date(iso)) / 60000;
+  return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+};
+
+export async function api(path, { method, body } = {}) {
+  const post = method === 'POST' || body !== undefined;
+  const r = await fetch(path, post
+    ? { method: method ?? 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify(body ?? {}) }
+    : undefined);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(data.error ?? `${r.status} ${r.statusText}`), { status: r.status, data });
+  return data;
+}
+
+export function toast(text, tone = '') {
+  let box = document.querySelector('.k-toasts');
+  if (!box) {
+    box = Object.assign(document.createElement('div'), { className: 'k-toasts' });
+    box.setAttribute('aria-live', 'polite');
+    document.body.append(box);
+  }
+  const el = Object.assign(document.createElement('div'), { className: `k-toast ${tone}`, textContent: text });
+  box.append(el);
+  setTimeout(() => el.remove(), tone === 'error' ? 8000 : 4000);
+}
+
+export function confirm({ title, body = '', run, confirmLabel = 'Confirm', danger = false }) {
+  let d = document.getElementById('k-dialog');
+  if (!d) {
+    d = Object.assign(document.createElement('dialog'), { id: 'k-dialog', className: 'k-dialog' });
+    document.body.append(d);
+  }
+  d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2><div>${body}</div><p class="k-dialog-error" role="alert" hidden></p>
+    <div class="k-dialog-actions"><button type="button" class="k-btn" value="cancel">Cancel</button>
+    <button type="submit" class="k-btn ${danger ? 'danger' : 'primary'}">${esc(confirmLabel)}</button></div></form>`;
+  const form = d.querySelector('form'), err = d.querySelector('.k-dialog-error'), ok = form.querySelector('[type=submit]');
+  return new Promise(resolve => {
+    // Cancel and Esc answer null; a late close event of the previous dialog in this element must not.
+    const cancel = () => { if (d.open) d.close(); resolve(null); };
+    form.querySelector('[value=cancel]').onclick = cancel;
+    d.oncancel = e => { e.preventDefault(); cancel(); };
+    form.onsubmit = async e => {
+      e.preventDefault();
+      ok.disabled = true;
+      try {
+        const result = await run?.(new FormData(form));
+        d.close();
+        if (typeof result === 'string') toast(result);
+        resolve(result ?? true);
+      } catch (x) {
+        err.textContent = x.message;
+        err.hidden = false;
+        ok.disabled = false;
+      }
+    };
+    d.showModal();
+  });
+}

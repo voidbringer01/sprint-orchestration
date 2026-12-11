@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseSession, sessionKeys, sessionState } from '../lib/sessions.mjs';
+
+const HQ = 'C:\\code\\hq\\workspace';
+const line = o => JSON.stringify(o);
+const transcript = [
+  line({ type: 'queue-operation', timestamp: '2026-11-30T08:00:00.000Z' }),
+  line({ type: 'user', cwd: HQ, gitBranch: 'main', timestamp: '2026-11-30T08:00:01.000Z', message: { content: '<system-reminder>ignore me</system-reminder>' } }),
+  line({ type: 'user', cwd: HQ, gitBranch: 'main', timestamp: '2026-11-30T08:00:02.000Z', message: { content: 'Implement the plan' } }),
+  line({ type: 'user', timestamp: '2026-11-30T08:00:03.000Z', message: { content: '<system-reminder>linked sessions</system-reminder>\nNow run the tests' } }),
+  line({ type: 'user', timestamp: '2026-11-30T08:00:04.000Z', message: { content: [{ type: 'tool_result', content: 'ok' }] } }),
+  line({ type: 'assistant', timestamp: '2026-11-30T08:05:00.000Z', message: { content: [
+    { type: 'text', text: 'Bumping hub.' },
+    { type: 'tool_use', name: 'Edit', input: { file_path: 'C:\\code\\demo\\_worktrees\\DEMO-4094-billing\\pom.xml' } },
+    { type: 'tool_use', name: 'Edit', input: { file_path: `${HQ}\\sprint-57\\DEMO-4061.md` } },
+    { type: 'tool_use', name: 'Bash', input: { command: 'git -C "C:\\\\code\\\\demo\\\\_worktrees\\\\DEMO-4123-gui" status' } },
+  ] } }),
+  line({ type: 'assistant', isSidechain: true, timestamp: '2026-11-30T08:06:00.000Z', message: { content: [{ type: 'text', text: 'subagent' }] } }),
+  line({ type: 'custom-title', customTitle: 'DEMO-4094: update hub consumers' }),
+  '{"type":"assistant","message":{"content":[{"type":"te', // half-written last line
+].join('\n');
+
+test('parseSession: title, prompts, last text, files, time range', () => {
+  const s = parseSession(transcript, 'abc');
+  assert.equal(s.title, 'DEMO-4094: update hub consumers');
+  assert.equal(s.firstPrompt, 'Implement the plan');
+  assert.equal(s.lastPrompt, 'Now run the tests'); // reminder stripped, tool results skipped
+  assert.equal(s.lastText, 'Bumping hub.'); // sidechain text ignored
+  assert.equal(s.startedAt, '2026-11-30T08:00:00.000Z');
+  assert.equal(s.lastAt, '2026-11-30T08:06:00.000Z');
+  assert.equal(s.files.length, 3);
+});
+
+test('sessionKeys: title + work outside HQ link, plan edits in HQ do not', () => {
+  const keys = sessionKeys(parseSession(transcript, 'abc'), HQ);
+  assert.equal(keys.get('4094'), 'title');
+  assert.equal(keys.get('4123'), 'edits'); // JSON-escaped path in a shell command
+  assert.ok(!keys.has('4061')); // only edited the plan file in the HQ folder
+});
+
+test('sessionKeys: prompt prefix links, a mention inside the prompt does not', () => {
+  assert.equal(sessionKeys({ firstPrompt: 'DEMO-4094: work on this ticket', files: [] }, HQ).get('4094'), 'prompt');
+  assert.equal(sessionKeys({ firstPrompt: 'Plan DEMO-4094 and DEMO-4109', files: [] }, HQ).size, 0);
+});
+
+test('parseSession: turn state, pending tool, last build; sessionState', () => {
+  const at = '2026-11-30T09:00:00.000Z', now = Date.parse(at);
+  const t = (...os) => os.map(o => line({ timestamp: at, ...o })).join('\n');
+  const bash = { type: 'assistant', message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'mvn verify' } }] } };
+  const result = out => ({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1', content: out }] } });
+  const done = { type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Done.' }] } };
+
+  const pending = parseSession(t(bash), 'p');
+  assert.deepEqual([pending.turn, pending.pendingTool], ['tool', 'Bash']);
+  assert.equal(sessionState(pending, now + 30_000), 'working');
+  assert.equal(sessionState(pending, now + 5 * 60_000), 'approval');
+
+  const failed = parseSession(t(bash, result([{ type: 'text', text: '[INFO] BUILD SUCCESS\n...\n[INFO] BUILD FAILURE' }]), done), 'f');
+  assert.deepEqual(failed.lastBuild, { ok: false, at, command: 'mvn verify' });
+  assert.equal(failed.turn, 'ended');
+  assert.equal(sessionState(failed, now + 1000), 'waiting');
+  assert.equal(sessionState(failed, now + 13 * 3600_000), 'idle');
+
+  const gradle = parseSession(t(bash, result('BUILD SUCCESSFUL in 3s')), 'g');
+  assert.deepEqual([gradle.lastBuild.ok, gradle.turn], [true, 'running']);
+  assert.equal(sessionState(gradle, now + 5 * 60_000), 'idle'); // silent mid-turn, nothing pending
+
+  const stopped = parseSession(t(bash, { type: 'user', message: { content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } }), 's');
+  assert.equal(stopped.turn, 'ended');
+});
+
+test('sessionKeys: branch and folder', () => {
+  assert.equal(sessionKeys({ gitBranch: 'bugfix/DEMO-4109', cwd: 'C:\\x', files: [] }, HQ).get('4109'), 'branch');
+  assert.equal(sessionKeys({ cwd: 'C:\\code\\demo\\_worktrees\\DEMO-4122-payment', files: [] }, HQ).get('4122'), 'folder');
+});
+
+test('token usage: per local day, one count per message id (its content blocks repeat the usage)', async () => {
+  const { parseSession, sumUsage, usageTotal } = await import('../lib/sessions.mjs');
+  const u = (id, ts, out) => JSON.stringify({ type: 'assistant', timestamp: ts, message: { id, content: [], usage: { input_tokens: 1, output_tokens: out, cache_creation_input_tokens: 10, cache_read_input_tokens: 100 } } });
+  const text = [u('m1', '2026-12-01T10:00:00', 5), u('m1', '2026-12-01T10:00:01', 5), u('m2', '2026-12-02T10:00:00', 7),
+    JSON.stringify({ type: 'assistant', isSidechain: true, timestamp: '2026-12-02T11:00:00', message: { id: 'm3', content: [], usage: { output_tokens: 3 } } })].join('\n');
+  const s = parseSession(text, 'x');
+  assert.deepEqual(s.usage, {
+    '2026-12-01': { input: 1, output: 5, cacheWrite: 10, cacheRead: 100 },
+    '2026-12-02': { input: 1, output: 10, cacheWrite: 10, cacheRead: 100 },
+  });
+  assert.deepEqual(sumUsage([s.usage, s.usage], '2026-12-02'), { '2026-12-02': { input: 2, output: 20, cacheWrite: 20, cacheRead: 200 } });
+  assert.deepEqual(usageTotal(s.usage), { input: 2, output: 15, cacheWrite: 20, cacheRead: 200, total: 237 });
+});

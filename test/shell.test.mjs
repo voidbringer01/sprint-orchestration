@@ -1,0 +1,128 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { legacyRedirect, parseHash } from '../public/shell/router.js';
+import { aggregate } from '../lib/ws/today/routes.mjs';
+import { match, dispatch } from '../lib/ws/index.mjs';
+import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
+
+test('old hashes redirect into the Sprint workspace; workspace hashes stay', () => {
+  assert.equal(legacyRedirect('#/'), '#/today');
+  assert.equal(legacyRedirect(''), '#/today');
+  assert.equal(legacyRedirect('#/t/4118/plan'), '#/sprint/t/4118/plan');
+  assert.equal(legacyRedirect('#/t/4118/changes/2'), '#/sprint/t/4118/changes/2');
+  for (const p of ['questions', 'repos', 'standup', 'review', 'sessions', 'sync', 'usage']) assert.equal(legacyRedirect(`#/${p}`), `#/sprint/${p}`);
+  assert.equal(legacyRedirect('#/prs/reporting-service/439'), '#/sprint/prs/reporting-service/439');
+  assert.equal(legacyRedirect('#/nonsense'), '#/today');
+  for (const h of ['#/today', '#/sprint', '#/notes/list/x', '#/settings', '#/setup']) assert.equal(legacyRedirect(h), null);
+  assert.equal(legacyRedirect('#/orders/order/WS-1'), '#/today');
+});
+
+test('parseHash splits workspace, page and params', () => {
+  assert.deepEqual(parseHash('#/notes/list/todo'), { ws: 'notes', page: 'list', params: ['todo'], redirect: null });
+  assert.equal(parseHash('#/t/4118').ws, 'sprint');
+});
+
+test('today: one failing and one slow summary are unavailable, the rest still answer, waiting oldest first', async () => {
+  const d = await aggregate({
+    a: { summary: () => ({ waiting: [{ title: 'new', since: '2026-12-05T10:00:00Z' }], jobs: [{ id: 'j', state: 'running' }], card: { title: 'A' } }) },
+    b: { summary: () => { throw new Error('boom'); } },
+    c: { summary: () => new Promise(r => setTimeout(() => r({ waiting: [{ title: 'late' }] }), 500)) },
+    d: { summary: async () => ({ waiting: [{ title: 'old', since: '2026-12-05T08:00:00Z' }, { title: 'undated' }] }) },
+    e: {},
+  }, {}, 100);
+  assert.equal(d.workspaces.b.ok, false);
+  assert.match(d.workspaces.b.error, /boom/);
+  assert.equal(d.workspaces.c.ok, false);
+  assert.match(d.workspaces.c.error, /100 ms/);
+  assert.equal(d.workspaces.e.ok, true);
+  assert.deepEqual(d.waiting.map(w => w.title), ['old', 'new', 'undated']);
+  assert.deepEqual(d.waiting.map(w => w.workspace), ['d', 'a', 'd']);
+  assert.deepEqual(d.jobs, [{ id: 'j', state: 'running', workspace: 'a' }]);
+  assert.equal(d.workspaces.a.card.title, 'A');
+});
+
+test('today: a slow source answers from its last summary instead of holding the page up, and the run updates it', async () => {
+  let n = 0;
+  const slow = { summary: () => new Promise(r => setTimeout(() => r({ card: { title: `run ${++n}` } }), n ? 600 : 0)) };
+  assert.equal((await aggregate({ slow }, {}, 2000)).workspaces.slow.card.title, 'run 1');
+  const t = Date.now();
+  assert.equal((await aggregate({ slow }, {}, 2000)).workspaces.slow.card.title, 'run 1');
+  assert.ok(Date.now() - t < 550, 'did not wait for the slow run');
+  await new Promise(r => setTimeout(r, 700));
+  assert.equal((await aggregate({ slow }, {}, 2000)).workspaces.slow.card.title, 'run 2');
+});
+
+test('registry: /api/<id>/<sub> goes to that workspace; unknown id = null, handle() === false = false (404)', async () => {
+  const seen = [];
+  const ws = { orders: { handle: async (_q, _s, sub, ctx) => { seen.push([sub, ctx.workspace]); return sub !== 'missing'; } } };
+  assert.equal(match('/api/orders', ws), null);
+  assert.equal(match('/api/sprint/x').id, 'sprint');
+  assert.equal(match('/api/nope/x', ws), null);
+  assert.equal(await dispatch({}, {}, '/api/orders/templates/pv', {}, ws), true);
+  assert.equal(await dispatch({}, {}, '/api/orders/missing', {}, ws), false);
+  assert.equal(await dispatch({}, {}, '/api/nope/x', {}, ws), null);
+  assert.deepEqual(seen, [['templates/pv', 'orders'], ['missing', 'orders']]);
+});
+
+test('the default workspace stubs answer nothing yet; notes forwards vault/* to the vault module', async () => {
+  for (const p of ['/api/sprint/x', '/api/notes/x', '/api/notes/vault/list']) assert.equal(await dispatch({}, {}, p, {}), false);
+  for (const p of ['/api/nope/x', '/api/missing/x']) assert.equal(await dispatch({}, {}, p, {}), null);
+});
+
+test('settings: defaults, round trip, validation', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-settings-'));
+  try {
+    const file = join(dir, '.config', 'settings.json');
+    const fresh = loadSettings(file);
+    assert.deepEqual(fresh.instance, {});
+    assert.deepEqual(fresh.workspaces, {});
+    assert.ok(Object.values(fresh.features).every(Boolean), 'every feature starts on');
+    assert.deepEqual(fresh.profiles, [{ id: 'default', name: 'Default' }]);
+    saveSettings({ workspaces: { tracker: { type: 'jira', url: 'https://x' } } }, file);
+    saveSettings({ workspaces: { tracker: { board: 4 } } }, file);
+    const s = loadSettings(file);
+    assert.deepEqual(s.workspaces, { tracker: { type: 'jira', url: 'https://x', board: 4 } });
+    saveSettings({ workspaces: { tracker: { board: null } } }, file);
+    assert.deepEqual(loadSettings(file).workspaces.tracker, { type: 'jira', url: 'https://x' }, 'null clears a field');
+    assert.throws(() => mergeSettings(loadSettings(file), { workspaces: { tracker: 3 } }), /must be an object/);
+    assert.throws(() => mergeSettings(loadSettings(file), { features: { nope: false } }), /known feature/);
+    assert.throws(() => mergeSettings(loadSettings(file), { features: { jenkins: 'no' } }), /known feature/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('settings: instance fields are validated and shared by all profiles', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-settings-'));
+  try {
+    const file = join(dir, 'settings.json');
+    const s = saveSettings({ instance: { projectKey: 'abc', reposRoot: 'C:\\code\\x\\', onboarded: true } }, file);
+    assert.deepEqual(s.instance, { projectKey: 'ABC', reposRoot: 'C:\\code\\x', onboarded: true });
+    assert.throws(() => saveSettings({ instance: { projectKey: '1X' } }, file), /Project key/);
+    assert.throws(() => saveSettings({ instance: { reposRoot: 'relative' } }, file), /absolute path/);
+    assert.throws(() => saveSettings({ instance: { nope: 1 } }, file), /not a setting/);
+    assert.equal(saveSettings({ newProfile: 'Two' }, file).instance.projectKey, 'ABC');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('settings: profiles switch, copy, rename, delete', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-settings-'));
+  try {
+    const file = join(dir, 'settings.json');
+    saveSettings({ workspaces: { jenkins: { url: 'https://j' } } }, file);
+    const other = saveSettings({ newProfile: 'Other project' }, file);
+    assert.equal(other.profile, 'other-project');
+    assert.equal(other.workspaces.jenkins.url, 'https://j', 'a new profile starts as a copy');
+    saveSettings({ features: { sprint: false, jenkins: false } }, file);
+    assert.equal(loadSettings(file).features.sprint, false);
+    const back = saveSettings({ profile: 'default' }, file);
+    assert.equal(back.features.sprint, true, 'switches belong to their profile');
+    saveSettings({ profile: 'other-project', renameProfile: 'Side job' }, file);
+    assert.deepEqual(loadSettings(file).profiles.map(p => p.name), ['Default', 'Side job']);
+    assert.equal(saveSettings({ deleteProfile: 'other-project' }, file).profile, 'default');
+    assert.throws(() => saveSettings({ deleteProfile: 'default' }, file), /last profile/);
+    assert.throws(() => saveSettings({ profile: 'nope' }, file), /No profile/);
+    assert.throws(() => saveSettings({ newProfile: ' ' }, file), /needs a name/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

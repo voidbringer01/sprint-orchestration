@@ -1,0 +1,72 @@
+export const GROUPS = [
+  { id: 'workspace', title: 'Workspaces', text: 'Off hides it everywhere (rail, Today, Ctrl K) and its server routes answer "turned off".' },
+  { id: 'service', title: 'Services', text: 'Outside systems HQ calls. Off means no calls and no polling.' },
+  { id: 'start', title: 'At start', text: 'What the Sprint HQ shortcut (scripts\\start-hq.ps1) opens besides the app.' },
+];
+
+export const FEATURES = [
+  { id: 'sprint', group: 'workspace', label: 'Sprint', text: 'Sprint board, tickets, plans, PRs, standup and review from the workspace folder.' },
+  { id: 'notes', group: 'workspace', label: 'Notes', text: 'Lists, topics, learning tracks and Quick add (workspace\\notes).' },
+  { id: 'vault', group: 'workspace', needs: 'notes', label: 'Vault', text: 'Encrypted logins and tokens inside Notes (DPAPI, workspace\\.config\\vault.bin).' },
+
+  { id: 'bitbucket', group: 'service', label: 'Bitbucket', text: 'Pull requests, build links and PR reviews.',
+    fields: [{ path: 'bitbucket.user', type: 'text', label: 'Atlassian account email', placeholder: 'leave empty for a repository / workspace access token' }],
+    secret: { name: 'BITBUCKET_TOKEN', label: 'API token', help: 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest (read:user for "requested from me").' } },
+  { id: 'jenkins', group: 'service', label: 'Jenkins', text: 'Build results and failure summaries per branch.',
+    fields: [
+      { path: 'jenkins.url', type: 'text', label: 'URL', placeholder: 'https://jenkins.example.com' },
+      { path: 'jenkins.user', type: 'text', label: 'User', help: 'Your Jenkins user ID (the /user/<id>/ part of your profile URL). The jobs per repo are set in the card "Jenkins jobs per repo".' },
+    ],
+    secret: { name: 'JENKINS_TOKEN', label: 'API token', help: 'Jenkins → your name → Security → API Token.' } },
+  { id: 'gitfetch', group: 'service', label: 'Automatic git fetch', text: 'Fetches every repo of the sprint in the background.',
+    fields: [{ path: 'gitfetch.minutes', type: 'number', label: 'Every (minutes)', placeholder: '15' }] },
+  { id: 'tracker', group: 'service', label: 'Issue tracker', text: 'Ticket status, board vs tracker sprint, posting release info and test results, next sprint\'s tickets.',
+    fields: [
+      { path: 'tracker.type', type: 'select', label: 'Tracker', options: [['jira', 'Jira (Cloud or Data Center)']] },
+      { path: 'tracker.url', type: 'text', label: 'URL', placeholder: 'https://your-company.atlassian.net' },
+      { path: 'tracker.user', type: 'text', label: 'Account email', placeholder: 'leave empty for a Data Center personal access token' },
+      { path: 'tracker.board', type: 'number', label: 'Board id', placeholder: 'empty: the project\'s first scrum board', help: 'The number in the board URL (…/boards/42).' },
+    ],
+    secret: { name: 'TRACKER_TOKEN', label: 'API token', help: 'Jira Cloud: id.atlassian.com → Security → API tokens. Data Center: Profile → Personal Access Tokens.' } },
+  { id: 'claude', group: 'service', label: 'Claude sessions', text: 'Reads Claude Code transcripts (sessions, usage) and starts sessions from HQ.' },
+
+  { id: 'claudeapp', group: 'start', label: 'Claude app', text: 'Starts the Claude desktop app.' },
+  { id: 'trackertab', group: 'start', needs: 'tracker', label: 'Tracker tab', text: 'Opens the issue tracker (its URL from Services → Issue tracker) next to HQ in the browser.' },
+];
+
+export const FEATURE_IDS = FEATURES.map(f => f.id);
+const byId = new Map(FEATURES.map(f => [f.id, f]));
+
+export const isOn = (settings, id) => {
+  const f = byId.get(id);
+  if (!f) return true;
+  return settings?.features?.[id] !== false && (!f.needs || isOn(settings, f.needs));
+};
+
+export const valueAt = (workspaces, path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), workspaces);
+
+export function parseField(type, text) {
+  const raw = String(text ?? '').trim();
+  if (!raw) return null;
+  if (type === 'number') {
+    const n = Number(raw);
+    if (!Number.isFinite(n) || n < 0) throw new Error('Enter a number of 0 or more.');
+    return n;
+  }
+  if (type === 'list') return raw.split(/[\s,]+/).filter(Boolean);
+  if (type === 'pairs') {
+    return Object.fromEntries(raw.split(/[\s,]+/).filter(Boolean).map(p => {
+      const m = /^([\w.-]+)=([\w.:/-]+)$/.exec(p);
+      if (!m) throw new Error(`"${p}" is not key=value.`);
+      return [m[1], m[2]];
+    }));
+  }
+  return raw;
+}
+
+export function showField(type, value) {
+  if (value == null) return '';
+  if (type === 'list') return value.join(', ');
+  if (type === 'pairs') return Object.entries(value).map(([k, v]) => `${k}=${v}`).join(', ');
+  return String(value);
+}

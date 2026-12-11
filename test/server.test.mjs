@@ -1,0 +1,325 @@
+// End-to-end: the real server on a throwaway copy of the HQ (sprint-57 + REPOS.md in a fresh git repo).
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn, execFileSync } from 'node:child_process';
+import { mkdtempSync, mkdirSync, cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
+const APP = fileURLToPath(new URL('../server.mjs', import.meta.url));
+const PORT = 4900 + Math.floor(Math.random() * 100);
+const BASE = `http://127.0.0.1:${PORT}`;
+let dir, server;
+
+const gitEnv = { GIT_AUTHOR_NAME: 'hq-test', GIT_AUTHOR_EMAIL: 'hq-test@localhost', GIT_COMMITTER_NAME: 'hq-test', GIT_COMMITTER_EMAIL: 'hq-test@localhost' };
+const git = (...args) => execFileSync('git', ['-C', dir, ...args], { env: { ...process.env, ...gitEnv } }).toString();
+const post = (path, body, headers = { 'content-type': 'application/json', 'x-hq': '1' }) =>
+  fetch(BASE + path, { method: 'POST', headers, body: JSON.stringify({ sprint: 57, ...body }) });
+const read = p => readFileSync(join(dir, p), 'utf8');
+
+before(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'hq-test-'));
+  cpSync(join(SRC, 'sprint-57'), join(dir, 'sprint-57'), { recursive: true });
+  cpSync(join(SRC, 'REPOS.md'), join(dir, 'REPOS.md'));
+  mkdirSync(join(dir, 'projects'));
+  git('init', '-q', '-b', 'main');
+  git('add', '.');
+  git('commit', '-q', '-m', 'fixture');
+  server = spawn(process.execPath, [APP], { env: { ...process.env, ...gitEnv, HQ_DIR: dir, PORT: String(PORT), CLAUDE_PROJECTS: join(dir, 'projects'),
+    HQ_CLAUDE: 'hq-test-no-such-claude-cli', // never launch a real terminal from tests
+    BITBUCKET_TOKEN: '', BITBUCKET_USER: '', JENKINS_USER: '', JENKINS_TOKEN: '', // nor call the real Bitbucket or Jenkins
+    HQ_FETCH_MINUTES: '0', // nor fetch the real repos
+    HQ_SETTINGS: join(dir, '.config', 'settings.json'), // nor touch the app's own workspace settings
+    HQ_NOTES_DATA: join(dir, 'notes-data'),
+    HQ_SECRETS: join(dir, '.config', 'secrets.bin'), // nor read the real tokens
+    HQ_REPOS_ROOT: fileURLToPath(new URL('../../../', import.meta.url)) } }); // the real repo root, not the temp dir's parent
+  for (let i = 0; i < 50; i++) {
+    try { await fetch(BASE + '/api/sprints'); return; } catch { await new Promise(r => setTimeout(r, 100)); }
+  }
+  throw new Error('server did not start');
+});
+after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
+
+test('POSTs from other sites are refused', async () => {
+  assert.equal((await post('/api/refresh', {}, { 'content-type': 'text/plain' })).status, 403); // simple cross-site form/fetch
+  assert.equal((await post('/api/refresh', {}, { 'content-type': 'application/json', 'x-hq': '1', origin: 'https://evil.example' })).status, 403);
+  assert.equal((await post('/api/refresh', {})).status, 200);
+});
+
+test('set status writes plan + README row; stale expectation is a 409 and writes nothing', async () => {
+  const before = read('sprint-57/README.md');
+  const stale = await post('/api/ticket/status', { key: '4122', status: 'done', expect: 'PR' });
+  assert.equal(stale.status, 409);
+  assert.equal(read('sprint-57/README.md'), before);
+
+  const ok = await post('/api/ticket/status', { key: '4122', status: 'in progress', note: 'simulators first', expect: 'planned' });
+  assert.equal(ok.status, 200);
+  assert.match(read('sprint-57/DEMO-4122.md'), /^- \*\*Status:\*\* in progress$/m);
+  assert.match(read('sprint-57/README.md'), /\| DEMO-4122 \|.*\| in progress — simulators first \|/);
+  assert.equal((await post('/api/ticket/status', { key: '4122', status: 'shipped' })).status, 400);
+});
+
+test('answer a question', async () => {
+  const t = await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json();
+  const q = t.plan.questions[1];
+  const r = await post('/api/ticket/answer', { key: '4123', index: 1, expect: q.text, answer: 'Keep settings.global.manage.' });
+  assert.equal(r.status, 200);
+  const after = await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json();
+  assert.equal(after.plan.questions[1].open, false);
+  assert.match(after.md, /ANSWERED \(\d{4}-\d{2}-\d{2}\): Keep settings\.global\.manage\./);
+});
+
+test('start session: preview offers HQ folder + prompt with the ticket key; launch refused without CLI', async () => {
+  const s = await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json();
+  assert.equal(s.cli, null);
+  assert.equal(s.folders[0].path, dir);
+  assert.match(s.prompt, /^DEMO-4109: /);
+  assert.deepEqual(s.presets.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh']);
+  // Workflow: implementing ends with writing and running the test plan.
+  assert.match(s.presets[0].prompt, /write the full test plan sprint-57\/DEMO-4109-test-plan\.md in .* from templates\/test-plan\.md.*Then execute it/);
+  assert.match(s.presets.find(p => p.id === 'testplan').prompt, /^DEMO-4109: .*set ✅\/❌ per case/);
+  for (const p of s.presets) assert.match(p.prompt, /^DEMO-4109: .*Read CLAUDE\.md/); // every preset links to the ticket
+  assert.equal(s.prompt, s.presets[0].prompt);
+  assert.match(s.presets.find(p => p.id === 'pr').prompt, /to sprint-57\/DEMO-4109-pr\.md in /);
+  assert.match(s.presets.find(p => p.id === 'refresh').prompt, /the Jira MCP tools/);
+  assert.equal((await post('/api/session', { key: '4109', folder: 99, prompt: 'x' })).status, 400);
+  const r = await post('/api/session', { key: '4109', folder: 0, prompt: 'DEMO-4109: go' });
+  assert.equal(r.status, 409);
+  assert.match((await r.json()).error, /CLI not found/);
+});
+
+test('new sprint wizard: next number and dates from the latest sprint, prompt, launch refused without CLI', async () => {
+  const d = await (await fetch(`${BASE}/api/newsprint`)).json();
+  assert.deepEqual([d.n, d.start, d.end, d.prev, d.exists, d.cli], [58, '2026-12-14', '2026-12-28', 57, false, null]);
+  assert.match(d.prompt, /^Sprint 58 planning \(2026-12-14 → 2026-12-28\)\. Work in /);
+  assert.match(d.prompt, /every ticket assigned to me in Sprint 58/);
+  assert.match(d.prompt, /# DEMO Sprint 58 — 2026-12-14 → 2026-12-28/);
+  assert.match(d.prompt, /use sprint-57\/ \(README\.md/);
+  const k = await (await fetch(`${BASE}/api/newsprint?num=57&keys=DEMO-4150,%204151&notes=skip%20docs`)).json();
+  assert.equal(k.exists, true);
+  assert.match(k.prompt, /Read these tickets \(DEMO-4150, DEMO-4151\) with the Jira MCP tools, fully: description, acceptance criteria/);
+  assert.match(k.prompt, /Plan first, write later/);
+  assert.match(k.prompt, /one Explore subagent per repo, in parallel/);
+  assert.match(k.prompt, /Present for approval: the board, the plans in full/);
+  assert.match(k.prompt, /\nAlso: skip docs$/);
+  assert.equal((await post('/api/newsprint', { num: 'x', prompt: 'p' })).status, 400);
+  assert.equal((await post('/api/newsprint', { num: 58, prompt: d.prompt })).status, 409); // no claude CLI in tests
+});
+
+test('commit plans: lists only plan files, commits exactly those, 409 when the list is stale', async () => {
+  const h = await (await fetch(`${BASE}/api/hq`)).json();
+  assert.deepEqual(h.files.map(f => f.file).sort(), ['sprint-57/DEMO-4122.md', 'sprint-57/DEMO-4123.md', 'sprint-57/README.md']);
+  assert.equal(h.message, 'Update sprint-57 plans: DEMO-4122, DEMO-4123');
+  assert.equal((await post('/api/hq/commit', { files: ['sprint-57/README.md'], message: 'x' })).status, 409);
+  const ok = await post('/api/hq/commit', { files: h.files.map(f => f.file), message: h.message });
+  assert.equal(ok.status, 200);
+  assert.match(git('log', '-1', '--format=%s'), /Update sprint-57 plans/);
+  assert.deepEqual((await (await fetch(`${BASE}/api/hq`)).json()).files, []);
+});
+
+test('attention: a ticket session whose turn ended is waiting, with its last build', async () => {
+  const at = new Date().toISOString();
+  const l = o => JSON.stringify({ timestamp: at, cwd: dir, ...o });
+  mkdirSync(join(dir, 'projects', 'C--x'), { recursive: true });
+  writeFileSync(join(dir, 'projects', 'C--x', 's1.jsonl'), [
+    l({ type: 'user', message: { content: 'DEMO-4122: implement' } }),
+    l({ type: 'assistant', message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u1', name: 'Bash', input: { command: 'mvn verify' } }] } }),
+    l({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1', content: '[INFO] BUILD FAILURE' }] } }),
+    l({ type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tests fail, see above.' }] } }),
+  ].join('\n'));
+  const a = await (await fetch(`${BASE}/api/attention?sprint=57`)).json();
+  assert.deepEqual(a.map(s => [s.key, s.state, s.lastBuild.ok, s.lastBuild.command]), [['DEMO-4122', 'waiting', false, 'mvn verify']]);
+  const board = (await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets;
+  const t = board.find(x => x.key === 'DEMO-4122');
+  assert.deepEqual([t.sessions.waiting, t.sessions.build.ok, t.done], [1, false, false]);
+  assert.equal(board.find(x => x.key === 'DEMO-4109').done, true); // README says done
+
+  // A done ticket's sessions stop asking for attention.
+  writeFileSync(join(dir, 'projects', 'C--x', 's2.jsonl'), JSON.stringify({ timestamp: at, cwd: dir, type: 'custom-title', customTitle: 'DEMO-4109: x' }) + '\n'
+    + JSON.stringify({ timestamp: at, cwd: dir, type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] } }));
+  assert.deepEqual((await (await fetch(`${BASE}/api/attention?sprint=57`)).json()).map(s => s.key), ['DEMO-4122']);
+});
+
+test('standup: plans committed after the date count as new; open questions by person', async () => {
+  const today = new Date().toLocaleDateString('sv-SE');
+  const s = await (await fetch(`${BASE}/api/standup?sprint=57&since=${today}`)).json();
+  assert.equal(s.since, today);
+  assert.match(s.markdown, /^# Standup — /);
+  assert.match(s.markdown, /^- \*\*DEMO-4122\*\* .* — new plan, \*\*in progress\*\*$/m); // fixture repo was created today
+  assert.match(s.markdown, /^- Waiting on \*\*Ada[^*]*\*\*: \d+ open questions/m);
+  assert.match((await (await fetch(`${BASE}/api/standup?sprint=57&since=junk`)).json()).since, /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('palette lists tickets, open questions and repos; sprint review renders every ticket', async () => {
+  const p = await (await fetch(`${BASE}/api/palette?sprint=57`)).json();
+  assert.ok(p.tickets.some(t => t.key === 'DEMO-4122'));
+  assert.ok(p.questions.length > 0 && p.questions.every(q => q.open && q.key.startsWith('DEMO-')));
+  assert.ok(p.repos.includes('orders-service'));
+  const r = await (await fetch(`${BASE}/api/review?sprint=57`)).json();
+  assert.match(r.markdown, /^# Sprint review — /);
+  assert.match(r.markdown, /## Release notes/);
+  for (const t of p.tickets) assert.match(r.markdown, new RegExp(`### ${t.key} — `));
+});
+
+test('sessions page: every session with state and tickets; resume checks the id', async () => {
+  const { sessions } = await (await fetch(`${BASE}/api/sessions?sprint=57`)).json();
+  const s1 = sessions.find(s => s.id === 's1');
+  assert.deepEqual([s1.state, s1.keys.map(k => [k.key, k.onBoard, k.done])], ['waiting', [['DEMO-4122', true, false]]]);
+  assert.deepEqual(sessions.find(s => s.id === 's2').keys.map(k => k.done), [true]); // 4109 is done on the board
+  assert.equal((await post('/api/sessions/resume', { id: 'nope' })).status, 400);
+  assert.equal((await post('/api/sessions/resume', { id: '00000000-0000-0000-0000-000000000000' })).status, 409);
+});
+
+test('sync status: fetch, scan, Bitbucket/Jenkins off in tests, watchers, last HQ commit', async () => {
+  const s = await (await fetch(`${BASE}/api/sync`)).json();
+  assert.equal(s.fetch.every, 0); // HQ_FETCH_MINUTES=0 in tests
+  assert.ok(s.fetch.repos > 0);
+  assert.deepEqual([s.bitbucket.configured, s.jenkins.configured], [false, false]);
+  assert.deepEqual([s.live.watchers.plans.active, s.live.watchers.sessions.active], [true, true]);
+  assert.match(s.plans.lastCommit.subject, /\S/);
+});
+
+test('release info: preset reads the template and writes the ticket release file; the file shows up once written', async () => {
+  const s = await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json();
+  const p = s.presets.find(x => x.id === 'release').prompt;
+  assert.match(p, /^DEMO-4109: /);
+  assert.match(p, /templates\/release-info\.md/);
+  assert.match(p, /Write sprint-57\/DEMO-4109-release\.md in /);
+  assert.match(p, /never a secret value/);
+  const before = (await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets.find(t => t.key === 'DEMO-4109');
+  assert.deepEqual([before.done, before.release], [true, false]);
+  writeFileSync(join(dir, 'sprint-57', 'DEMO-4109-release.md'), 'RELEASE INFO:\n- Config/ENV: none\n');
+  const t = await (await fetch(`${BASE}/api/ticket?key=4109&sprint=57`)).json();
+  assert.deepEqual([t.done, t.releasePath, t.release], [true, 'sprint-57/DEMO-4109-release.md', 'RELEASE INFO:\n- Config/ENV: none\n']);
+});
+
+test('live updates: editing a plan file sends a "plans" event', async () => {
+  const ac = new AbortController();
+  const res = await fetch(`${BASE}/api/events`, { signal: ac.signal });
+  const reader = res.body.getReader();
+  await reader.read(); // ": connected"
+  writeFileSync(join(dir, 'sprint-57', 'DEMO-4109.md'), read('sprint-57/DEMO-4109.md') + '\n');
+  let text = '';
+  const deadline = Date.now() + 5000;
+  while (!text.includes('"plans"') && Date.now() < deadline) text += new TextDecoder().decode((await reader.read()).value);
+  ac.abort();
+  assert.match(text, /data: \{"kind":"plans"\}/);
+});
+
+test('usage per ticket and session, timeline, add ticket, PRs without a token', async () => {
+  const at = new Date().toISOString();
+  const day = new Date(at).toLocaleDateString('sv-SE');
+  mkdirSync(join(dir, 'projects', 'C--x'), { recursive: true });
+  writeFileSync(join(dir, 'projects', 'C--x', 's3.jsonl'), [
+    { type: 'user', message: { content: 'DEMO-4123: go' } },
+    { type: 'assistant', message: { id: 'm1', stop_reason: 'end_turn', content: [{ type: 'text', text: 'done' }],
+      usage: { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 30, cache_read_input_tokens: 40 } } },
+  ].map(o => JSON.stringify({ timestamp: at, cwd: dir, ...o })).join('\n'));
+  const u = await (await fetch(`${BASE}/api/usage?sprint=57`)).json();
+  assert.deepEqual(u.tickets.find(t => t.key === 'DEMO-4123').usage, { [day]: { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 } });
+  assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
+
+  const tl = await (await fetch(`${BASE}/api/timeline?key=4123&sprint=57`)).json();
+  assert.ok(tl.events.some(e => e.kind === 'plan' && e.text === 'fixture'));
+  assert.ok(tl.events.some(e => e.kind === 'session' && e.tokens === 100));
+  assert.deepEqual(tl.events.map(e => e.at), tl.events.map(e => e.at).sort().reverse());
+
+  const a = await (await fetch(`${BASE}/api/addticket?sprint=57&keys=${encodeURIComponent('DEMO-4150, 4123')}`)).json();
+  assert.deepEqual([a.n, a.keys, a.onBoard, a.cli], [57, ['DEMO-4150', 'DEMO-4123'], ['DEMO-4123'], null]);
+  assert.match(a.prompt, /^DEMO-4150: add to Sprint 57 \(scope change/);
+  assert.match(a.prompt, /add the rows to sprint-57\/README\.md/);
+  assert.match(a.prompt, /Plan steps end with the two test-plan steps of the template/);
+  assert.match(a.prompt, /one Explore subagent per repo.*\n.*\n4\. Sprint impact: story points added/);
+  assert.match(a.prompt, /DEMO-4123 is already on the board, so only refresh its plan/);
+  const empty = await (await fetch(`${BASE}/api/addticket?sprint=57`)).json();
+  assert.match(empty.prompt, /^DEMO-<ticket>: add to Sprint 57/); // a full prompt before any key is typed
+  assert.equal((await post('/api/addticket', { keys: '4150', prompt: empty.prompt })).status, 400);
+  assert.equal((await post('/api/addticket', { keys: '', prompt: 'x' })).status, 400);
+  assert.equal((await post('/api/addticket', { keys: '4150', prompt: a.prompt })).status, 409); // no CLI in tests
+
+  const prs = await (await fetch(`${BASE}/api/prs?sprint=57`)).json();
+  assert.deepEqual([prs.configured, prs.prs], [false, []]);
+  assert.equal((await fetch(`${BASE}/api/prs/review?sprint=57&repo=x;rm&id=1`)).status, 400);
+  assert.equal((await post('/api/prs/review', { repo: '..\evil', id: 1 })).status, 400);
+  assert.equal((await post('/api/prs/decide', { repo: 'repo-a', id: 1, decision: 'merge' })).status, 400);
+  assert.equal((await post('/api/prs/decide', { repo: '..\evil', id: 1, decision: 'approve' })).status, 400);
+});
+
+test('review: the findings of both review sessions are merged; a started review without findings is not listed', async () => {
+  mkdirSync(join(dir, 'reviews'), { recursive: true });
+  const at = f => join(dir, 'reviews', f);
+  const finding = (severity, category) => ({ file: 'A.java', line: 3, severity, category, issue: 'i', suggested_fix: 'f', detected_pattern: 'p' });
+  writeFileSync(at('repo-a-PR5.meta.json'), JSON.stringify({ repo: 'repo-a', id: 5, commit: 'abc' }));
+  writeFileSync(at('repo-a-PR6.meta.json'), JSON.stringify({ repo: 'repo-a', id: 6, commit: 'abc' }));
+  writeFileSync(at('repo-a-PR5.ponytail-review.json'), '﻿' + JSON.stringify({ summary: 'lean', findings: [finding('major', 'lean')] }));
+  writeFileSync(at('repo-a-PR5.code-review.json'), JSON.stringify({ summary: 'ok', findings: [finding('blocker', 'bug'), finding('minor', 'tests')] }));
+  const r = await (await fetch(`${BASE}/api/prs/review?sprint=57&repo=repo-a&id=5`)).json();
+  assert.deepEqual(r.review.findings.map(f => f.category), ['ponytail-review · lean', 'code-review · bug', 'code-review · tests']);
+  assert.match(r.review.summary, /\*\*ponytail-review:\*\* lean\n\n\*\*code-review:\*\* ok/);
+  assert.ok(r.meta.reviewedAt);
+  const list = (await (await fetch(`${BASE}/api/prs?sprint=57`)).json()).reviews;
+  assert.deepEqual(list.map(x => [x.name, x.findings, x.bySeverity]), [['repo-a-PR5', 3, { major: 1, blocker: 1, minor: 1 }]]);
+  assert.match((await (await fetch(`${BASE}/api/prs/review?sprint=57&repo=repo-a&id=6`)).json()).error, /No review/);
+});
+
+test('shell: settings round trip, today aggregates the workspaces, workspace routes and assets', async () => {
+  const first = await (await fetch(BASE + '/api/settings')).json();
+  assert.deepEqual([first.instance, first.workspaces, first.profile, first.workspace], [{}, {}, 'default', dir]);
+  assert.deepEqual(first.trackers, [{ id: 'jira', label: 'Jira' }]);
+  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null }, 'token state only, never a value');
+  const saved = await post('/api/settings', { workspaces: { gitfetch: { minutes: 5 } }, sprint: undefined });
+  assert.equal(saved.status, 200);
+  assert.equal((await (await fetch(BASE + '/api/settings')).json()).workspaces.gitfetch.minutes, 5);
+  assert.equal((await post('/api/settings', { instance: { projectKey: '9' } })).status, 400);
+  assert.equal((await post('/api/settings', { workspaces: {} }, { 'content-type': 'text/plain' })).status, 403);
+
+  assert.equal((await post('/api/settings', { features: { notes: false } })).status, 200);
+  const off = await fetch(BASE + '/api/notes/vault');
+  assert.equal(off.status, 404);
+  assert.equal((await off.json()).disabled, true);
+  assert.ok(!('notes' in (await (await fetch(BASE + '/api/today')).json()).workspaces), 'Today skips a workspace that is off');
+  assert.equal((await post('/api/settings', { features: { notes: true } })).status, 200);
+  assert.deepEqual(await (await post('/api/settings/test', { feature: 'tracker' })).json(), { ok: false, text: 'No URL or token: enter both and save first.' });
+  const drift = await (await fetch(BASE + '/api/tracker/drift?sprint=57')).json();
+  assert.deepEqual([drift.configured, drift.name], [false, 'Jira']);
+  assert.equal((await post('/api/settings/test', { feature: 'jenkins' })).status, 200);
+  assert.equal((await post('/api/settings/secret', { name: 'NOPE', value: 'x' })).status, 400);
+
+  const today = await (await fetch(BASE + '/api/today')).json();
+  assert.deepEqual(Object.keys(today.workspaces).sort(), ['notes', 'sprint']);
+  assert.equal(today.workspaces.sprint.ok, true);
+  assert.match(today.workspaces.sprint.card.title, /^Sprint 57$/);
+  assert.ok(today.workspaces.sprint.card.items.length > 0);
+  assert.ok(Array.isArray(today.waiting) && Array.isArray(today.jobs));
+
+  assert.ok((await (await fetch(BASE + '/api/settings/repos')).json()).repos.length > 0);
+  assert.equal((await fetch(BASE + '/api/sprint?sprint=57')).status, 200); // the old exact route still answers
+
+  const kit = await fetch(BASE + '/ui/kit.js');
+  assert.equal(kit.status, 200);
+  assert.match(kit.headers.get('content-type'), /javascript/);
+  for (const p of ['/ui/../server.mjs', '/ui/%2e%2e/server.mjs', '/ws/../../package.json', '/shell/nope.js', '/ui/tokens.txt'])
+    assert.equal((await fetch(BASE + p)).status, 404, p);
+});
+
+test('setup: saves the instance, seeds the workspace without overwriting, keeps tokens in the git-ignored .config', async () => {
+  writeFileSync(join(dir, 'REPOS.md.keep'), read('REPOS.md'));
+  assert.equal((await post('/api/settings/setup', { instance: { projectKey: 'DEMO', reposRoot: join(dir, 'missing') } })).status, 400);
+  const r = await post('/api/settings/setup', {
+    instance: { name: 'Ada Lovelace', projectKey: 'demo', reposRoot: dir, gitWorkspace: 'acme', baseBranch: 'main' },
+    tracker: { type: 'jira', url: 'https://acme.atlassian.net', user: 'ada@acme.test', token: 'jira-token' },
+    jenkins: { url: '' },
+  });
+  assert.equal(r.status, 200);
+  const s = await r.json();
+  assert.deepEqual([s.instance.projectKey, s.instance.onboarded, s.features.tracker, s.features.jenkins, s.secrets.TRACKER_TOKEN], ['DEMO', true, true, false, 'file']);
+  assert.ok(s.seeded.created.includes('CLAUDE.md') && s.seeded.created.includes('templates/ticket-plan.md') && !s.seeded.created.includes('REPOS.md'));
+  assert.equal(read('REPOS.md'), read('REPOS.md.keep'), 'an existing file is kept');
+  assert.match(read('CLAUDE.md'), /git clone https:\/\/bitbucket\.org\/acme\/<repo>\.git/);
+  assert.match(read('templates/ticket-plan.md'), /^# DEMO-XXXX: /);
+  assert.match(read('.gitignore'), /^\.config\/$/m);
+  assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
+  assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
+});

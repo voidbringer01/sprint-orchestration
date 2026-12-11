@@ -1,0 +1,176 @@
+import { esc, card, field, toast, chip, button, api } from '../ui/kit.js';
+import { notifyOn as isNotifyOn, setNotify } from './notify.js';
+import { FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
+
+const SOURCE = { file: ['Saved, encrypted', 'green'], environment: ['In the Windows environment', 'amber'], null: ['Not set', ''] };
+
+export const INSTANCE = [
+  { key: 'name', label: 'Your name', placeholder: 'shown as initials in the top bar' },
+  { key: 'projectKey', label: 'Project key', placeholder: 'PROJ', help: 'The prefix of your tickets (PROJ-123). Plans, branches and sessions are matched by it.' },
+  { key: 'baseBranch', label: 'Base branch', placeholder: 'develop' },
+  { key: 'featurePrefix', label: 'Feature branch prefix', placeholder: 'feature/' },
+  { key: 'bugPrefix', label: 'Bug branch prefix', placeholder: 'bugfix/' },
+  { key: 'reposRoot', label: 'Repos folder', placeholder: 'C:\\code\\my-project', help: 'The one folder every repo of the project is cloned into.' },
+  { key: 'worktreesRoot', label: 'Worktrees folder', placeholder: 'empty: <repos folder>\\_worktrees' },
+  { key: 'gitWorkspace', label: 'Bitbucket workspace', placeholder: 'e.g. my-company', help: 'Pull requests are listed for repos in this workspace only; the clone hint in CLAUDE.md uses it.' },
+];
+
+const JOB_FIELDS = [
+  ['ci', 'CI job', 'job/my-repo/job/main-pipeline'], ['artifact', 'Artifact job', 'job/my-repo/job/release'], ['artifactParams', 'Artifact parameters', 'BRANCH={branch}, BUMP=patch'],
+  ['deploy', 'Deploy job', 'job/my-repo/job/deploy'], ['deployParams', 'Deploy parameters', 'ENV=test'],
+];
+const byId = new Map(FEATURES.map(f => [f.id, f]));
+
+function fieldHtml(s, f) {
+  return f.fields?.map(x => field(x.label, x.type === 'select' ? `<select data-path="${esc(x.path)}" data-type="select">${x.options.map(([v, l]) =>
+    `<option value="${esc(v)}" ${(valueAt(s.workspaces, x.path) ?? x.options[0][0]) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : `<input data-path="${esc(x.path)}" data-type="${x.type}" value="${esc(showField(x.type, valueAt(s.workspaces, x.path)))}"
+    placeholder="${esc(x.placeholder ?? '')}" ${x.type === 'number' ? 'inputmode="numeric"' : ''} autocomplete="off">${x.help ? `<span class="s-help">${esc(x.help)}</span>` : ''}`)).join('') ?? '';
+}
+
+function secretHtml(s, f) {
+  if (!f.secret) return '';
+  const [label, tone] = SOURCE[s.secrets?.[f.secret.name] ?? null];
+  return `<div class="s-secret">${field(f.secret.label, `<span class="s-row"><input type="password" data-secret="${esc(f.secret.name)}" placeholder="Paste a new token to replace it" autocomplete="new-password">
+    ${button('Save token', { act: 'secret', size: 'sm' })}${button('Test', { act: 'test', size: 'sm' })}</span>`)}
+    <div class="s-row">${chip(label, tone)}<span class="s-test k-meta" data-test-result></span></div>${f.secret.help ? `<span class="s-help">${esc(f.secret.help)}</span>` : ''}</div>`;
+}
+
+function featureHtml(s, f) {
+  const parentOff = f.needs && !isOn(s, f.needs);
+  const on = isOn(s, f.id);
+  return `<div class="s-feat" data-feature="${f.id}">
+    <label class="s-head"><input type="checkbox" data-switch ${s.features[f.id] ? 'checked' : ''} ${parentOff ? 'disabled' : ''}>
+      <span><strong>${esc(f.label)}</strong><span class="k-meta">${esc(f.text)}${parentOff ? ` Needs ${esc(byId.get(f.needs).label)}.` : ''}</span></span></label>
+    ${(f.fields || f.secret) && on ? `<div class="s-fields">${fieldHtml(s, f)}${secretHtml(s, f)}</div>` : ''}</div>`;
+}
+
+function profileCard(s) {
+  return card({ title: 'Profile', meta: 'Switches and fields belong to the profile; tokens are shared by all profiles.', body: `<div class="s-row s-wrap">
+    <select id="set-profile" aria-label="Profile">${s.profiles.map(p => `<option value="${esc(p.id)}" ${p.id === s.profile ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    ${button('New profile', { act: 'new-profile', size: 'sm' })}${button('Rename', { act: 'rename-profile', size: 'sm' })}
+    ${button('Delete', { act: 'delete-profile', size: 'sm', tone: 'danger', attrs: s.profiles.length < 2 ? 'disabled' : '' })}</div>` });
+}
+
+const importCard = s => Object.values(s.secrets ?? {}).includes('environment') ? card({ title: 'Tokens still in the Windows environment', body: `<p class="k-meta" style="margin:0 0 10px">
+  HQ still reads some tokens from your Windows user environment, stored there as plain text. Move them into the DPAPI-encrypted token file
+  (workspace\\.config\\secrets.bin). The Bitbucket / Jenkins user and URL move into this profile's fields.</p>${button('Move into the encrypted file', { act: 'import', tone: 'primary', size: 'sm' })}` }) : '';
+
+function instanceCard(s) {
+  const i = s.instance ?? {};
+  return card({ title: 'This instance', meta: `Workspace: ${esc(s.workspace ?? '')} — plans, notes, settings and tokens live there (git-ignored by the app).`,
+    action: button('Run setup again', { href: '#/setup', size: 'sm' }),
+    body: `<div class="s-fields">${INSTANCE.map(x => field(x.label, `<input data-instance="${x.key}" value="${esc(i[x.key] ?? '')}" placeholder="${esc(x.placeholder ?? '')}" autocomplete="off">${x.help ? `<span class="s-help">${esc(x.help)}</span>` : ''}`)).join('')}</div>` });
+}
+
+function jobsCard(s, repos) {
+  if (!isOn(s, 'jenkins')) return '';
+  const jobs = s.workspaces.jenkins?.repos ?? {};
+  if (!repos) return card({ title: 'Jenkins jobs per repo', body: '<p class="k-meta">Loading repos…</p>' });
+  if (!repos.length) return card({ title: 'Jenkins jobs per repo', body: '<p class="k-meta">No repos found in the repos folder yet.</p>' });
+  const row = r => {
+    const j = jobs[r.folder] ?? {};
+    const input = ([k, label, ph]) => `<input data-job="${k}" aria-label="${esc(label)} of ${esc(r.folder)}" value="${esc(j[k] ?? '')}" placeholder="${esc(ph)}" ${k.startsWith('artifact') && j.ciBuildsArtifact ? 'disabled' : ''} autocomplete="off">`;
+    return `<tr data-repo="${esc(r.folder)}"><td><b>${esc(r.folder)}</b></td>
+      <td>${input(JOB_FIELDS[0])}<label class="s-row k-meta"><input type="checkbox" data-job="multibranch" ${j.multibranch === false ? '' : 'checked'}> one job per branch</label>
+        <label class="s-row k-meta"><input type="checkbox" data-job="ciBuildsArtifact" ${j.ciBuildsArtifact ? 'checked' : ''}> CI also builds the artifact</label></td>
+      <td>${input(JOB_FIELDS[1])}${input(JOB_FIELDS[2])}</td><td>${input(JOB_FIELDS[3])}${input(JOB_FIELDS[4])}</td></tr>`;
+  };
+  return card({ title: 'Jenkins jobs per repo', flush: true,
+    meta: 'Job URLs, full or relative to the Jenkins URL. CI = tests on every branch (a multibranch pipeline: one job per branch). Parameters: NAME=value, {branch} becomes the base branch.',
+    body: `<div class="k-table-box"><table class="k-table s-jobs"><thead><tr><th>Repo</th><th>CI</th><th>Artifact</th><th>Deploy</th></tr></thead>
+      <tbody>${repos.map(row).join('')}</tbody></table></div>` });
+}
+
+async function page(el, _params, ctx) {
+  let current = ctx.settings;
+  let repos = null;
+  ctx.api('/api/settings/repos').then(r => { repos = r.repos; paint(); }, () => { repos = []; paint(); });
+  const paint = () => {
+    const s = current;
+    el.innerHTML = `<div class="k-page s-page">
+      <div class="k-page-head"><div><h1>Settings</h1><p>Stored in workspace\\.config\\settings.json, git-ignored. Changes save at once.</p></div></div>
+      ${instanceCard(s)}${profileCard(s)}${importCard(s)}
+      ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: FEATURES.filter(f => f.group === g.id).map(f => featureHtml(s, f)).join('') })).join('')}
+      ${jobsCard(s, repos)}
+      ${card({ title: 'Notifications', body: `<label class="s-head"><input type="checkbox" id="set-notify" ${isNotifyOn() ? 'checked' : ''}>
+        <span>Desktop notifications while this tab is in the background (waiting sessions, build results, finished fetches). This browser only.</span></label>` })}
+      <details class="k-card s-raw"><summary>All fields of this profile as stored</summary><pre class="mono">${esc(JSON.stringify(s.workspaces ?? {}, null, 2))}</pre></details>
+    </div>`;
+  };
+  const save = async (patch, message, reload = false) => {
+    try {
+      current = await ctx.saveSettings(patch);
+      if (reload) { location.reload(); return; }
+      if (message) toast(message);
+      paint();
+    } catch (e) { toast(e.message, 'error'); paint(); }
+  };
+  const nameDialog = (title, label, value, run) => ctx.confirm({
+    title, confirmLabel: label,
+    body: field('Name', `<input name="name" required maxlength="40" value="${esc(value)}" autocomplete="off">`),
+    run: async form => { await run(form.get('name')); return null; },
+  });
+
+  el.addEventListener('change', async e => {
+    const t = e.target;
+    if (t.matches('[data-instance]')) { await save({ instance: { [t.dataset.instance]: t.value } }, 'Saved', t.dataset.instance === 'projectKey'); return; }
+    if (t.matches('[data-job]')) {
+      const all = structuredClone(current.workspaces.jenkins?.repos ?? {});
+      const folder = t.closest('[data-repo]').dataset.repo;
+      const j = all[folder] ?? {};
+      j[t.dataset.job] = t.type === 'checkbox' ? t.checked : t.value.trim();
+      all[folder] = Object.fromEntries(Object.entries(j).filter(([, v]) => v !== ''));
+      await save({ workspaces: { jenkins: { repos: all } } }, `Saved ${folder}`);
+      return;
+    }
+    if (t.id === 'set-notify') { t.checked = await setNotify(t.checked); if (!t.checked) toast('Notifications off'); return; }
+    if (t.id === 'set-profile') { await save({ profile: t.value }, null, true); return; }
+    if (t.matches('[data-switch]')) {
+      const f = byId.get(t.closest('[data-feature]').dataset.feature);
+      await save({ features: { [f.id]: t.checked } }, `${f.label} ${t.checked ? 'on' : 'off'}`, f.group === 'workspace' || f.id === 'claude');
+      return;
+    }
+    if (t.matches('[data-path]')) {
+      const [ws, key] = t.dataset.path.split('.');
+      let value;
+      try { value = parseField(t.dataset.type, t.value); } catch (x) { toast(x.message, 'error'); t.focus(); return; }
+      await save({ workspaces: { [ws]: { [key]: value } } }, 'Saved');
+    }
+  });
+
+  el.addEventListener('click', async e => {
+    const act = e.target.closest('[data-act]')?.dataset.act;
+    if (!act) return;
+    const s = current;
+    if (act === 'new-profile') nameDialog('New profile', 'Create', '', name => save({ newProfile: name }, null, true));
+    if (act === 'rename-profile') nameDialog('Rename profile', 'Rename', s.profiles.find(p => p.id === s.profile)?.name ?? '', name => save({ renameProfile: name }, 'Renamed'));
+    if (act === 'delete-profile') ctx.confirm({
+      title: 'Delete profile', confirmLabel: 'Delete', danger: true,
+      body: `<p>Deletes the profile <strong>${esc(s.profiles.find(p => p.id === s.profile)?.name)}</strong>: its switches and fields. Tokens and data stay.</p>`,
+      run: async () => { await save({ deleteProfile: s.profile }, null, true); return null; },
+    });
+    if (act === 'import') ctx.confirm({
+      title: 'Move tokens into the encrypted file', confirmLabel: 'Move',
+      body: '<p class="k-meta">Copies BITBUCKET_TOKEN and JENKINS_TOKEN into workspace\\.config\\secrets.bin (DPAPI, your Windows user), BITBUCKET_USER, JENKINS_USER and JENKINS_URL into this profile, then removes all five from your Windows user environment. Values are never shown.</p>',
+      run: async () => { const r = await api('/api/settings/import', { body: {} }); current = await ctx.saveSettings({}); paint(); return r.moved.length ? `Moved ${r.moved.join(', ')}.` : 'Nothing left to move.'; },
+    });
+    const box = e.target.closest('[data-feature]');
+    if (act === 'secret') {
+      const input = box.querySelector('[data-secret]');
+      if (!input.value.trim()) { toast('Paste the token first.', 'error'); return; }
+      try { await api('/api/settings/secret', { body: { name: input.dataset.secret, value: input.value.trim() } }); input.value = ''; current = await ctx.saveSettings({}); paint(); toast('Token saved'); }
+      catch (x) { toast(x.message, 'error'); }
+    }
+    if (act === 'test') {
+      const out = box.querySelector('[data-test-result]');
+      out.textContent = 'Testing…';
+      try { const r = await api('/api/settings/test', { body: { feature: box.dataset.feature } }); out.textContent = r.text; out.dataset.ok = r.ok; }
+      catch (x) { out.textContent = x.message; out.dataset.ok = false; }
+    }
+  });
+  paint();
+}
+
+export default { id: 'settings', title: 'Settings', icon: 'settings',
+  context: ctx => `Profile: ${ctx.settings.profiles?.find(p => p.id === ctx.settings.profile)?.name ?? ''}`,
+  menu: () => [], pages: { general: page }, pageTitles: { general: 'Settings' } };

@@ -1,0 +1,291 @@
+import {
+  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, tLink, searchBox, seg, pageHead, emptyCard,
+  needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, pkey,
+} from './core.js';
+import { answerButton } from './ticket.js';
+
+const copyBtn = (text, label, tone = '') => `<button type="button" class="k-btn sm ${tone}" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
+const note = html => `<p class="muted small">${html}</p>`;
+
+export const questionsPage = page('questions', async el => {
+  const groups = await get('/api/questions');
+  const paint = () => {
+    const shown = groups.map(g => ({ ...g, qs: g.questions.filter(q => state.filters.answered || q.open) })).filter(g => g.qs.length);
+    const open = groups.reduce((a, g) => a + g.questions.filter(q => q.open).length, 0);
+    el.querySelector('#qbody').innerHTML = shown.map(g => `<section class="k-card">
+      <h2 class="person">${esc(g.person)} ${chip(`${g.qs.filter(q => q.open).length} open`)}
+        ${/^\p{Lu}/u.test(g.person) && g.person !== 'Unassigned' && g.questions.some(q => q.open)
+          ? `<span title="All open questions for ${esc(g.person)} as one message, ready to paste">${copyBtn(personMessage(g), 'Copy as message')}</span>` : ''}</h2>
+      ${g.qs.map(q => `<div class="q ${q.open ? '' : 'done'}">
+        <span class="st">${q.open ? chip('open', 'attn', 'help') : chip('answered', '', 'check')}</span>
+        <div class="txt"><div class="small">${tLink(q.key)} <span class="muted">${esc(q.title)}</span></div>${inlineMd(q.text)}</div>
+        ${answerButton(q)}</div>`).join('')}
+    </section>`).join('') || emptyCard('No open questions in this sprint.');
+    el.querySelector('#qcount').textContent = `${open} open across ${groups.filter(g => g.questions.some(q => q.open)).length} people`;
+  };
+  el.innerHTML = `<div class="k-page">
+    ${pageHead('Open questions', '<span id="qcount"></span>')}
+    <div class="k-card toolbar-card"><label class="check"><input id="answered" type="checkbox" ${state.filters.answered ? 'checked' : ''}> Show answered</label>
+      <span class="muted small">Grouped by who to ask (“Who to ask: …”, “@Name”, or a trailing “— Name” in the plan).</span></div>
+    <div id="qbody" class="stack"></div></div>`;
+  el.querySelector('#answered').onchange = e => { state.filters.answered = e.target.checked; paint(); };
+  paint();
+});
+
+function personMessage(g) {
+  const open = g.questions.filter(q => q.open);
+  const plain = q => q.text.replace(/\*\*|__|`/g, '').replace(/\s*who to ask:[^.]*\.?/gi, '')
+    .replace(q.who ? new RegExp(`\\s*[—–]\\s*${q.who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) : /$^/, '').trim();
+  const keys = [...new Set(open.map(q => q.key))];
+  return [
+    `Hi ${g.person.split(/\s+/)[0]},`, '',
+    `I have ${open.length} open question${open.length > 1 ? 's' : ''} for you from sprint ${state.n}:`, '',
+    ...keys.flatMap(k => [`${k} — ${open.find(q => q.key === k).title}`, ...open.filter(q => q.key === k).map(q => `- ${plain(q)}`), '']),
+    'Thanks!',
+  ].join('\n');
+}
+
+let standupSince = '';
+const reportTabs = active => `<nav class="k-tabs" role="tablist">${[['standup', 'Standup'], ['review', 'Sprint review']].map(([k, v]) =>
+  `<a role="tab" href="#/sprint/${k}" aria-selected="${k === active}">${v}</a>`).join('')}</nav>`;
+
+export const standupPage = page('standup', async el => {
+  const s = await get(`/api/standup?since=${standupSince}`);
+  el.innerHTML = `<div class="k-page">${reportTabs('standup')}
+    ${pageHead('Standup report', 'plans, ticket branches and Claude sessions since the date')}
+    <div class="k-card toolbar-card">
+      <label class="k-row small">Since <input id="since" type="date" class="k-input" value="${esc(s.since)}"></label>
+      <span class="spacer"></span>${copyBtn(s.markdown, 'Copy as Markdown', 'primary')}
+    </div>
+    <div class="k-card"><div class="md">${md(s.markdown)}</div></div>
+    ${note('Commits count only on ticket branches not yet in the base branch, as of the last fetch. Status changes compare the plan\'s last commit before the date with the plan now.')}</div>`;
+  el.querySelector('#since').onchange = e => { standupSince = e.target.value; standupPage(el); };
+});
+
+export const reviewPage = page('review', async el => {
+  el.innerHTML = `<div class="k-page">${reportTabs('review')}<p class="muted" role="status">Collecting PRs, Jenkins runs and commits for every ticket…</p></div>`;
+  const r = await get('/api/review');
+  el.innerHTML = `<div class="k-page">${reportTabs('review')}
+    ${pageHead('Sprint review', 'release notes for done tickets, then every ticket by status')}
+    <div class="k-card toolbar-card"><span class="muted small">Goal from each plan · PRs and Jenkins from Bitbucket/Jenkins · commits from the ticket branches</span>
+      <span class="spacer"></span>${copyBtn(r.markdown, 'Copy as Markdown', 'primary')}</div>
+    <div class="k-card"><div class="md">${md(r.markdown)}</div></div></div>`;
+});
+
+const sessFilter = { state: 'needs', scope: 'sprint', q: '', hideDone: true };
+const SESS_STATES = { all: 'All', needs: 'Needs you', working: 'Working', idle: 'Idle' };
+const SESS_SCOPES = { sprint: 'Sprint tickets', other: 'Not on the board', all: 'All' };
+const dur = iso => ago(iso).replace(' ago', '');
+
+export const sessionsPage = page('sessions', async el => {
+  const { sessions } = await get('/api/sessions');
+  state.sessions = sessions;
+  el.innerHTML = `<div class="k-page wide">
+    ${pageHead('Claude sessions', '<span id="scount"></span>')}
+    <div class="k-card flush">
+      <div class="toolbar">${searchBox('sfilter', 'Filter by title, ticket, folder, reply', sessFilter.q)}
+        ${seg('state', SESS_STATES, sessFilter.state)}${seg('scope', SESS_SCOPES, sessFilter.scope)}
+        <label class="check"><input id="shidedone" type="checkbox" ${sessFilter.hideDone ? 'checked' : ''}> Hide done tickets</label></div>
+      <div class="k-table-box"><table class="k-table">
+        <thead><tr><th>State</th><th>Session</th><th>Ticket</th><th>Last reply</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody id="srows"></tbody></table></div></div>
+    ${note('Every Claude Code session since the sprint started (CLI and desktop). Needs-you first, longest waiting at the top.')}</div>`;
+  const paint = () => {
+    const f = sessFilter.q.toLowerCase();
+    const shown = sessions.filter(s =>
+      (sessFilter.state === 'all' || (sessFilter.state === 'needs' ? needsYou(s) : s.state === sessFilter.state))
+      && (sessFilter.scope === 'all' || (sessFilter.scope === 'sprint' ? s.keys.some(k => k.onBoard) : !s.keys.some(k => k.onBoard)))
+      && !(sessFilter.hideDone && s.keys.length && s.keys.every(k => k.done))
+      && (!f || [s.title, s.firstPrompt, s.lastText, s.cwd, s.gitBranch, ...s.keys.map(k => k.key)].join(' ').toLowerCase().includes(f)));
+    el.querySelector('#srows').innerHTML = shown.map(s => `<tr>
+      <td style="white-space:nowrap">${sessionChip(s)}${needsYou(s) ? `<div class="muted xs" style="margin-top:4px">for ${dur(s.lastAt)}</div>` : ''}</td>
+      <td style="min-width:260px"><b>${esc(sessionTitle(s))}</b>
+        <div class="muted mono xs">${esc(s.cwd ?? '')}</div>
+        <div class="chips">${s.entrypoint ? chip(s.entrypoint === 'claude-desktop' ? 'desktop' : s.entrypoint) : ''}${s.gitBranch ? chip(s.gitBranch, '', 'branch') : ''}
+          ${s.lastBuild ? buildChip(s.lastBuild) : ''}${tokChip(s.tokens)}<span class="muted xs">started ${ago(s.startedAt)}</span></div></td>
+      <td style="white-space:nowrap">${s.keys.map(k => (k.onBoard
+        ? `<a class="mono" href="${tHref(k.key, 'sessions')}">${esc(k.key)}</a>${k.done ? ' <span class="muted">(done)</span>' : ''}`
+        : `<span class="mono muted" title="not on this sprint's board">${esc(k.key)}</span>`)).join('<br>') || '<span class="muted">—</span>'}</td>
+      <td style="max-width:520px"><div class="quote sq">${esc(s.lastText ?? s.lastPrompt ?? '')}</div></td>
+      <td class="acts">${s.state !== 'working' ? btn('Resume', { act: 'resume-any', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
+        ${copyBtn(`cd "${s.cwd}"; claude --resume ${s.id}`, 'Copy')}</td>
+    </tr>`).join('') || `<tr><td colspan="5"><div class="k-empty">No session matches${sessFilter.state === 'needs' ? ' — nothing is waiting for you' : ''}.</div></td></tr>`;
+    el.querySelector('#scount').textContent = `${shown.length} of ${sessions.length}`;
+  };
+  el.querySelector('#sfilter').oninput = e => { sessFilter.q = e.target.value; paint(); };
+  el.querySelector('#shidedone').onchange = e => { sessFilter.hideDone = e.target.checked; paint(); };
+  el.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => {
+    sessFilter[b.dataset.seg] = b.dataset.v;
+    el.querySelectorAll(`[data-seg="${b.dataset.seg}"]`).forEach(x => x.setAttribute('aria-pressed', x === b));
+    paint();
+  });
+  paint();
+});
+
+const when = ms => (ms ? `${new Date(ms).toDateString() === new Date().toDateString() ? time(ms) : new Date(ms).toLocaleString()} (${ago(new Date(ms).toISOString())})` : 'not yet');
+
+export const syncPage = page('sync', async el => {
+  const s = await get('/api/sync');
+  const { polls } = state;
+  const f = s.fetch, running = !!f.startedAt && !f.finishedAt, failed = f.failed ?? [];
+  const card = ({ dot, title, what, rows, action = '' }) => `<section class="k-card sync">
+    <div class="sync-h"><i class="dot ${dot}" role="img" aria-label="${dot === 'ok' ? 'healthy' : dot === 'danger' ? 'problem' : dot === 'attn' ? 'busy' : 'off'}"></i>
+      <h2>${title}</h2><span class="spacer"></span>${action}</div>
+    <p class="muted">${what}</p>
+    <dl class="sync-dl">${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>`;
+  const action = (act, label, ic, disabled = false) => btn(label, { act: `sync-${act}`, ic, sm: true, attrs: disabled ? 'disabled' : '' });
+  const remote = (name, x, how) => card({
+    dot: !x.configured ? '' : x.lastErrorAt && (!x.lastAt || x.lastErrorAt >= x.lastAt) ? 'danger' : x.lastAt ? 'ok' : '',
+    title: name, what: how,
+    rows: [
+      ['Status', !x.configured ? 'not set up — see the README' : x.lastErrorAt && x.lastErrorAt >= (x.lastAt ?? 0) ? `last request failed: ${esc(x.lastError)}` : 'working'],
+      ['Last answer', when(x.lastAt)],
+      x.lastErrorAt && ['Last error', `${esc(x.lastError)} · ${when(x.lastErrorAt)}`],
+      ['Requests', `${x.requests} since the app started · answers cached ${x.ttlMinutes} min`],
+      ['Automatic', 'whenever a page needs it (board, ticket, prwatch every minute); “Rescan now” clears the cache'],
+    ],
+  });
+  const w = s.live.watchers, ev = s.live.events;
+  el.innerHTML = `<div class="k-page wide">
+    ${pageHead('Sync', 'everything that keeps this app current — automatic, with a manual “now” for each')}
+    <div class="sync-grid">
+    ${card({
+      dot: running ? 'attn' : failed.length ? 'danger' : f.finishedAt ? 'ok' : '',
+      title: 'Fetch from origin', action: action('fetch', running ? `Fetching ${f.done}/${f.total}…` : 'Fetch all now', 'history', running),
+      what: `<code>git fetch --all --prune</code> in each of the ${f.repos} repositories in REPOS.md, 4 at a time. Updates <code>origin/*</code> only — your branches and working trees never change.`,
+      rows: [
+        ['Status', running ? `running — ${f.done} of ${f.total} done` : f.finishedAt ? (failed.length ? `${failed.length} of ${f.total} failed` : `all ${f.total} fetched`) : 'not run since the app started'],
+        ['Last run', f.finishedAt ? `${when(f.finishedAt)} · took ${Math.round((f.finishedAt - f.startedAt) / 1000)} s · ${f.auto ? 'automatic' : 'started by you'}` : running ? `started ${when(f.startedAt)}` : 'not yet'],
+        failed.length && ['Failed', failed.map(x => `<b>${esc(x.repo)}</b>: <span class="mono">${esc(String(x.error).split('\n')[0].slice(0, 160))}</span>`).join('<br>')],
+        ['Automatic', f.every ? `every ${f.every} min while a page is open (<code>HQ_FETCH_MINUTES</code>)` : 'off (<code>HQ_FETCH_MINUTES=0</code>)'],
+      ],
+    })}
+    ${card({
+      dot: s.scan.at ? 'ok' : '', title: 'Local git scan', action: action('rescan', 'Rescan now', 'history'),
+      what: 'Reads branches, commits, worktrees and uncommitted changes of every repo in REPOS.md and the ticket plans — no network.',
+      rows: [
+        ['Last scan', s.scan.at ? `${when(s.scan.at)} · ${s.scan.repos} repos` : 'not yet'],
+        ['Automatic', `open pages rescan every 2 min while visible (results kept ${s.scan.cacheSeconds} s)${polls.rescan ? ` · this page last ${when(polls.rescan)}` : ''}`],
+        ['“Rescan now”', 'also asks Bitbucket and Jenkins again'],
+      ],
+    })}
+    ${remote('Bitbucket', s.bitbucket, 'Pull requests (state, approvals, changes requested, comments, conflicts) and build statuses for pushed ticket branches.')}
+    ${remote('Jenkins', s.jenkins, `Last build of each ticket branch's CI job at <a href="${esc(s.jenkins.url)}" target="_blank" rel="noopener">${esc(s.jenkins.url)}</a>, and why a build failed.`)}
+    ${card({
+      dot: w.plans?.active && w.sessions?.active ? 'ok' : 'danger', title: 'Live updates',
+      what: 'Watches plan files and Claude session transcripts; open pages repaint as soon as something changes.',
+      rows: [
+        ['Plans', w.plans?.active ? `watching <span class="mono">${esc(w.plans.dir)}</span> · last change ${when(ev.plans)}` : `not watching: ${esc(w.plans?.error ?? '?')}`],
+        ['Sessions', w.sessions?.active ? `watching <span class="mono">${esc(w.sessions.dir)}</span> · last change ${when(ev.sessions)}` : `not watching: ${esc(w.sessions?.error ?? '?')}`],
+        ['Git events', `fetch started ${when(ev.fetch)} · finished ${when(ev.git)}`],
+        ['Open pages', `${s.live.pages} connected`],
+      ],
+    })}
+    ${card({
+      dot: polls.attention ? 'ok' : '', title: 'Notifications polls (this page)',
+      what: 'Sessions waiting for you and PR review activity — they drive the “N waiting” badge and desktop notifications.',
+      rows: [
+        ['Sessions waiting', `every 20 s and on every transcript change · last ${when(polls.attention)}`],
+        ['PR reviews', `every 60 s · last ${when(polls.prs)}`],
+      ],
+    })}
+    ${card({
+      dot: s.plans.changed.length ? 'attn' : 'ok', title: 'Plan commits (HQ repo)', action: action('commit', 'Commit plans…', 'pencil', !s.plans.changed.length),
+      what: 'Commits changed plan files (sprint folders, ref, templates, REPOS.md, CLAUDE.md) in this HQ repo — never pushed.',
+      rows: [
+        ['Changed now', s.plans.changed.length ? s.plans.changed.map(x => `<span class="mono">${esc(x)}</span>`).join('<br>') : 'nothing to commit'],
+        ['Last commit', s.plans.lastCommit ? `<span class="mono">${esc(s.plans.lastCommit.hash)}</span> ${esc(s.plans.lastCommit.subject)} · ${when(Date.parse(s.plans.lastCommit.date))}` : '—'],
+      ],
+    })}
+    </div></div>`;
+});
+
+function worktreeCell(wts) {
+  if (!wts.length) return '<span class="muted">—</span>';
+  const row = w => `<div class="wt">
+    <span class="mono">${esc(w.branch ?? 'detached HEAD')}</span>
+    ${w.key ? (w.inSprint ? chip(`${pkey()}-${w.key}`, 'ok') : chip(`${pkey()}-${w.key} · not this sprint`)) : ''}
+    ${w.dirty ? chip(`${w.dirty} uncommitted`, 'attn', 'pencil') : ''}${w.prunable ? chip('prunable', 'danger', 'warn') : ''}
+    <div class="muted mono xs">${icon('folder', 'sm')} ${esc(w.path)}</div></div>`;
+  // Detached worktrees are agent scratch copies (Codex etc.): fold them so ticket worktrees stay visible.
+  const named = wts.filter(w => !w.detached), detached = wts.filter(w => w.detached);
+  return named.map(row).join('') + (detached.length
+    ? `<details class="wt"><summary class="muted" style="font-weight:500">${detached.length} detached worktree(s)</summary>${detached.map(row).join('')}</details>` : '');
+}
+
+export const reposPage = page('repos', async el => {
+  el.innerHTML = `<div class="k-page"><p class="muted" role="status">Scanning every repo and worktree in REPOS.md — first load takes a few seconds…</p></div>`;
+  const { rows } = await get('/api/repos');
+  const { filters } = state;
+  const paint = () => {
+    const f = filters.repos.toLowerCase();
+    const shown = rows.filter(r => (filters.reposAll || r.tickets.length || r.worktrees.length || r.mainDirty || r.error)
+      && (!f || [r.name, r.path, r.head, ...r.tickets, ...r.worktrees.map(w => `${w.branch} ${w.path}`)].join(' ').toLowerCase().includes(f)));
+    el.querySelector('#rrows').innerHTML = shown.map(r => `<tr>
+      <td><b>${esc(r.name)}</b><div class="muted mono xs">${esc(r.path)}</div>${r.error || !r.listed ? `<div class="chips">${r.error ? chip(r.error, 'danger', 'warn') : ''}${r.listed ? ''
+        : `<span title="Found in the repo root; add it to REPOS.md with its base branch">${chip('not in REPOS.md', 'attn')}</span>`}</div>` : ''}</td>
+      <td class="mono">${r.head ? esc(r.head) : '—'}<div class="chips">${r.mainDirty ? chip(`${r.mainDirty} uncommitted`, 'attn', 'pencil') : ''}${r.baseRef ? chip(`base ${r.baseRef}`) : ''}</div></td>
+      <td>${worktreeCell(r.worktrees)}</td>
+      <td style="white-space:nowrap">${r.tickets.map(tLink).join('<br>') || '<span class="muted">—</span>'}</td>
+    </tr>`).join('') || '<tr><td colspan="4"><div class="k-empty">No repo matches.</div></td></tr>';
+    el.querySelector('#rcount').textContent = `${shown.length} of ${rows.length} repos`;
+  };
+  el.innerHTML = `<div class="k-page wide">
+    ${pageHead('Repositories', '<span id="rcount"></span>')}
+    <div class="k-card flush">
+      <div class="toolbar">${searchBox('rfilter', 'Filter by repo, branch, ticket', filters.repos)}
+        <label class="check"><input id="rall" type="checkbox" ${filters.reposAll ? 'checked' : ''}> Show all of REPOS.md</label></div>
+      <div class="k-table-box"><table class="k-table">
+        <thead><tr><th>Repo</th><th>Main clone</th><th>Worktrees</th><th>Sprint tickets</th></tr></thead>
+        <tbody id="rrows"></tbody></table></div></div>
+    ${note('Default view hides repos with no sprint ticket, no worktree and a clean main clone. Create a worktree from a ticket\'s Repos tab.')}</div>`;
+  el.querySelector('#rfilter').oninput = e => { filters.repos = e.target.value; paint(); };
+  el.querySelector('#rall').onchange = e => { filters.reposAll = e.target.checked; paint(); };
+  paint();
+});
+
+const usageOf = (usage, day = '') => Object.entries(usage ?? {}).filter(([d]) => !day || d === day).reduce((a, [, u]) => {
+  for (const k of ['input', 'output', 'cacheWrite', 'cacheRead']) a[k] += u[k];
+  a.total += u.input + u.output + u.cacheWrite + u.cacheRead;
+  return a;
+}, { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0 });
+const tokCells = x => `<td class="num">${fmtTok(x.output)}</td><td class="num">${fmtTok(x.input + x.cacheWrite)}</td><td class="num">${fmtTok(x.cacheRead)}</td><td class="num"><b>${fmtTok(x.total)}</b></td>`;
+const TOK_HEAD = '<th class="num">Output</th><th class="num">Input + cache write</th><th class="num">Cache read</th><th class="num">Total</th>';
+let usageDay = '';
+
+export const usagePage = page('usage', async el => {
+  const u = await get('/api/usage');
+  const days = Object.keys(u.usage).sort().reverse();
+  const tbl = (head, rows) => `<div class="k-table-box"><table class="k-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const paint = () => {
+    const all = usageOf(u.usage, usageDay);
+    const tickets = u.tickets.map(t => ({ ...t, x: usageOf(t.usage, usageDay) })).filter(t => t.x.total).sort((a, b) => b.x.total - a.x.total);
+    const other = usageOf(u.other.usage, usageDay);
+    const sessions = u.sessions.map(s => ({ ...s, x: usageOf(s.usage, usageDay) })).filter(s => s.x.total).sort((a, b) => b.x.total - a.x.total);
+    const on = usageDay ? ` <span class="muted">on ${esc(usageDay)}</span>` : '';
+    el.querySelector('#ubody').innerHTML = `
+      <div class="kpis">
+        <div class="kpi"><div class="v">${fmtTok(all.total)}</div><div class="l">tokens ${usageDay ? `on ${esc(usageDay)}` : 'this sprint'}</div></div>
+        <div class="kpi"><div class="v">${fmtTok(all.output)}</div><div class="l">output tokens</div></div>
+        <div class="kpi"><div class="v">${sessions.length}</div><div class="l">sessions</div></div>
+      </div>
+      <div class="k-card flush"><div class="toolbar"><b>Per day</b><span class="spacer"></span>
+        ${usageDay ? `<button type="button" class="k-btn sm" data-day="">Whole sprint</button>` : '<span class="muted small">click a day to see its tickets and sessions</span>'}</div>
+        ${tbl(`<th>Day</th>${TOK_HEAD}`, days.map(d =>
+          `<tr class="row" data-day="${d}" aria-selected="${d === usageDay}"><td class="mono">${d === usageDay ? `<b>${esc(d)}</b>` : esc(d)}</td>${tokCells(usageOf(u.usage, d))}</tr>`).join('')
+          || `<tr><td colspan="5"><div class="k-empty">No Claude usage since ${esc(u.since)}.</div></td></tr>`)}</div>
+      <div class="k-card flush"><div class="toolbar"><b>Per ticket</b>${on}</div>
+        ${tbl(`<th>Ticket</th><th class="num">Sessions</th>${TOK_HEAD}`,
+          tickets.map(t => `<tr><td>${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td><td class="num">${t.sessions}</td>${tokCells(t.x)}</tr>`).join('')
+          + (other.total ? `<tr><td class="muted">Not on the board (planning, HQ, other work)</td><td class="num">${u.other.sessions}</td>${tokCells(other)}</tr>` : ''))}</div>
+      <div class="k-card flush"><div class="toolbar"><b>Per session</b>${on}</div>
+        ${tbl(`<th>Session</th><th>Ticket</th>${TOK_HEAD}`, sessions.slice(0, 60).map(s => `<tr><td><b>${esc(sessionTitle(s))}</b><div class="muted mono xs">${esc(s.cwd ?? '')} · ${ago(s.lastAt)}</div></td>
+          <td style="white-space:nowrap">${s.keys.map(k => (k.onBoard ? tLink(k.key) : `<span class="mono muted">${esc(k.key)}</span>`)).join('<br>') || '<span class="muted">—</span>'}</td>${tokCells(s.x)}</tr>`).join(''))}</div>
+      ${note(`Tokens from the Claude Code transcripts (CLI and desktop, subagents included) since ${esc(u.since)}.
+        Cache reads are the conversation re-read on every turn and cost a fraction of fresh input; output and fresh input weigh most.
+        A session linked to two tickets counts for both.`)}`;
+  };
+  el.innerHTML = `<div class="k-page wide">${pageHead('Claude usage', 'per day, ticket and session')}<div id="ubody" class="stack"></div></div>`;
+  el.querySelector('#ubody').onclick = e => { const r = e.target.closest('[data-day]'); if (r) { usageDay = r.dataset.day === usageDay ? '' : r.dataset.day; paint(); } };
+  paint();
+});
