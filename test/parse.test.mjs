@@ -3,7 +3,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { parsePlan, parseSprintReadme, parseReposMd, parseQuestions } from '../lib/parse.mjs';
-import { keyRegex } from '../lib/git.mjs';
 
 const hq = p => readFileSync(new URL(`fixtures/hq/${p}`, import.meta.url), 'utf8');
 
@@ -57,9 +56,3 @@ test('REPOS.md: names, paths, bases', () => {
   assert.ok(repos.length > 40);
 });
 
-test('branch key match does not hit longer keys', () => {
-  const re = keyRegex('4094');
-  assert.ok(re.test('feature/DEMO-4094'));
-  assert.ok(re.test('DEMO-4094-hub'));
-  assert.ok(!re.test('feature/DEMO-40941'));
-});

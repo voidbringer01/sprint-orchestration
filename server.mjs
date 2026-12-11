@@ -28,7 +28,8 @@ import { isDone } from './lib/checks.mjs';
 import { createTicketViews } from './lib/services/ticket.mjs';
 import { createPrs, REVIEW_KINDS, readJsonOr } from './lib/services/prs.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
-import { addTicketPlan, parseKeys, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
+import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
+import { parseKeys } from './lib/keys.mjs';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 
