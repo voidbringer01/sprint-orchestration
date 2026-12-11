@@ -302,9 +302,9 @@ async function history(el, key) {
   box.innerHTML = `<p class="muted mono small">${icon('history', 'sm')} ${esc(h.planPath)} · ${h.commits.length} commit(s)</p>${working}${commits}`;
 }
 
-const TL_KINDS = { all: 'All', code: 'Commits & pushes', prs: 'PRs & reviews', builds: 'Builds', claude: 'Claude', plan: 'Plan' };
-const TL_GROUP = { commit: 'code', push: 'code', pr: 'prs', review: 'prs', jenkins: 'builds', build: 'builds', session: 'claude', plan: 'plan' };
-const TL_ICON = { commit: 'branch', push: 'branch', pr: 'branch', review: 'message', jenkins: 'jenkins', build: 'check', session: 'bot', plan: 'pencil' };
+const TL_KINDS = { all: 'All', code: 'Commits & pushes', prs: 'PRs & reviews', builds: 'Builds', claude: 'Claude', plan: 'Plan & status', hq: 'Done in HQ' };
+const TL_GROUP = { commit: 'code', push: 'code', pr: 'prs', review: 'prs', jenkins: 'builds', build: 'builds', session: 'claude', plan: 'plan', status: 'plan', hq: 'hq' };
+const TL_ICON = { commit: 'branch', push: 'branch', pr: 'branch', review: 'message', jenkins: 'jenkins', build: 'check', session: 'bot', plan: 'pencil', status: 'pencil', hq: 'pencil' };
 const tlSeen = {};
 let tlKind = 'all';
 
@@ -338,7 +338,8 @@ async function timelineTab(el, key) {
         <span class="muted small">${last ? `${fresh} new since you last looked (${ago(last)})` : 'First visit: nothing marked new'}</span></div>
       <div class="k-table-box"><table class="k-table"><tbody>${rows || '<tr><td><div class="k-empty">Nothing here yet.</div></td></tr>'}</tbody></table></div></div>
       <p class="muted small">Plan edits from the HQ git log · commits on the ticket branches not yet in base · pushes from this clone's reflog ·
-        PR events and Jenkins runs from Bitbucket/Jenkins (with tokens) · Claude sessions linked to the ticket.</p>`;
+        PR events and Jenkins runs from Bitbucket/Jenkins (with tokens) · Claude sessions linked to the ticket · from the event log:
+        sessions that waited for you, local builds, tracker status and what you did in HQ.</p>`;
     box.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { tlKind = b.dataset.v; paint(); });
   };
   paint();

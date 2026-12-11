@@ -5,6 +5,7 @@ import { createRemote } from '../lib/services/remote.mjs';
 import { createTrackerViews } from '../lib/services/tracker.mjs';
 import { sessionPresets } from '../lib/prompts.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
+import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -119,4 +120,29 @@ test('observer: the first look records nothing, later looks record what changed,
   await make().run({ remote: true });
   assert.deepEqual(logged.slice(3).map(e => [e.kind, e.key]), [['pr.commented', 'DEMO-1']], 'after a restart: only what changed meanwhile');
   assert.ok(!logged.some(e => e.key === 'DEMO-2'), 'done tickets are not watched');
+});
+
+test('timeline: logged events join the rows, a logged local build replaces the session summary of it', async t => {
+  const hq = mkdtempSync(join(tmpdir(), 'hq-timeline-'));
+  t.after(() => rmSync(hq, { recursive: true, force: true }));
+  const log = [
+    { at: '2026-12-02T10:00:00.000Z', kind: 'session.waiting', key: 'DEMO-1', ref: 's1', text: 'Claude is waiting for you: Fix' },
+    { at: '2026-12-02T11:00:00.000Z', kind: 'local.build.failed', key: 'DEMO-1', ref: 's1', text: 'Local build failed in Fix' },
+    { at: '2026-12-02T12:00:00.000Z', kind: 'hq.ticket.status', key: 'DEMO-1', text: 'Status → blocked' },
+    { at: '2026-12-02T13:00:00.000Z', kind: 'pr.approved', key: 'DEMO-1', repo: 'api', text: 'api PR #5 approved (1)' },
+  ];
+  const session = { id: 's1', title: 'Fix', startedAt: '2026-12-02T09:00:00.000Z', lastAt: '2026-12-02T09:01:00.000Z', state: 'idle',
+    tokens: { total: 0 }, lastBuild: { at: '2026-12-02T10:59:00.000Z', ok: false } };
+  const views = createTicketViews({ hq, codeHost: () => host, ci: () => ci, ticketRepos: async () => [], withRemotes: async () => [],
+    sessionsByKey: () => new Map([['1', [session]]]), events: { read: async ({ key }) => log.filter(e => e.key === key) } });
+  const rows = await views.timeline({ key: 'DEMO-1' }, {});
+  assert.deepEqual(rows.map(r => [r.kind, r.text]), [
+    ['hq', 'Status → blocked'],
+    ['build', 'Local build failed in Fix'],
+    ['session', 'Claude is waiting for you: Fix'],
+    ['session', 'Claude session started: Fix'],
+  ], 'newest first; PR events come from the code host, not the log; no second row for the same build');
+  assert.equal(timelineRow(log[1]).state, 'FAILURE');
+  assert.equal(timelineRow({ kind: 'ci.passed', text: 'x' }), null);
+  assert.equal(timelineRow({ kind: 'ticket.status', at: 'x', text: 'Jira status: A → B' }).kind, 'status');
 });

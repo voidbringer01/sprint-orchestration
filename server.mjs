@@ -289,7 +289,7 @@ function assetFile(pathname) {
 
 // --- routes ----------------------------------------------------------------
 const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
-  ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt });
+  ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events });
 const prs = createPrs({ hq: HQ, root: () => ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, codeHost, ci,
   which, claude: CLAUDE, launchClaude, changed, httpError });
 const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigured, httpError });

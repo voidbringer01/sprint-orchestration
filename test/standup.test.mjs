@@ -42,3 +42,13 @@ test('standupMarkdown: movement, quiet tickets, today, blockers', () => {
   assert.match(md, /^- Waiting on \*\*Ada\*\*: 2 open questions \(DEMO-1, DEMO-2\)$/m);
   assert.doesNotMatch(md, /Grace/);
 });
+
+test('standupMarkdown: event log lines count as movement, each once', () => {
+  const md = standupMarkdown({
+    sprint: 'Sprint 57', since: new Date(2026, 10, 27), now: new Date(2026, 10, 30, 9), people: [],
+    tickets: [{ key: 'DEMO-4', title: 'Retry', status: 'PR', statusBefore: 'PR', commits: [], answered: [], sessions: [], build: null,
+      logged: ['api PR #7 approved (1)', 'Jira status: In Progress → In Review', 'api PR #7 approved (1)'] }],
+  });
+  assert.match(md, /^- \*\*DEMO-4\*\* Retry — PR\n {2}- api PR #7 approved \(1\)\n {2}- Jira status: In Progress → In Review\n/m);
+  assert.doesNotMatch(md, /No movement/);
+});
