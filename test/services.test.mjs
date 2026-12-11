@@ -1,0 +1,78 @@
+// Services against fake ports: no vendor, no network, no server.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRemote } from '../lib/services/remote.mjs';
+import { createTrackerViews } from '../lib/services/tracker.mjs';
+import { sessionPresets } from '../lib/prompts.mjs';
+
+const httpError = (status, msg) => Object.assign(new Error(msg), { status });
+
+const host = {
+  name: 'Acme Git',
+  configured: () => true,
+  repoOf: url => (m => (m ? { owner: m[1], name: m[2] } : null))(/git\.example\.com\/(\w+)\/([\w-]+)/.exec(url ?? '')),
+  branchLinks: (ref, branch) => ({ branch: `https://git.example.com/${ref.owner}/${ref.name}/tree/${branch}`, newPr: `https://git.example.com/${ref.owner}/${ref.name}/compare/${branch}` }),
+  branchStatus: async (ref, branch) => ({
+    prs: [{ id: 5, title: 'x', state: branch.endsWith('-2') ? 'MERGED' : 'OPEN', url: 'https://git.example.com/pr/5', comments: 1, approvals: [], changesRequested: [], reviewers: [], tasks: 0, conflicts: 0 }],
+    builds: [{ on: 'branch', state: 'SUCCESSFUL', name: 'lint', url: 'https://ci.example.com/lint', at: null }],
+  }),
+  prComments: async () => [{ id: 1, author: 'Ana', text: 'Rename this', path: 'src/a.js', line: 3, reply: false }],
+};
+const runs = [];
+const ci = {
+  name: 'Acme CI',
+  configured: () => true,
+  isFailed: state => state === 'FAILURE',
+  branchJob: (repo, branch) => `https://ci.example.com/${repo}/${branch}/`,
+  lastBuild: async () => ({ number: 3, state: 'FAILURE', url: 'https://ci.example.com/3/', at: null }),
+  buildFailure: async () => ({ stages: ['test'], tests: [], errors: [], tail: '' }),
+  failureSummary: (repo, last, d) => `Acme CI ${repo} #${last.number} failed in ${d.stages.join(', ')}`,
+  runJob: async (...args) => { runs.push(args); return { queued: 'q/1' }; },
+};
+const repo = (branch, extra = {}) => ({ name: 'api', path: 'C:\\code\\api',
+  state: { origin: 'https://ada@git.example.com/acme/api.git', branch, hasRemote: true, remoteSha: 'abc', stage: 'pushed', ...extra } });
+
+test('remote service: any code host and CI behind the ports', async () => {
+  const remote = createRemote({ codeHost: () => host, ci: () => ci, httpError });
+  const repos = [repo('feature/DEMO-1'), repo('feature/DEMO-2'), repo('feature/DEMO-3', { origin: 'https://elsewhere.example.com/x/y.git' })];
+  const remotes = await remote.withRemotes(repos, true);
+  assert.equal(remotes[0].links.branch, 'https://git.example.com/acme/api/tree/feature/DEMO-1');
+  assert.deepEqual(remotes[0].jenkins, { job: 'https://ci.example.com/api/feature/DEMO-1/', last: { number: 3, state: 'FAILURE', url: 'https://ci.example.com/3/', at: null } });
+  assert.equal(remote.ciState(remotes[0]), 'FAILED', 'the branch build wins over the code host statuses');
+  assert.deepEqual([repos[0].state.stage, repos[1].state.stage, repos[1].state.mergedBy], ['pushed', 'merged', 'pr'], 'a merged PR marks the stage merged');
+  assert.equal(remotes[2], null, 'a repo on another host has no remote state');
+
+  assert.deepEqual(await remote.ciFailures(repos.slice(0, 1)), ['Acme CI api #3 failed in test']);
+  assert.deepEqual(await remote.openPrComments(repos.slice(0, 1)), ['api PR #5 (https://git.example.com/pr/5), 1 open comment: [src/a.js:3] Ana: Rename this']);
+  assert.deepEqual((await remote.ciDetail(repos[0])).failure.stages, ['test']);
+
+  await assert.rejects(remote.runCiJob(repos[0], 'deploy'), e => e.status === 409 && /no origin base branch/.test(e.message));
+  assert.deepEqual(await remote.runCiJob(repo('feature/DEMO-1', { baseRef: 'origin/main' }), 'deploy'), { queued: 'q/1', repo: 'api', branch: 'main' });
+  assert.deepEqual(runs.at(-1), ['api', 'deploy', 'main']);
+});
+
+test('tracker views: not set up comes before input errors; only offered transitions', async () => {
+  let tracker = null;
+  const views = createTrackerViews({ tracker: () => tracker, trackerName: () => tracker?.name ?? 'the issue tracker', trackerConfigured: () => !!tracker, httpError });
+  assert.deepEqual(await views.sprints(), []);
+  assert.deepEqual(await views.drift({ tickets: [] }), { configured: false, name: 'the issue tracker' });
+  await assert.rejects(views.comment({ key: 'DEMO-1' }, ''), e => e.status === 409);
+  const done = [];
+  tracker = { name: 'Acme Issues', browseUrl: k => `https://issues.example.com/${k}`, addComment: async (k, text) => done.push([k, text]),
+    statusChoices: async () => [{ id: '7', name: 'Done' }], transition: async (k, id) => done.push([k, id]) };
+  await assert.rejects(views.comment({ key: 'DEMO-1' }, '  '), e => e.status === 400);
+  assert.deepEqual(await views.comment({ key: 'DEMO-1' }, ' hi '), { ok: true, url: 'https://issues.example.com/DEMO-1' });
+  await assert.rejects(views.transition({ key: 'DEMO-1' }, '9'), e => e.status === 400);
+  assert.deepEqual(await views.transition({ key: 'DEMO-1' }, '7'), { ok: true, status: 'Done' });
+  assert.deepEqual(done, [['DEMO-1', 'hi'], ['DEMO-1', '7']]);
+});
+
+test('prompts name the adapters in use, never a vendor of their own', () => {
+  const t = { key: 'DEMO-1', title: 'T', planPath: 'sprint-1/DEMO-1.md', releasePath: 'sprint-1/DEMO-1-release.md', testPlanPath: 'sprint-1/DEMO-1-test-plan.md', plan: null };
+  const ctx = { hq: 'C:\\hq', worktreeRoot: 'C:\\code\\_worktrees', tracker: null, ci: 'Acme CI', today: '2026-12-11' };
+  const presets = Object.fromEntries(sessionPresets(t, [], null, ['Acme CI api #3 failed'], [], ctx).map(p => [p.id, p]));
+  assert.match(presets.fixbuild.prompt, /Acme CI fails on this ticket's branches\. Acme CI api #3 failed\./);
+  assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
+  assert.match(presets.release.prompt, /with the issue tracker MCP tools/);
+  assert.doesNotMatch(Object.values(presets).map(p => p.prompt).join(' '), /Jenkins|Bitbucket|Jira/);
+});

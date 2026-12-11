@@ -21,7 +21,7 @@ npm test           # node --test, ~2 minutes; must stay green
 ## Layout
 
 ```
-server.mjs                 server state, caches and helpers; builds the `app` object and the router; resolveRoute()
+server.mjs                 sprint loading, watchers, Claude launching, settings; composes the services into `app`; router
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, settings, system)
@@ -34,6 +34,9 @@ lib/                       server-side modules, plain functions; one concern per
   tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
   code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs
   ci/                      CI port (jobs per repo, builds, failures): index.mjs, jenkins.mjs
+  services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker): factories that get
+                           their ports and helpers as arguments, never import an adapter or the container
+  prompts.mjs              the prompt texts for Claude sessions (pure)
   git.mjs, sessions.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
 public/                    the page: no framework, no bundler; ES modules served as is
@@ -41,7 +44,7 @@ public/                    the page: no framework, no bundler; ES modules served
   ui/kit.js, ui/tokens.css shared components and design tokens
   ws/<id>/                 one folder per workspace: index.js (menu, pages, commands, init) + its pages
 workspace-template/        files a new workspace starts with ({{PROJECT}}, {{BASE}}, … are filled by setup.mjs)
-test/                      node:test files; fixtures/hq is a fake workspace
+test/                      node:test files; fixtures/hq is a fake workspace; contracts/ = port conformance kits
 ```
 
 ## Rules
@@ -67,7 +70,7 @@ test/                      node:test files; fixtures/hq is a fake workspace
   `none`, `sprint` (handler gets `{ q | b, n, sprint }`) or `ticket` (also `t`, and for POST `readmePath`, `planPath`).
   GET handlers get the query as `q` (URLSearchParams) and answer `{ error }` for a 400; POST handlers get the body as
   `b` and throw `httpError(status, message)`. Server helpers come from `app` (add new ones to the `app` object in
-  `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/`.
+  `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
   (`parse`, `checks`, `edit`, `standup`, `review`, `http/router`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and

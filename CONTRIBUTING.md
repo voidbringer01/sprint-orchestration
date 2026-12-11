@@ -15,6 +15,10 @@ Thanks for helping. Bug reports, fixes, new tracker adapters and docs are all we
 
    Open http://127.0.0.1:4777 — the setup wizard runs on the empty workspace.
 
+5. Or click through a filled-in sprint: `npm run demo` (http://127.0.0.1:4790). The demo in `scripts/demo/` builds a
+   workspace, repos and Claude transcripts from `test/fixtures/hq` and answers Bitbucket, Jenkins and Jira itself.
+   When a change shows on the README screenshots, run `npm run demo:screenshots` and commit the new pictures.
+
 ## Making a change
 
 - Open an issue first for anything bigger than a small fix, so we can agree on the approach.
@@ -43,6 +47,11 @@ Trackers plug in through `lib/tracker/index.mjs`:
    `statusChoices`, `transition`, `comments`, `addComment`, …).
 2. Register it in `TRACKERS` in `index.mjs`; it then shows up in the setup wizard and in Settings.
 3. Add a test against a fake HTTP server, like `test/tracker.test.mjs` does for Jira.
+
+A code host (GitHub, GitLab, …) or CI server (GitHub Actions, …) plugs in the same way through `lib/code-host/index.mjs`
+or `lib/ci/index.mjs`. Its test also calls the conformance kit in `test/contracts/` with a fake server, as
+`test/bitbucket.test.mjs` and `test/jenkins.test.mjs` do. The services in `lib/services/` need no change; for now
+`lib/runtime/container.mjs` always builds Bitbucket and Jenkins, so a second one also needs a setting that picks it there.
 
 ## Pull requests
 

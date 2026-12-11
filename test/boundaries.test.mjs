@@ -23,7 +23,7 @@ const graph = Object.fromEntries(sourceFiles(ROOT).map(f => [rel(f), importsOf(f
 const files = prefix => Object.keys(graph).filter(f => f.startsWith(prefix));
 
 const SHARED = ['public/shell/features.js', 'public/ws/notes/model.js', 'public/ws/notes/core/scheduler.js'];
-const PURE = ['lib/parse.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/http/router.mjs'];
+const PURE = ['lib/parse.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/prompts.mjs', 'lib/http/router.mjs'];
 const ADAPTERS = ['lib/tracker/jira.mjs', 'lib/code-host/bitbucket.mjs', 'lib/ci/jenkins.mjs'];
 const IO = /^node:(fs|fs\/promises|child_process|http|https|net|os|worker_threads)$/;
 
@@ -62,8 +62,14 @@ test('only its port registry imports an adapter', () => {
   assert.deepEqual(violations(Object.keys(graph), (i, f) => ADAPTERS.includes(i) && f !== i.replace(/[^/]+$/, 'index.mjs')), []);
 });
 
-test('routes reach integrations only through app.services', () => {
-  assert.deepEqual(violations(files('lib/routes/'), i => /^lib\/(code-host|ci|runtime)\/|^lib\/tracker\/(?!index\.mjs$)/.test(i)), []);
+test('routes make no integration calls: they use services from app', () => {
+  assert.deepEqual(violations(files('lib/routes/'), i => /^lib\/(code-host|ci|tracker|runtime)\//.test(i)), []);
+  const calls = files('lib/routes/').filter(f => /\.(codeHost|ci|tracker)\(\)/.test(readFileSync(join(ROOT, f), 'utf8')));
+  assert.deepEqual(calls, []);
+});
+
+test('services get their ports passed in: no adapter, container, router or route imports', () => {
+  assert.deepEqual(violations(files('lib/services/'), i => ADAPTERS.includes(i) || /^lib\/(code-host|ci|runtime|routes|http)\//.test(i)), []);
 });
 
 test('only the composition root builds clients, and nothing writes process.env', () => {
