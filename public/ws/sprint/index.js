@@ -7,7 +7,7 @@ import { prsPage } from './prs.js';
 import { init, fetchNow, rescanNow } from './live.js';
 import { sessionDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
 
-let palette = { tickets: [], questions: [], repos: [] };
+let palette = { tickets: [], questions: [], repos: [], aliases: [] };
 const short = s => String(s ?? 'planned').split(/\s+[—–-]\s+/)[0].trim();
 const fmt = iso => new Date(`${iso}T00:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
 
@@ -60,6 +60,7 @@ export default {
       { label: 'Fetch all now', hint: 'git fetch, every repo', run: () => fetchNow() },
       { label: 'Rescan local git now', hint: 'also re-asks Bitbucket and Jenkins', run: () => rescanNow() },
       { label: 'Commit plans…', hint: 'changed plan files in the HQ repo', run: () => commitDialog() },
+      ...(palette.aliases ?? []).map(a => ({ label: a.label, hint: a.hint, run: go(tHref(a.key, a.tab)) })),
       ...palette.questions.map(q => ({ label: q.text.replace(/[*`]/g, ''), hint: `${q.key}${q.who ? ` · ${q.who}` : ''}`, run: go(tHref(q.key, 'questions')) })),
       ...palette.repos.map(r => ({ label: `Repo ${r}`, run: () => { state.filters.repos = r; state.filters.reposAll = true; ctx.go('#/sprint/repos'); } })),
     ];

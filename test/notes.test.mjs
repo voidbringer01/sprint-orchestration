@@ -9,7 +9,7 @@ import { linksIn, setLinkKey, itemLinks, planBucket, dayCounts, todayStr } from 
 
 const dir = mkdtempSync(join(tmpdir(), 'hq-notes-'));
 process.env.HQ_NOTES_DATA = join(dir, 'data');
-const { handle, summary, hooks, reset, dataDir } = await import('../lib/ws/notes/routes.mjs');
+const { handle, summary, hooks, reset, dataDir, notesFor } = await import('../lib/ws/notes/routes.mjs');
 const { Store } = createRequire(import.meta.url)('../lib/ws/notes/core/store.cjs');
 
 let clock = 0, opened = [];
@@ -134,4 +134,14 @@ test('link chips: keys of the project anywhere in an entry', () => {
   const coll = { today: { mode: 'plan', field: 'planned' }, fields: [{ id: 'planned', type: 'date' }, { id: 'status', type: 'status', options: [{ id: 'todo' }, { id: 'done', closed: true }] }] };
   const c = dayCounts(coll, [{ values: { planned: '2026-12-05' } }, { values: { planned: '2026-12-05', status: 'done' } }, { values: { title: 'DEMO-1' } }], '2026-12-05');
   assert.deepEqual(c, { overdue: 0, today: 1, week: 0, later: 0, none: 1, linked: 1 });
+});
+
+test('notesFor: entries that mention a ticket, in any list; none when Notes is off', async () => {
+  reset();
+  await call('item:create', 'todo', { title: 'Ask about DEMO-7777 retries' });
+  await call('item:create', 'research', { title: 'Unrelated, DEMO-77770' });
+  const found = await notesFor('DEMO-7777', ctx.settings);
+  assert.deepEqual(found.map(n => [n.title, n.list]), [['Ask about DEMO-7777 retries', 'To-Do']]);
+  assert.match(found[0].href, /^#\/notes\/list\/todo\//);
+  assert.deepEqual(await notesFor('DEMO-7777', { features: { notes: false } }), []);
 });

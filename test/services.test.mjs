@@ -6,6 +6,7 @@ import { createTrackerViews } from '../lib/services/tracker.mjs';
 import { sessionPresets } from '../lib/prompts.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
 import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
+import { createLinks } from '../lib/services/links.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -145,4 +146,26 @@ test('timeline: logged events join the rows, a logged local build replaces the s
   assert.equal(timelineRow(log[1]).state, 'FAILURE');
   assert.equal(timelineRow({ kind: 'ci.passed', text: 'x' }), null);
   assert.equal(timelineRow({ kind: 'ticket.status', at: 'x', text: 'Jira status: A → B' }).kind, 'status');
+});
+
+test('links: branches, PRs, builds, deploy jobs, sessions and notes of one ticket; no outside calls when asked', async () => {
+  const remote = createRemote({ codeHost: () => host, ci: () => ({ ...ci, repoJobsOf: repo => ({ deploy: `https://ci.example.com/${repo}/deploy/` }) }), httpError });
+  let asked = 0;
+  const links = createLinks({
+    ticketRepos: async () => [repo('feature/DEMO-1'), { ...repo(null), name: 'web', path: 'C:\\code\\web' }],
+    withRemotes: async (repos, full) => { asked++; return remote.withRemotes(repos, full); },
+    sessionsByKey: () => new Map([['1', [{ id: 's1', title: '', firstPrompt: 'DEMO-1: fix it\nmore', state: 'waiting' }]]]),
+    ci: () => ({ repoJobsOf: repo => (repo === 'api' ? { deploy: 'https://ci.example.com/api/deploy/' } : null) }),
+    notesFor: async key => [{ id: 'n1', title: `About ${key}`, list: 'To-do', href: '#/notes/list/todo/n1' }],
+  });
+  const l = await links.linksOf({}, { key: 'DEMO-1', planPath: 'sprint-57/DEMO-1.md' }, { full: true });
+  assert.deepEqual(l.repos, [{ name: 'api', branch: 'feature/DEMO-1', worktree: null, stage: 'pushed' }], 'only repos with a ticket branch');
+  assert.deepEqual(l.prs, [{ repo: 'api', id: 5, state: 'OPEN', url: 'https://git.example.com/pr/5' }]);
+  assert.deepEqual(l.builds.map(b => [b.repo, b.state]), [['api', 'FAILURE']]);
+  assert.deepEqual(l.deploys, [{ repo: 'api', job: 'https://ci.example.com/api/deploy/' }]);
+  assert.deepEqual(l.sessions, [{ id: 's1', title: 'DEMO-1: fix it', state: 'waiting' }]);
+  assert.deepEqual([l.plan.path, l.notes[0].title], ['sprint-57/DEMO-1.md', 'About DEMO-1']);
+  const local = await links.linksOf({}, { key: 'DEMO-1' }, { remote: false });
+  assert.equal(asked, 1, 'remote: false asks no code host or CI');
+  assert.deepEqual([local.prs, local.builds, local.repos.length], [[], [], 1]);
 });

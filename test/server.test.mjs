@@ -352,3 +352,14 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
   assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
 });
+
+test('links: one answer per ticket; the palette lists branches and sessions to jump by', async () => {
+  const l = await (await fetch(`${BASE}/api/links?key=4122&sprint=57`)).json();
+  assert.equal(l.key, 'DEMO-4122');
+  assert.equal(l.plan.path, 'sprint-57/DEMO-4122.md');
+  for (const k of ['repos', 'prs', 'builds', 'deploys', 'sessions', 'notes']) assert.ok(Array.isArray(l[k]), k);
+  assert.match((await (await fetch(`${BASE}/api/links?key=1&sprint=57`)).json()).error, /not on this sprint board/);
+  const p = await (await fetch(`${BASE}/api/palette?sprint=57`)).json();
+  assert.ok(Array.isArray(p.aliases));
+  for (const a of p.aliases) assert.ok(a.key && a.label && ['repos', 'sessions'].includes(a.tab), JSON.stringify(a));
+});

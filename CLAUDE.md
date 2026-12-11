@@ -39,6 +39,8 @@ lib/                       server-side modules, plain functions; one concern per
   services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker): factories that get
                            their ports and helpers as arguments, never import an adapter or the container
   prompts.mjs              the prompt texts for Claude sessions (pure)
+  services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes): use it for a new
+                           "linked to this ticket" view instead of gathering the parts again
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
   git.mjs, sessions.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page

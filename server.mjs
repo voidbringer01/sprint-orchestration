@@ -29,6 +29,8 @@ import { createTicketViews } from './lib/services/ticket.mjs';
 import { createPrs, REVIEW_KINDS, readJsonOr } from './lib/services/prs.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
 import { createObserver } from './lib/services/observer.mjs';
+import { createLinks } from './lib/services/links.mjs';
+import { notesFor } from './lib/ws/notes/routes.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
 import { parseKeys } from './lib/keys.mjs';
 
@@ -296,6 +298,7 @@ const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigure
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
 servicesReady.then(() => observer.run({ remote: true }));
+const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()) });
 
 const app = {
   CACHE_MS,
@@ -322,6 +325,7 @@ const app = {
   isDone,
   lastBuild,
   launchClaude,
+  linksOf: links.linksOf,
   listeners,
   loadReview: prs.loadReview,
   num,

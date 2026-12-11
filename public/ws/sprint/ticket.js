@@ -44,7 +44,8 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
           ${build ? buildChip(build) : ''}
           <span id="tracker-chip"></span>
         </div>
-        <div class="muted mono small" style="margin-top:8px">${esc(t.planPath)}</div></div>
+        <div class="muted mono small" style="margin-top:8px">${esc(t.planPath)}</div>
+        <div id="links" class="chips" style="margin-top:8px" aria-label="Linked to this ticket"></div></div>
       <div class="t-actions">
         ${btn('Start Claude session', { act: 'session', ic: 'bot', tone: 'primary' })}
         ${prComments && !done ? btn(`Address ${prComments} PR comment${prComments > 1 ? 's' : ''}`, { act: 'session', ic: 'message', tone: 'amber', attrs: 'data-preset="prcomments"' }) : ''}
@@ -80,9 +81,24 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
     else el.querySelector('#diff').innerHTML = emptyCard('No repo has a branch for this ticket yet — nothing to review.');
   }
   trackerInfo(el, key, t).catch(() => {});
+  linksStrip(el, key).catch(() => {});
   if (tab === 'history') await history(el, key);
   if (tab === 'timeline') await timelineTab(el, key);
 });
+
+/** Everything linked to the ticket in one row: PRs, CI builds, deploy jobs and the notes that mention it. */
+async function linksStrip(el, key) {
+  const l = await get(`/api/links?key=${key}`);
+  const box = el.querySelector('#links');
+  if (!box || l.error) return;
+  const dot = s => (s ? `<i class="dot inline ${DOT[s] ?? ''}" aria-hidden="true"></i> ` : '');
+  box.innerHTML = [
+    ...l.prs.map(p => ext(p.url, chip(`${p.repo} PR #${p.id} · ${p.state.toLowerCase()}`, '', 'branch'))),
+    ...l.builds.map(b => ext(b.url, `${dot(b.state)}${chip(`${b.repo} CI`, '', 'jenkins')}`)),
+    ...l.deploys.map(d => ext(d.job, chip(`${d.repo} deploy job`, '', 'jenkins'))),
+    ...l.notes.map(n => `<a href="${esc(n.href)}">${chip(`Note: ${n.title}`, '', 'pencil')}</a>`),
+  ].join(' ');
+}
 
 async function trackerInfo(el, key, t) {
   state.current.tracker = null;
