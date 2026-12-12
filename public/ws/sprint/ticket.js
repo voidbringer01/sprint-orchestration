@@ -211,7 +211,7 @@ function releaseTab(t) {
 
 function reposTable(t, key) {
   const rows = t.repos.map((r, i) => {
-    const s = r.state;
+    const s = r.state, prs = r.remote?.status?.prs;
     const flags = [
       !r.planned && chip('not in plan', 'attn', 'warn'),
       s.dirty && chip(`${s.dirty} uncommitted`, 'attn', 'pencil'),
@@ -228,6 +228,7 @@ function reposTable(t, key) {
       <td class="mono xs" style="max-width:240px;word-break:break-all">${s.worktree ? `${icon('folder', 'sm')} ${esc(s.worktree)}` : '<span class="muted">—</span>'}</td>
       <td style="max-width:280px">${s.lastCommit ? `${esc(s.lastCommit.subject)}<div class="muted small">${ago(s.lastCommit.date)}</div>` : '<span class="muted">—</span>'}</td>
       <td class="acts">${s.branch ? `<a href="${tHref(key, `changes/${i}`)}">Changes</a>` : ''}
+        ${prs && s.ahead && s.stage !== 'merged' && !prs.some(p => p.state === 'OPEN') ? btn('Create PR', { act: 'pr-create', ic: 'branch', sm: true, attrs: `data-repo="${i}"` }) : ''}
         ${r.path && !s.worktree && s.stage !== 'error' && s.stage !== 'merged' ? btn('Create worktree', { act: 'worktree', ic: 'folder', sm: true, attrs: `data-repo="${i}"` }) : ''}
         ${s.stage === 'merged' && s.worktree ? btn('Clean up', { act: 'cleanup', ic: 'folder', sm: true, attrs: `data-repo="${i}"` }) : ''}</td>
     </tr>

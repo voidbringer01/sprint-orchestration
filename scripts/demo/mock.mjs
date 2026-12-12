@@ -4,7 +4,7 @@ const realFetch = globalThis.fetch;
 const H = 3600_000, now = Date.now();
 const iso = ago => new Date(now - ago).toISOString();
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const user = (name, uuid = `{${name}}`) => ({ display_name: name, uuid });
+const user = (name, uuid = `{${name}}`) => ({ display_name: name, uuid, nickname: name.split(' ')[0].toLowerCase() });
 const ME = user('Sam Demo', '{me}');
 const ADA = user('Ada Lovelace'), GRACE = user('Grace Hopper'), ALAN = user('Alan Turing'), LINUS = user('Linus Example');
 
@@ -34,12 +34,19 @@ const COMMENTS = {
   ],
 };
 
-function bitbucket(url) {
+function bitbucket(url, init) {
   const m = /\/repositories\/acme\/([\w-]+)\/(.*)$/.exec(url.pathname);
   if (url.pathname === '/2.0/user') return json(ME);
   if (!m) return null;
   const [, repo, rest] = m;
   const all = PRS[repo] ?? [];
+  if (rest === 'effective-default-reviewers') return json({ values: [ADA, GRACE, ME].map(u => ({ user: u, reviewer_type: 'repository' })) });
+  if (rest === 'pullrequests' && init?.method === 'POST') {
+    const sent = JSON.parse(init.body), people = [ADA, GRACE].filter(u => sent.reviewers.some(r => r.uuid === u.uuid));
+    const made = pr(300 + Object.values(PRS).flat().length, repo, sent.source.branch.name, sent.title, { people: people.map(u => [u, null]), created: 0 });
+    (PRS[repo] ??= []).unshift(made);
+    return json(made, 201);
+  }
   if (rest === 'pullrequests') {
     const q = url.searchParams.get('q');
     if (q) { const b = /"(.*)"/.exec(q)[1]; return json({ values: all.filter(p => p.source.branch.name === b) }); }
@@ -184,7 +191,7 @@ function confluence(url, init) {
 
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input.url);
-  const res = url.host === 'api.bitbucket.org' ? bitbucket(url)
+  const res = url.host === 'api.bitbucket.org' ? bitbucket(url, init)
     : url.host === 'jenkins.example.com' ? jenkins(url)
     : url.host === 'tracker.example.com' ? jira(url, init)
     : url.host === 'wiki.example.com' ? confluence(url, init) : undefined;

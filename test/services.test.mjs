@@ -105,6 +105,56 @@ test('fresh reaches the ports from every service that polls', async t => {
   assert.deepEqual(asked.map(a => a[1]), [true, true, true], 'looks that wait together become one fresh look');
 });
 
+test('create PR: the draft from the file and the default reviewers; what the dialog showed is what is sent', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-pr-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const sent = [], news = [];
+  const world = { me: { uuid: '{me}' }, prs: [{ id: 4, state: 'DECLINED' }], on: true, reviewers: async () => [{ uuid: '{a}', name: 'Ana' }, { uuid: '{me}', name: 'Me' }] };
+  const gitHost = { ...host, configured: () => world.on, me: async () => world.me, defaultReviewers: () => world.reviewers(),
+    branchStatus: async (ref, branch, sha, { fresh }) => { assert.equal(fresh, true); return world.prs ? { prs: world.prs, builds: [] } : { error: 'Acme Git 503' }; },
+    createPr: async pr => { sent.push(pr); if (pr.title === 'refused') throw new Error('Acme Git 400: no'); return { id: 9, url: 'https://git.example.com/pr/9' }; } };
+  const branches = new Map([['main', { remote: 'a' }], ['release', { remote: 'b' }], ['local-only', { local: 'c' }], ['feature/DEMO-1', { local: 'd', remote: 'd' }]]);
+  const repos = [{ ...repo('feature/DEMO-1', { baseRef: 'origin/main', unpushed: 2 }), scan: { branches } },
+    { ...repo('feature/DEMO-1', { hasRemote: false }), scan: { branches } }, { ...repo(null), scan: { branches } },
+    { ...repo('feature/DEMO-1', { origin: 'https://elsewhere.example.com/x/y.git' }), scan: { branches } }];
+  const prs = createPrs({ hq: dir, codeHost: () => gitHost, ticketRepos: async () => repos, changed: kind => news.push(kind), httpError });
+  const ticket = { key: 'DEMO-1', title: 'Retry', plan: null, prPath: 'DEMO-1-pr.md' };
+  const status = n => e => e.status === n;
+
+  const empty = await prs.prDraft(ticket, 0);
+  assert.deepEqual([empty.title, empty.description, empty.written], ['DEMO-1 Retry', '', false]);
+  writeFileSync(join(dir, 'DEMO-1-pr.md'), '# api: DEMO-1 Retry the call\n\nWhy\n');
+  assert.deepEqual(await prs.prDraft(ticket, 0), { configured: true, name: 'Acme Git', repo: 'api', from: 'feature/DEMO-1', to: 'main', targets: ['main', 'release'],
+    title: 'DEMO-1 Retry the call', description: 'Why', file: 'DEMO-1-pr.md', written: true, reviewers: [{ uuid: '{a}', name: 'Ana' }], reviewersError: null, knowsMe: true, unpushed: 2, dirty: 0 });
+  world.me = null;
+  assert.deepEqual((await prs.prDraft(ticket, 0)).reviewers.length, 2, 'nobody is left out when HQ cannot tell who you are');
+  world.reviewers = async () => { throw new Error('Acme Git 403'); };
+  const noReviewers = await prs.prDraft(ticket, 0);
+  assert.deepEqual([noReviewers.reviewers, noReviewers.reviewersError], [[], 'Acme Git 403'], 'a PR can still be made');
+  await assert.rejects(prs.prDraft(ticket, 1), e => e.status === 409 && /not on origin yet/.test(e.message));
+  await assert.rejects(prs.prDraft(ticket, 2), status(400));
+  await assert.rejects(prs.prDraft(ticket, 3), e => e.status === 409 && /not on Acme Git/.test(e.message));
+
+  const ask = { repo: 0, from: 'feature/DEMO-1', to: 'release', title: ' DEMO-1 x ', description: 'Why', reviewers: ['{a}'] };
+  await assert.rejects(prs.createPr(ticket, { ...ask, from: 'feature/DEMO-1-old' }), status(409));
+  await assert.rejects(prs.createPr(ticket, { ...ask, to: 'local-only' }), status(400));
+  await assert.rejects(prs.createPr(ticket, { ...ask, title: ' ' }), status(400));
+  await assert.rejects(prs.createPr(ticket, { ...ask, reviewers: '{a}' }), status(400));
+  world.prs = [{ id: 5, state: 'OPEN' }];
+  await assert.rejects(prs.createPr(ticket, ask), e => e.status === 409 && /already has an open pull request: #5/.test(e.message));
+  world.prs = null;
+  await assert.rejects(prs.createPr(ticket, ask), e => e.status === 502 && /503/.test(e.message), 'not created when HQ cannot tell whether one is open');
+  assert.deepEqual([sent, news], [[], []]);
+  world.prs = [];
+  assert.deepEqual(await prs.createPr(ticket, ask), { id: 9, url: 'https://git.example.com/pr/9', repo: 'api', from: 'feature/DEMO-1', to: 'release' });
+  assert.deepEqual(sent, [{ repo: { owner: 'acme', name: 'api' }, from: 'feature/DEMO-1', to: 'release', title: 'DEMO-1 x', description: 'Why', reviewers: ['{a}'] }]);
+  assert.deepEqual(news, ['remote']);
+  await assert.rejects(prs.createPr(ticket, { ...ask, title: 'refused' }), e => e.status === 502 && /Acme Git 400: no/.test(e.message));
+  world.on = false;
+  assert.deepEqual(await prs.prDraft(ticket, 0), { configured: false, name: 'Acme Git' });
+  await assert.rejects(prs.createPr(ticket, ask), status(409));
+});
+
 test('polls: pages hear only about changed answers; an error is no change and fails the job only when nothing came through', async () => {
   const last = (state = 'SUCCESS') => ({ state, url: 'https://ci.example.com/3/' });
   const pr = o => ({ repo: 'api', name: 'api-PR5', id: 5, comments: 1, review: null, job: null, jenkins: { last: last() }, ...o });
@@ -165,13 +215,15 @@ test('polls: pages hear only about changed answers; an error is no change and fa
 });
 
 test('prompts name the adapters in use, never a vendor of their own', () => {
-  const t = { key: 'DEMO-1', title: 'T', planPath: 'sprint-1/DEMO-1.md', releasePath: 'sprint-1/DEMO-1-release.md', testPlanPath: 'sprint-1/DEMO-1-test-plan.md', plan: null };
+  const t = { key: 'DEMO-1', title: 'T', planPath: 'sprint-1/DEMO-1.md', prPath: 'sprint-1/DEMO-1-pr.md', releasePath: 'sprint-1/DEMO-1-release.md', testPlanPath: 'sprint-1/DEMO-1-test-plan.md', plan: null };
   const ctx = { hq: 'C:\\hq', worktreeRoot: 'C:\\code\\_worktrees', tracker: null, ci: 'Acme CI', today: '2026-12-11' };
   const presets = Object.fromEntries(sessionPresets(t, [], null, ['Acme CI api #3 failed'], [], [], ctx).map(p => [p.id, p]));
   assert.match(presets.fixbuild.prompt, /Acme CI fails on this ticket's branches\. Acme CI api #3 failed\./);
   assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
   assert.match(presets.release.prompt, /with the issue tracker MCP tools/);
   assert.doesNotMatch(Object.values(presets).map(p => p.prompt).join(' '), /Jenkins|Bitbucket|Jira|wiki/i);
+  const pr = sessionPresets(t, [repo('feature/DEMO-1'), { ...repo(null), path: 'C:\\code\\web' }], null, [], [], [], ctx).find(p => p.id === 'pr').prompt;
+  assert.match(pr, /to sprint-1\/DEMO-1-pr\.md in .*"# <repo folder>: <pull request title>" \(repo folders: api\)/);
 
   const pages = Array.from({ length: 10 }, (_, i) => ({ title: i ? 'Long title '.repeat(25) : 'Export\nspec', file: `wiki-cache/9830${i}.md` }));
   const withPages = Object.fromEntries(sessionPresets(t, [], null, [], [], pages, ctx).map(p => [p.id, p.prompt]));

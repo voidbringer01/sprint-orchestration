@@ -1,4 +1,4 @@
-import { state, esc, icon, chip, ext, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, STATUSES, STALE, rerender, kn, pkey } from './core.js';
+import { state, esc, icon, chip, btn, ext, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, STATUSES, STALE, rerender, kn, pkey } from './core.js';
 
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
 const hint = html => `<p class="hint muted">${html}</p>`;
@@ -241,6 +241,34 @@ export function reviewPrDialog(p) {
         Talk the findings through in each session. Nothing is posted to Bitbucket.</p>`,
     run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
   });
+}
+
+export async function createPrDialog(t, idx) {
+  const key = kn(t.key);
+  let p;
+  try { p = await get(`/api/prs/create?key=${key}&repo=${idx}`); } catch (e) { return fail(e); }
+  if (!p.configured) return fail(new Error(`${p.name} is not set up: Settings → Services.`));
+  const left = [p.unpushed && `${p.unpushed} unpushed commit${p.unpushed > 1 ? 's' : ''}`, p.dirty && `${p.dirty} uncommitted change${p.dirty > 1 ? 's' : ''}`].filter(Boolean);
+  const form = dialog({
+    title: `Create pull request · ${p.repo}`, confirm: 'Create pull request',
+    body: `${left.length ? `<p class="hint attn-text">Not in the pull request: ${left.join(' and ')} in your clone. Push first if ${p.unpushed + p.dirty > 1 ? 'they belong' : 'it belongs'} in it.</p>` : ''}
+      <div class="dgrid two">${fld('From', `<input value="${esc(p.from)}" readonly>`)}
+        ${fld('Into', `<input name="to" required list="pr-targets" autocomplete="off" value="${esc(p.to)}">`)}</div>
+      <datalist id="pr-targets">${p.targets.map(b => `<option value="${esc(b)}">`).join('')}</datalist>
+      ${fld('Title', `<input name="title" required maxlength="255" value="${esc(p.title)}">`)}
+      ${fld('Description <span class="muted">(Markdown)</span>', `<textarea name="description" rows="12" maxlength="30000">${esc(p.description)}</textarea>`)}
+      <div class="drow">${p.written ? hint(`Title and description are from <code>${esc(p.file)}</code>. Changes here are not saved to it.`)
+        : `${btn('Write PR description', { ic: 'bot', sm: true, attrs: 'id="pr-write"' })}${hint(`Nothing for this repo in <code>${esc(p.file)}</code> yet. A Claude session can write it from the plan and the branch.`)}`}</div>
+      <fieldset class="pick-list"><legend>Reviewers</legend>${p.reviewers.map(r => `<label><input type="checkbox" name="reviewer" value="${esc(r.uuid)}" checked><span>${esc(r.name)}</span></label>`).join('')
+        || `<p class="${p.reviewersError ? 'attn-text' : 'muted'} small">${p.reviewersError ? `Could not read the default reviewers: ${esc(p.reviewersError)}` : 'The repo has no default reviewers.'} You can add people on ${esc(p.name)} afterwards.</p>`}</fieldset>
+      ${p.reviewers.length && !p.knowsMe ? hint(`${esc(p.name)} does not accept the author as a reviewer. Untick yourself if you are in the list; with the <code>read:user:bitbucket</code> scope on the token HQ leaves you out.`) : ''}
+      ${hint(`Opened as you, for everyone who can see the repo; the reviewers are notified. Needs the <code>write:pullrequest:bitbucket</code> scope on the token.`)}`,
+    run: async f => {
+      const r = await post('/api/prs/create', { key, repo: idx, from: p.from, to: f.get('to'), title: f.get('title'), description: f.get('description'), reviewers: f.getAll('reviewer') });
+      return `Created ${r.repo} #${r.id}`;
+    },
+  });
+  form.querySelector('#pr-write')?.addEventListener('click', () => { form.querySelector('[value=cancel]').click(); sessionDialog(t, 'pr'); });
 }
 
 const PR_DECISION = {

@@ -1,7 +1,7 @@
 # Plan: create and merge pull requests from HQ
 
-Status: step 1 is in the code (2026-12) but not tried on a real repository yet; steps 2–4 are open. Extends the code host
-port; see [adding-an-adapter.md](adding-an-adapter.md). Each step ends with `npm test` green and is useful without the
+Status: steps 1 and 2 are in the code (2026-12) but not tried on a real repository yet; steps 3 and 4 are open. Extends
+the code host port; see [adding-an-adapter.md](adding-an-adapter.md). Each step ends with `npm test` green and is useful without the
 next one.
 
 When it is done you can open a ticket's pull request from its Repos tab, with the description Claude wrote and the
@@ -17,7 +17,8 @@ reviewers filled in, and merge it there once the code host says nothing blocks i
    format, so the preset gets one: a heading `# <repo folder>: <title>` per repo, and everything up to the next such
    heading is that repo's description.
    - Only a heading that names a repo of the ticket starts a section, so `# …` lines in code blocks do no harm.
-   - A file without such headings (written before this change) is used whole, with `DEMO-123 <ticket title>` as title.
+   - A file without such headings (written before this change) is used whole for every repo; its first
+     `# ` heading is the title, or `DEMO-123 <ticket title>` when it has none.
    - No file → empty description, and the dialog offers "Write PR description" (the preset).
 2. **Merge is offered, as the last step, with limits.** HQ can already decline a PR, and merging is the one thing left
    that sends you to the code host. The limits:
@@ -98,12 +99,12 @@ Requests (Bitbucket Cloud):
   list asked again after creating, Bitbucket's 400 text. The fake server has to read request bodies for this.
 - `features.js` and `setup.js`: the scopes.
 
-### Step 2: the "Create PR" dialog (M, after 1)
+### Step 2: the "Create PR" dialog (M, after 1) ✅
 
 - `lib/prompts.mjs`: the format from decision 1 in the `pr` preset, with the repo folder names. `prPath` next to
   `releasePath` in `readSprint()`, used by the preset and the dialog.
 - `lib/parse.mjs`: `parsePrText(md, folders)` → `{ [folder]: { title, description } }`.
-- `lib/services/prs.mjs`: `prDraft(t, repoIdx, to)` and `createPr(t, b)`. Creating asks the code host first, past the
+- `lib/services/prs.mjs`: `prDraft(t, repoIdx)` and `createPr(t, b)`. Creating asks the code host first, past the
   cache, and answers 409 when the branch already has an open PR; this also covers a second click after a timeout. It
   answers 409 when the branch is no longer the one the dialog showed, and 400 when the target is not a branch on origin.
   Then `changed('remote')`, so open pages and the event log see the PR.
@@ -125,7 +126,8 @@ Requests (Bitbucket Cloud):
   cut off and the owner is kept.
 - The file is read from the target branch, as Bitbucket does: `git show origin/<target>:<path>`, the first that exists of
   `.bitbucket/CODEOWNERS`, `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`. Changed files:
-  `git diff --name-only origin/<target>...origin/<branch>`. Another target in the dialog asks again.
+  `git diff --name-only origin/<target>...origin/<branch>`. Another target in the dialog asks again (`prDraft` then
+  needs the target).
 - In the dialog each person shows why they are there ("default", "owns src/api/"), and the owners HQ could not match.
 - Tests: `test/codeowners.test.mjs` (last rule wins, folders, `*` and `**`, comments, groups), and one service test with
   a real temp repo.

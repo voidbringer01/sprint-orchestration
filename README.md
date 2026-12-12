@@ -22,8 +22,8 @@ npm test
   builds, Jira and the Claude sessions. HQ puts them all on one row per ticket.
 - **The plan is the contract.** Every ticket gets a markdown plan in your workspace, written with Claude and kept in
   git. Claude works from it, and writes its open questions into it; you answer them there.
-- **Nothing leaves without you.** It runs on 127.0.0.1. Every write (status, answer, worktree, Jenkins job, PR
-  decision, comment) goes through a dialog that shows what it writes or runs. Tokens are encrypted with DPAPI and never
+- **Nothing leaves without you.** It runs on 127.0.0.1. Every write (status, answer, worktree, Jenkins job, new PR,
+  PR decision, comment) goes through a dialog that shows what it writes or runs. Tokens are encrypted with DPAPI and never
   reach the page. The only dependency is `marked`.
 
 ## How to use it
@@ -86,6 +86,10 @@ The **Repos** tab shows each repo's branch, how far it is ahead of or behind the
 commit, the Bitbucket PR with its reviews and comments, and the branch's last Jenkins build. From here you can create
 worktrees and start the artifact or deploy job.
 
+A pushed branch without an open PR has **Create PR**: the dialog starts with the title and description the **PR
+description** session wrote to `<KEY>-pr.md`, the repo's base branch and its default reviewers. Change what you want,
+then create it.
+
 ![Fix a failing build](docs/screenshots/fix-build.png)
 
 When Jenkins is red, **Fix failing build** puts the failed stage, the failing tests and the log's error lines into the
@@ -129,7 +133,7 @@ tracker and Jenkins, then creates:
 ```
 workspace/
   CLAUDE.md, REPOS.md, templates/   working rules and plan / test plan / release info templates (from workspace-template/)
-  sprint-<N>/                       README.md board + <KEY>-<n>.md plan per ticket (+ -test-plan.md, -release.md, -pages.json)
+  sprint-<N>/                       README.md board + <KEY>-<n>.md plan per ticket (+ -test-plan.md, -release.md, -pr.md, -pages.json)
   notes/, reviews/
   wiki-cache/                       copies of linked wiki pages for Claude sessions (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
@@ -152,7 +156,8 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Wiki** (Settings → Services): Confluence Cloud. Search for a page or paste its address to link it to a ticket; linked
   pages are on the ticket's Plan tab and in Ctrl K, and the ticket's Claude sessions get them as Markdown files to read.
   The Release and Test plan tabs publish their text as a page, or update the page published before, after a preview.
-- **Bitbucket**: PRs per ticket branch, review state, approve / request changes / decline, PR list with reviews.
+- **Bitbucket**: PRs per ticket branch, review state, create a PR with description and default reviewers,
+  approve / request changes / decline, PR list with reviews.
 - **Jenkins**: per repo (Settings → Jenkins jobs per repo) a CI job (multibranch or one job), an artifact job (or "CI
   builds the artifact") and a deploy job, with parameters (`{branch}` = base branch). Branch build results, why a build
   failed, and starting the artifact or deploy job from the ticket's Repos tab.

@@ -119,6 +119,20 @@ function buildWorkspace(paths) {
   edit(readme, t => t.replace(/\d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2}/, `${day(-11).slice(0, 10)} → ${day(3).slice(0, 10)}`));
   writeFileSync(join(ws, 'sprint-57', 'DEMO-4033-pages.json'), JSON.stringify([
     { id: '98311', title: 'Customer data export: specification', url: 'https://wiki.example.com/wiki/spaces/ACME/pages/98311' }], null, 2) + '\n');
+  writeFileSync(join(ws, 'sprint-57', 'DEMO-4033-pr.md'), `# customer-service: DEMO-4033 Export endpoint for customer data
+
+Customers can ask for the data we keep about them. This adds \`GET /customers/{id}/export\`, which streams the profile,
+the addresses and the consents as one JSON file.
+
+## Testing
+- Unit tests for the collector; integration test with a customer without addresses.
+
+Ticket: https://tracker.example.com/browse/DEMO-4033
+
+# web-app: DEMO-4033 Export button on the customer page
+
+Adds the button that downloads the export of customer-service.
+`);
   git(ws, ['add', '-A'], day(-4, '08:00'));
   git(ws, ['commit', '-q', '-m', 'Sprint 57 plans'], day(-4, '08:00'));
 

@@ -27,6 +27,10 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
 test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the network', async () => {
   const prs = await (await fetch('https://api.bitbucket.org/2.0/repositories/acme/billing-service/pullrequests?q=source.branch.name%3D%22feature%2FDEMO-4094%22')).json();
   assert.deepEqual(prs.values.map(p => p.id), [87]);
+  const repo = 'https://api.bitbucket.org/2.0/repositories/acme/customer-service/pullrequests';
+  const made = await fetch(repo, { method: 'POST', body: JSON.stringify({ title: 'x', source: { branch: { name: 'feature/DEMO-4033' } }, destination: { branch: { name: 'develop' } }, reviewers: [] }) });
+  assert.equal(made.status, 201);
+  assert.ok((await (await fetch(repo)).json()).values.some(p => p.source.branch.name === 'feature/DEMO-4033'), 'a created PR is in the list');
   const build = await (await fetch('https://jenkins.example.com/job/billing-service/job/feature%252FDEMO-4094/lastBuild/api/json')).json();
   assert.equal(build.result, 'FAILURE');
   const next = await (await fetch('https://tracker.example.com/rest/agile/1.0/sprint/58/issue')).json();
@@ -35,6 +39,6 @@ test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the 
   const [spec] = await wiki.search('customer export');
   assert.equal(spec.title, 'Customer data export: specification');
   assert.match((await wiki.page(spec.id)).markdown, /\| profile\.json \| customer-service \|/);
-  const made = await wiki.createPage({ space: 'ACME', title: 'DEMO-4109 release info', markdown: 'RELEASE INFO' });
-  assert.equal((await wiki.updatePage(made.id, made.version, { title: made.title, markdown: 'again' })).version, 2);
+  const page = await wiki.createPage({ space: 'ACME', title: 'DEMO-4109 release info', markdown: 'RELEASE INFO' });
+  assert.equal((await wiki.updatePage(page.id, page.version, { title: page.title, markdown: 'again' })).version, 2);
 });
