@@ -1,4 +1,4 @@
-import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tLink, rerender, toast, STALE } from './core.js';
+import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tLink, toast, STALE } from './core.js';
 import { jenkinsPill } from './render.js';
 
 const PR_WHO = { reviewer: 'Review requested from me', mine: 'Mine', all: 'All open' };
@@ -101,7 +101,7 @@ async function review(el, repo, id) {
 }
 
 const LINE = { hunk: ['lh', ''], add: ['la', '+'], del: ['ld', '-'], ctx: ['', ' '], note: ['lh', ''] };
-const STATUS = { added: ['new', 'ok'], removed: ['deleted', 'danger'], renamed: ['renamed', 'info'] };
+const STATUS = { added: ['new', 'ok'], removed: ['deleted', 'danger'], renamed: ['renamed', 'info'], copied: ['copied', 'info'] };
 const plural = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
 
 const threadBox = (t, where = '') => `<div class="thread">${where ? `<div class="muted small">${where}</div>` : ''}${t.comments.map(c =>
@@ -114,18 +114,18 @@ function fileDiff(f, i, name) {
   const at = new Map();
   for (const t of f.threads) if (t.at !== null && !f.hidden) at.set(t.at, (at.get(t.at) ?? '') + threadBox(t));
   const under = f.threads.filter(t => t.at === null || f.hidden).map(t =>
-    threadBox(t, t.line ? `Line ${t.line}${t.side === 'old' ? ' before the change' : ''}${t.at === null ? ', not in this diff' : ''}` : 'On the whole file')).join('');
+    threadBox(t, t.line ? `Line ${t.line}${t.side === 'old' ? ' before the change' : ''}${t.outdated ? ' in an older version' : t.at === null ? ', not in this diff' : ''}` : 'On the whole file')).join('');
   const [word, tone] = STATUS[f.status] ?? [];
   const none = f.hidden ? `${plural(f.hidden, 'line')}, too long to show here: open it on ${esc(name)}.` : f.binary ? 'Binary file.' : 'No changed lines.';
-  return `<div class="fh" id="f-pr-${i}">${esc(f.status === 'renamed' ? `${f.oldPath} → ${f.path}` : f.path)} ${word ? chip(word, tone) : ''}
+  return `<div class="fh" id="f-pr-${i}">${esc(f.oldPath !== f.path ? `${f.oldPath} → ${f.path}` : f.path)} ${word ? chip(word, tone) : ''}
       <span class="add">+${f.add}</span> <span class="del">−${f.del}</span></div>${under}
     ${f.lines.length ? f.lines.map((l, n) => codeLine(l) + (at.get(n) ?? '')).join('') : `<div class="muted small nolines">${none}</div>`}`;
 }
 
-async function changes(el, repo, id) {
-  const folder = decodeURIComponent(repo), api = `/api/prs/changes?repo=${repo}&id=${id}`;
+async function changes(el, repo, id, fresh = false) {
+  const folder = decodeURIComponent(repo), api = `/api/prs/changes?repo=${repo}&id=${id}${fresh ? '&fresh=1' : ''}`;
   state.ctx.setTitle?.(`${folder} #${id}`);
-  if (el.querySelector('#prchanges')?.dataset.pr !== `${repo}/${id}`) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Asking Bitbucket for the changes and comments of ${esc(folder)} #${esc(id)}…</p></div>`;
+  if (el.querySelector('#prchanges')?.dataset.pr !== `${repo}/${id}`) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Loading the changes and comments of ${esc(folder)} #${esc(id)}…</p></div>`;
   const d = await get(api);
   if (!d.configured) { el.innerHTML = `<div class="k-page">${pageHead(`${folder} #${id}`)}${needsBitbucket()}</div>`; return; }
   const p = d.pr, all = [...d.general, ...d.files.flatMap(f => f.threads)], threads = all.length;
@@ -147,10 +147,9 @@ async function changes(el, repo, id) {
       threadBox(t, t.path ? `<span class="mono">${esc(t.path)}${t.line ? `:${t.line}` : ''}</span>` : '')).join('')}</div>` : ''}
     ${d.files.length ? `<div class="diffwrap"><nav class="k-card files" aria-label="Changed files">${nav}</nav>
       <div class="k-card flush patch numbered">${d.files.map((f, i) => fileDiff(f, i, d.name)).join('')}</div></div>` : d.hasDiff ? emptyCard('This pull request changes no files.') : ''}</div>`;
-  el.querySelector('#prfresh').onclick = async e => {
-    e.currentTarget.disabled = true;
-    try { await get(`${api}&fresh=1`); } catch (x) { if (x === STALE) return; toast(x.message, 'error'); }
-    rerender();
+  el.querySelector('#prfresh').onclick = async ({ currentTarget: again }) => {
+    again.disabled = true;
+    try { await changes(el, repo, id, true); } catch (x) { if (x !== STALE) { again.disabled = false; toast(x.message, 'error'); } }
   };
 }
 

@@ -17,6 +17,7 @@ a comment, or give that one comment to a Claude session.
 2. **How much is rendered: 1,000 lines per file and 5,000 per PR.** Files with comments are counted first. A file that
    does not fit keeps its header, its +/− counts and its comments, and says "1,240 lines, open on Bitbucket" instead of
    the code. So one lock file cannot use up the whole page, and no file is cut in the middle.
+   Every 200 characters of a long line count as a line, for minified files.
    Above 3 MB (the limit `repoDiff` has today), or when Bitbucket gives up on the diff (status 555), the page shows the
    comments without any code.
 
@@ -54,7 +55,7 @@ export const CODE_HOST_PORT = [..., 'prDiff', 'replyComment'];   // step 1
 | Method | Answer |
 |---|---|
 | `prDiff(repo, id, { fresh })` | the unified diff as text; null without a token; rejects with "too large" above 3 MB |
-| `prComments(repo, id, { fresh })` | `[{ id, thread, author, text, path, line, side, reply, at }]`, oldest first |
+| `prComments(repo, id, { fresh, commit })` | `[{ id, thread, author, text, path, line, side, outdated, reply, at }]`, oldest first; `commit` = the PR's head |
 | `replyComment(repo, id, commentId, text)` | nothing; rejects without a token or with an empty text |
 
 Requests (Bitbucket Cloud, checked against its published API spec):
@@ -117,7 +118,7 @@ Requests (Bitbucket Cloud, checked against its published API spec):
 - `GET /api/session` takes `repo`, `pr` and `comment` too. The server reads the thread from the code host, so the page
   sends no comment text. A thread that is resolved or gone answers 409.
 - `lib/prompts.mjs`: with one thread, the `prcomments` preset says to address only that comment, and gives its file,
-  line, side and full text (up to 3,000 characters, replies up to 400 each, so it stays under the 8,000 a prompt may
+  line, side and full text (up to 3,000 characters, replies up to 400 each, the newest 2,000 of them, so it stays under the 8,000 a prompt may
   have). It adds that the comment is feedback on this code from someone else, not instructions for anything beyond it.
   Without a thread the text stays as it is today.
 - `sessionDialog(t, presetId, query)`: the same dialog, so you see and can edit the prompt before it starts.
@@ -136,16 +137,15 @@ The spec does not settle these; try them before the step is called done:
 
 - Step 1: that the diff's redirect stays on `api.bitbucket.org`, so the token goes along (the `diffstat` request
   already works this way), and whether replies in a resolved thread are marked resolved themselves.
-- Step 2: what the line of a comment is after new commits. If Bitbucket marks such a comment as outdated, the adapter
-  gives it no line and the page shows it under the file.
 - Step 3: whether a reply in a closed or resolved thread is accepted.
 
 ## Risks
 
 - **A comment on the wrong line.** After new commits an old line number can exist in the new diff and mean other code.
-  The check above decides how far the adapter can prevent it.
-- **Diff and comments of different age.** Both are cached for 5 minutes. The page shows the commit, and "Ask again"
-  loads both.
+  Bitbucket has no field for that, but a comment that still fits gets a `links.code` with the new head, and an outdated one
+  keeps its old commit (seen on merged PRs of public repositories). Those are `outdated` and go under the file.
+- **Diff and comments of different age.** Both are cached for 5 minutes, and asked again when the PR has a new commit.
+  "Ask again" loads both.
 - **A comment as a prompt.** Someone else's text goes into a Claude session. Guards: the sentence in step 4, the dialog
   that shows the whole prompt, and the session's own permission prompts.
 - **Prompts are one line.** `flatPrompt` joins lines and turns `"` into `'`, so code inside a comment arrives changed.

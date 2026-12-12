@@ -35,6 +35,10 @@ diff --git a/lib/a.js b/lib/b.js
 similarity index 100%
 rename from lib/a.js
 rename to lib/b.js
+diff --git a/src/long/a.js b/c.js
+similarity index 100%
+copy from src/long/a.js
+copy to c.js
 diff --git a/logo.png b/logo.png
 index 111..222 100644
 Binary files a/logo.png and b/logo.png differ
@@ -55,6 +59,7 @@ test('parsePatch: names, states and counts of every kind of file', () => {
     ['src/new file.js', 'src/new file.js', 'added', false, 1, 0],
     ['old.js', 'old.js', 'removed', false, 0, 1],
     ['lib/b.js', 'lib/a.js', 'renamed', false, 0, 0],
+    ['c.js', 'src/long/a.js', 'copied', false, 0, 0],
     ['logo.png', 'logo.png', 'modified', true, 0, 0],
     ['größe "x".md', 'größe "x".md', 'modified', false, 1, 1],
     ['run me.sh', 'run me.sh', 'modified', false, 0, 0]]);
@@ -83,17 +88,20 @@ test('placeThreads: on the line of the right file, under the file, or in the gen
   const { files, general } = placeThreads(parsePatch(PATCH), [
     on(1, 'db/clean.sql', 5, 'old'), on(2, 'db/clean.sql', 5, 'new'), on(3, 'db/clean.sql', 400, 'new'), on(4, 'lib/a.js', null, null),
     on(5, 'not/changed.js', 3, 'new'), on(6, null, null, null), on(7, 'db/clean.sql', 5, 'old', { thread: 1, reply: true }),
-    on(9, 'old.js', 1, 'old', { thread: 8, reply: true })]);
+    on(9, 'old.js', 1, 'old', { thread: 8, reply: true }), on(10, 'src/new file.js', 1, 'new', { outdated: true })]);
   const sql = files[0];
   assert.deepEqual(sql.threads.map(t => [t.id, sql.lines[t.at]?.text, t.comments.map(c => c.id)]), [[1, 'drop index a;', [1, 7]], [2, 'drop index b;', [2]], [3, undefined, [3]]]);
   assert.deepEqual(files[3].threads.map(t => [t.id, t.at]), [[4, null]], 'found under its old name');
   assert.deepEqual(files[2].threads.map(t => [t.id, t.at]), [[9, 1]], 'the first comment is gone: the next one is answered');
+  assert.deepEqual(files[1].threads.map(t => [t.id, t.line, t.at]), [[10, 1, null]], 'its line number is one of an older version');
   assert.deepEqual(general.map(t => t.id), [5, 6]);
 });
 
 test('fitLines: long files and what does not fit are left out; files with threads go first', () => {
-  const file = (path, n, threads = []) => ({ path, threads, lines: Array(n).fill({}) });
+  const file = (path, n, threads = []) => ({ path, threads, lines: Array(n).fill({ text: '' }) });
   const fit = files => fitLines(files, { perFile: 10, total: 20 }).map(f => [f.path, f.lines.length, f.hidden]);
   assert.deepEqual(fit([file('lock', 11, [1]), file('a', 10), file('b', 8), file('c', 9, [1]), file('d', 1)]),
     [['lock', 0, 11], ['a', 10, 0], ['b', 0, 8], ['c', 9, 0], ['d', 1, 0]]);
+  const long = chars => ({ path: 'app.min.js', threads: [], lines: [{ text: 'x'.repeat(chars) }] });
+  assert.deepEqual(fit([long(2000), long(2001)]), [['app.min.js', 1, 0], ['app.min.js', 0, 1]], 'a very long line counts as several');
 });

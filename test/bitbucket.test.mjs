@@ -58,6 +58,14 @@ before(async () => {
     if (req.url === '/repositories/acme/billing/pullrequests/44/diff') return res.writeHead(200, { 'content-type': 'text/plain' }).end('x'.repeat((3 << 20) + 1));
     if (req.url === '/repositories/acme/billing/pullrequests/45/diff') return json({}, 555);
     if (req.method === 'POST' && /\/pullrequests\/\d+\/comments$/.test(req.url)) return json({ id: 99 }, 201);
+    if (req.url.startsWith('/repositories/acme/billing/pullrequests/46/comments')) {
+      const at = (id, pair, more) => ({ id, user: { display_name: 'Ben' }, content: { raw: `c${id}` }, inline: { path: 'a.js', to: id }, ...more,
+        links: { code: { href: `https://api.bitbucket.org/2.0/repositories/acme/billing/diff/acme/billing:${pair}?path=a.js` } } });
+      return json({ values: [at(21, 'aaaaaaaaaaaa..dddddddddddd'), at(22, 'bbbbbbbbbbbb..dddddddddddd'), at(23, 'bbbbbbbbbbbb..dddddddddddd', { inline: undefined, parent: { id: 21 } }),
+        { id: 24, user: { display_name: 'Ben' }, content: { raw: 'no link' }, inline: { path: 'a.js', to: 24 } }] });
+    }
+    if (req.url.startsWith('/repositories/acme/many/pullrequests?')) return json(req.url.includes('page=2') ? { values: [{ id: 2 }] }
+      : { values: [{ id: 1 }], next: `http://${req.headers.host}/repositories/acme/many/pullrequests?state=OPEN&page=2` });
     if (req.url.startsWith('/repositories/acme/billing/pullrequests/43/comments')) return json(req.url.includes('page=2') ? { values: [
       { id: 16, user: { display_name: 'Ana' }, content: { raw: 'answer in a resolved thread' }, parent: { id: 11 } },
       { id: 17, user: { display_name: 'Ana' }, content: { raw: 'answer to the answer' }, parent: { id: 13 } },
@@ -107,8 +115,8 @@ test('branchStatus: null without token; PRs + worst build first with one; errors
     approvals: ['Ana'], changesRequested: ['Ben'], reviewers: ['Ana', 'Ben'], comments: 3, tasks: 1, conflicts: 1 }]);
   assert.match(decodeURIComponent(calls.find(c => c.url.includes('pullrequests?')).url), /fields=\+values\.participants/);
   assert.deepEqual(await basic.prComments({ owner: 'acme', name: 'billing' }, 42), [
-    { id: 1, thread: 1, author: 'Ben', text: 'Use a constant here', path: 'src/A.java', line: 12, side: 'new', reply: false, at: undefined },
-    { id: 4, thread: 1, author: 'Me', text: 'Will do', path: 'src/A.java', line: 12, side: 'new', reply: true, at: undefined }]); // resolved + deleted left out
+    { id: 1, thread: 1, author: 'Ben', text: 'Use a constant here', path: 'src/A.java', line: 12, side: 'new', outdated: false, reply: false, at: undefined },
+    { id: 4, thread: 1, author: 'Me', text: 'Will do', path: 'src/A.java', line: 12, side: 'new', outdated: false, reply: true, at: undefined }]); // resolved + deleted left out
   assert.deepEqual(s.builds.map(b => [b.on, b.state, b.url]),
     [['branch', 'FAILED', 'https://jenkins/2'], ['pr', 'INPROGRESS', 'https://jenkins/pr'], ['branch', 'SUCCESSFUL', 'https://jenkins/1']]);
   assert.equal(calls.at(-1).auth, `Basic ${Buffer.from('me@example.com:tok').toString('base64')}`);
@@ -134,6 +142,17 @@ test('prComments: all pages in threads; resolved threads, deleted comments and d
   assert.deepEqual(list.map(c => [c.id, c.thread, c.path, c.line, c.side, c.reply]), [
     [12, 12, 'a.sql', 5, 'old', false], [13, 12, 'a.sql', 5, 'old', true], [15, 15, 'c.sql', null, null, false],
     [17, 12, 'a.sql', 5, 'old', true], [18, 14, 'b.sql', 8, 'new', true]]);
+});
+
+test('prComments: outdated when the line belongs to another commit than the head of the PR', async () => {
+  const bb = client({ token: 'tok' }), old = async commit => (await bb.prComments({ owner: 'acme', name: 'billing' }, 46, { commit })).filter(c => c.outdated).map(c => c.id);
+  assert.deepEqual(await old('bbbbbbbbbbbb'), [21, 23], 'a reply is as old as its thread');
+  assert.deepEqual(await old(`${'b'.repeat(40)}`), [21, 23], 'a long hash of the same commit');
+  assert.deepEqual(await old(null), [], 'without a head nothing can be called old');
+});
+
+test('openPrs: all pages', async () => {
+  assert.deepEqual((await client({ token: 'tok' }).openPrs({ owner: 'acme', name: 'many' })).map(p => p.id), [1, 2]);
 });
 
 test('prDiff: follows the redirect with the token, is cached, and says when the diff is too large', async () => {
