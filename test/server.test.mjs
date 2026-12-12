@@ -126,6 +126,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   assert.equal(s.prompt, s.presets[0].prompt);
   assert.match(s.presets.find(p => p.id === 'pr').prompt, /to sprint-57\/DEMO-4109-pr\.md in .*"# <repo folder>: <pull request title>"/);
   assert.match(s.presets.find(p => p.id === 'refresh').prompt, /the Jira MCP tools/);
+  assert.equal((await fetch(`${BASE}/api/session?key=4109&sprint=57&repo=repo-a&pr=1&comment=1`)).status, 409); // no Bitbucket in tests
   assert.equal((await post('/api/session', { key: '4109', folder: 99, prompt: 'x' })).status, 400);
   const r = await post('/api/session', { key: '4109', folder: 0, prompt: 'DEMO-4109: go' });
   assert.equal(r.status, 409);

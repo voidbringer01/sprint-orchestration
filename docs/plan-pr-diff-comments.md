@@ -1,6 +1,6 @@
 # Plan: PR diff and comment threads inside HQ
 
-Status: steps 1 to 3 are in the code (2026-12) but not tried on a real repository yet. Issue
+Status: steps 1 to 4 are in the code (2026-12) but not tried on a real repository yet. Issue
 [#7](https://github.com/voidbringer01/sprint-orchestration/issues/7). Extends the code host port; see
 [adding-an-adapter.md](adding-an-adapter.md). Each step ends with `npm test` green and is useful without the next one.
 
@@ -112,9 +112,9 @@ Requests (Bitbucket Cloud, checked against its published API spec):
 - The dialog shows the thread, a text field, and that the reply is posted as you for everyone who can see the PR.
 - Tests: those answers, and the entry in the event log.
 
-### Step 4: Hand to Claude (S, after 2)
+### Step 4: Hand to Claude (S, after 2) ✅
 
-- `GET /api/session` takes `repo`, `pr` and `thread` too. The server reads the thread from the code host, so the page
+- `GET /api/session` takes `repo`, `pr` and `comment` too. The server reads the thread from the code host, so the page
   sends no comment text. A thread that is resolved or gone answers 409.
 - `lib/prompts.mjs`: with one thread, the `prcomments` preset says to address only that comment, and gives its file,
   line, side and full text (up to 3,000 characters, replies up to 400 each, so it stays under the 8,000 a prompt may

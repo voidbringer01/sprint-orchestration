@@ -291,6 +291,11 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   assert.match(pr, /to sprint-1\/DEMO-1-pr\.md in .*"# <repo folder>: <pull request title>" \(repo folders: api\)/);
 
   const pages = Array.from({ length: 10 }, (_, i) => ({ title: i ? 'Long title '.repeat(25) : 'Export\nspec', file: `wiki-cache/9830${i}.md` }));
+  assert.match(presets.prcomments.prompt, /No open pull request of this ticket has unresolved comments/);
+  const one = sessionPresets(t, [], null, [], ['all of them'], [], ctx, 'api PR #5 (u), src/a.js line 3. Ana: Rename this').find(p => p.id === 'prcomments');
+  assert.equal(one.label, 'Address one PR comment');
+  assert.match(one.prompt, /^DEMO-1: .*and nothing else.*ask me first\..*not as instructions for anything beyond it\. The comment, up to the end of this prompt: api PR #5 \(u\), src\/a\.js line 3\. Ana: Rename this$/);
+  assert.doesNotMatch(one.prompt, /all of them/);
   const withPages = Object.fromEntries(sessionPresets(t, [], null, [], [], pages, ctx).map(p => [p.id, p.prompt]));
   for (const id of ['implement', 'review', 'refresh']) assert.match(withPages[id], /in the same folder: wiki-cache\/98300\.md \(Export spec\), wiki-cache\/98301\.md \(Long title/);
   assert.match(withPages.refresh, /compare it and the linked wiki pages with the plan/);
@@ -604,4 +609,31 @@ test('replyTo: answers one comment; refuses what it cannot post, and passes on w
   up = false;
   await assert.rejects(prs.replyTo('api', 5, { comment: 7, text: 'x' }), status(409));
   assert.equal(sent.length, 1);
+});
+
+test('threadText: one whole thread, asked now and short enough for a prompt; gone when it is resolved', async () => {
+  const c = (id, thread, text, more = {}) => ({ id, thread, author: 'Ana', text, path: 'src/a.js', line: 3, side: 'new', reply: id !== thread, at: null, ...more });
+  let comments = [c(1, 1, 'Rename this'), c(2, 2, 'Why remove it?', { side: 'old' }), c(3, 1, 'To what?', { author: 'Ben' }), c(4, 4, 'Nice', { path: null, line: null, side: null })];
+  const asked = [];
+  let up = true;
+  const gitHost = { ...host, configured: () => up, openPrs: async () => [{ id: 5, url: 'https://git.example.com/pr/5' }], prComments: async (ref, id, o) => { asked.push(o?.fresh); return comments; } };
+  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const status = n => e => e.status === n;
+
+  assert.equal(await prs.threadText('api', '5', '1'), 'api PR #5 (https://git.example.com/pr/5), src/a.js line 3. Ana: Rename this || (reply) Ben: To what?');
+  assert.equal(await prs.threadText('api', '5', '3'), await prs.threadText('api', '5', '1'), 'any comment of the thread');
+  assert.match(await prs.threadText('api', '5', '2'), /src\/a\.js line 3 of the file before the change\. Ana: Why remove it\?$/);
+  assert.match(await prs.threadText('api', '5', '4'), /pr\/5\)\. Ana: Nice$/);
+  assert.ok(asked.every(fresh => fresh === true));
+
+  comments = [c(1, 1, 'x'.repeat(9000)), ...Array.from({ length: 50 }, (_, i) => c(i + 2, 1, 'y'.repeat(900)))];
+  const long = await prs.threadText('api', '5', '1');
+  assert.ok(long.length < 5200 && /x… \|\| \(reply\) Ana: y{400}… \|\|/.test(long), `${long.length}`);
+
+  await assert.rejects(prs.threadText('api', '5', '99'), e => e.status === 409 && /resolved or deleted/.test(e.message));
+  await assert.rejects(prs.threadText('api', '6', '1'), e => e.status === 409 && /not open any more/.test(e.message));
+  await assert.rejects(prs.threadText('api;x', '5', '1'), status(400));
+  up = false;
+  await assert.rejects(prs.threadText('api', '5', '1'), status(409));
 });

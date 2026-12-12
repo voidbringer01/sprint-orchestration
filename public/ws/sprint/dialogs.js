@@ -49,10 +49,10 @@ const pagesNote = ({ files, failed }) => [
   ...failed.map(p => `<p class="hint attn-text">${esc(p.title)}: ${esc(p.error.replace(/\.?$/, '.'))} ${p.copy ? 'The prompt names the copy saved earlier.' : 'It is not in the prompt.'}</p>`),
 ].filter(Boolean).join('');
 
-export async function sessionDialog(t, presetId) {
+export async function sessionDialog(t, presetId, query = '') {
   const key = kn(t.key);
   let s;
-  try { s = await get(`/api/session?key=${key}`); } catch (e) { return fail(e); }
+  try { s = await get(`/api/session?key=${key}${query}`); } catch (e) { return fail(e); }
   const first = s.presets.find(p => p.id === presetId) ?? s.presets[0];
   const form = dialog({
     title: `Start Claude session · ${t.key}`, confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
