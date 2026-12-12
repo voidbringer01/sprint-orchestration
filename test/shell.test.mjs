@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
@@ -83,11 +83,12 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
       if (path === '/api/attention') return [
         { id: 's1', key: 'DEMO-1', title: 'Session title', state: 'waiting', lastAt: '2026-12-05T10:00:00Z', lastBuild: { ok: false, at: '2026-12-05T09:00:00Z' } },
       ];
-      if (path === '/api/palette') return { questions: [{ text: 'Need answer' }], tickets: [] };
+      if (path === '/api/palette') return { questions: [{ key: 'DEMO-1', index: 0, text: 'Need answer' }], tickets: [] };
       if (path === '/api/job') return {};
       if (path === '/api/prs') return { prs: [
-        { id: 8, repo: 'repo-a', title: 'Needs review', reviewer: true, review: null, author: { name: 'Casey' }, updated: '2026-12-05T11:00:00Z',
-          mine: true, jenkins: { last: { state: 'FAILURE', at: '2026-12-05T12:00:00Z' } } },
+        { id: 8, repo: 'repo-a', title: 'Needs review', reviewer: true, mine: false, review: null, author: { name: 'Casey' }, updated: '2026-12-05T11:00:00Z' },
+        { id: 9, repo: 'repo-a', title: 'My change', reviewer: false, mine: true, review: null, author: { name: 'Robin' }, updated: '2026-12-05T11:30:00Z',
+          jenkins: { last: { state: 'FAILURE', at: '2026-12-05T12:00:00Z' } } },
       ] };
       if (path === '/api/tracker/mentions') {
         assert.ok(params?.since);
@@ -100,9 +101,43 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
   assert.ok(kinds.includes('session'));
   assert.ok(kinds.includes('question'));
   assert.equal(kinds.filter(k => k === 'build').length, 2);
-  assert.ok(kinds.includes('review'));
+  assert.deepEqual(out.waiting.filter(x => x.kind === 'review').map(x => x.title), ['repo-a #8: Needs review']);
+  assert.ok(out.waiting.some(x => x.kind === 'build' && x.title === 'repo-a #9: My change'));
   assert.ok(kinds.includes('mention'));
   assert.ok(out.waiting.every(x => typeof x.blocksOthers === 'boolean' && typeof x.link === 'string' && x.href === x.link));
+});
+
+test('sprint summary: sessions with the same title, and their states, have different inbox ids', async () => {
+  const session = (id, state) => ({ id, key: 'DEMO-1', title: 'Same title', state, lastAt: '2026-12-05T10:00:00Z' });
+  const ids = async attention => (await sprintSummary({
+    api: async path => (path === '/api/attention' ? attention : path === '/api/palette' ? { questions: [], tickets: [] } : path === '/api/sprints' ? [57] : {}),
+  })).waiting.map(x => x.id);
+  const all = [...await ids([session('s1', 'waiting'), session('s2', 'waiting')]), ...await ids([session('s1', 'approval')])];
+  assert.equal(new Set(all).size, 3);
+});
+
+test('today: a done item comes back when it happens again', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-today-again-'));
+  const shown = async since => (await aggregate({ sprint: { summary: async () => ({ waiting: [{ id: 'x', title: 'x', since }] }) } }, { root: dir }, 200)).waiting.length;
+  try {
+    updateInbox(dir, { id: 'x', done: true, since: '2026-12-05T10:00:00Z' });
+    assert.equal(await shown('2026-12-05T10:00:00Z'), 0);
+    assert.equal(await shown('2026-12-05T11:00:00Z'), 1);
+    updateInbox(dir, { id: 'x', done: null });
+    assert.equal(await shown('2026-12-05T10:00:00Z'), 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('today: an unreadable inbox file is not overwritten, and the page still answers', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-today-broken-'));
+  const file = join(dir, '.config', 'today-inbox.json');
+  try {
+    updateInbox(dir, { id: 'x', done: true });
+    writeFileSync(file, '{"done":{"x":tr');
+    assert.throws(() => updateInbox(dir, { id: 'y', done: true }), /Could not read/);
+    assert.equal(readFileSync(file, 'utf8'), '{"done":{"x":tr');
+    assert.equal((await aggregate({ a: { summary: async () => ({ waiting: [{ id: 'x', title: 'x' }] }) } }, { root: dir }, 200)).waiting.length, 1);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 test('registry: /api/<id>/<sub> goes to that workspace; unknown id = null, handle() === false = false (404)', async () => {

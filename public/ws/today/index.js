@@ -12,7 +12,7 @@ function waitingList(items) {
     <div class="k-grow"><div class="k-title">${esc(w.title)}</div><div class="k-meta">${esc([w.blocksOthers ? 'blocks others' : null, w.meta, ago(w.since)].filter(Boolean).join(' · '))}</div></div>
     ${w.link ? button(w.action ?? 'Open', { href: w.link, size: 'sm' }) : ''}
     ${button('Snooze', { act: 'wait-snooze', size: 'sm', attrs: `data-id="${esc(w.id)}"` })}
-    ${button('Done', { act: 'wait-done', size: 'sm', attrs: `data-id="${esc(w.id)}"` })}</div>`).join('');
+    ${button('Done', { act: 'wait-done', size: 'sm', attrs: `data-id="${esc(w.id)}" data-since="${esc(w.since)}"` })}</div>`).join('');
 }
 
 function recentList(events = []) {
@@ -39,10 +39,13 @@ const livePage = render => async (el, _params, ctx) => {
   const paint = d => {
     el.innerHTML = render(d);
     el.querySelectorAll('[data-retry]').forEach(a => a.onclick = e => { e.preventDefault(); load(); });
-    el.querySelectorAll('[data-act="wait-done"]').forEach(b => b.onclick = async () => { await ctx.api('/api/today/waiting', { body: { id: b.dataset.id, done: true } }); await load(); });
-    el.querySelectorAll('[data-act="wait-snooze"]').forEach(b => b.onclick = async () => { await ctx.api('/api/today/waiting', { body: { id: b.dataset.id, snoozeMinutes: 240 } }); await load(); });
+    el.querySelectorAll('[data-act="wait-done"]').forEach(b => b.onclick = () => update({ id: b.dataset.id, done: true, since: b.dataset.since || null }));
+    el.querySelectorAll('[data-act="wait-snooze"]').forEach(b => b.onclick = () => update({ id: b.dataset.id, snoozeMinutes: 240 }));
   };
   const load = async () => { const d = await ctx.api('/api/today'); if (!ctx.stale()) paint(d); };
+  const update = async body => {
+    try { await ctx.api('/api/today/waiting', { body }); await load(); } catch (e) { ctx.toast(e.message, 'error'); }
+  };
   if (ctx.today) paint(ctx.today);
   await load();
   const off = ctx.on('today', d => { if (ctx.stale()) off(); else paint(d); });

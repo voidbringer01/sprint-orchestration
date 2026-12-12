@@ -438,6 +438,10 @@ http.createServer(async (req, res) => {
         if (!id) throw httpError(400, 'Need a waiting item id.');
         const patch = { id };
         if ('done' in b) patch.done = b.done == null ? null : !!b.done;
+        if (b.since != null) {
+          if (Number.isNaN(Date.parse(b.since))) throw httpError(400, 'since is not a date.');
+          patch.since = String(b.since);
+        }
         if ('snoozeMinutes' in b) {
           const minutes = Number(b.snoozeMinutes);
           if (!Number.isFinite(minutes) || minutes < 0 || minutes > 60 * 24 * 30) throw httpError(400, 'snoozeMinutes must be between 0 and 43200.');
