@@ -156,7 +156,7 @@ export default {
 | Port | Methods (sketch) | Adapters now → later |
 |---|---|---|
 | `IssueTracker` | `me, sprints, activeSprint, issue, statusChoices, transition, comments, addComment` | jira → linear, github-issues, gitlab |
-| `CodeHost` | `repoOf(remoteUrl), branchLinks, branchStatus, openPrs, prComments, prActivity, decidePr, defaultReviewers, createPr, mergeState, mergePr` | bitbucket → github, gitlab |
+| `CodeHost` | `repoOf(remoteUrl), branchLinks, branchStatus, openPrs, prComments, prDiff, replyComment, prActivity, decidePr, defaultReviewers, createPr, mergeState, mergePr` | bitbucket → github, gitlab |
 | `CI` | `branchJob, lastBuild, jobBuilds, buildFailure, runJob(repo, kind, branch)` | jenkins → github-actions, gitlab-ci |
 | `Agent` | `listSessions(since), sessionState, keysOf(session), usage, launch(cwd, prompt, mode), resume(id)` | claude-code → others |
 | `Git` | `scan(repo), repoState, diff, fetchAll, worktreeAdd/Remove, commitsSince, log` | git-cli |

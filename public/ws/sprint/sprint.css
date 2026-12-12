@@ -126,15 +126,22 @@ pre.cmd { background: var(--sunken); padding: 10px 12px; border-radius: var(--r)
 h3.sec { font-size: 15px; margin: 4px 0 0; display: flex; gap: 8px; align-items: center; }
 
 .diffwrap { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 16px; align-items: start; }
-.files { position: sticky; top: 16px; max-height: calc(100vh - 120px); overflow: auto; padding: 6px; }
+.files { position: sticky; top: 108px; max-height: calc(100vh - 124px); overflow: auto; padding: 6px; }
 .files button { display: block; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 6px; background: none; cursor: pointer; word-break: break-all; font: 12.5px var(--mono); color: var(--text); }
 .files button:hover { background: var(--raised); }
 .add { color: var(--add-ink); } .del { color: var(--del-ink); }
-.patch { overflow: auto; }
-.patch .fh { position: sticky; top: 0; background: var(--sunken); padding: 8px 12px; font: 600 13px var(--mono); border-bottom: 1px solid var(--line); scroll-margin-top: 16px; }
-.patch .l { display: block; padding: 0 12px; white-space: pre; font: 12.5px/1.6 var(--mono); }
+.k-card.patch { overflow: auto; }
+.patch .fh { position: sticky; top: 0; left: 0; background: var(--sunken); padding: 8px 12px; font: 600 13px var(--mono); border-bottom: 1px solid var(--line); scroll-margin-top: 108px; }
+.patch .l { display: block; width: max-content; min-width: 100%; padding: 0 12px; white-space: pre; font: 12.5px/1.6 var(--mono); }
 .patch .la { background: var(--add-bg); color: var(--add-ink); } .patch .ld { background: var(--del-bg); color: var(--del-ink); }
 .patch .lh { background: var(--hunk-bg); color: var(--muted); }
+.patch.numbered .l { padding-left: 0; } .patch .l i { display: inline-block; width: 5ch; padding-right: 1ch; text-align: right; font-style: normal; color: var(--muted); user-select: none; }
+.patch .nolines { padding: 8px 12px; }
+.thread { max-width: 760px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--raised); }
+.patch .thread { position: sticky; left: 12px; width: calc(100% - 24px); margin: 8px 12px; }
+.thread .cm + .cm { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+.thread > .chips { margin-top: 10px; }
+.thread .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .err { color: var(--danger); display: flex; gap: 8px; align-items: center; }
 
 dialog.k-dialog { width: min(620px, calc(100vw - 24px)); }

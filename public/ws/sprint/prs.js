@@ -1,4 +1,4 @@
-import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext } from './core.js';
+import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tLink, toast, STALE } from './core.js';
 import { jenkinsPill } from './render.js';
 
 const PR_WHO = { reviewer: 'Review requested from me', mine: 'Mine', all: 'All open' };
@@ -10,6 +10,8 @@ const findingChips = r => (r.findings
   ? Object.entries(r.bySeverity ?? {}).sort(([a], [b]) => Object.keys(SEV).indexOf(a) - Object.keys(SEV).indexOf(b)).map(([s, n]) => chip(`${n} ${s}`, SEV[s] ?? '')).join('')
   : chip('no findings', 'ok', 'check'));
 const reviewHref = (repo, id) => `#/sprint/prs/${encodeURIComponent(repo)}/${id}`;
+const changesHref = (repo, id) => `${reviewHref(repo, id)}/changes`;
+const needsBitbucket = () => emptyCard('Needs Bitbucket: turn it on and add a token in <a href="#/settings">Settings → Services → Bitbucket</a>.');
 const decisionButtons = (name = '') => [['approve', 'Approve', 'check'], ['request-changes', 'Request changes', 'warn'], ['decline', 'Decline', '']]
   .map(([decision, label, ic]) => btn(label, { act: 'pr-decide', ic, sm: true, attrs: `data-decision="${decision}"${name ? ` data-name="${esc(name)}"` : ''}` })).join('');
 
@@ -27,12 +29,12 @@ async function list(el) {
     el.querySelector('#prrows').innerHTML = shown.map(p => {
       const running = p.job && !p.job.finishedAt, failed = p.job?.finishedAt && !p.job.ok;
       return `<tr>
-        <td><b>${esc(p.repo)}</b> ${ext(p.url, `#${p.id} ${icon('ext', 'sm')}`)}<div>${esc(p.title)}</div>
+        <td><b>${esc(p.repo)}</b> ${ext(p.url, `#${p.id} ${icon('ext', 'sm')}`)}<div><a href="${changesHref(p.repo, p.id)}">${esc(p.title)}</a></div>
           <div class="muted mono xs">${esc(p.source)} → ${esc(p.destination)}</div>
           ${p.jenkins ? `<div>${jenkinsPill({ jenkins: p.jenkins, links: { branch: `/branch/${p.source}` } }, d.jenkins)}</div>` : ''}</td>
         <td style="white-space:nowrap">${esc(p.author.name)}${p.mine ? ` ${chip('you')}` : ''}<div class="muted small">updated ${ago(p.updated)}</div></td>
         <td><div class="chips">${p.reviewers.map(r => chip(`${r.name}${REVIEWER_STATE[r.state] ? ` · ${REVIEWER_STATE[r.state][0]}` : ''}`, REVIEWER_STATE[r.state]?.[1] ?? (d.me && r.uuid === d.me.uuid ? 'attn' : ''))).join('') || '<span class="muted">—</span>'}</div>
-          ${p.comments ? `<div class="muted small">${p.comments} comment${p.comments > 1 ? 's' : ''}</div>` : ''}</td>
+          ${p.comments ? `<a class="small" href="${changesHref(p.repo, p.id)}">${p.comments} comment${p.comments > 1 ? 's' : ''}</a>` : ''}</td>
         <td>${running ? chip(`reviewing… ${ago(new Date(p.job.startedAt).toISOString()).replace(' ago', '')}`, 'attn', 'bot')
           : failed ? `<span title="${esc(p.job.output.slice(-600))}">${chip('review failed', 'danger', 'warn')}</span>` : ''}
           ${p.review ? `<a href="${reviewHref(p.repo, p.id)}"><div class="chips">${findingChips(p.review)}</div></a>
@@ -48,7 +50,7 @@ async function list(el) {
     : 'Could not tell which Bitbucket user you are — add the <code>read:user:bitbucket</code> scope to the token. Showing every open PR.';
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Pull requests', '<span id="prcount"></span>')}
-    ${!d.configured ? emptyCard('Needs Bitbucket: turn it on and add a token in <a href="#/settings">Settings → Services → Bitbucket</a>.') : `
+    ${!d.configured ? needsBitbucket() : `
     <div class="k-card flush">
       <div class="toolbar">${searchBox('prfilter', 'Filter by repo, title, author, branch', prFilter.q)}
         ${seg('who', d.me ? PR_WHO : { all: PR_WHO.all }, prFilter.who)}</div>
@@ -86,6 +88,7 @@ async function review(el, repo, id) {
           ${chip(`rules: ${m.rules ?? '?'}`)}${tok ? chip(`${fmtTok(tok)} tokens · ${Math.round((m.durationMs ?? 0) / 1000)} s`, '', 'bot') : ''}</div>
         <div class="muted small" style="margin-top:8px">Reviewed ${ago(m.reviewedAt)} · <span class="mono">reviews/${esc(state.current.review.name)}.*.json</span></div></div>
       <div class="t-actions">${m.url ? `<a class="k-btn" href="${esc(m.url)}" target="_blank" rel="noopener">Open PR ${icon('ext', 'sm')}</a>` : ''}
+        <a class="k-btn" href="${changesHref(decodeURIComponent(repo), id)}">${icon('branch')}Changes and comments</a>
         ${btn('Review again', { act: 'review-again', ic: 'bot' })}
         ${btn('Post to Bitbucket…', { act: 'post-review', ic: 'message', tone: 'primary' })}${decisionButtons()}</div>
     </div></div>
@@ -97,4 +100,57 @@ async function review(el, repo, id) {
         <td>${inlineMd(x.issue)}</td><td>${inlineMd(x.suggested_fix)}</td></tr>`).join('') || '<tr><td colspan="5"><div class="k-empty">No findings.</div></td></tr>'}</tbody></table></div></div></div>`;
 }
 
-export const prsPage = page('prs', (el, [repo, id] = []) => (repo && id ? review(el, repo, id) : list(el)));
+const LINE = { hunk: ['lh', ''], add: ['la', '+'], del: ['ld', '-'], ctx: ['', ' '], note: ['lh', ''] };
+const STATUS = { added: ['new', 'ok'], removed: ['deleted', 'danger'], renamed: ['renamed', 'info'], copied: ['copied', 'info'] };
+const plural = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
+
+const threadBox = (t, where = '') => `<div class="thread">${where ? `<div class="muted small">${where}</div>` : ''}${t.comments.map(c =>
+  `<div class="cm"><b>${esc(c.author)}</b> <span class="muted small">${ago(c.at)}</span><div class="text">${esc(c.text)}</div></div>`).join('')}
+  <div class="chips">${btn('Reply', { act: 'pr-reply', ic: 'message', sm: true, attrs: `data-id="${esc(t.id)}"` })}
+    ${state.current.changes.ticket ? btn('Hand to Claude', { act: 'pr-claude', ic: 'bot', sm: true, attrs: `data-id="${esc(t.id)}"` }) : ''}</div></div>`;
+const codeLine = ({ kind, text, old, new: now }) => `<span class="l ${LINE[kind][0]}"><i>${old ?? ''}</i><i>${now ?? ''}</i>${LINE[kind][1]}${esc(text)}</span>`;
+
+function fileDiff(f, i, name) {
+  const at = new Map();
+  for (const t of f.threads) if (t.at !== null && !f.hidden) at.set(t.at, (at.get(t.at) ?? '') + threadBox(t));
+  const under = f.threads.filter(t => t.at === null || f.hidden).map(t =>
+    threadBox(t, t.line ? `Line ${t.line}${t.side === 'old' ? ' before the change' : ''}${t.outdated ? ' in an older version' : t.at === null ? ', not in this diff' : ''}` : 'On the whole file')).join('');
+  const [word, tone] = STATUS[f.status] ?? [];
+  const none = f.hidden ? `${plural(f.hidden, 'line')}, too long to show here: open it on ${esc(name)}.` : f.binary ? 'Binary file.' : 'No changed lines.';
+  return `<div class="fh" id="f-pr-${i}">${esc(f.oldPath !== f.path ? `${f.oldPath} → ${f.path}` : f.path)} ${word ? chip(word, tone) : ''}
+      <span class="add">+${f.add}</span> <span class="del">−${f.del}</span></div>${under}
+    ${f.lines.length ? f.lines.map((l, n) => codeLine(l) + (at.get(n) ?? '')).join('') : `<div class="muted small nolines">${none}</div>`}`;
+}
+
+async function changes(el, repo, id, fresh = false) {
+  const folder = decodeURIComponent(repo), api = `/api/prs/changes?repo=${repo}&id=${id}${fresh ? '&fresh=1' : ''}`;
+  state.ctx.setTitle?.(`${folder} #${id}`);
+  if (el.querySelector('#prchanges')?.dataset.pr !== `${repo}/${id}`) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Loading the changes and comments of ${esc(folder)} #${esc(id)}…</p></div>`;
+  const d = await get(api);
+  if (!d.configured) { el.innerHTML = `<div class="k-page">${pageHead(`${folder} #${id}`)}${needsBitbucket()}</div>`; return; }
+  const p = d.pr, all = [...d.general, ...d.files.flatMap(f => f.threads)], threads = all.length;
+  state.current.changes = { name: d.name, ticket: d.ticket, repo: folder, id: p.id, threads: all };
+  const nav = d.files.map((f, i) => `<button type="button" data-jump="f-pr-${i}"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span> ${esc(f.path)}
+    ${f.threads.length ? chip(plural(f.threads.length, 'thread'), 'attn', 'message') : ''}</button>`).join('');
+  el.innerHTML = `<div class="k-page wide" id="prchanges" data-pr="${esc(`${repo}/${id}`)}">
+    <a class="back" href="#/sprint/prs">${icon('back', 'sm')}Pull requests</a>
+    <div class="k-card"><div class="t-head">
+      <div><div class="k">${esc(folder)} #${p.id}</div><h1>${esc(p.title)}</h1>
+        <div class="meta">${chip(p.author.name)}${chip(`${p.source} → ${p.destination}`, '', 'branch')}${p.commit ? chip(`commit ${p.commit.slice(0, 12)}`) : ''}
+          ${chip(plural(d.files.length, 'file'))}${chip(plural(threads, 'open thread'), threads ? 'attn' : '', 'message')}${d.ticket ? tLink(d.ticket) : ''}</div></div>
+      <div class="t-actions">${p.url ? `<a class="k-btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open on ${esc(d.name)} ${icon('ext', 'sm')}</a>` : ''}
+        ${d.reviewed ? `<a class="k-btn" href="${reviewHref(folder, id)}">${icon('bot')}Claude review</a>` : ''}
+        ${btn('Ask again', { ic: 'history', attrs: `id="prfresh" title="Asks ${esc(d.name)} for the changes and comments now. They are up to 5 minutes old otherwise."` })}</div>
+    </div></div>
+    ${d.problems.map(x => `<div class="k-card err" role="alert">${icon('warn')}${esc(x)}</div>`).join('')}
+    ${d.general.length ? `<div class="k-card"><h3 class="sec">${icon('message')} Comments that are not in the code below</h3>${d.general.map(t =>
+      threadBox(t, t.path ? `<span class="mono">${esc(t.path)}${t.line ? `:${t.line}` : ''}</span>` : '')).join('')}</div>` : ''}
+    ${d.files.length ? `<div class="diffwrap"><nav class="k-card files" aria-label="Changed files">${nav}</nav>
+      <div class="k-card flush patch numbered">${d.files.map((f, i) => fileDiff(f, i, d.name)).join('')}</div></div>` : d.hasDiff ? emptyCard('This pull request changes no files.') : ''}</div>`;
+  el.querySelector('#prfresh').onclick = async ({ currentTarget: again }) => {
+    again.disabled = true;
+    try { await changes(el, repo, id, true); } catch (x) { if (x !== STALE) { again.disabled = false; toast(x.message, 'error'); } }
+  };
+}
+
+export const prsPage = page('prs', (el, [repo, id, tab] = []) => (!repo || !id ? list(el) : tab === 'changes' ? changes(el, repo, id) : review(el, repo, id)));

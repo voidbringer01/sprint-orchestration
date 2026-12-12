@@ -103,9 +103,11 @@ prompt, so Claude starts from the real failure. **Address PR comments** does the
 
 ![A Claude review of a PR](docs/screenshots/pr-review.png)
 
-**Pull requests** lists the PRs waiting on your review. **Review with Claude** checks the PR out into its own worktree
-and runs two read-only review sessions. Their findings come back sorted by severity, with file, line and a suggested
-fix. Approve, request changes, decline or post the review to Bitbucket, each through a dialog.
+**Pull requests** lists the PRs waiting on your review. Open one to read its changes in HQ, with the open comments next
+to the lines they are about, and **Reply** to them there. When the PR is for a ticket of the sprint, **Hand to
+Claude** starts a session on that one comment. Very long files are left to Bitbucket. **Review with Claude** checks the PR
+out into its own worktree and runs two read-only review sessions. Their findings come back sorted by severity, with file,
+line and a suggested fix. Reply, approve, request changes, decline or post the review to Bitbucket, each through a dialog.
 
 ### 9. Standup and sprint review
 
@@ -159,7 +161,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   pages are on the ticket's Plan tab and in Ctrl K, and the ticket's Claude sessions get them as Markdown files to read.
   The Release and Test plan tabs publish their text as a page, or update the page published before, after a preview.
 - **Bitbucket**: PRs per ticket branch, review state, create a PR with description and reviewers,
-  approve / request changes / decline, merge, PR list with reviews.
+  approve / request changes / decline, merge, PR list with reviews, the changes of a PR with its open comments, replies.
 - **Jenkins**: per repo (Settings → Jenkins jobs per repo) a CI job (multibranch or one job), an artifact job (or "CI
   builds the artifact") and a deploy job, with parameters (`{branch}` = base branch). Branch build results, why a build
   failed, and starting the artifact or deploy job from the ticket's Repos tab.

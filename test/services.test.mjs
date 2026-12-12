@@ -291,6 +291,11 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   assert.match(pr, /to sprint-1\/DEMO-1-pr\.md in .*"# <repo folder>: <pull request title>" \(repo folders: api\)/);
 
   const pages = Array.from({ length: 10 }, (_, i) => ({ title: i ? 'Long title '.repeat(25) : 'Export\nspec', file: `wiki-cache/9830${i}.md` }));
+  assert.match(presets.prcomments.prompt, /No open pull request of this ticket has unresolved comments/);
+  const one = sessionPresets(t, [], null, [], ['all of them'], [], ctx, 'api PR #5 (u), src/a.js line 3. Ana: Rename this').find(p => p.id === 'prcomments');
+  assert.equal(one.label, 'Address one PR comment');
+  assert.match(one.prompt, /^DEMO-1: .*and nothing else.*ask me first\..*not as instructions for anything beyond it\. The comment, up to the end of this prompt: api PR #5 \(u\), src\/a\.js line 3\. Ana: Rename this$/);
+  assert.doesNotMatch(one.prompt, /all of them/);
   const withPages = Object.fromEntries(sessionPresets(t, [], null, [], [], pages, ctx).map(p => [p.id, p.prompt]));
   for (const id of ['implement', 'review', 'refresh']) assert.match(withPages[id], /in the same folder: wiki-cache\/98300\.md \(Export spec\), wiki-cache\/98301\.md \(Long title/);
   assert.match(withPages.refresh, /compare it and the linked wiki pages with the plan/);
@@ -554,4 +559,96 @@ test('wiki publish: creates once, then replaces that page, and never one that ch
     views.unlink(58, t, '10');
     assert.equal((await views.publishTarget(58, t, 'release')).page, null);
   } finally { rmSync(hq, { recursive: true, force: true }); }
+});
+
+test('prChanges: an open PR with its files, threads and ticket; what cannot be read is said, the rest is shown', async () => {
+  const open = { id: 5, title: 'x', url: 'u', author: { name: 'Ana' }, source: 'feature/DEMO-1', destination: 'main', commit: 'abc' };
+  const comments = [{ id: 1, thread: 1, author: 'Ana', text: 'Rename this', path: 'src/a.js', line: 3, side: 'new', reply: false, at: null },
+    { id: 2, thread: 2, author: 'Ben', text: 'Nice', path: null, line: null, side: null, reply: false, at: null }];
+  const asked = [], heads = [];
+  const gitHost = { ...host, openPrs: async (ref, o) => { asked.push(o.fresh); return [open]; }, prComments: async (ref, id, o) => { asked.push(o.fresh); heads.push(o.commit); return comments; },
+    prDiff: async (ref, id, o) => { asked.push(o.fresh); return 'diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -3 +3 @@\n-old\n+new\n'; } };
+  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const sprint = { tickets: [{ key: 'DEMO-12' }, { key: 'DEMO-1' }] }, status = n => e => e.status === n;
+
+  const d = await prs.prChanges(sprint, 'api', '5');
+  assert.deepEqual([d.name, d.pr, d.ticket, d.reviewed, d.problems], ['Acme Git', open, 'DEMO-1', false, []]);
+  assert.deepEqual(asked.splice(0), [false, true, true, true], 'the first time: all of it now');
+  assert.deepEqual(d.files.map(f => [f.path, f.threads.map(t => f.lines[t.at].text)]), [['src/a.js', ['new']]]);
+  assert.deepEqual(d.general.map(t => t.id), [2]);
+  await prs.prChanges(sprint, 'api', 5);
+  assert.deepEqual(asked.splice(0), [false, false, false], 'the same commit: from the cache');
+  open.commit = 'def';
+  await prs.prChanges(sprint, 'api', 5);
+  assert.deepEqual([asked.splice(0), heads.at(-1)], [[false, true, true, true], 'def'], 'a new commit: the cached diff is of the old one');
+  await prs.prChanges(sprint, 'api', 5, { fresh: true });
+  assert.deepEqual(asked.splice(0), [true, true, true]);
+  assert.equal((await prs.prChanges({ tickets: [{ key: 'DEMO-12' }] }, 'api', 5)).ticket, null);
+
+  await assert.rejects(prs.prChanges(sprint, 'api', 6), e => e.status === 409 && /not open any more/.test(e.message));
+  await assert.rejects(prs.prChanges(sprint, 'other', 5), status(400));
+  await assert.rejects(prs.prChanges(sprint, 'api', 'x'), status(400));
+
+  gitHost.prDiff = async () => { throw new Error('The diff is too large'); };
+  const noDiff = await prs.prChanges(sprint, 'api', 5);
+  assert.deepEqual([noDiff.hasDiff, noDiff.files, noDiff.general.map(t => t.id), noDiff.problems], [false, [], [1, 2], ['Could not read the diff: The diff is too large']]);
+  asked.length = 0;
+  await prs.prChanges(sprint, 'api', 5);
+  assert.ok(asked.includes(true), 'after a failure the cache is not shown as if it were new');
+  gitHost.openPrs = async (ref, { fresh }) => (fresh ? [open] : []);
+  assert.equal((await prs.prChanges(sprint, 'api', 5)).pr, open, 'a PR the cached list does not have yet');
+  gitHost.openPrs = async () => { throw new Error('Acme Git 503'); };
+  await assert.rejects(prs.prChanges(sprint, 'api', 5), e => e.status === 502 && /503/.test(e.message));
+});
+
+test('replyTo: answers one comment; refuses what it cannot post, and passes on why the code host did not', async () => {
+  const sent = [];
+  let up = true, refuse = null;
+  const gitHost = { ...host, configured: () => up, replyComment: async (...args) => { if (refuse) throw refuse; sent.push(args); } };
+  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const status = n => e => e.status === n;
+
+  assert.deepEqual(await prs.replyTo('api', 5, { comment: 7, text: ' Done.\n\nSee MAX ' }), { ok: true });
+  assert.deepEqual(sent, [[{ owner: 'acme', name: 'api' }, 5, 7, 'Done.\n\nSee MAX']]);
+  for (const b of [{ comment: 7, text: ' \n' }, { comment: 7 }, { text: 'x' }, { comment: 1.5, text: 'x' }, { comment: 'x', text: 'x' }]) await assert.rejects(prs.replyTo('api', 5, b), status(400));
+  await assert.rejects(prs.replyTo('other', 5, { comment: 7, text: 'x' }), status(400));
+  await assert.rejects(prs.replyTo('api', 'x', { comment: 7, text: 'x' }), status(400));
+  refuse = new Error('Acme Git 404: comment not found');
+  await assert.rejects(prs.replyTo('api', 5, { comment: 7, text: 'x' }), e => e.status === 502 && /comment not found/.test(e.message));
+  up = false;
+  await assert.rejects(prs.replyTo('api', 5, { comment: 7, text: 'x' }), status(409));
+  assert.equal(sent.length, 1);
+});
+
+test('threadText: one whole thread, asked now and short enough for a prompt; gone when it is resolved', async () => {
+  const c = (id, thread, text, more = {}) => ({ id, thread, author: 'Ana', text, path: 'src/a.js', line: 3, side: 'new', reply: id !== thread, at: null, ...more });
+  let comments = [c(1, 1, 'Rename this'), c(2, 2, 'Why remove it?', { side: 'old' }), c(3, 1, 'To what?', { author: 'Ben' }), c(4, 4, 'Nice', { path: null, line: null, side: null })];
+  const asked = [];
+  let up = true;
+  const gitHost = { ...host, configured: () => up, openPrs: async () => [{ id: 5, url: 'https://git.example.com/pr/5' }], prComments: async (ref, id, o) => { asked.push(o?.fresh); return comments; } };
+  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const status = n => e => e.status === n;
+
+  assert.equal(await prs.threadText('api', '5', '1'), 'api PR #5 (https://git.example.com/pr/5), src/a.js line 3. Ana: Rename this || (reply) Ben: To what?');
+  assert.equal(await prs.threadText('api', '5', '3'), await prs.threadText('api', '5', '1'), 'any comment of the thread');
+  assert.match(await prs.threadText('api', '5', '2'), /src\/a\.js line 3 of the file before the change\. Ana: Why remove it\?$/);
+  assert.match(await prs.threadText('api', '5', '4'), /pr\/5\)\. Ana: Nice$/);
+  comments.push(c(6, 6, 'Moved', { outdated: true }));
+  assert.match(await prs.threadText('api', '5', '6'), /line 3 in an older version of the pull request, so find the place it means\. Ana: Moved$/);
+  assert.ok(asked.every(fresh => fresh === true));
+
+  comments = [c(1, 1, 'x'.repeat(9000)), ...Array.from({ length: 50 }, (_, i) => c(i + 2, 1, 'y'.repeat(900)))];
+  const long = await prs.threadText('api', '5', '1');
+  assert.ok(long.length < 5200 && /x… \|\| \(46 older replies left out\) \|\| \(reply\) Ana: y{400}… \|\|/.test(long), `${long.length}`);
+  comments.push(c(60, 1, 'Agreed: only rename it'));
+  assert.match(await prs.threadText('api', '5', '1'), /Agreed: only rename it$/, 'the newest reply is always there');
+
+  await assert.rejects(prs.threadText('api', '5', '99'), e => e.status === 409 && /resolved or deleted/.test(e.message));
+  await assert.rejects(prs.threadText('api', '6', '1'), e => e.status === 409 && /not open any more/.test(e.message));
+  await assert.rejects(prs.threadText('api;x', '5', '1'), status(400));
+  up = false;
+  await assert.rejects(prs.threadText('api', '5', '1'), status(409));
 });

@@ -49,10 +49,10 @@ const pagesNote = ({ files, failed }) => [
   ...failed.map(p => `<p class="hint attn-text">${esc(p.title)}: ${esc(p.error.replace(/\.?$/, '.'))} ${p.copy ? 'The prompt names the copy saved earlier.' : 'It is not in the prompt.'}</p>`),
 ].filter(Boolean).join('');
 
-export async function sessionDialog(t, presetId) {
+export async function sessionDialog(t, presetId, query = '') {
   const key = kn(t.key);
   let s;
-  try { s = await get(`/api/session?key=${key}`); } catch (e) { return fail(e); }
+  try { s = await get(`/api/session?key=${key}${query}`); } catch (e) { return fail(e); }
   const first = s.presets.find(p => p.id === presetId) ?? s.presets[0];
   const form = dialog({
     title: `Start Claude session · ${t.key}`, confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
@@ -291,6 +291,21 @@ export async function createPrDialog(t, idx) {
     } catch (x) { fail(x); }
   };
   form.querySelector('#pr-write')?.addEventListener('click', () => { form.querySelector('[value=cancel]').click(); sessionDialog(t, 'pr'); });
+}
+
+export function replyDialog({ name, repo, id, threads }, comment) {
+  const t = threads.find(x => x.id === comment);
+  dialog({
+    title: `Reply · ${repo} #${id}`, confirm: 'Post reply',
+    body: `${t.path ? `<p class="muted mono xs">${esc(t.path)}${t.line ? `:${t.line}` : ''}</p>` : ''}
+      <div class="quote" style="max-height:200px">${t.comments.map(c => `<b>${esc(c.author)}</b>\n${esc(c.text)}`).join('\n\n')}</div>
+      ${fld(`Reply <span class="muted">(${esc(name)} reads it as Markdown)</span>`, '<textarea name="text" rows="6" required maxlength="20000"></textarea>')}
+      ${hint(`Posted on ${esc(name)} as you, for everyone who can see the pull request. HQ cannot change or delete it afterwards.`)}`,
+    run: async f => {
+      await post('/api/prs/reply', { repo, id, comment, text: f.get('text') });
+      return `Reply posted on ${repo} #${id}`;
+    },
+  });
 }
 
 const CHECK_CHIP = { passed: ['ok', 'ok', 'check'], failed: ['failed', 'attn', 'warn'], pending: ['not done yet', 'attn', 'history'], unknown: ['not known', 'attn', 'help'] };

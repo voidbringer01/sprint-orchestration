@@ -7,6 +7,8 @@ import { join } from 'node:path';
 import { buildDemo, demoPaths } from '../scripts/demo/build.mjs';
 import '../scripts/demo/mock.mjs';
 import { createWiki } from '../lib/wiki/index.mjs';
+import { createCodeHost } from '../lib/code-host/index.mjs';
+import { parsePatch, placeThreads } from '../lib/patch.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'hq-demo-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -31,6 +33,12 @@ test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the 
   const made = await fetch(repo, { method: 'POST', body: JSON.stringify({ title: 'x', source: { branch: { name: 'feature/DEMO-4033' } }, destination: { branch: { name: 'develop' } }, reviewers: [] }) });
   assert.equal(made.status, 201);
   assert.ok((await (await fetch(repo)).json()).values.some(p => p.source.branch.name === 'feature/DEMO-4033'), 'a created PR is in the list');
+  const host = createCodeHost({ token: 'demo' }), billing = { owner: 'acme', name: 'billing-service' };
+  const { files } = placeThreads(parsePatch(await host.prDiff(billing, 87)), await host.prComments(billing, 87));
+  assert.deepEqual(files.flatMap(f => f.threads.map(t => [f.path, f.lines[t.at]?.text.trim()])), [['pom.xml', '<artifactId>jackson-databind</artifactId>'], ['src/test/java/ReconnectIT.java', 'Thread.sleep(5_000);']],
+    'the demo comments sit on the lines they talk about');
+  await host.replyComment(billing, 87, 2, 'Dropped');
+  assert.deepEqual((await host.prComments(billing, 87)).filter(c => c.thread === 2).map(c => c.text.slice(0, 11)), ['Please drop', 'Dropped']);
   const build = await (await fetch('https://jenkins.example.com/job/billing-service/job/feature%252FDEMO-4094/lastBuild/api/json')).json();
   assert.equal(build.result, 'FAILURE');
   const next = await (await fetch('https://tracker.example.com/rest/agile/1.0/sprint/58/issue')).json();
