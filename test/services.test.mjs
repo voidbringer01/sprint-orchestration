@@ -10,6 +10,7 @@ import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createLinks } from '../lib/services/links.mjs';
 import { createWikiViews } from '../lib/services/wiki.mjs';
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -105,16 +106,38 @@ test('fresh reaches the ports from every service that polls', async t => {
   assert.deepEqual(asked.map(a => a[1]), [true, true, true], 'looks that wait together become one fresh look');
 });
 
-test('create PR: the draft from the file and the default reviewers; what the dialog showed is what is sent', async t => {
+/** A clone with CODEOWNERS on origin/main but not on origin/release, and a ticket branch that changes src/a.js and moves old/b.md to docs/. */
+function ownedClone(path) {
+  const run = (...args) => execFileSync('git', ['-C', path, '-c', 'user.name=t', '-c', 'user.email=t@example.com', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const write = (file, text) => { mkdirSync(join(path, file, '..'), { recursive: true }); writeFileSync(join(path, file), text); };
+  const save = ref => { run('add', '-A'); run('commit', '-q', '-m', ref); run('update-ref', `refs/remotes/origin/${ref}`, 'HEAD'); };
+  mkdirSync(path, { recursive: true });
+  run('init', '-q', '-b', 'main');
+  write('old/b.md', 'some text that is long enough to be found as a rename\n');
+  save('release');
+  write('.bitbucket/CODEOWNERS', 'src/ @ben @me-nick team@example.com\nold/ @twin @acme/docs\nother/ @ana\n');
+  save('main');
+  write('src/a.js', 'x');
+  mkdirSync(join(path, 'docs'));
+  run('mv', 'old/b.md', 'docs/b.md');
+  save('feature/DEMO-1');
+}
+
+test('create PR: the draft from the file and the suggested reviewers; what the dialog showed is what is sent', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-pr-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const sent = [], news = [];
-  const world = { me: { uuid: '{me}' }, prs: [{ id: 4, state: 'DECLINED' }], on: true, reviewers: async () => [{ uuid: '{a}', name: 'Ana' }, { uuid: '{me}', name: 'Me' }] };
+  const world = { me: { uuid: '{me}' }, prs: [{ id: 4, state: 'DECLINED' }], on: true, reviewers: async () => [{ uuid: '{a}', name: 'Ana', nick: 'ana' }, { uuid: '{me}', name: 'Me', nick: 'me-nick' }] };
+  const path = join(dir, 'api'), person = (uuid, name, nick) => ({ uuid, name, nick });
+  ownedClone(path);
+  const ana = { uuid: '{a}', name: 'Ana', isDefault: true, owns: [] }, ben = { uuid: '{b}', name: 'Ben', isDefault: false, owns: ['src/'] };
+  const twins = [{ uuid: '{t1}', name: 'Twin 1', isDefault: false, owns: [] }, { uuid: '{t2}', name: 'Twin 2', isDefault: false, owns: [] }];
   const gitHost = { ...host, configured: () => world.on, me: async () => world.me, defaultReviewers: () => world.reviewers(),
+    openPrs: async () => [{ author: person('{t1}', 'Twin 1', 'twin'), reviewers: [person('{t2}', 'Twin 2', 'Twin'), person('{b}', 'Ben', 'Ben'), person('{a}', 'Ana', 'ana')] }],
     branchStatus: async (ref, branch, sha, { fresh }) => { assert.equal(fresh, true); return world.prs ? { prs: world.prs, builds: [] } : { error: 'Acme Git 503' }; },
     createPr: async pr => { sent.push(pr); if (pr.title === 'refused') throw new Error('Acme Git 400: no'); return { id: 9, url: 'https://git.example.com/pr/9' }; } };
   const branches = new Map([['main', { remote: 'a' }], ['release', { remote: 'b' }], ['local-only', { local: 'c' }], ['feature/DEMO-1', { local: 'd', remote: 'd' }]]);
-  const repos = [{ ...repo('feature/DEMO-1', { baseRef: 'origin/main', unpushed: 2 }), scan: { branches } },
+  const repos = [{ ...repo('feature/DEMO-1', { baseRef: 'origin/main', unpushed: 2 }), path, scan: { branches } },
     { ...repo('feature/DEMO-1', { hasRemote: false }), scan: { branches } }, { ...repo(null), scan: { branches } },
     { ...repo('feature/DEMO-1', { origin: 'https://elsewhere.example.com/x/y.git' }), scan: { branches } }];
   const prs = createPrs({ hq: dir, codeHost: () => gitHost, ticketRepos: async () => repos, changed: kind => news.push(kind), httpError });
@@ -125,12 +148,17 @@ test('create PR: the draft from the file and the default reviewers; what the dia
   assert.deepEqual([empty.title, empty.description, empty.written], ['DEMO-1 Retry', '', false]);
   writeFileSync(join(dir, 'DEMO-1-pr.md'), '# api: DEMO-1 Retry the call\n\nWhy\n');
   assert.deepEqual(await prs.prDraft(ticket, 0), { configured: true, name: 'Acme Git', repo: 'api', from: 'feature/DEMO-1', to: 'main', targets: ['main', 'release'],
-    title: 'DEMO-1 Retry the call', description: 'Why', file: 'DEMO-1-pr.md', written: true, reviewers: [{ uuid: '{a}', name: 'Ana' }], reviewersError: null, knowsMe: true, unpushed: 2, dirty: 0 });
+    title: 'DEMO-1 Retry the call', description: 'Why', file: 'DEMO-1-pr.md', written: true, unpushed: 2, dirty: 0, knowsMe: true, reviewerProblems: [], reviewers: [ana, ben, ...twins],
+    owners: [{ owner: '@twin', patterns: ['old/'] }, { owner: '@acme/docs', patterns: ['old/'] }, { owner: 'team@example.com', patterns: ['src/'] }] },
+  'a moved file still has its old owners; a nickname two people have, emails and groups are not matched; you are left out');
+  const other = await prs.prDraft(ticket, 0, 'release');
+  assert.deepEqual([other.to, other.owners, other.reviewers.find(p => p.name === 'Ben').owns], ['release', [], []], 'the target branch has no CODEOWNERS');
+  await assert.rejects(prs.prDraft(ticket, 0, '--output=x'), status(400));
   world.me = null;
-  assert.deepEqual((await prs.prDraft(ticket, 0)).reviewers.length, 2, 'nobody is left out when HQ cannot tell who you are');
+  assert.deepEqual((await prs.prDraft(ticket, 0)).reviewers.map(p => p.name), ['Ana', 'Me', 'Ben', 'Twin 1', 'Twin 2'], 'nobody is left out when HQ cannot tell who you are');
   world.reviewers = async () => { throw new Error('Acme Git 403'); };
   const noReviewers = await prs.prDraft(ticket, 0);
-  assert.deepEqual([noReviewers.reviewers, noReviewers.reviewersError], [[], 'Acme Git 403'], 'a PR can still be made');
+  assert.deepEqual([noReviewers.reviewers.some(p => p.isDefault), noReviewers.reviewerProblems], [false, ['Could not read the default reviewers: Acme Git 403']], 'a PR can still be made');
   await assert.rejects(prs.prDraft(ticket, 1), e => e.status === 409 && /not on origin yet/.test(e.message));
   await assert.rejects(prs.prDraft(ticket, 2), status(400));
   await assert.rejects(prs.prDraft(ticket, 3), e => e.status === 409 && /not on Acme Git/.test(e.message));

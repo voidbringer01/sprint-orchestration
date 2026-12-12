@@ -59,6 +59,8 @@ function buildRepos({ ws, repos, worktrees }) {
   }
 
   p = at('customer-service');
+  commit(p, '.bitbucket/CODEOWNERS', '# Who reviews what\nsrc/  @linus privacy@example.com\npom.xml  @acme/platform\n', 'Add code owners', day(-20));
+  push(p, 'develop');
   git(p, ['checkout', '-q', '-b', 'feature/DEMO-4033']);
   commit(p, 'src/ExportController.java', 'class ExportController {}\n', 'DEMO-4033 Export endpoint (streams JSON)', day(-2, '14:10'));
   commit(p, 'src/ExportService.java', 'class ExportService {}\n', 'DEMO-4033 Collect profile, addresses and consents', day(-1, '10:40'));

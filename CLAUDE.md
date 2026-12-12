@@ -47,6 +47,7 @@ lib/                       server-side modules, plain functions; one concern per
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
                            "linked to this ticket" view instead of gathering the parts again
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
+  codeowners.mjs           CODEOWNERS files: which owners the changed files have
   git.mjs, sessions.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
 public/                    the page: no framework, no bundler; ES modules served as is
@@ -83,7 +84,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `checks`, `edit`, `standup`, `review`, `prompts`, `keys`, `observe`, `scheduler`, `http/router`) do no I/O, route groups don't import each other.
+  (`parse`, `checks`, `edit`, `standup`, `review`, `prompts`, `keys`, `codeowners`, `observe`, `scheduler`, `http/router`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

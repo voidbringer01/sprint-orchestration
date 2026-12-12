@@ -42,7 +42,7 @@ function bitbucket(url, init) {
   const all = PRS[repo] ?? [];
   if (rest === 'effective-default-reviewers') return json({ values: [ADA, GRACE, ME].map(u => ({ user: u, reviewer_type: 'repository' })) });
   if (rest === 'pullrequests' && init?.method === 'POST') {
-    const sent = JSON.parse(init.body), people = [ADA, GRACE].filter(u => sent.reviewers.some(r => r.uuid === u.uuid));
+    const sent = JSON.parse(init.body), people = [ADA, GRACE, ALAN, LINUS].filter(u => sent.reviewers.some(r => r.uuid === u.uuid));
     const made = pr(300 + Object.values(PRS).flat().length, repo, sent.source.branch.name, sent.title, { people: people.map(u => [u, null]), created: 0 });
     (PRS[repo] ??= []).unshift(made);
     return json(made, 201);

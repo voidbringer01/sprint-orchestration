@@ -87,8 +87,8 @@ commit, the Bitbucket PR with its reviews and comments, and the branch's last Je
 worktrees and start the artifact or deploy job.
 
 A pushed branch without an open PR has **Create PR**: the dialog starts with the title and description the **PR
-description** session wrote to `<KEY>-pr.md`, the repo's base branch and its default reviewers. Change what you want,
-then create it.
+description** session wrote to `<KEY>-pr.md`, the repo's base branch, and the reviewers: the default ones and the
+owners of the changed files in `CODEOWNERS`. Change what you want, then create it.
 
 ![Fix a failing build](docs/screenshots/fix-build.png)
 
@@ -156,7 +156,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Wiki** (Settings → Services): Confluence Cloud. Search for a page or paste its address to link it to a ticket; linked
   pages are on the ticket's Plan tab and in Ctrl K, and the ticket's Claude sessions get them as Markdown files to read.
   The Release and Test plan tabs publish their text as a page, or update the page published before, after a preview.
-- **Bitbucket**: PRs per ticket branch, review state, create a PR with description and default reviewers,
+- **Bitbucket**: PRs per ticket branch, review state, create a PR with description and reviewers,
   approve / request changes / decline, PR list with reviews.
 - **Jenkins**: per repo (Settings → Jenkins jobs per repo) a CI job (multibranch or one job), an artifact job (or "CI
   builds the artifact") and a deploy job, with parameters (`{branch}` = base branch). Branch build results, why a build

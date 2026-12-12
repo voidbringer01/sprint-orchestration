@@ -243,6 +243,16 @@ export function reviewPrDialog(p) {
   });
 }
 
+/** The reviewer list of the dialog; `picked` = what you ticked or unticked yourself (uuid → checked). */
+const reviewerList = (p, picked) => `${p.reviewers.map(r => `<label><input type="checkbox" name="reviewer" value="${esc(r.uuid)}" ${picked.get(r.uuid) ?? (r.isDefault || r.owns.length > 0) ? 'checked' : ''}>
+    <span>${esc(r.name)} <span class="muted small">${esc([r.isDefault && 'default reviewer', r.owns.length && `owns ${r.owns.join(', ')}`].filter(Boolean).join(' · '))}</span></span></label>`).join('')
+    || `<p class="muted small">Nobody to suggest. You can add people on ${esc(p.name)} afterwards.</p>`}`;
+const reviewerNotes = p => [
+  p.owners.length && hint(`Also own what this changes, but HQ cannot match them to a person on ${esc(p.name)}: ${p.owners.map(o => `<code>${esc(o.owner)}</code> (${esc(o.patterns.join(', '))})`).join(', ')}.`),
+  ...p.reviewerProblems.map(x => `<p class="hint attn-text">${esc(x)}</p>`),
+  p.reviewers.length && !p.knowsMe && hint(`${esc(p.name)} does not accept the author as a reviewer. Untick yourself if you are in the list; with the <code>read:user:bitbucket</code> scope on the token HQ leaves you out.`),
+].filter(Boolean).join('');
+
 export async function createPrDialog(t, idx) {
   const key = kn(t.key);
   let p;
@@ -259,15 +269,27 @@ export async function createPrDialog(t, idx) {
       ${fld('Description <span class="muted">(Markdown)</span>', `<textarea name="description" rows="12" maxlength="30000">${esc(p.description)}</textarea>`)}
       <div class="drow">${p.written ? hint(`Title and description are from <code>${esc(p.file)}</code>. Changes here are not saved to it.`)
         : `${btn('Write PR description', { ic: 'bot', sm: true, attrs: 'id="pr-write"' })}${hint(`Nothing for this repo in <code>${esc(p.file)}</code> yet. A Claude session can write it from the plan and the branch.`)}`}</div>
-      <fieldset class="pick-list"><legend>Reviewers</legend>${p.reviewers.map(r => `<label><input type="checkbox" name="reviewer" value="${esc(r.uuid)}" checked><span>${esc(r.name)}</span></label>`).join('')
-        || `<p class="${p.reviewersError ? 'attn-text' : 'muted'} small">${p.reviewersError ? `Could not read the default reviewers: ${esc(p.reviewersError)}` : 'The repo has no default reviewers.'} You can add people on ${esc(p.name)} afterwards.</p>`}</fieldset>
-      ${p.reviewers.length && !p.knowsMe ? hint(`${esc(p.name)} does not accept the author as a reviewer. Untick yourself if you are in the list; with the <code>read:user:bitbucket</code> scope on the token HQ leaves you out.`) : ''}
+      <fieldset class="pick-fields"><legend>Reviewers</legend><div id="pr-reviewers" class="pick-list"></div></fieldset>
+      <div id="pr-notes" aria-live="polite"></div>
       ${hint(`Opened as you, for everyone who can see the repo; the reviewers are notified. Needs the <code>write:pullrequest:bitbucket</code> scope on the token.`)}`,
     run: async f => {
       const r = await post('/api/prs/create', { key, repo: idx, from: p.from, to: f.get('to'), title: f.get('title'), description: f.get('description'), reviewers: f.getAll('reviewer') });
       return `Created ${r.repo} #${r.id}`;
     },
   });
+  const list = form.querySelector('#pr-reviewers'), picked = new Map();
+  const showReviewers = d => { list.innerHTML = reviewerList(d, picked); form.querySelector('#pr-notes').innerHTML = reviewerNotes(d); };
+  showReviewers(p);
+  list.onchange = e => picked.set(e.target.value, e.target.checked);
+  // Another target has another CODEOWNERS file and other changed files.
+  form.elements.to.onchange = async e => {
+    const to = e.target.value;
+    if (!p.targets.includes(to)) return;
+    try {
+      const d = await state.ctx.api(`/api/prs/create?key=${key}&repo=${idx}&sprint=${state.n}&to=${encodeURIComponent(to)}`);
+      if (form.isConnected && form.elements.to.value === to) showReviewers(d);
+    } catch (x) { fail(x); }
+  };
   form.querySelector('#pr-write')?.addEventListener('click', () => { form.querySelector('[value=cancel]').click(); sessionDialog(t, 'pr'); });
 }
 

@@ -1,7 +1,7 @@
 # Plan: create and merge pull requests from HQ
 
-Status: steps 1 and 2 are in the code (2026-12) but not tried on a real repository yet; steps 3 and 4 are open. Extends
-the code host port; see [adding-an-adapter.md](adding-an-adapter.md). Each step ends with `npm test` green and is useful without the
+Status: steps 1–3 are in the code (2026-12) but not tried on a real repository yet; step 4 (merge) is open. Extends the
+code host port; see [adding-an-adapter.md](adding-an-adapter.md). Each step ends with `npm test` green and is useful without the
 next one.
 
 When it is done you can open a ticket's pull request from its Repos tab, with the description Claude wrote and the
@@ -118,7 +118,7 @@ Requests (Bitbucket Cloud):
 - Tests: `parse.test.mjs` (several repos, old file, `#` in a code block), `services.test.mjs` (existing PR, changed
   branch, unknown target, own user left out), `server.test.mjs` (routes, not set up, event log, preset text).
 
-### Step 3: CODEOWNERS (S, after 2)
+### Step 3: CODEOWNERS (S, after 2) ✅
 
 - `lib/codeowners.mjs`, pure (add it to `PURE` in `boundaries.test.mjs`): `parseCodeowners(text)` and
   `ownersOf(rules, files)`. Per file the last matching rule wins; the owners of all files are put together. Patterns as
@@ -126,8 +126,8 @@ Requests (Bitbucket Cloud):
   cut off and the owner is kept.
 - The file is read from the target branch, as Bitbucket does: `git show origin/<target>:<path>`, the first that exists of
   `.bitbucket/CODEOWNERS`, `.github/CODEOWNERS`, `CODEOWNERS`, `docs/CODEOWNERS`. Changed files:
-  `git diff --name-only origin/<target>...origin/<branch>`. Another target in the dialog asks again (`prDraft` then
-  needs the target).
+  `git diff --name-only origin/<target>...origin/<branch>`. Another target in the dialog asks again: `prDraft(t, repoIdx,
+  to)`. A moved file counts with its old path too.
 - In the dialog each person shows why they are there ("default", "owns src/api/"), and the owners HQ could not match.
 - Tests: `test/codeowners.test.mjs` (last rule wins, folders, `*` and `**`, comments, groups), and one service test with
   a real temp repo.
