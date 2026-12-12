@@ -130,9 +130,9 @@ h3.sec { font-size: 15px; margin: 4px 0 0; display: flex; gap: 8px; align-items:
 .files button { display: block; width: 100%; text-align: left; padding: 6px 8px; border: 0; border-radius: 6px; background: none; cursor: pointer; word-break: break-all; font: 12.5px var(--mono); color: var(--text); }
 .files button:hover { background: var(--raised); }
 .add { color: var(--add-ink); } .del { color: var(--del-ink); }
-.patch { overflow: auto; }
-.patch .fh { position: sticky; top: 0; background: var(--sunken); padding: 8px 12px; font: 600 13px var(--mono); border-bottom: 1px solid var(--line); scroll-margin-top: 108px; }
-.patch .l { display: block; padding: 0 12px; white-space: pre; font: 12.5px/1.6 var(--mono); }
+.k-card.patch { overflow: auto; }
+.patch .fh { position: sticky; top: 0; left: 0; background: var(--sunken); padding: 8px 12px; font: 600 13px var(--mono); border-bottom: 1px solid var(--line); scroll-margin-top: 108px; }
+.patch .l { display: block; width: max-content; min-width: 100%; padding: 0 12px; white-space: pre; font: 12.5px/1.6 var(--mono); }
 .patch .la { background: var(--add-bg); color: var(--add-ink); } .patch .ld { background: var(--del-bg); color: var(--del-ink); }
 .patch .lh { background: var(--hunk-bg); color: var(--muted); }
 .patch.numbered .l { padding-left: 0; } .patch .l i { display: inline-block; width: 5ch; padding-right: 1ch; text-align: right; font-style: normal; color: var(--muted); user-select: none; }
