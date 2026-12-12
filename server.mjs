@@ -337,6 +337,7 @@ const app = {
   observer,
   openPrComments,
   openTerminal,
+  polls: scheduler.status,
   prList: prs.prList,
   readJsonOr,
   repoList,
@@ -447,7 +448,7 @@ http.createServer(async (req, res) => {
     }
     if (url.pathname === '/api/today') {
       const recent = await events.read({ since: new Date(Date.now() - 864e5).toISOString(), limit: 8 });
-      json(200, { ...await todayFor(workspaceCtx(req, res)), recent });
+      json(200, { ...await todayFor(workspaceCtx(req, res)), recent, polls: scheduler.status() });
       return;
     }
     const ws = await dispatchWorkspace(req, res, url.pathname, workspaceCtx(req, res));

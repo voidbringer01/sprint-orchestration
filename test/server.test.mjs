@@ -97,6 +97,7 @@ test('a dialog write goes into the event log once, and open pages get it; a refu
   assert.equal((await recent('since=yesterday-ish'))[0], 400);
   const today = await (await fetch(BASE + '/api/today')).json();
   assert.ok(today.recent.some(e => e.kind === 'hq.ticket.status'), 'Today gets the last day of events');
+  assert.equal(today.polls.length, 4);
 });
 
 test('start session: preview offers HQ folder + prompt with the ticket key; launch refused without CLI', async () => {
@@ -203,6 +204,8 @@ test('sessions page: every session with state and tickets; resume checks the id'
 test('sync status: fetch, scan, Bitbucket/Jenkins off in tests, watchers, last HQ commit', async () => {
   const s = await (await fetch(`${BASE}/api/sync`)).json();
   assert.equal(s.fetch.every, 0); // HQ_FETCH_MINUTES=0 in tests
+  assert.deepEqual(s.polls.map(p => [p.id, p.enabled, p.nextAt]), [['git', false, null], ['tracker', false, null], ['prs', false, null], ['builds', false, null]]);
+  assert.deepEqual(await (await fetch(`${BASE}/api/polls`)).json(), s.polls);
   assert.ok(s.fetch.repos > 0);
   assert.deepEqual([s.bitbucket.configured, s.jenkins.configured], [false, false]);
   assert.deepEqual([s.live.watchers.plans.active, s.live.watchers.sessions.active], [true, true]);

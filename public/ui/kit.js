@@ -51,6 +51,24 @@ export const ago = iso => {
   return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)} min ago` : m < 2880 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
 };
 
+const inWords = ms => { const m = (ms - Date.now()) / 60000; return m <= 0 ? 'now' : m < 1 ? 'in under a minute' : `in ${Math.round(m)} min`; };
+const errorLine = text => String(text).replace(/\s+/g, ' ').slice(0, 200);
+
+/** The server's automatic checks (scheduler jobs, from /api/polls): when each last ran, runs next, and its last error. */
+export const pollTable = polls => table(['Check', 'Status', 'Last run', 'Next run', 'Last error'], polls.map(p => [
+  `<b>${esc(p.label)}</b>`,
+  !p.enabled ? chip('off') : p.running ? chip('running', 'blue') : p.failing ? chip('failing', 'red') : p.lastAt ? chip('ok', 'green') : chip('not run yet'),
+  esc(p.lastAt ? ago(p.lastAt) : '—'),
+  esc(p.enabled && !p.running ? inWords(p.nextAt) : '—'),
+  p.lastError ? `<span title="${esc(p.lastError)}">${esc(errorLine(p.lastError))}</span> <span class="k-meta">${esc(ago(p.lastErrorAt))}</span>` : '—',
+]));
+
+/** The same in one paragraph, only the checks that are on; '' when none is. */
+export const pollLine = polls => polls.filter(p => p.enabled).map(p => {
+  const last = p.running ? 'running' : p.failing ? `${chip('failing', 'red')} ${esc(errorLine(p.lastError))}` : esc(p.lastAt ? ago(p.lastAt) : 'not run yet');
+  return `<span><b>${esc(p.label)}</b> ${last}${p.running ? '' : ` (next ${esc(inWords(p.nextAt))})`}</span>`;
+}).join(' · ');
+
 export async function api(path, { method, body } = {}) {
   const post = method === 'POST' || body !== undefined;
   const r = await fetch(path, post

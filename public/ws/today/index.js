@@ -1,4 +1,4 @@
-import { esc, chip, button, card, unavailable, ago, empty } from '../../ui/kit.js';
+import { esc, chip, button, card, unavailable, ago, empty, pollLine } from '../../ui/kit.js';
 
 const KIND_TONE = { waiting: 'amber', approval: 'amber', question: 'olive', review: 'blue', failed: 'red', task: '' };
 const CARDS = [['notes', 'Tasks'], ['sprint', 'Sprint']];
@@ -51,6 +51,7 @@ const waitingPage = livePage(d => `<div class="k-page">
 const home = livePage(d => {
   const n = d.waiting.length;
   const ws = d.workspaces;
+  const checks = pollLine(d.polls ?? []);
   return `<div class="k-page">
     <div class="k-page-head">
       <div><h1>${greeting()}</h1><p>${n ? `${n} thing${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for you` : 'Nothing waits for you'} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
@@ -59,6 +60,7 @@ const home = livePage(d => {
     ${card({ title: 'Waiting on you', meta: 'Oldest first · from every workspace', flush: true, body: waitingList(d.waiting) })}
     ${card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) })}
     <div class="k-grid">${CARDS.map(([id, t]) => workspaceCard(id, t, ws[id])).join('')}</div>
+    ${checks ? `<footer class="k-meta">Automatic checks: ${checks}</footer>` : ''}
   </div>`;
 });
 

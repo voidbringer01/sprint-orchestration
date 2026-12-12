@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
+import { pollLine, pollTable } from '../public/ui/kit.js';
 import { aggregate } from '../lib/ws/today/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
@@ -126,6 +127,25 @@ test('settings: profiles switch, copy, rename, delete', () => {
     assert.throws(() => saveSettings({ profile: 'nope' }, file), /No profile/);
     assert.throws(() => saveSettings({ newProfile: ' ' }, file), /needs a name/);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('automatic checks: last run, next run and last error in words; errors are escaped', () => {
+  const now = Date.now(), MIN = 60_000;
+  const poll = o => ({ id: 'x', label: 'Tracker sprint', enabled: true, running: false, failing: false, lastAt: now - 3 * MIN, nextAt: now + 2 * MIN, lastError: null, lastErrorAt: null, ...o });
+  const text = html => html.replace(/<t[dh][^>]*>/g, '|').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  const row = o => text(pollTable([poll(o)])).split('Last error')[1];
+  assert.equal(row(), ' |Tracker sprint|ok|3 min ago|in 2 min|—');
+  assert.equal(row({ lastAt: null, nextAt: now - 1 }), ' |Tracker sprint|not run yet|—|now|—');
+  assert.equal(row({ running: true }), ' |Tracker sprint|running|3 min ago|—|—');
+  assert.equal(row({ enabled: false, nextAt: null, lastAt: null }), ' |Tracker sprint|off|—|—|—');
+  const error = { lastError: 'Jira 503\n<b>busy</b>', lastErrorAt: now - 10 * MIN };
+  assert.equal(row(error), ' |Tracker sprint|ok|3 min ago|in 2 min|Jira 503 &lt;b&gt;busy&lt;/b&gt; 10 min ago', 'still there after a success');
+  assert.match(row({ ...error, failing: true }), /^ \|Tracker sprint\|failing\|/);
+
+  assert.equal(text(pollLine([poll(), poll({ label: 'Git fetch', enabled: false }), poll({ label: 'PRs', running: true })])), 'Tracker sprint 3 min ago (next in 2 min) · PRs running');
+  assert.equal(text(pollLine([poll({ ...error, failing: true })])), 'Tracker sprint failing Jira 503 &lt;b&gt;busy&lt;/b&gt; (next in 2 min)');
+  assert.equal(text(pollLine([poll(error)])), 'Tracker sprint 3 min ago (next in 2 min)', 'an old error is for the table only');
+  assert.equal(pollLine([poll({ enabled: false })]), '');
 });
 
 test('sprint events: which pop up, with links to the ticket tab; HQ\'s own writes and noise do not', () => {

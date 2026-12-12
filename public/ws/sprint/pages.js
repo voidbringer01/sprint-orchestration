@@ -3,6 +3,7 @@ import {
   needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, pkey,
 } from './core.js';
 import { answerButton } from './ticket.js';
+import { pollTable } from '../../ui/kit.js';
 
 const copyBtn = (text, label, tone = '') => `<button type="button" class="k-btn sm ${tone}" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
 const note = html => `<p class="muted small">${html}</p>`;
@@ -142,12 +143,13 @@ export const syncPage = page('sync', async el => {
       ['Last answer', when(x.lastAt)],
       x.lastErrorAt && ['Last error', `${esc(x.lastError)} · ${when(x.lastErrorAt)}`],
       ['Requests', `${x.requests} since the app started · answers cached ${x.ttlMinutes} min`],
-      ['Automatic', 'whenever a page needs it (board, ticket) and when the event log looks for changes; “Rescan now” clears the cache'],
+      ['Automatic', 'every 5 min (see “Automatic checks”), and when a page needs something not asked for yet; “Rescan now” clears the cache'],
     ],
   });
   const w = s.live.watchers, ev = s.live.events;
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Sync', 'everything that keeps this app current — automatic, with a manual “now” for each')}
+    <section class="k-card flush"><div class="k-card-head"><h2>Automatic checks</h2><span class="k-meta">while a page is open; after a failure they wait longer, up to an hour</span></div>${pollTable(s.polls)}</section>
     <div class="sync-grid">
     ${card({
       dot: running ? 'attn' : failed.length ? 'danger' : f.finishedAt ? 'ok' : '',
@@ -157,7 +159,7 @@ export const syncPage = page('sync', async el => {
         ['Status', running ? `running — ${f.done} of ${f.total} done` : f.finishedAt ? (failed.length ? `${failed.length} of ${f.total} failed` : `all ${f.total} fetched`) : 'not run since the app started'],
         ['Last run', f.finishedAt ? `${when(f.finishedAt)} · took ${Math.round((f.finishedAt - f.startedAt) / 1000)} s · ${f.auto ? 'automatic' : 'started by you'}` : running ? `started ${when(f.startedAt)}` : 'not yet'],
         failed.length && ['Failed', failed.map(x => `<b>${esc(x.repo)}</b>: <span class="mono">${esc(String(x.error).split('\n')[0].slice(0, 160))}</span>`).join('<br>')],
-        ['Automatic', f.every ? `every ${f.every} min while a page is open (<code>HQ_FETCH_MINUTES</code>)` : 'off (<code>HQ_FETCH_MINUTES=0</code>)'],
+        ['Automatic', f.every ? `every ${f.every} min while a page is open (Settings → Automatic git fetch, or <code>HQ_FETCH_MINUTES</code>)` : 'off (Settings → Automatic git fetch, or <code>HQ_FETCH_MINUTES=0</code>)'],
       ],
     })}
     ${card({
@@ -177,7 +179,7 @@ export const syncPage = page('sync', async el => {
       rows: [
         ['Plans', w.plans?.active ? `watching <span class="mono">${esc(w.plans.dir)}</span> · last change ${when(ev.plans)}` : `not watching: ${esc(w.plans?.error ?? '?')}`],
         ['Sessions', w.sessions?.active ? `watching <span class="mono">${esc(w.sessions.dir)}</span> · last change ${when(ev.sessions)}` : `not watching: ${esc(w.sessions?.error ?? '?')}`],
-        ['Git events', `fetch started ${when(ev.fetch)} · finished ${when(ev.git)}`],
+        ['Git events', `fetch started ${when(ev.fetch)} · branches read again ${when(ev.git)} · PR, build or tracker change ${when(ev.remote)}`],
         ['Open pages', `${s.live.pages} connected`],
       ],
     })}
@@ -186,7 +188,7 @@ export const syncPage = page('sync', async el => {
       what: 'The server notices sessions waiting for you, local builds, PR activity, CI results, tracker status and new sprint boards, with or without a page open, and records them in <span class="mono">events/</span> in the workspace. They drive desktop notifications.',
       rows: [
         ['Sessions', 'on every transcript change'],
-        ['PRs, CI, tracker', `after each scan or fetch, and every ${s.fetch.every || 15} min · last ${when(s.observer.remoteAt)}`],
+        ['PRs, CI, tracker', `when an automatic check finds a change, after each scan or fetch, and every ${s.fetch.every || 15} min · last ${when(s.observer.remoteAt)}`],
         ['Last event', s.observer.lastEvent ? `${esc(s.observer.lastEvent.text)} · ${when(Date.parse(s.observer.lastEvent.at))}` : 'none yet'],
       ],
     })}

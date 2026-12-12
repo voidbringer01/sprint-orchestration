@@ -55,7 +55,7 @@ async function list(el) {
       <div class="k-table-box"><table class="k-table">
         <thead><tr><th>Pull request</th><th>Author</th><th>Reviewers</th><th>Claude review</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="prrows"></tbody></table></div></div>
-    <p class="muted small">${who} Open PRs of every Bitbucket repo in REPOS.md, newest activity first (cached 5 min; Rescan clears it).
+    <p class="muted small">${who} Open PRs of every Bitbucket repo in REPOS.md, newest activity first (asked every 5 min while a page is open; Rescan on the Sync page asks now).
       “Review with Claude” opens two Claude sessions on the PR (ponytail-review and code-review) in <code>_worktrees\\review-&lt;repo&gt;-PR&lt;id&gt;</code>; nothing is posted.
       ${d.errors.length ? `<br>${chip(`${d.errors.length} repo(s) failed`, 'danger', 'warn')} ${esc(d.errors.map(e => `${e.repo}: ${e.error}`).join('; ').slice(0, 300))}` : ''}</p>`}
     ${past.length ? `<div class="k-card flush"><div class="toolbar"><b>Earlier reviews</b> <span class="muted">PRs that are no longer open</span></div>

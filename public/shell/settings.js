@@ -1,4 +1,4 @@
-import { esc, card, field, toast, chip, button, api } from '../ui/kit.js';
+import { esc, card, field, toast, chip, button, api, pollTable } from '../ui/kit.js';
 import { notifyOn as isNotifyOn, setNotify } from './notify.js';
 import { FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
 
@@ -83,7 +83,7 @@ function jobsCard(s, repos) {
 
 async function page(el, _params, ctx) {
   let current = ctx.settings;
-  let repos = null;
+  let repos = null, polls = [];
   ctx.api('/api/settings/repos').then(r => { repos = r.repos; paint(); }, () => { repos = []; paint(); });
   const paint = () => {
     const s = current;
@@ -91,18 +91,26 @@ async function page(el, _params, ctx) {
       <div class="k-page-head"><div><h1>Settings</h1><p>Stored in workspace\\.config\\settings.json, git-ignored. Changes save at once.</p></div></div>
       ${instanceCard(s)}${profileCard(s)}${importCard(s)}
       ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: FEATURES.filter(f => f.group === g.id).map(f => featureHtml(s, f)).join('') })).join('')}
+      ${card({ title: 'Automatic checks', meta: 'What HQ asks for by itself while a page is open. After a failure it waits longer, up to an hour; saving a setting or token ends that.', flush: true, body: `<div id="set-polls">${pollTable(polls)}</div>` })}
       ${jobsCard(s, repos)}
       ${card({ title: 'Notifications', body: `<label class="s-head"><input type="checkbox" id="set-notify" ${isNotifyOn() ? 'checked' : ''}>
         <span>Desktop notifications while this tab is in the background (waiting sessions, build results, finished fetches). This browser only.</span></label>` })}
       <details class="k-card s-raw"><summary>All fields of this profile as stored</summary><pre class="mono">${esc(JSON.stringify(s.workspaces ?? {}, null, 2))}</pre></details>
     </div>`;
   };
+  const loadPolls = async () => {
+    polls = await ctx.api('/api/polls').catch(() => polls);
+    const box = el.querySelector('#set-polls');
+    if (box && !ctx.stale()) box.innerHTML = pollTable(polls);
+  };
+  const off = ctx.on('today', () => { if (ctx.stale()) off(); else loadPolls(); });
   const save = async (patch, message, reload = false) => {
     try {
       current = await ctx.saveSettings(patch);
       if (reload) { location.reload(); return; }
       if (message) toast(message);
       paint();
+      loadPolls();
     } catch (e) { toast(e.message, 'error'); paint(); }
   };
   const nameDialog = (title, label, value, run) => ctx.confirm({
@@ -169,6 +177,7 @@ async function page(el, _params, ctx) {
     }
   });
   paint();
+  loadPolls();
 }
 
 export default { id: 'settings', title: 'Settings', icon: 'settings',
