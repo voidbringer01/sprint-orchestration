@@ -229,6 +229,7 @@ function sameOrigin(req) {
 
 async function readJson(req) {
   let s = '';
+  req.setEncoding('utf8'); // a character can be split across two chunks
   for await (const chunk of req) {
     s += chunk;
     if (s.length > 64 << 10) throw httpError(413, 'Request too large.');

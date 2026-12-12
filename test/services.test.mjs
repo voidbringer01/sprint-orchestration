@@ -420,6 +420,7 @@ test('wiki publish: creates once, then replaces that page, and never one that ch
     assert.deepEqual([target.id, target.version, target.edited, 'markdown' in target], ['10', 1, false, false]);
     await views.publish(58, t, { kind: 'release', id: '10', version: 1, title: 'New title', markdown: '# Two' });
     assert.deepEqual([store.get('10').markdown, saved(58)[1].version, saved(57)[1].version], ['# Two', 2, 1], 'a carried-over ticket updates the same page');
+    assert.equal((await views.publishTarget(57, t, 'release')).page.edited, false, 'published from a later sprint is not edited by somebody');
 
     store.get('10').version = 3;
     target = (await views.publishTarget(58, t, 'release')).page;

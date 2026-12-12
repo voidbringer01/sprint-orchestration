@@ -49,6 +49,18 @@ test('POSTs from other sites are refused', async () => {
   assert.equal((await post('/api/refresh', {})).status, 200);
 });
 
+test('a character split across two chunks of a request arrives whole', async () => {
+  const body = Buffer.from(JSON.stringify({ renameProfile: 'Work ✅' })), at = body.indexOf('✅') + 1;
+  const status = await new Promise((done, fail) => {
+    const req = http.request(BASE + '/api/settings', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' } }, res => done(res.resume().statusCode)).on('error', fail);
+    req.write(body.subarray(0, at));
+    setTimeout(() => req.end(body.subarray(at)), 100);
+  });
+  assert.equal(status, 200);
+  assert.equal((await (await fetch(BASE + '/api/settings')).json()).profiles[0].name, 'Work ✅');
+  assert.equal((await post('/api/settings', { renameProfile: 'Default' })).status, 200);
+});
+
 test('set status writes plan + README row; stale expectation is a 409 and writes nothing', async () => {
   const before = read('sprint-57/README.md');
   const stale = await post('/api/ticket/status', { key: '4122', status: 'done', expect: 'PR' });
