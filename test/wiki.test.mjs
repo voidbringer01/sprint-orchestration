@@ -19,14 +19,17 @@ before(async () => {
     const json = (b, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(b));
     const error = (status, title) => json({ errors: [{ status, code: 'X', title, detail: null }] }, status);
     const links = pg => ({ webui: `/spaces/DEMO/pages/${pg.id}` });
-    const answer = pg => ({ id: pg.id, title: pg.title, version: { number: pg.version, createdAt: '2026-12-01T10:00:00.000Z' }, body: { view: { value: pg.html } }, _links: { ...links(pg), base: `${url}/wiki` } });
+    const answer = pg => ({ id: pg.id, title: pg.title, version: { number: pg.version, createdAt: pg.createdAt ?? '2026-12-01T10:00:00.000Z' }, body: { view: { value: pg.html } }, _links: { ...links(pg), base: `${url}/wiki` } });
     if (p === '/wiki/rest/api/user/current') return json({ displayName: 'Ada' });
     if (p === '/wiki/rest/api/content/search') return json({ results: [{ id: '100', title: 'Payment spec', space: { key: 'DEMO', name: 'Demo space' }, _links: links({ id: 100 }) }], _links: { base: `${url}/wiki` } });
     if (p === '/wiki/api/v2/spaces') return json({ results: u.searchParams.get('keys') === 'DEMO' ? [{ id: '7', key: 'DEMO' }] : [] });
+    if (p === '/wiki/api/v2/pages' && req.method === 'GET') return json({ results: [...pages.values()].filter(x => x.title === u.searchParams.get('title')).map(x => ({ ...answer(x), _links: links(x) })), _links: { base: `${url}/wiki` } });
     if (p === '/wiki/api/v2/pages' && req.method === 'POST') {
+      if (body.title === 'Never arrived') return req.socket.destroy();
       if ([...pages.values()].some(x => x.title === body.title)) return error(400, 'A page with this title already exists');
       const pg = { id: String(200 + pages.size), title: body.title, version: 1, html: body.body.value };
       pages.set(pg.id, pg);
+      if (pg.title === 'Answer lost') { pg.createdAt = new Date().toISOString(); return req.socket.destroy(); }
       return json(answer(pg));
     }
     if (p === '/wiki/api/v2/pages/500') return res.writeHead(200).end('<html>login</html>');
@@ -85,6 +88,20 @@ test('Confluence: what is sent on create and update', async () => {
   await assert.rejects(c.createPage({ space: 'DEMO', title: 'Sent', markdown: 'x' }), { status: 502, message: 'Confluence 400: A page with this title already exists' });
 });
 
+test('Confluence: a create whose answer is lost finds the page it made, never an older one', async () => {
+  const c = createConfluence({ url, ...AUTH });
+  const made = await c.createPage({ space: 'DEMO', title: 'Answer lost', markdown: 'x' });
+  assert.deepEqual(made, { id: made.id, title: 'Answer lost', url: `${url}/wiki/spaces/DEMO/pages/${made.id}`, version: 1 });
+  assert.equal(pages.get(made.id).title, 'Answer lost');
+  pages.set('150', { id: '150', title: 'Never arrived', version: 1, html: '' });
+  await assert.rejects(c.createPage({ space: 'DEMO', title: 'Never arrived', markdown: 'x' }), { status: 502, message: 'Confluence did not answer.' });
+});
+
+test('Confluence: a site URL without a scheme is https', () => {
+  assert.equal(createConfluence({ url: 'acme.example.com/wiki', ...AUTH }).pageId('https://acme.example.com/wiki/spaces/DEMO/pages/7'), '7');
+  assert.equal(createConfluence({ url: ' ', ...AUTH }).configured(), false);
+});
+
 test('Confluence: failures say why, never with the token', async () => {
   const c = createConfluence({ url, ...AUTH });
   await assert.rejects(c.page('404'), { status: 502, message: 'Confluence 404 — not found or not visible to you: Not Found' });
@@ -120,6 +137,31 @@ test('markdownToStorage: code macro, line breaks, links, placeholders, task boxe
   assert.equal(markdownToStorage('x<br>y <repo #id> <!-- note -->'), '<p>x<br/>y &lt;repo #id&gt; </p>\n');
   assert.equal(markdownToStorage('[plan](DEMO-1.md) [js](javascript:alert(1)) [w](https://e.com/?a=1&b=2)'), '<p>plan js <a href="https://e.com/?a=1&amp;b=2">w</a></p>\n');
   assert.match(markdownToStorage('- [ ] open\n- [x] done'), /<li>☐ open<\/li>\n<li>☑ done<\/li>/);
+});
+
+test('markdownToStorage: entities are the characters the preview shows', () => {
+  assert.equal(markdownToStorage('v1 &rarr; v2 &mdash; &copy; &#x2713; &amp;lt; &foo; a&nbsp;b'), '<p>v1 → v2 — © ✓ &amp;lt; &amp;foo; a\u00a0b</p>\n');
+  assert.equal(markdownToStorage('`&mdash;`'), '<p><code>&amp;mdash;</code></p>\n');
+  assert.equal(markdownToStorage('- [ ] a < b &mdash; c'), '<ul>\n<li>☐ a &lt; b — c</li>\n</ul>\n');
+  assert.equal(markdownToStorage('[x](https://e.com/?a=1&amp;b=2)'), '<p><a href="https://e.com/?a=1&amp;b=2">x</a></p>\n');
+});
+
+test('htmlToMarkdown: struck-out text, task state, images and lists directly in a list are kept', () => {
+  assert.equal(htmlToMarkdown('<p>Export as <s>CSV</s> <del>XML</del> JSON</p>'), 'Export as ~~CSV~~ ~~XML~~ JSON');
+  assert.equal(htmlToMarkdown('<ul class="inline-task-list" data-x="1"><li class="checked"><span>done</span></li><li><span>open</span></li></ul><ul><li class="checked">plain</li></ul>'),
+    '- [x] done\n- [ ] open\n\n- plain');
+  assert.equal(htmlToMarkdown('<p>Flow: <img src="/a.png" alt="Ada\'s diagram"/> <img src="/b.png"></p>'), "Flow: [image: Ada's diagram] [image]");
+  assert.equal(htmlToMarkdown('<ul><li>a</li><ul><li>nested</li></ul><li>b</li></ul>'), '- a\n  - nested\n- b');
+  assert.equal(htmlToMarkdown('<ul><ul><li>only</li></ul></ul>'), '- - only');
+  assert.equal(htmlToMarkdown('<p>&eacute; &euro; &scaron; &constructor;</p>'), 'é € š &constructor;');
+});
+
+test('htmlToMarkdown: code blocks keep their blank lines, also in lists, quotes and tables', () => {
+  assert.equal(htmlToMarkdown('<pre>a\n\n\n\nb</pre>'), '```\na\n\n\n\nb\n```');
+  assert.equal(htmlToMarkdown('<ol><li>x<pre>k:\n  - x\n\n  - y</pre></li></ol><p>after</p>'), '1. x\n\n   ```\n   k:\n     - x\n\n     - y\n   ```\n\nafter');
+  assert.equal(htmlToMarkdown('<blockquote><pre>a\n\nb</pre></blockquote>'), '> ```\n> a\n>\n> b\n> ```');
+  assert.equal(htmlToMarkdown('<table><tr><td><pre>x\ny</pre></td></tr></table>'), '| ``` x y ``` |\n| --- |');
+  assert.equal(htmlToMarkdown('<pre>a&nbsp;b</pre>'), '```\na b\n```');
 });
 
 test('htmlToMarkdown: headings, nested lists, tables, code, links, entities', () => {
