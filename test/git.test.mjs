@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, existsSync, writeFileSync, rmSync, realpathSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createRepoState } from '../lib/services/repos.mjs';
 import { worktreePlan, cleanupPlan, scanRepo, repoState, git, clearGitCache, readWorktrees, originUrl, normPath } from '../lib/git.mjs';
 
 const ROOT = 'C:\\nonexistent-hq-test\\_worktrees';
@@ -79,5 +80,36 @@ test('cleanup on a real repo: merged branch → worktree removed, branch deleted
       assert.equal(existsSync(join(root, `DEMO-${k}-repo`)), false);
       assert.equal(g(repo, 'branch', '--list', `feature/DEMO-${k}`).trim() === '', branchGone);
     }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('scheduled fetch: pages hear about moved refs and failures, not about nothing new; it fails only when every repo does', async () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'hq-fetch-')));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@localhost', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@localhost' };
+  const g = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { env, stdio: 'pipe' }).toString();
+  try {
+    const hq = join(dir, 'hq'), root = join(dir, 'repos');
+    g(dir, 'init', '-q', hq);
+    for (const name of ['api', 'web']) {
+      g(dir, 'init', '-q', '-b', 'develop', join(dir, `${name}-origin`));
+      g(join(dir, `${name}-origin`), 'commit', '-q', '--allow-empty', '-m', 'base');
+      g(dir, 'clone', '-q', join(dir, `${name}-origin`), join(root, name));
+    }
+    const heard = [];
+    const repos = createRepoState({ hq, root: () => root, worktreeRoot: () => join(dir, '_worktrees'), cacheMs: 90_000, changed: kind => heard.push(kind), httpError: () => new Error() });
+    const fetched = async run => { heard.length = 0; await run(); const j = repos.fetchJob(); return [heard.join(), j.done, j.updated, j.failed.length]; };
+
+    assert.deepEqual(await fetched(repos.autoFetch), ['fetch', 2, 0, 0], 'nothing new');
+    g(join(dir, 'api-origin'), 'branch', 'feature/DEMO-1');
+    assert.deepEqual(await fetched(repos.autoFetch), ['fetch,git', 2, 1, 0], 'a new branch');
+    g(join(dir, 'api-origin'), 'branch', '-D', 'feature/DEMO-1');
+    assert.deepEqual(await fetched(repos.autoFetch), ['fetch,git', 2, 1, 0], 'a branch that is gone');
+    assert.deepEqual(await fetched(async () => { const started = await repos.startFetch(false); await repos.autoFetch(); assert.equal(repos.fetchJob(), started); }),
+      ['fetch,git', 2, 0, 0], 'your own fetch always answers, and a scheduled one joins it');
+
+    rmSync(join(dir, 'api-origin'), { recursive: true, force: true });
+    assert.deepEqual(await fetched(repos.autoFetch), ['fetch,git', 2, 0, 1], 'one broken repo is reported, not a failed run');
+    rmSync(join(dir, 'web-origin'), { recursive: true, force: true });
+    await assert.rejects(repos.autoFetch(), /No repo could be fetched\. (api|web): /);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

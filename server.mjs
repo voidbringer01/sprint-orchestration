@@ -21,6 +21,7 @@ import { workspaceDir, keyNum, fullKey } from './lib/project.mjs';
 import { ensureIgnored, seedWorkspace } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
+import { createScheduler } from './lib/scheduler.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
 import { createRemote } from './lib/services/remote.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
@@ -48,6 +49,7 @@ async function applyServices(s = loadSettings()) {
   ROOT = process.env.HQ_REPOS_ROOT ?? s.instance.reposRoot ?? join(HQ, '..');
   WORKTREE_ROOT = process.env.HQ_WORKTREES ?? s.instance.worktreesRoot ?? join(ROOT, '_worktrees');
   await services.rebuild(s);
+  scheduler.reset();
 }
 const servicesReady = applyServices();
 const PORT = Number(process.env.PORT ?? 4777);
@@ -173,13 +175,9 @@ function fetchEvery(s = loadSettings()) {
   const minutes = Number(process.env.HQ_FETCH_MINUTES ?? s.workspaces.gitfetch?.minutes ?? 15);
   return isOn(s, 'gitfetch') && minutes > 0 ? minutes : 0;
 }
-let lastAutoFetch = Date.now();
+// With or without a page open: changes are recorded while you are away.
 setInterval(() => {
   if (Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
-  const minutes = fetchEvery();
-  if (!minutes || Date.now() - lastAutoFetch < minutes * 60_000) return;
-  lastAutoFetch = Date.now();
-  if (listeners.size && !(gitRepos.fetchJob() && !gitRepos.fetchJob().finishedAt)) startFetch(true).catch(e => console.warn('auto-fetch:', e.message));
 }, 60_000).unref();
 
 const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(), workspace: HQ,
@@ -298,6 +296,10 @@ const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigure
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
 servicesReady.then(() => observer.run({ remote: true }));
+const scheduler = createScheduler({ open: () => listeners.size > 0, jobs: [
+  { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
+] });
+setInterval(() => scheduler.tick(), 5000).unref();
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()) });
 
 const app = {
