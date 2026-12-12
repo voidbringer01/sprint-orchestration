@@ -1,7 +1,8 @@
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle,
-  buildCmd, buildChip, tokChip, fmtTok, seg, emptyCard, skel, JENKINS_RED,
+  buildCmd, buildChip, tokChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
 } from './core.js';
+import { isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', checks: 'Checks', history: 'History', release: 'Release' };
@@ -82,11 +83,13 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   }
   trackerInfo(el, key, t).catch(() => {});
   linksStrip(el, key).catch(() => {});
+  if (tab === 'plan') wikiCard(el, key).catch(() => {});
+  if (tab === 'release' || tab === 'tests') wikiPublish(el, key, tab).catch(() => {});
   if (tab === 'history') await history(el, key);
   if (tab === 'timeline') await timelineTab(el, key);
 });
 
-/** Everything linked to the ticket in one row: PRs, CI builds, deploy jobs and the notes that mention it. */
+/** Everything linked to the ticket in one row: PRs, CI builds, deploy jobs, the notes that mention it and its wiki pages. */
 async function linksStrip(el, key) {
   const l = await get(`/api/links?key=${key}`);
   const box = el.querySelector('#links');
@@ -97,7 +100,34 @@ async function linksStrip(el, key) {
     ...l.builds.map(b => ext(b.url, `${dot(b.state)}${chip(`${b.repo} CI`, '', 'jenkins')}`)),
     ...l.deploys.map(d => ext(d.job, chip(`${d.repo} deploy job`, '', 'jenkins'))),
     ...l.notes.map(n => `<a href="${esc(n.href)}">${chip(`Note: ${n.title}`, '', 'pencil')}</a>`),
+    ...l.pages.map(p => ext(p.url, chip(`Wiki: ${p.title}`, '', 'ext'))),
   ].join(' ');
+}
+
+const PUBLISHED = { release: 'Release info', tests: 'Test plan' };
+
+/** The publish button of the Release and Test plan tabs, with a link to the page published before. */
+async function wikiPublish(el, key, kind) {
+  if (!el.querySelector('#wiki-publish')) return;
+  const w = await get(`/api/wiki/ticket?key=${key}`);
+  const box = el.querySelector('#wiki-publish');
+  if (!box || !w.configured) return;
+  const page = w.pages.find(p => p.kind === kind);
+  box.innerHTML = `${page ? ext(page.url, chip(`on ${w.name}`, '', 'ext')) : ''}${btn(page ? `Update on ${w.name}` : `Publish to ${w.name}`, { act: 'wiki-publish', ic: 'ext', sm: true, attrs: `data-kind="${kind}"` })}`;
+}
+
+/** The ticket's wiki pages in the Plan tab; the card is not there when the wiki is turned off. */
+async function wikiCard(el, key) {
+  state.current.wiki = null;
+  if (!el.querySelector('#wiki')) return;
+  const w = await get(`/api/wiki/ticket?key=${key}`).catch(e => { if (e === STALE) throw e; return { error: e.message }; });
+  const box = el.querySelector('#wiki');
+  if (!box) return;
+  state.current.wiki = w;
+  box.innerHTML = `<div class="k-card-head"><h2>Wiki pages</h2>${w.configured ? btn('Link a page', { act: 'wiki-link', sm: true }) : ''}</div>${
+    w.error ? `<p class="attn-text small" role="alert">${esc(w.error)}</p>` : `${w.pages.map(p => `<div class="aside-row"><div class="grow">${ext(p.url, esc(p.title))}${p.kind ? `<div class="muted small">${PUBLISHED[p.kind]} published from HQ</div>` : ''}</div>
+      ${btn('Unlink', { act: 'wiki-unlink', sm: true, attrs: `data-id="${esc(p.id)}" aria-label="Unlink ${esc(p.title)}"` })}</div>`).join('')}${
+      !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
 }
 
 async function trackerInfo(el, key, t) {
@@ -147,6 +177,7 @@ function planTab(t, key, qs) {
     <section class="k-card"><div class="k-card-head"><h2>Open questions</h2><span class="k-meta">${open.length}</span></div>
       ${open.map(q => `<div class="aside-q">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}<div class="small">${inlineMd(q.text)}</div>${answerButton(q)}</div>`).join('')
         || '<p class="muted small">None open.</p>'}</section>
+    ${isOn(state.ctx.settings, 'wiki') ? '<section class="k-card" id="wiki"><div class="k-card-head"><h2>Wiki pages</h2></div></section>' : ''}
   </aside>`;
   return `<div class="t-plan"><div class="k-card">${t.md ? `<div class="md">${md(t.md)}</div>` : '<div class="k-empty">No plan file for this ticket.</div>'}</div>${aside}</div>`;
 }
@@ -160,6 +191,7 @@ function testsTab(t) {
   return `<div class="k-card toolbar-card"><span class="muted mono small">${esc(t.testPlanPath)}</span><span class="spacer"></span>
       ${chip(`${n('✅')} pass`, 'ok', 'check')}${n('❌') ? chip(`${n('❌')} fail`, 'danger', 'warn') : ''}${n('⏳') ? chip(`${n('⏳')} not run`, 'attn') : ''}
       <span id="tests-posted"></span><span class="tracker-only" hidden>${btn('Post results to tracker', { act: 'tracker-post', ic: 'message', sm: true, attrs: 'data-kind="tests"' })}</span>
+      <span id="wiki-publish" style="display:contents"></span>
       ${btn('Continue in Claude', { act: 'session', ic: 'bot', sm: true, attrs: 'data-preset="testplan"' })}</div>
     <div class="k-card"><div class="md">${md(t.testPlan)}</div></div>`;
 }
@@ -172,7 +204,8 @@ function releaseTab(t) {
   return `<div class="k-card toolbar-card"><span class="muted mono small">${esc(t.releasePath)}</span><span class="spacer"></span>
       <span id="rel-posted"></span>
       ${block ? `<button type="button" class="k-btn sm" data-copy="${esc(block)}">${icon('copy', 'sm')}<span>Copy RELEASE INFO block</span></button>
-        <span class="tracker-only" hidden>${btn('Post to tracker', { act: 'tracker-post', ic: 'message', tone: 'primary', sm: true, attrs: 'data-kind="release"' })}</span>` : chip('no RELEASE INFO block found', 'attn', 'warn')}</div>
+        <span class="tracker-only" hidden>${btn('Post to tracker', { act: 'tracker-post', ic: 'message', tone: 'primary', sm: true, attrs: 'data-kind="release"' })}</span>` : chip('no RELEASE INFO block found', 'attn', 'warn')}
+      <span id="wiki-publish" style="display:contents"></span></div>
     <div class="k-card"><div class="md">${md(t.release)}</div></div>`;
 }
 

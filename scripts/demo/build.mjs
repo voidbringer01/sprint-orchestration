@@ -100,6 +100,7 @@ function settings({ repos, worktrees }) {
     bitbucket: { user: 'dev@example.com' },
     jenkins: { url: 'https://jenkins.example.com', user: 'sam', repos: jobs },
     tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com', board: 7 },
+    wiki: { url: 'https://wiki.example.com', user: 'dev@example.com', space: 'ACME' },
     gitfetch: { minutes: 0 },
   } } } };
 }
@@ -116,6 +117,8 @@ function buildWorkspace(paths) {
   const readme = join(ws, 'sprint-57', 'README.md');
   const edit = (file, fn) => writeFileSync(file, fn(readFileSync(file, 'utf8')));
   edit(readme, t => t.replace(/\d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2}/, `${day(-11).slice(0, 10)} → ${day(3).slice(0, 10)}`));
+  writeFileSync(join(ws, 'sprint-57', 'DEMO-4033-pages.json'), JSON.stringify([
+    { id: '98311', title: 'Customer data export: specification', url: 'https://wiki.example.com/wiki/spaces/ACME/pages/98311' }], null, 2) + '\n');
   git(ws, ['add', '-A'], day(-4, '08:00'));
   git(ws, ['commit', '-q', '-m', 'Sprint 57 plans'], day(-4, '08:00'));
 

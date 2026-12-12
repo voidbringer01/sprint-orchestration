@@ -9,7 +9,8 @@ import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
 import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createLinks } from '../lib/services/links.mjs';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { createWikiViews } from '../lib/services/wiki.mjs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -166,11 +167,17 @@ test('polls: pages hear only about changed answers; an error is no change and fa
 test('prompts name the adapters in use, never a vendor of their own', () => {
   const t = { key: 'DEMO-1', title: 'T', planPath: 'sprint-1/DEMO-1.md', releasePath: 'sprint-1/DEMO-1-release.md', testPlanPath: 'sprint-1/DEMO-1-test-plan.md', plan: null };
   const ctx = { hq: 'C:\\hq', worktreeRoot: 'C:\\code\\_worktrees', tracker: null, ci: 'Acme CI', today: '2026-12-11' };
-  const presets = Object.fromEntries(sessionPresets(t, [], null, ['Acme CI api #3 failed'], [], ctx).map(p => [p.id, p]));
+  const presets = Object.fromEntries(sessionPresets(t, [], null, ['Acme CI api #3 failed'], [], [], ctx).map(p => [p.id, p]));
   assert.match(presets.fixbuild.prompt, /Acme CI fails on this ticket's branches\. Acme CI api #3 failed\./);
   assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
   assert.match(presets.release.prompt, /with the issue tracker MCP tools/);
-  assert.doesNotMatch(Object.values(presets).map(p => p.prompt).join(' '), /Jenkins|Bitbucket|Jira/);
+  assert.doesNotMatch(Object.values(presets).map(p => p.prompt).join(' '), /Jenkins|Bitbucket|Jira|wiki/i);
+
+  const pages = Array.from({ length: 10 }, (_, i) => ({ title: i ? 'Long title '.repeat(25) : 'Export\nspec', file: `wiki-cache/9830${i}.md` }));
+  const withPages = Object.fromEntries(sessionPresets(t, [], null, [], [], pages, ctx).map(p => [p.id, p.prompt]));
+  for (const id of ['implement', 'review', 'refresh']) assert.match(withPages[id], /in the same folder: wiki-cache\/98300\.md \(Export spec\), wiki-cache\/98301\.md \(Long title/);
+  assert.match(withPages.refresh, /compare it and the linked wiki pages with the plan/);
+  for (const [id, prompt] of Object.entries(withPages)) assert.ok(prompt.length < 8000, `${id}: ${prompt.length} characters`);
 });
 
 test('observer: the first look records nothing, later looks record what changed, a restart compares with the saved look', async t => {
@@ -277,15 +284,156 @@ test('links: branches, PRs, builds, deploy jobs, sessions and notes of one ticke
     sessionsByKey: () => new Map([['1', [{ id: 's1', title: '', firstPrompt: 'DEMO-1: fix it\nmore', state: 'waiting' }]]]),
     ci: () => ({ repoJobsOf: repo => (repo === 'api' ? { deploy: 'https://ci.example.com/api/deploy/' } : null) }),
     notesFor: async key => [{ id: 'n1', title: `About ${key}`, list: 'To-do', href: '#/notes/list/todo/n1' }],
+    pagesFor: (n, key) => [{ id: '7', title: `Spec of ${key} in ${n}`, url: 'https://wiki.example.com/7' }],
   });
-  const l = await links.linksOf({}, { key: 'DEMO-1', planPath: 'sprint-57/DEMO-1.md' }, { full: true });
+  const l = await links.linksOf({ n: 57 }, { key: 'DEMO-1', planPath: 'sprint-57/DEMO-1.md' }, { full: true });
   assert.deepEqual(l.repos, [{ name: 'api', branch: 'feature/DEMO-1', worktree: null, stage: 'pushed' }], 'only repos with a ticket branch');
   assert.deepEqual(l.prs, [{ repo: 'api', id: 5, state: 'OPEN', url: 'https://git.example.com/pr/5' }]);
   assert.deepEqual(l.builds.map(b => [b.repo, b.state]), [['api', 'FAILURE']]);
   assert.deepEqual(l.deploys, [{ repo: 'api', job: 'https://ci.example.com/api/deploy/' }]);
   assert.deepEqual(l.sessions, [{ id: 's1', title: 'DEMO-1: fix it', state: 'waiting' }]);
   assert.deepEqual([l.plan.path, l.notes[0].title], ['sprint-57/DEMO-1.md', 'About DEMO-1']);
-  const local = await links.linksOf({}, { key: 'DEMO-1' }, { remote: false });
+  assert.deepEqual(l.pages.map(p => p.title), ['Spec of DEMO-1 in 57']);
+  const local = await links.linksOf({ n: 57 }, { key: 'DEMO-1' }, { remote: false });
   assert.equal(asked, 1, 'remote: false asks no code host or CI');
   assert.deepEqual([local.prs, local.builds, local.repos.length], [[], [], 1]);
+});
+
+test('wiki pages: link, unlink, carry-over from an earlier sprint, and a list that cannot be read is never overwritten', async () => {
+  const hq = mkdtempSync(join(tmpdir(), 'hq-wiki-'));
+  try {
+    for (const n of [55, 56, 57]) mkdirSync(join(hq, `sprint-${n}`));
+    const file = n => join(hq, `sprint-${n}`, 'DEMO-1-pages.json');
+    const saved = n => JSON.parse(readFileSync(file(n), 'utf8')).map(p => p.id);
+    let configured = false;
+    const wiki = { name: 'Acme Wiki', configured: () => configured, pageId: s => /^(?:https:\/\/wiki\.example\.com\/)?(\d+)$/.exec(String(s ?? ''))?.[1] ?? null,
+      page: async id => ({ id, title: `Page ${id}`, url: `https://wiki.example.com/${id}`, version: 1, markdown: 'text' }), search: async q => [{ id: '9', title: q, url: 'https://wiki.example.com/9', space: 'Demo' }] };
+    const views = createWikiViews({ hq, sprints: () => [57, 56, 55], wiki: () => wiki, httpError });
+    const t = { key: 'DEMO-1' };
+
+    await assert.rejects(views.link(57, t, '1'), { status: 409 }, 'not set up');
+    assert.deepEqual(await views.search('spec'), { configured: false, name: 'Acme Wiki' });
+    configured = true;
+    await assert.rejects(views.link(57, t, 'spec'), { status: 400 });
+
+    await views.link(55, t, '1');
+    await views.link(55, t, '1');
+    assert.deepEqual(saved(55), ['1'], 'linked once');
+    assert.deepEqual(views.ticket(57, t), { configured: true, name: 'Acme Wiki', pages: [{ id: '1', title: 'Page 1', url: 'https://wiki.example.com/1' }] });
+    assert.deepEqual(views.pagesOf(54, 'DEMO-1'), [], 'a later sprint does not count');
+    await views.link(57, t, '2');
+    assert.deepEqual([saved(57), saved(55), existsSync(file(56))], [['1', '2'], ['1'], false], 'written to the sprint it was linked in');
+
+    assert.equal(views.unlink(57, t, '1').title, 'Page 1');
+    assert.throws(() => views.unlink(57, t, '1'), { status: 409 });
+    views.unlink(57, t, '2');
+    assert.deepEqual(views.pagesOf(57, 'DEMO-1'), [], 'an empty list is not replaced by the earlier sprint');
+
+    for (const broken of ['[{ "id": "1", <<<<<<<', '{}', '[{ "id": "1", "title": "x", "url": "javascript:alert(1)" }]',
+      '[{ "id": "../../x", "title": "x", "url": "https://wiki.example.com/1" }]']) {
+      writeFileSync(file(57), broken);
+      await assert.rejects(views.link(57, t, '3'), e => e.status === 409 && e.message.includes('sprint-57/DEMO-1-pages.json'));
+      assert.equal(readFileSync(file(57), 'utf8'), broken);
+      assert.throws(() => views.ticket(57, t), { status: 409 });
+      assert.deepEqual(views.knownPages(57, 'DEMO-1'), []);
+    }
+
+    assert.deepEqual((await views.search(' https://wiki.example.com/5 ')).results, [{ id: '5', title: 'Page 5', url: 'https://wiki.example.com/5', space: '' }]);
+    assert.equal((await views.search('2026')).results[0].title, '2026', 'a number is a search word, not a page id');
+    await assert.rejects(views.search('https://other.example.com/5'), { status: 400 });
+    await assert.rejects(views.search('x'.repeat(501)), { status: 400 });
+  } finally { rmSync(hq, { recursive: true, force: true }); }
+});
+
+test('wiki pages for a session: copies as Markdown, the older copy when the wiki fails, never an error', async () => {
+  const hq = mkdtempSync(join(tmpdir(), 'hq-wiki-'));
+  try {
+    mkdirSync(join(hq, 'sprint-57'));
+    const list = join(hq, 'sprint-57', 'DEMO-1-pages.json');
+    writeFileSync(list, JSON.stringify(['1', '2'].map(id => ({ id, title: `Old title ${id}`, url: `https://wiki.example.com/${id}` }))));
+    let configured = false, down = [];
+    const wiki = { name: 'Acme Wiki', configured: () => configured, page: async id => {
+      if (down.includes(id)) throw httpError(502, 'Acme Wiki 503');
+      return { id, title: `Page ${id}`, url: `https://wiki.example.com/${id}`, version: 4, markdown: '| a | b |' };
+    } };
+    const views = createWikiViews({ hq, sprints: () => [57], wiki: () => wiki, httpError });
+    const none = { files: [], failed: [] };
+    assert.deepEqual(await views.copies(57, 'DEMO-1'), none, 'not set up');
+    configured = true;
+    assert.deepEqual(await views.copies(57, 'DEMO-2'), none, 'nothing linked');
+    assert.equal(existsSync(join(hq, 'wiki-cache')), false);
+
+    down = ['2'];
+    assert.deepEqual(await views.copies(57, 'DEMO-1'), { files: [{ title: 'Page 1', file: 'wiki-cache/1.md' }], failed: [{ title: 'Old title 2', error: 'Acme Wiki 503', copy: false }] });
+    const text = readFileSync(join(hq, 'wiki-cache', '1.md'), 'utf8');
+    assert.match(text, /^Copy of the wiki page "Page 1", version 4: https:\/\/wiki\.example\.com\/1\n/);
+    assert.match(text, /\n\| a \| b \|\n$/);
+
+    down = ['1', '2'];
+    const later = await views.copies(57, 'DEMO-1');
+    assert.deepEqual(later.files, [{ title: 'Old title 1', file: 'wiki-cache/1.md' }], 'the older copy still counts');
+    assert.deepEqual(later.failed.map(p => p.copy), [true, false]);
+    assert.equal(readFileSync(join(hq, 'wiki-cache', '1.md'), 'utf8'), text);
+
+    writeFileSync(list, '<<<<<<<');
+    const broken = await views.copies(57, 'DEMO-1');
+    assert.match(broken.failed[0].error, /DEMO-1-pages\.json/);
+    assert.deepEqual(broken.files, []);
+  } finally { rmSync(hq, { recursive: true, force: true }); }
+});
+
+test('wiki publish: creates once, then replaces that page, and never one that changed since the dialog', async () => {
+  const hq = mkdtempSync(join(tmpdir(), 'hq-wiki-'));
+  try {
+    for (const n of [57, 58]) mkdirSync(join(hq, `sprint-${n}`));
+    const list = n => join(hq, `sprint-${n}`, 'DEMO-1-pages.json');
+    const saved = n => JSON.parse(readFileSync(list(n), 'utf8'));
+    const store = new Map(), writes = [];
+    let configured = false;
+    const out = p => ({ id: p.id, title: p.title, url: `https://wiki.example.com/${p.id}`, version: p.version });
+    const wiki = { name: 'Acme Wiki', configured: () => configured, pageId: s => (/^\d+$/.test(s) ? s : null),
+      page: async id => { if (!store.has(id)) throw httpError(502, 'Acme Wiki 404'); return { ...out(store.get(id)), updated: null, markdown: store.get(id).markdown }; },
+      createPage: async ({ space, parent, title, markdown }) => { writes.push(['create', space, parent]); const p = { id: String(10 + store.size), title, markdown, version: 1 }; store.set(p.id, p); return out(p); },
+      updatePage: async (id, version, { title, markdown }) => { writes.push(['update', id, version]); const p = { id, title, markdown, version: version + 1 }; store.set(id, p); return out(p); } };
+    const views = createWikiViews({ hq, sprints: () => [58, 57], wiki: () => wiki, defaults: () => ({ space: 'TEAM' }), httpError });
+    const t = { key: 'DEMO-1' }, first = { kind: 'release', id: null, title: ' DEMO-1 release info ', markdown: '# One', space: 'TEAM', parent: '5' };
+
+    assert.deepEqual(await views.publishTarget(57, t, 'release'), { configured: false, name: 'Acme Wiki' });
+    await assert.rejects(views.publish(57, t, first), { status: 409 });
+    configured = true;
+    await assert.rejects(views.publishTarget(57, t, 'plan'), { status: 400 });
+    assert.deepEqual(await views.publishTarget(57, t, 'release'), { configured: true, name: 'Acme Wiki', page: null, space: 'TEAM', parent: '' });
+    for (const wrong of [{ title: ' ' }, { title: 'x'.repeat(256) }, { markdown: '' }, { markdown: undefined }, { space: '' }, { parent: 'some page' }, { kind: 'plan' }])
+      await assert.rejects(views.publish(57, t, { ...first, ...wrong }), { status: 400 }, JSON.stringify(wrong));
+    writeFileSync(list(57), '<<<<<<<');
+    await assert.rejects(views.publish(57, t, first), { status: 409 }, 'a list that cannot be read stops it before the wiki is asked');
+    assert.deepEqual(writes, []);
+    writeFileSync(list(57), '[{ "id": "3", "title": "Spec", "url": "https://wiki.example.com/3" }]');
+
+    const made = await views.publish(57, t, first);
+    assert.deepEqual([made.created, made.title, writes], [true, 'DEMO-1 release info', [['create', 'TEAM', '5']]]);
+    assert.deepEqual(saved(57)[1], { id: '10', title: 'DEMO-1 release info', url: 'https://wiki.example.com/10', kind: 'release', version: 1 });
+    await assert.rejects(views.publish(57, t, first), { status: 409 }, 'a second dialog does not create a second page');
+    assert.deepEqual((await views.copies(57, 'DEMO-1')).failed.map(p => p.title), ['Spec'], 'a session does not get what HQ published');
+
+    let target = (await views.publishTarget(58, t, 'release')).page;
+    assert.deepEqual([target.id, target.version, target.edited, 'markdown' in target], ['10', 1, false, false]);
+    await views.publish(58, t, { kind: 'release', id: '10', version: 1, title: 'New title', markdown: '# Two' });
+    assert.deepEqual([store.get('10').markdown, saved(58)[1].version, saved(57)[1].version], ['# Two', 2, 1], 'a carried-over ticket updates the same page');
+
+    store.get('10').version = 3;
+    target = (await views.publishTarget(58, t, 'release')).page;
+    assert.equal(target.edited, true);
+    const count = writes.length;
+    await assert.rejects(views.publish(58, t, { kind: 'release', id: '10', version: 2, title: 'x', markdown: 'x' }), { status: 409 });
+    assert.equal(writes.length, count, 'the dialog showed an older version: nothing sent');
+    await views.publish(58, t, { kind: 'release', id: '10', version: 3, title: 'x', markdown: '# Three' });
+    assert.equal((await views.publishTarget(58, t, 'release')).page.edited, false);
+
+    assert.equal((await views.publishTarget(58, t, 'tests')).page, null, 'the test plan is a page of its own');
+    store.delete('10');
+    await assert.rejects(views.publishTarget(58, t, 'release'), /unlink it on the Plan tab and publish again/);
+    views.unlink(58, t, '10');
+    assert.equal((await views.publishTarget(58, t, 'release')).page, null);
+  } finally { rmSync(hq, { recursive: true, force: true }); }
 });

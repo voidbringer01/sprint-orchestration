@@ -129,8 +129,9 @@ tracker and Jenkins, then creates:
 ```
 workspace/
   CLAUDE.md, REPOS.md, templates/   working rules and plan / test plan / release info templates (from workspace-template/)
-  sprint-<N>/                       README.md board + <KEY>-<n>.md plan per ticket (+ -test-plan.md, -release.md)
+  sprint-<N>/                       README.md board + <KEY>-<n>.md plan per ticket (+ -test-plan.md, -release.md, -pages.json)
   notes/, reviews/
+  wiki-cache/                       copies of linked wiki pages for Claude sessions (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
 ```
 
@@ -148,6 +149,9 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Issue tracker** (Settings → Services): Jira Cloud or Data Center. Board vs the active sprint, ticket status and
   transitions, posting RELEASE INFO and test results as comments, and the next sprint's tickets in **Plan next sprint**.
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).
+- **Wiki** (Settings → Services): Confluence Cloud. Search for a page or paste its address to link it to a ticket; linked
+  pages are on the ticket's Plan tab and in Ctrl K, and the ticket's Claude sessions get them as Markdown files to read.
+  The Release and Test plan tabs publish their text as a page, or update the page published before, after a preview.
 - **Bitbucket**: PRs per ticket branch, review state, approve / request changes / decline, PR list with reviews.
 - **Jenkins**: per repo (Settings → Jenkins jobs per repo) a CI job (multibranch or one job), an artifact job (or "CI
   builds the artifact") and a deploy job, with parameters (`{branch}` = base branch). Branch build results, why a build

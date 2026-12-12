@@ -30,7 +30,7 @@ try {
     if (i === 100) throw new Error('the demo server did not start');
     await new Promise(r => setTimeout(r, 200));
   }
-  for (const name of ['BITBUCKET_TOKEN', 'JENKINS_TOKEN', 'TRACKER_TOKEN']) {
+  for (const name of ['BITBUCKET_TOKEN', 'JENKINS_TOKEN', 'TRACKER_TOKEN', 'WIKI_TOKEN']) {
     const r = await fetch(`${BASE}api/settings/secret`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ name, value: 'demo' }) });
     if (!r.ok) throw new Error(`could not store the demo ${name}: HTTP ${r.status}`);
   }

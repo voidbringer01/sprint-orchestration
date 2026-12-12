@@ -2,13 +2,14 @@
 
 Sprint HQ talks to outside systems through **ports**: one folder per kind of service, with an `index.mjs` that lists the
 methods every adapter has, a registry of adapters, and a conformance kit in `test/contracts/` that every adapter's test
-runs. Three kinds exist today:
+runs. Four kinds exist today:
 
 | Kind | Folder | Port (method list) | Registry | Kit | Adapter |
 |---|---|---|---|---|---|
 | Issue tracker | `lib/tracker/` | `TRACKER_PORT` | `TRACKERS` | `tracker.contract.mjs` | `jira.mjs` |
 | Code host | `lib/code-host/` | `CODE_HOST_PORT` | `CODE_HOSTS` | `code-host.contract.mjs` | `bitbucket.mjs` |
 | CI | `lib/ci/` | `CI_PORT` | `CI_SERVERS` | `ci.contract.mjs` | `jenkins.mjs` |
+| Wiki | `lib/wiki/` | `WIKI_PORT` | `WIKIS` | `wiki.contract.mjs` | `confluence.mjs` (Cloud) |
 
 The rules (also in `CLAUDE.md`): only the folder's `index.mjs` imports an adapter, only `lib/runtime/container.mjs`
 creates one, routes and services reach it through `app.services` / the getters they are given, and nothing else knows
@@ -45,31 +46,21 @@ Example: GitLab as a code host.
 
 ## A new kind of service
 
-Example: a wiki (Confluence first), for linking pages to tickets and publishing release info.
+The wiki is the newest kind and the example to copy; [plan-wiki.md](plan-wiki.md) says why it looks the way it does.
 
-1. **The port.** `lib/wiki/index.mjs`:
-   ```js
-   // Wiki port: pages linked to tickets, and writing pages. Dates ISO; test/contracts/wiki.contract.mjs checks the shapes.
-   import { createConfluence } from './confluence.mjs';
-
-   export const WIKI_PORT = ['name', 'configured', 'clearCache', 'stats', 'check', 'search', 'page', 'pagesFor', 'createPage', 'updatePage'];
-   export const WIKIS = { confluence: { label: 'Confluence', create: createConfluence } };
-   export const createWiki = ({ type = 'confluence', ...config } = {}) => WIKIS[type]?.create(config) ?? null;
-   ```
-   Decide the shapes before writing the adapter (a page is `{ id, title, url, updated, space }`, `pagesFor(key)` finds
-   pages that mention a ticket key) and write them in the comment at the top.
-2. **The adapter and its kit.** `lib/wiki/confluence.mjs` (Cloud REST v2 and Data Center REST, token as Basic or Bearer
-   like Jira), `test/contracts/wiki.contract.mjs` (copy the structure of `tracker.contract.mjs`: one test without
-   credentials, one with), and `test/wiki.test.mjs` against a fake server that runs the kit.
-3. **The container.** Build it in `rebuild()` when its feature is on, expose `wiki: () => wiki`, add it to `byFeature` so
-   Settings > Test works, and to `clearCaches()` and `status()`.
-4. **The switch.** A `wiki` entry in `public/shell/features.js` (group `service`, URL and user fields, `WIKI_TOKEN`
-   secret). Routes that use it answer `{ configured: false }` when it is off or not set up, and the page shows how to set
-   it up.
-5. **Use it.** Through a service that gets `wiki` as a getter: fill `pages` in `lib/services/links.mjs`, and let the
-   observer record `page.edited` for linked pages if that is wanted.
-6. **Writes behind a dialog.** Creating or updating a page shows the page text in a dialog first, and the route has
-   `audit: ctx => text` so it lands in the event log.
+1. **The port.** `lib/<kind>/index.mjs`: the method list, the registry and `create<Kind>()`, as in `lib/wiki/index.mjs`.
+   Decide the shapes before writing the adapter and write them in the comment at the top. Only methods something uses.
+2. **The adapter and its kit.** `lib/<kind>/<vendor>.mjs`, `test/contracts/<kind>.contract.mjs` (copy the structure of
+   `wiki.contract.mjs`: one test without credentials, one with), and `test/<kind>.test.mjs` against a fake server that
+   runs the kit. Add the adapter and its `create…` names to the lists and patterns in `test/boundaries.test.mjs`.
+3. **The container.** Build it in `rebuild()` when its feature is on, expose a getter, add it to `byFeature` so
+   Settings > Test works, and to `clearCaches()`.
+4. **The switch.** An entry in `public/shell/features.js` (group `service`, its fields, its secret), and the secret's name
+   in `SECRET_NAMES`. Routes that use it answer `{ configured: false }` when it is off or not set up, and the page shows
+   how to set it up.
+5. **Use it.** Through a service in `lib/services/` that gets the port as a getter.
+6. **Writes behind a dialog.** The dialog shows what is written first, and the route has `audit: ctx => text` so it lands
+   in the event log.
 
 Chat and calendar follow the same recipe when their first adapter is wanted. Do not add a port without an adapter, and
 do not share one "generic registry" helper between the kinds: each `index.mjs` is a few lines and reads better alone.

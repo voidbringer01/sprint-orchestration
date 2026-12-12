@@ -2,6 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
+import http from 'node:http';
 import { mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -299,7 +300,7 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   const first = await (await fetch(BASE + '/api/settings')).json();
   assert.deepEqual([first.instance, first.workspaces, first.profile, first.workspace], [{}, {}, 'default', dir]);
   assert.deepEqual(first.trackers, [{ id: 'jira', label: 'Jira' }]);
-  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null }, 'token state only, never a value');
+  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, WIKI_TOKEN: null }, 'token state only, never a value');
   const saved = await post('/api/settings', { workspaces: { gitfetch: { minutes: 5 } }, sprint: undefined });
   assert.equal(saved.status, 200);
   assert.equal((await (await fetch(BASE + '/api/settings')).json()).workspaces.gitfetch.minutes, 5);
@@ -313,6 +314,7 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.ok(!('notes' in (await (await fetch(BASE + '/api/today')).json()).workspaces), 'Today skips a workspace that is off');
   assert.equal((await post('/api/settings', { features: { notes: true } })).status, 200);
   assert.deepEqual(await (await post('/api/settings/test', { feature: 'tracker' })).json(), { ok: false, text: 'No URL or token: enter both and save first.' });
+  assert.deepEqual(await (await post('/api/settings/test', { feature: 'wiki' })).json(), { ok: false, text: 'No URL, email or token: enter all three and save first.' });
   const drift = await (await fetch(BASE + '/api/tracker/drift?sprint=57')).json();
   assert.deepEqual([drift.configured, drift.name], [false, 'Jira']);
   assert.equal((await post('/api/settings/test', { feature: 'jenkins' })).status, 200);
@@ -352,6 +354,7 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.match(read('templates/ticket-plan.md'), /^# DEMO-XXXX: /);
   assert.match(read('.gitignore'), /^\.config\/$/m);
   assert.match(read('.gitignore'), /^events\/$/m);
+  assert.match(read('.gitignore'), /^wiki-cache\/$/m);
   assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
   assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
 });
@@ -360,9 +363,53 @@ test('links: one answer per ticket; the palette lists branches and sessions to j
   const l = await (await fetch(`${BASE}/api/links?key=4122&sprint=57`)).json();
   assert.equal(l.key, 'DEMO-4122');
   assert.equal(l.plan.path, 'sprint-57/DEMO-4122.md');
-  for (const k of ['repos', 'prs', 'builds', 'deploys', 'sessions', 'notes']) assert.ok(Array.isArray(l[k]), k);
+  for (const k of ['repos', 'prs', 'builds', 'deploys', 'sessions', 'notes', 'pages']) assert.ok(Array.isArray(l[k]), k);
   assert.match((await (await fetch(`${BASE}/api/links?key=1&sprint=57`)).json()).error, /not on this sprint board/);
   const p = await (await fetch(`${BASE}/api/palette?sprint=57`)).json();
   assert.ok(Array.isArray(p.aliases));
-  for (const a of p.aliases) assert.ok(a.key && a.label && ['repos', 'sessions'].includes(a.tab), JSON.stringify(a));
+  for (const a of p.aliases) assert.ok(a.key && a.label && ['repos', 'sessions', 'plan'].includes(a.tab), JSON.stringify(a));
+});
+
+test('wiki pages: search, link and unlink on a ticket, in the links, the palette and the event log', async () => {
+  const getJson = async path => (await fetch(BASE + path)).json();
+  assert.deepEqual(await getJson('/api/wiki/ticket?key=4122&sprint=57'), { configured: false, name: 'Confluence', pages: [] });
+  assert.equal((await getJson('/api/wiki/search?q=spec')).configured, false);
+  assert.equal((await post('/api/wiki/link', { key: '4122', id: '100' })).status, 409);
+
+  const wiki = http.createServer((req, res) => {
+    const page = { id: '100', title: 'Simulator spec', version: { number: 1 }, body: { view: { value: '<p>x</p>' } }, _links: { webui: '/spaces/DEMO/pages/100' } };
+    if (req.method === 'POST') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id: '200', title: 'DEMO-4122 test plan', version: { number: 1 }, _links: { webui: '/spaces/DEMO/pages/200' } }));
+    const body = req.url.includes('/spaces?keys=DEMO') ? { results: [{ id: '7' }] } : req.url.includes('/content/search') ? { results: [page] } : req.url.includes('/pages/100') ? page : null;
+    res.writeHead(body ? 200 : 404, { 'content-type': 'application/json' }).end(JSON.stringify(body ?? {}));
+  }).listen(0, '127.0.0.1');
+  await new Promise(r => wiki.once('listening', r));
+  try {
+    const url = `http://127.0.0.1:${wiki.address().port}`;
+    assert.equal((await post('/api/settings', { workspaces: { wiki: { url, user: 'ada@acme.test', space: 'DEMO' } } })).status, 200);
+    assert.equal((await post('/api/settings/secret', { name: 'WIKI_TOKEN', value: 'wiki-token' })).status, 200);
+    const linked = { id: '100', title: 'Simulator spec', url: `${url}/wiki/spaces/DEMO/pages/100` };
+    assert.deepEqual((await getJson('/api/wiki/search?q=spec')).results, [{ ...linked, space: '' }]);
+    assert.equal((await post('/api/wiki/link', { key: '4122', id: '101' })).status, 502, 'a page that is not there is not linked');
+    assert.equal((await post('/api/wiki/link', { key: '4122', id: '100' })).status, 200);
+    assert.deepEqual(JSON.parse(read('sprint-57/DEMO-4122-pages.json')), [linked]);
+    assert.deepEqual((await getJson('/api/wiki/ticket?key=4122&sprint=57')).pages, [linked]);
+    assert.deepEqual((await getJson('/api/links?key=4122&sprint=57')).pages, [linked]);
+    assert.deepEqual((await getJson('/api/palette?sprint=57')).aliases.filter(a => a.tab === 'plan').map(a => [a.key, a.label]), [['DEMO-4122', 'Wiki: Simulator spec']]);
+    const session = await getJson('/api/session?key=4122&sprint=57');
+    assert.deepEqual(session.pages, { files: [{ title: 'Simulator spec', file: 'wiki-cache/100.md' }], failed: [] });
+    assert.match(session.presets.find(p => p.id === 'refresh').prompt, /wiki-cache\/100\.md \(Simulator spec\)/);
+    assert.match(read('wiki-cache/100.md'), /\n---\n\nx\n$/);
+    assert.equal(git('status', '--porcelain', '--', 'wiki-cache'), '', 'the copies are git-ignored');
+    assert.equal((await post('/api/wiki/unlink', { key: '4122', id: '100' })).status, 200);
+    assert.deepEqual(JSON.parse(read('sprint-57/DEMO-4122-pages.json')), []);
+    assert.deepEqual(await getJson('/api/wiki/publish?key=4122&sprint=57&kind=tests'), { configured: true, name: 'Confluence', page: null, space: 'DEMO', parent: '' });
+    const made = await post('/api/wiki/publish', { key: '4122', kind: 'tests', id: null, title: 'DEMO-4122 test plan', markdown: '# Cases', space: 'DEMO', parent: '' });
+    assert.equal(made.status, 200);
+    assert.deepEqual((await getJson('/api/wiki/ticket?key=4122&sprint=57')).pages.map(p => [p.id, p.kind, p.version]), [['200', 'tests', 1]]);
+    const { events } = await getJson('/api/events/recent?key=4122&kinds=hq.wiki.link,hq.wiki.unlink,hq.wiki.publish');
+    assert.deepEqual(events.map(e => e.text), ['Published wiki page: DEMO-4122 test plan', 'Unlinked wiki page: Simulator spec', 'Linked wiki page: Simulator spec']);
+  } finally {
+    wiki.close();
+    await post('/api/settings/secret', { name: 'WIKI_TOKEN', value: '' });
+  }
 });

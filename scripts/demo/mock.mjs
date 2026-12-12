@@ -1,4 +1,4 @@
-// Loaded with node --import into the demo server: Bitbucket, Jenkins and Jira answer with made-up data, nothing leaves the machine.
+// Loaded with node --import into the demo server: Bitbucket, Jenkins, Jira and Confluence answer with made-up data, nothing leaves the machine.
 const day = (offset, hhmm = '08:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
 const realFetch = globalThis.fetch;
 const H = 3600_000, now = Date.now();
@@ -147,11 +147,47 @@ function jira(url, init) {
   return null;
 }
 
+const WIKI = [
+  ['98311', 'Customer data export: specification', '<h1>Goal</h1><p>A customer can ask for <strong>all data</strong> we store about them and gets it as one ZIP file within 24 hours.</p><h2>Contents</h2><table><tbody><tr><th>File</th><th>Source</th></tr><tr><td>profile.json</td><td>customer-service</td></tr><tr><td>orders.json</td><td>orders-service</td></tr></tbody></table>'],
+  ['98342', 'Decision: exports are built in the background', '<p>The request returns at once; a job builds the file and sends a mail.</p>'],
+  ['98377', 'Payment callbacks: sequence and retries', '<ul><li>The provider may send the same callback twice.</li><li>The second one is answered with 200 and ignored.</li></ul>'],
+  ['98390', 'Public holidays: where the data comes from', '<p>Imported once a year, edited by hand afterwards.</p>'],
+].map(x => wikiPage(...x));
+function wikiPage(id, title, html, number = 4, createdAt = iso(200 * H)) {
+  return { id, title, space: { key: 'ACME', name: 'Acme Shop' }, version: { number, createdAt }, body: { view: { value: html } },
+    _links: { base: 'https://wiki.example.com/wiki', webui: `/spaces/ACME/pages/${id}` } };
+}
+
+function confluence(url, init) {
+  const p = url.pathname, sent = init?.body && JSON.parse(init.body);
+  const fail = (status, title) => json({ errors: [{ status, title }] }, status);
+  if (p === '/wiki/api/v2/spaces') return json({ results: url.searchParams.get('keys') === 'ACME' ? [{ id: '1', key: 'ACME' }] : [] });
+  if (p === '/wiki/api/v2/pages' && init?.method === 'POST') {
+    if (WIKI.some(x => x.title === sent.title)) return fail(400, 'A page with this title already exists in this space');
+    WIKI.push(wikiPage(String(98500 + WIKI.length), sent.title, sent.body.value, 1, new Date().toISOString()));
+    return json(WIKI.at(-1));
+  }
+  if (p === '/wiki/rest/api/user/current') return json({ displayName: 'Sam Demo' });
+  if (p === '/wiki/rest/api/content/search') {
+    const words = (/text ~ "(.*)"$/.exec(url.searchParams.get('cql'))?.[1] ?? '').toLowerCase().split(/\s+/);
+    return json({ results: WIKI.filter(x => words.every(w => (x.title + x.body.view.value).toLowerCase().includes(w))) });
+  }
+  const id = /^\/wiki\/api\/v2\/pages\/(\d+)$/.exec(p)?.[1];
+  const at = WIKI.findIndex(x => x.id === id);
+  if (at < 0) return id ? fail(404, 'Not Found') : null;
+  if (init?.method === 'PUT') {
+    if (sent.version.number !== WIKI[at].version.number + 1) return fail(409, 'Version conflict');
+    WIKI[at] = wikiPage(id, sent.title, sent.body.value, sent.version.number, new Date().toISOString());
+  }
+  return json(WIKI[at]);
+}
+
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input.url);
   const res = url.host === 'api.bitbucket.org' ? bitbucket(url)
     : url.host === 'jenkins.example.com' ? jenkins(url)
-    : url.host === 'tracker.example.com' ? jira(url, init) : undefined;
+    : url.host === 'tracker.example.com' ? jira(url, init)
+    : url.host === 'wiki.example.com' ? confluence(url, init) : undefined;
   if (res === undefined) return realFetch(input, init);
   if (res === null) { console.log('[mock] unanswered', init?.method ?? 'GET', url.href); return new Response('', { status: 404 }); }
   return res;

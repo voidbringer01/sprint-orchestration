@@ -24,8 +24,8 @@ npm test           # node --test, ~2 minutes; must stay green
 server.mjs                 sprint loading, watchers, Claude launching, settings; composes the services into `app`; router
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
-  routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, settings, system)
-  runtime/container.mjs    composition root: builds the Bitbucket, Jenkins and tracker clients and the token store from
+  routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, settings, system)
+  runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE
   observe.mjs              pure diff of two snapshots → events; services/observer.mjs takes the snapshots (events/state.json)
@@ -38,10 +38,13 @@ lib/                       server-side modules, plain functions; one concern per
   tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
   code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs
   ci/                      CI port (jobs per repo, builds, failures): index.mjs, jenkins.mjs
-  services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker, polls): factories that get
+  wiki/                    wiki port (search, read and write pages as Markdown): index.mjs, confluence.mjs (Cloud);
+                           services/wiki.mjs: pages linked to a ticket, their copies for sessions
+                           (workspace/wiki-cache/), publishing release info and test plans
+  services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker, wiki, polls): factories that get
                            their ports and helpers as arguments, never import an adapter or the container
   prompts.mjs              the prompt texts for Claude sessions (pure)
-  services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes): use it for a new
+  services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
                            "linked to this ticket" view instead of gathering the parts again
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
   git.mjs, sessions.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
@@ -63,13 +66,13 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
 - **No hard-coded project key, branch prefix or base branch.** Use `projectKey()`, `fullKey()`, `keyNum()` and
   `branchConfig()` on the server; `pkey()` / `kn()` in `public/ws/sprint/core.js` on the page.
 - **Tokens** are read through `secrets.mjs` and handed to clients only in `lib/runtime/container.mjs`; route handlers
-  and server helpers use `app.services.bitbucket()`, `.jenkins()`, `.tracker()`, never a module-level client or
+  and server helpers use `app.services.bitbucket()`, `.jenkins()`, `.tracker()`, `.wiki()`, never a module-level client or
   `process.env`. A token never goes back to the page, into a log, a prompt or an error message.
 - **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or
   not configured, its routes answer with `configured: false` and the page shows how to set it up.
-- **A new integration** (issue tracker, code host, CI) is a new file in `lib/tracker/`, `lib/code-host/` or `lib/ci/`
-  exporting `create<Name>(config)` with the methods listed at the top of that folder's `index.mjs`, registered there,
+- **A new integration** (issue tracker, code host, CI, wiki) is a new file in `lib/tracker/`, `lib/code-host/`,
+  `lib/ci/` or `lib/wiki/` exporting `create<Name>(config)` with the methods listed at the top of that folder's `index.mjs`, registered there,
   plus a test against a fake server (see `test/tracker.test.mjs`) that runs that kind's conformance kit in
   `test/contracts/`. The steps, and how to add a new kind: `docs/adding-an-adapter.md`. Only the folder's `index.mjs` imports an adapter, only
   `lib/runtime/container.mjs` creates one, and nothing else may know which vendor is in use.

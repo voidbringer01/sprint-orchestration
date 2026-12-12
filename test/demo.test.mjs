@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildDemo, demoPaths } from '../scripts/demo/build.mjs';
 import '../scripts/demo/mock.mjs';
+import { createWiki } from '../lib/wiki/index.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'hq-demo-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -23,11 +24,17 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, 5);
 });
 
-test('the demo mock answers Bitbucket, Jenkins and Jira without the network', async () => {
+test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the network', async () => {
   const prs = await (await fetch('https://api.bitbucket.org/2.0/repositories/acme/billing-service/pullrequests?q=source.branch.name%3D%22feature%2FDEMO-4094%22')).json();
   assert.deepEqual(prs.values.map(p => p.id), [87]);
   const build = await (await fetch('https://jenkins.example.com/job/billing-service/job/feature%252FDEMO-4094/lastBuild/api/json')).json();
   assert.equal(build.result, 'FAILURE');
   const next = await (await fetch('https://tracker.example.com/rest/agile/1.0/sprint/58/issue')).json();
   assert.equal(next.issues.length, 3);
+  const wiki = createWiki({ url: 'https://wiki.example.com', user: 'dev@example.com', token: 'demo' });
+  const [spec] = await wiki.search('customer export');
+  assert.equal(spec.title, 'Customer data export: specification');
+  assert.match((await wiki.page(spec.id)).markdown, /\| profile\.json \| customer-service \|/);
+  const made = await wiki.createPage({ space: 'ACME', title: 'DEMO-4109 release info', markdown: 'RELEASE INFO' });
+  assert.equal((await wiki.updatePage(made.id, made.version, { title: made.title, markdown: 'again' })).version, 2);
 });

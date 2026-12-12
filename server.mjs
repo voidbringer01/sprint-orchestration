@@ -29,6 +29,7 @@ import { isDone } from './lib/checks.mjs';
 import { createTicketViews } from './lib/services/ticket.mjs';
 import { createPrs, REVIEW_KINDS, readJsonOr } from './lib/services/prs.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
+import { createWikiViews } from './lib/services/wiki.mjs';
 import { createObserver } from './lib/services/observer.mjs';
 import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
@@ -265,7 +266,7 @@ function watchDir(dir, match, kind, ms, onMatch) {
 }
 const watchPlans = () => watchDir(HQ, f => /^(sprint-\d+|ref|templates)[\\/]|^(REPOS|CLAUDE)\.md$/.test(f), 'plans', 500, () => sprintCache.clear());
 if (existsSync(HQ)) watchPlans();
-if (existsSync(join(HQ, '.git'))) ensureIgnored(HQ); // workspaces set up before the event log existed
+if (existsSync(join(HQ, '.git'))) ensureIgnored(HQ); // workspaces set up before one of these folders existed
 watchDir(SESSIONS_ROOT, f => f.endsWith('.jsonl'), 'sessions', 5000);
 // Reading weeks of transcripts at once blocks the server for many seconds; read them in the background instead.
 if (isOn(loadSettings(), 'claude')) warmSessions(Date.now() - 45 * 864e5).then(() => changed('sessions', 0), e => console.warn(`[sessions] background read: ${e.message}`));
@@ -303,7 +304,8 @@ const scheduler = createScheduler({ open: () => listeners.size > 0, jobs: [
     trackerDrift: trackerViews.drift, prList: prs.prList, ticketRepos, withRemotes, changed: () => changed('remote', 0) }),
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
-const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()) });
+const wikiViews = createWikiViews({ hq: HQ, sprints, wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
+const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
 const app = {
   CACHE_MS,
@@ -352,7 +354,7 @@ const app = {
   scanSize: gitRepos.scanSize,
   scans,
   sessionFolders,
-  sessionPresets: (t, repos, build, failures, comments) => sessionPresets(t, repos, build, failures, comments, promptContext()),
+  sessionPresets: (t, repos, build, failures, comments, pages) => sessionPresets(t, repos, build, failures, comments, pages, promptContext()),
   sessionsByKey,
   settingsView,
   setup,
@@ -372,6 +374,7 @@ const app = {
   trackerViews,
   watchStats,
   which,
+  wikiViews,
   withRemotes,
   worktreeFor,
 };
