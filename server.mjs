@@ -339,6 +339,8 @@ const app = {
   linksOf: links.linksOf,
   listeners,
   loadReview: prs.loadReview,
+  mergeInfo: prs.mergeInfo,
+  mergePr: prs.merge,
   num,
   observer,
   openPrComments,

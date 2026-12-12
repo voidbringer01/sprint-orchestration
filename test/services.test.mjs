@@ -183,6 +183,43 @@ test('create PR: the draft from the file and the suggested reviewers; what the d
   await assert.rejects(prs.createPr(ticket, ask), status(409));
 });
 
+test('merge: only what the dialog showed, and never past a check that blocks', async () => {
+  const ok = { text: 'No merge conflicts', state: 'passed', blocking: false }, warns = { text: 'Minimum approvals: needs 2, has 1', state: 'failed', blocking: false };
+  const pr = { version: 'abc main', state: 'OPEN', title: 'x', url: 'u', source: 'feature/DEMO-1', destination: 'main', commit: 'abc', strategies: [{ id: 'squash', label: 'Squash' }], checks: [ok, warns] };
+  const merged = [], news = [];
+  let now = pr, answer = { state: 'MERGED' };
+  const gitHost = { ...host, mergeState: async () => now, mergePr: async (...args) => { if (answer instanceof Error) throw answer; merged.push(args); return answer; } };
+  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError, changed: kind => news.push(kind),
+    scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const status = n => e => e.status === n;
+
+  const info = await prs.mergeInfo('api', 5);
+  assert.deepEqual([info.name, info.version, info.checks, info.builds.length, info.statusError], ['Acme Git', 'abc main', [ok, warns], 1, null]);
+  await assert.rejects(prs.mergeInfo('other', 5), status(400));
+  await assert.rejects(prs.mergeInfo('api', 1.5), status(400));
+
+  const ask = { version: 'abc main', accepted: [warns.text], strategy: 'squash', message: ' m ' };
+  await assert.rejects(prs.merge('api', 5, { ...ask, version: 'old main' }), status(409));
+  await assert.rejects(prs.merge('api', 5, { ...ask, accepted: [] }), status(409), 'a check that was not shown as open');
+  await assert.rejects(prs.merge('api', 5, { ...ask, accepted: undefined }), status(409));
+  await assert.rejects(prs.merge('api', 5, { ...ask, strategy: 'rebase' }), status(400));
+  await assert.rejects(prs.merge('api', 5, { ...ask, strategy: undefined }), status(400));
+  now = { ...pr, checks: [{ ...warns, blocking: true }] };
+  await assert.rejects(prs.merge('api', 5, ask), e => e.status === 409 && /does not allow the merge\. Minimum approvals/.test(e.message));
+  now = { ...pr, state: 'MERGED' };
+  await assert.rejects(prs.merge('api', 5, ask), e => e.status === 409 && /not open any more \(merged\)/.test(e.message));
+  now = pr;
+  answer = Object.assign(new Error('changed'), { status: 409 });
+  await assert.rejects(prs.merge('api', 5, ask), status(409));
+  answer = new Error('Acme Git 400');
+  await assert.rejects(prs.merge('api', 5, ask), status(502));
+  assert.deepEqual([merged, news], [[], []]);
+  answer = { state: 'QUEUED' };
+  assert.deepEqual(await prs.merge('api', 5, ask), { state: 'QUEUED', repo: 'api', id: 5, to: 'main', strategy: 'squash' });
+  assert.deepEqual(merged, [[{ owner: 'acme', name: 'api' }, 5, 'abc main', { strategy: 'squash', message: 'm' }]]);
+  assert.deepEqual(news, ['remote']);
+});
+
 test('polls: pages hear only about changed answers; an error is no change and fails the job only when nothing came through', async () => {
   const last = (state = 'SUCCESS') => ({ state, url: 'https://ci.example.com/3/' });
   const pr = o => ({ repo: 'api', name: 'api-PR5', id: 5, comments: 1, review: null, job: null, jenkins: { last: last() }, ...o });

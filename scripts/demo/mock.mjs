@@ -52,8 +52,17 @@ function bitbucket(url, init) {
     if (q) { const b = /"(.*)"/.exec(q)[1]; return json({ values: all.filter(p => p.source.branch.name === b) }); }
     return json({ values: all.filter(p => p.state === 'OPEN') });
   }
+  const one = /^pullrequests\/(\d+)(\/mergeability\/checks|\/merge)?$/.exec(rest), p = one && all.find(x => x.id === Number(one[1]));
+  if (p && one[2] === '/merge') { Object.assign(p, { state: 'MERGED', merge_commit: { hash: `m${p.id}` } }); return json(p); }
+  if (p && one[2]) {
+    const given = p.participants.filter(x => x.approved).length, red = p.id === 87, enforced = repo !== 'inventory-service';
+    const check = (kind, ok, needs, has) => ({ type: 'standard_merge_check', status: ok ? 'PASSED' : 'FAILED', required: enforced, blocking: enforced && !ok, check: { kind }, requirement: { [kind]: needs }, observed: { count: has } });
+    return json({ values: [{ type: 'pullrequest_state_check', status: 'PASSED', blocking: false, state: p.state }, { type: 'git_mergeability_check', status: 'PASSED', blocking: false, reason: 'clean' },
+      check('minimum_approvals', given >= 2, 2, given), check('minimum_successful_builds', !red, 1, red ? 0 : 1)] });
+  }
+  if (p) return json({ ...p, destination: { ...p.destination, branch: { ...p.destination.branch, merge_strategies: ['merge_commit', 'squash'], default_merge_strategy: 'squash' } } });
   if (/^commit\/[^/]+\/statuses$/.test(rest) || /^pullrequests\/\d+\/statuses$/.test(rest)) {
-    const failed = repo === 'billing-service' && rest.startsWith('pullrequests/87');
+    const failed = repo === 'billing-service';
     return json({ values: [{ state: failed ? 'FAILED' : 'SUCCESSFUL', name: `${repo} CI`, url: `https://jenkins.example.com/job/${repo}/`, updated_on: iso(5 * H) }] });
   }
   if (/diffstat$/.test(rest)) return json({ values: [] });

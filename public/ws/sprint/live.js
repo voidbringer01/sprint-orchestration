@@ -116,6 +116,7 @@ function onClick(e) {
       'review-again': () => d.reviewPrDialog(state.current.review),
       'post-review': () => d.postReviewDialog(state.current.review),
       'pr-create': () => d.createPrDialog(t, Number(a.repo)),
+      'pr-merge': () => d.mergePrDialog(a.repo, Number(a.id)),
       'pr-decide': () => d.decidePrDialog(a.name ? state.prs?.prs.find(p => p.name === a.name) : state.current.review, a.decision),
       'sync-fetch': async () => { act.disabled = true; await fetchNow(); rerender(); },
       'sync-rescan': async () => { act.disabled = true; await rescanNow(); },

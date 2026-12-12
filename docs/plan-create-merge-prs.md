@@ -1,7 +1,6 @@
 # Plan: create and merge pull requests from HQ
 
-Status: steps 1–3 are in the code (2026-12) but not tried on a real repository yet; step 4 (merge) is open. Extends the
-code host port; see [adding-an-adapter.md](adding-an-adapter.md). Each step ends with `npm test` green and is useful without the
+Status: steps 1–4 are in the code (2026-12) but not tried on a real repository yet. Extends the code host port; see [adding-an-adapter.md](adding-an-adapter.md). Each step ends with `npm test` green and is useful without the
 next one.
 
 When it is done you can open a ticket's pull request from its Repos tab, with the description Claude wrote and the
@@ -37,8 +36,8 @@ reviewers filled in, and merge it there once the code host says nothing blocks i
    That needs the `read:user:bitbucket` scope, as "requested from me" does today. Without it, the dialog shows
    Bitbucket's error and you untick yourself.
 4. **Bitbucket Cloud has no version on a PR.** The merge request takes a message, a strategy and "close source branch",
-   nothing to say which state you approved. So `version` is the source commit the dialog showed. `mergePr` reads the PR
-   again and answers 409 when the commit is another one. A push in the moment between that read and the merge
+   nothing to say which state you approved. So `version` is the source commit and the target branch the dialog showed. `mergePr` reads the PR
+   again and answers 409 when either is another one. A push in the moment between that read and the merge
    is not caught, except when Bitbucket notices it itself. The argument stays opaque for the page: GitHub and GitLab
    accept the same commit in the merge request and close that gap.
 5. **`defaultReviewers(repo)`, without `from` and `to`.** Bitbucket Cloud's list has no branch in it. Add the arguments
@@ -66,7 +65,7 @@ export const CODE_HOST_PORT = [..., 'defaultReviewers', 'createPr',   // step 1
 |---|---|
 | `defaultReviewers(repo)` | `[{ uuid, name, nick }]`; null without a token |
 | `createPr({ repo, from, to, title, description, reviewers })` | `{ id, url }`; `reviewers` are uuids |
-| `mergeState(repo, id)` | `{ version, state, title, source, destination, strategies: [{ id, label }], strategy, checks: [{ text, state, blocking }] }`; `state` of a check is `passed`, `failed`, `pending` or `unknown`; null without a token |
+| `mergeState(repo, id)` | `{ version, state, title, url, source, destination, commit, strategies: [{ id, label }], strategy, checks: [{ text, state, blocking }] }`; `state` of a check is `passed`, `failed`, `pending` or `unknown`; null without a token |
 | `mergePr(repo, id, version, { strategy, message })` | `{ state: 'MERGED' }` or `{ state: 'QUEUED' }`; another `version` is a 409 |
 
 `openPrs` gets `nick` on the author and reviewers. Without a token the two writes reject, as `decidePr` does.
@@ -132,16 +131,17 @@ Requests (Bitbucket Cloud):
 - Tests: `test/codeowners.test.mjs` (last rule wins, folders, `*` and `**`, comments, groups), and one service test with
   a real temp repo.
 
-### Step 4: merge (M, after 1)
+### Step 4: merge (M, after 1) ✅
 
 - `mergeState` and `mergePr` in the port, the adapter and the kit. The kit checks that another `version` rejects with
   409; the Bitbucket test also checks that no merge request was sent then.
 - Check texts are made in the adapter from `check.kind`, `requirement` and `observed` ("2 approvals needed, 1 given"). An
   unknown kind shows its name.
-- `lib/services/prs.mjs`: `mergeInfo(repo, id)` and `merge(repo, id, b)`; a check that blocks is a 409 on the server too.
+- `lib/services/prs.mjs`: `mergeInfo(repo, id)` and `merge(repo, id, b)`; a check that blocks is a 409 on the server too,
+  and so is a check that is open now but was not in the dialog.
   Routes `GET` and `POST /api/prs/merge`, scope `sprint`, with `audit`: `Merged orders-service #219 into develop (squash)`.
 - The dialog: title, source → target, the checks, approvals and builds, the strategy (the branch's default first), and
-  the commit message for strategies that make one. The checks could not be read → it says so, with
+  an optional commit message. The checks could not be read → it says so, with
   the button disabled (the kit's dialog always has one).
 - The button: Repos tab for the ticket's open PR, and the Pull requests page only for your own PRs (`mine`).
 - Demo and tests as in step 2: blocked, not enforced, new commits, queued.
@@ -157,14 +157,14 @@ README (ticket page, the Bitbucket line, "Nothing leaves without you") changes i
 The docs do not settle these; try them on a scratch repo before the step is called done:
 
 - Step 1: that default reviewers are really not added, and what Bitbucket does with a second PR for the same branches.
-- Step 4: that the `fields` request returns the strategies, and what the merge checks look like on a plan where they are
+- Step 4: that the `fields` request returns the strategies, that the merge request accepts its `type`, and what the merge checks look like on a plan where they are
   only a warning.
 
 ## Risks
 
 - **The wrong thing gets merged.** This is the riskiest write in HQ. Guards: the checks, the commit comparison, the
   dialog, and the code host's own rules, which HQ never bypasses. What stays is the short gap in decision 4.
-- **A timeout is not a "no".** After 15 seconds without an answer HQ does not know if the PR was created or merged. The
+- **A timeout is not a "no".** After 15 seconds (60 for a merge) without an answer HQ does not know if the PR was created or merged. The
   message says so instead of "failed", and the next look at the PR shows which it was.
 - **64 KB request limit.** `readJson` refuses larger bodies. A description that long is a mistake; the dialog shows the
   error.

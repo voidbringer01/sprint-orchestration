@@ -293,6 +293,36 @@ export async function createPrDialog(t, idx) {
   form.querySelector('#pr-write')?.addEventListener('click', () => { form.querySelector('[value=cancel]').click(); sessionDialog(t, 'pr'); });
 }
 
+const CHECK_CHIP = { passed: ['ok', 'ok', 'check'], failed: ['failed', 'attn', 'warn'], pending: ['not done yet', 'attn', 'history'], unknown: ['not known', 'attn', 'help'] };
+
+export async function mergePrDialog(repo, id) {
+  let p;
+  try { p = await get(`/api/prs/merge?repo=${encodeURIComponent(repo)}&id=${id}`); } catch (e) { return fail(e); }
+  const blocked = p.checks.some(c => c.blocking), open = p.checks.filter(c => c.state !== 'passed').map(c => c.text);
+  const n = state => p.builds.filter(b => b.state === state).length;
+  const builds = [n('FAILED') + n('STOPPED') && chip(`${n('FAILED') + n('STOPPED')} failed`, 'danger', 'warn'), n('INPROGRESS') && chip(`${n('INPROGRESS')} running`, 'attn', 'history'),
+    n('SUCCESSFUL') && chip(`${n('SUCCESSFUL')} passed`, 'ok', 'check')].filter(Boolean).join('') || (p.statusError ? '' : chip('none'));
+  const form = dialog({
+    title: `Merge · ${repo} #${id}`, confirm: open.length && !blocked ? 'Merge anyway' : 'Merge', danger: open.length > 0,
+    body: `<p>${ext(p.url, `<b>${esc(p.title)}</b>`)}<br><span class="muted mono">${esc(p.source)} → ${esc(p.destination)}</span></p>
+      ${blocked ? `<p class="hint attn-text" role="alert">${esc(p.name)} does not allow this merge yet: see the checks marked “blocks”.</p>`
+        : open.length ? `<p class="hint attn-text" role="alert">Not every check has passed. ${esc(p.name)} only warns about it and would merge.</p>` : ''}
+      <ul class="flist">${p.checks.map(c => { const [word, tone, ic] = CHECK_CHIP[c.state]; return `<li>${chip(c.blocking ? `blocks · ${word}` : word, c.blocking ? 'danger' : tone, ic)} ${esc(c.text)}</li>`; }).join('')}</ul>
+      <p class="chips">Approved by: ${p.approvals.map(a => chip(a, 'ok', 'check')).join('') || chip('nobody')}${p.changesRequested.map(a => chip(`${a} requested changes`, 'danger', 'warn')).join('')}</p>
+      <p class="chips">Builds: ${builds}</p>
+      ${p.statusError ? `<p class="hint attn-text">Could not read all approvals and builds: ${esc(p.statusError)}</p>` : ''}
+      ${p.strategies.length ? fld('Strategy', `<select name="strategy">${p.strategies.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('')}</select>`)
+        : hint(`${esc(p.name)} did not say which strategies ${esc(p.destination)} allows, so it uses its default.`)}
+      ${fld(`Commit message <span class="muted">(empty: ${esc(p.name)} writes one; not used when the strategy makes no commit)</span>`, '<textarea name="message" rows="3" maxlength="20000"></textarea>')}
+      ${hint(`Merges into <code>${esc(p.destination)}</code> as you. HQ cannot undo it. The branch stays on ${esc(p.name)}. Needs the <code>write:pullrequest:bitbucket</code> scope on the token.`)}`,
+    run: async f => {
+      const r = await post('/api/prs/merge', { repo, id, version: p.version, accepted: open, strategy: f.get('strategy') ?? '', message: f.get('message') });
+      return r.state === 'QUEUED' ? `${p.name} accepted the merge of ${repo} #${id} and does it later` : `Merged ${repo} #${id} into ${r.to}`;
+    },
+  });
+  form.querySelector('[type=submit]').disabled = blocked;
+}
+
 const PR_DECISION = {
   approve: ['Approve', 'Approves the pull request'],
   'request-changes': ['Request changes', 'Marks the pull request <b>changes requested</b>'],

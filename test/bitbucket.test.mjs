@@ -5,7 +5,7 @@ import http from 'node:http';
 import { bitbucketRepo, branchLinks, createBitbucket } from '../lib/code-host/bitbucket.mjs';
 import { codeHostContract } from './contracts/code-host.contract.mjs';
 
-let server, api, calls = [], down = null, openComments = 2, refuse = null;
+let server, api, calls = [], down = null, openComments = 2, refuse = null, checksDown = false, source = 'abc123', mergeAnswer = 200;
 before(async () => {
   server = http.createServer(async (req, res) => {
     let body = '';
@@ -18,6 +18,16 @@ before(async () => {
     if (req.method === 'POST' && req.url === '/repositories/acme/open/pullrequests' && refuse) return refuse(req, json);
     if (req.method === 'POST' && /^\/repositories\/acme\/(open|billing)\/pullrequests$/.test(req.url))
       return json({ id: 43, links: { html: { href: 'https://bitbucket.org/acme/x/pull-requests/43' } } }, 201);
+    if (req.url.startsWith('/repositories/acme/billing/pullrequests/42?fields=')) return json({ id: 42, title: 'x', state: 'OPEN', links: { html: { href: 'https://bitbucket.org/acme/billing/pull-requests/42' } },
+      source: { branch: { name: 'feature/DEMO-1' }, commit: { hash: source } }, destination: { branch: { name: 'develop', merge_strategies: ['merge_commit', 'squash', 'new_kind'], default_merge_strategy: 'squash' } } });
+    if (req.url === '/repositories/acme/billing/pullrequests/42/mergeability/checks') return checksDown ? json({}, 500) : json({ values: [
+      { type: 'pullrequest_state_check', status: 'PASSED', blocking: false, state: 'OPEN' },
+      { type: 'git_mergeability_check', status: 'FAILED', blocking: true, reason: 'conflicts' },
+      { type: 'standard_merge_check', status: 'FAILED', blocking: false, check: { kind: 'minimum_approvals' }, requirement: { minimum_approvals: 2 }, observed: { approval_count: 1 } },
+      { type: 'standard_merge_check', status: 'UNKNOWN', blocking: false, check: { kind: 'some_new_rule' }, requirement: {}, observed: {} },
+      { type: 'custom_on_merge_check', status: 'PENDING', blocking: false, check: { name: 'Licence scan' }, message: 'runs on merge' },
+      { type: 'custom_pre_merge_check', status: 'SKIPPED', blocking: false, check: { name: 'Not for this branch' } }] });
+    if (req.method === 'POST' && req.url === '/repositories/acme/billing/pullrequests/42/merge') return json({}, mergeAnswer);
     if (req.url === '/repositories/acme/billing/effective-default-reviewers?pagelen=100') return json({
       values: [{ reviewer_type: 'project', user: { display_name: 'Ana', uuid: '{a}', nickname: 'ana' } }],
       next: `http://${req.headers.host}/repositories/acme/billing/effective-default-reviewers?pagelen=100&page=2` });
@@ -183,6 +193,37 @@ test('createPr: says why Bitbucket refused, and that a lost answer may mean the 
   const n = calls.length;
   await bb.openPrs(repo);
   assert.equal(calls.length, n + 1, 'the PR may exist: the list is asked again');
+});
+
+test('mergeState: the branch default first, checks in words; checks that cannot be read block', async t => {
+  t.after(() => { checksDown = false; });
+  const bb = client({ token: 'tok' }), repo = { owner: 'acme', name: 'billing' };
+  const m = await bb.mergeState(repo, 42);
+  assert.deepEqual([m.version, m.source, m.destination, m.commit], ['abc123 develop', 'feature/DEMO-1', 'develop', 'abc123']);
+  assert.deepEqual(m.strategies, [{ id: 'squash', label: 'Squash' }, { id: 'merge_commit', label: 'Merge commit' }, { id: 'new_kind', label: 'new_kind' }]);
+  assert.deepEqual(m.checks.map(c => [c.text, c.state, c.blocking]), [['The pull request is open', 'passed', false], ['Merge conflicts with the target branch', 'failed', true],
+    ['Minimum approvals: needs 2, has 1', 'failed', false], ['Some new rule', 'unknown', false], ['Licence scan: runs on merge', 'pending', false]]);
+  checksDown = true;
+  assert.deepEqual((await bb.mergeState(repo, 42)).checks, [{ text: 'Could not read the merge checks: Bitbucket 500', state: 'unknown', blocking: true }]);
+});
+
+test('mergePr: only the version that was looked at; keeps the branch; a late merge is queued', async t => {
+  t.after(() => { source = 'abc123'; mergeAnswer = 200; });
+  const bb = client({ token: 'tok' }), repo = { owner: 'acme', name: 'billing' }, posts = () => calls.filter(c => c.method === 'POST' && c.url.endsWith('/merge'));
+  const { version } = await bb.mergeState(repo, 42), before = posts().length;
+  source = 'def456';
+  await assert.rejects(bb.mergePr(repo, 42, version, { strategy: 'squash' }), e => e.status === 409 && /changed since you looked/.test(e.message));
+  await assert.rejects(bb.mergePr(repo, 42, 'def456 main', {}), e => e.status === 409, 'another target');
+  assert.equal(posts().length, before, 'no merge is sent for another version');
+  assert.deepEqual(await bb.mergePr(repo, 42, 'def456 develop', { strategy: 'squash', message: 'DEMO-1 x' }), { state: 'MERGED' });
+  assert.deepEqual(posts().at(-1).body, { type: 'pullrequest_merge_parameters', close_source_branch: false, merge_strategy: 'squash', message: 'DEMO-1 x' });
+  mergeAnswer = 202;
+  assert.deepEqual(await bb.mergePr(repo, 42, 'def456 develop', {}), { state: 'QUEUED' });
+  assert.deepEqual(posts().at(-1).body, { type: 'pullrequest_merge_parameters', close_source_branch: false });
+  mergeAnswer = 555;
+  await assert.rejects(bb.mergePr(repo, 42, 'def456 develop', {}), /may or may not have made the change/);
+  mergeAnswer = 409;
+  await assert.rejects(bb.mergePr(repo, 42, 'def456 develop', {}), /Bitbucket 409: a branch changed meanwhile/);
 });
 
 codeHostContract('Bitbucket', {

@@ -290,6 +290,9 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.equal((await post('/api/prs/decide', { repo: 'repo-a', id: 1, decision: 'merge' })).status, 400);
   assert.equal((await post('/api/prs/decide', { repo: '..\evil', id: 1, decision: 'approve' })).status, 400);
   assert.deepEqual(await (await fetch(`${BASE}/api/prs/create?sprint=57&key=4109&repo=0`)).json(), { configured: false, name: 'Bitbucket' });
+  assert.equal((await fetch(`${BASE}/api/prs/merge?sprint=57&repo=repo-a&id=1`)).status, 409);
+  assert.equal((await post('/api/prs/merge', { repo: 'repo-a', id: 1, version: 'x' })).status, 409);
+  assert.equal((await post('/api/prs/merge', { repo: 'repo-a', id: 'x' })).status, 400);
   assert.equal((await post('/api/prs/create', { key: '4109', repo: 0, from: 'x', to: 'develop', title: 'x' })).status, 409);
 });
 
