@@ -49,6 +49,12 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
     for (const b of s.builds) assert.ok(['branch', 'pr', 'merge'].includes(b.on) && b.state in BUILD_RANK && typeof b.url === 'string' && isoOrNull(b.at));
     assert.deepEqual(s.builds.map(b => BUILD_RANK[b.state]), s.builds.map(b => BUILD_RANK[b.state]).sort(), 'worst build first');
 
+    const asked = host.stats.requests;
+    await host.branchStatus(ref, branch, sha);
+    assert.equal(host.stats.requests, asked, 'asked again at once: from the cache');
+    assert.deepEqual(await host.branchStatus(ref, branch, sha, { fresh: true }), s);
+    assert.ok(host.stats.requests > asked, 'fresh: asks the service');
+
     const id = s.prs[0].id;
     for (const c of await host.prComments(ref, id)) {
       assert.ok(typeof c.author === 'string' && c.text && typeof c.reply === 'boolean');
@@ -60,6 +66,9 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
       assert.ok(Number.isInteger(p.id) && typeof p.author.name === 'string' && isoOrNull(p.updated));
       assert.ok(p.reviewers.every(r => typeof r.name === 'string' && 'uuid' in r && 'state' in r));
     }
+    const beforeOpen = host.stats.requests;
+    assert.deepEqual(await host.openPrs(ref, { fresh: true }), open);
+    assert.ok(host.stats.requests > beforeOpen, 'fresh: asks the service');
     const activity = await host.prActivity(ref, id);
     assert.ok(activity.length && activity.every(a => ACTIVITY.includes(a.what) && isoOrNull(a.at)));
     assert.deepEqual(activity.map(a => a.at), activity.map(a => a.at).sort(), 'oldest first');

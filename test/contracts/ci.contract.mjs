@@ -36,6 +36,11 @@ export function ciContract(name, { create, auth, repo, branch }) {
     const job = ci.branchJob(repo, branch);
     const last = await ci.lastBuild(job);
     assert.ok(build(last) && ci.isFailed(last.state), 'the fake must have a failed last build');
+    const asked = ci.stats.requests;
+    await ci.lastBuild(job);
+    assert.equal(ci.stats.requests, asked, 'asked again at once: from the cache');
+    assert.deepEqual(await ci.lastBuild(job, { fresh: true }), last);
+    assert.ok(ci.stats.requests > asked, 'fresh: asks the service');
     const history = await ci.jobBuilds(job);
     assert.ok(history.length && history.every(build));
     const why = await ci.buildFailure(last.url);

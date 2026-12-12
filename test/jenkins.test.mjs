@@ -5,7 +5,7 @@ import http from 'node:http';
 import { createJenkins } from '../lib/ci/jenkins.mjs';
 import { ciContract } from './contracts/ci.contract.mjs';
 
-let server, url, calls = [];
+let server, url, calls = [], down = null, number = 7;
 const REPO_JOBS = {
   api: { ci: 'job/api/job/ci', artifact: 'job/api/job/release', artifactParams: 'BRANCH={branch}, BUMP=patch', deploy: '/job/api/job/deploy/' },
   web: { ci: 'job/web/job/ci', ciBuildsArtifact: true },
@@ -17,8 +17,9 @@ before(async () => {
   server = http.createServer((req, res) => {
     calls.push({ method: req.method, url: req.url, auth: req.headers.authorization });
     const json = body => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (down) return down(res);
     if (req.url.startsWith('/job/api/job/ci/job/feature%252FPROJ-1/lastBuild/api/json'))
-      return json({ number: 7, result: 'FAILURE', building: false, timestamp: Date.parse('2026-11-30T12:00:00Z'), url: 'x/7/' });
+      return json({ number, result: 'FAILURE', building: false, timestamp: Date.parse('2026-11-30T12:00:00Z'), url: 'x/7/' });
     if (req.url.startsWith('/job/api/job/ci/job/feature%252FPROJ-1/api/json?tree=builds')) return json({ builds: [
       { number: 7, result: 'FAILURE', building: false, timestamp: Date.parse('2026-11-30T12:00:00Z'), url: 'x/7/' },
       { number: 8, result: null, building: true, timestamp: Date.parse('2026-11-30T13:00:00Z'), url: 'x/8/' }] });
@@ -59,6 +60,22 @@ test('lastBuild: null without credentials; failed, running, no build, refused', 
   assert.deepEqual(await lastBuild(job(9)), { none: true });
   assert.match((await lastBuild(job(3))).error, /Jenkins 403 — check JENKINS_USER/);
   assert.equal(stats.lastError, 'HTTP 403');
+});
+
+test('lastBuild fresh: the new answer now and for the next page; while Jenkins fails pages keep the last good one', async t => {
+  t.after(() => { down = null; number = 7; });
+  const jenkins = client({ user: 'me', token: 'tok' }), job = jenkins.branchJob('api', 'feature/PROJ-1');
+  const last = async opts => { const b = await jenkins.lastBuild(job, opts); return b.error ?? b.number; };
+  assert.equal(await last(), 7);
+  number = 9;
+  assert.equal(await last(), 7, 'cached');
+  assert.equal(await last({ fresh: true }), 9);
+  assert.equal(await last(), 9);
+  for (const [fail, error] of [[res => res.writeHead(500).end(), /Jenkins 500/], [res => res.destroy(), /Jenkins unreachable/]]) {
+    down = fail;
+    assert.match(String(await last({ fresh: true })), error);
+    assert.equal(await last(), 9);
+  }
 });
 
 test('runJob: parameters with {branch}, plain build without them, CI builds the artifact, crumb retry, errors', async () => {

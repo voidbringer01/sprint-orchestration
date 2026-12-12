@@ -35,6 +35,11 @@ export function trackerContract(name, { create, auth, project, key, missing }) {
     const active = await tr.activeSprint(project);
     assert.ok(active.sprint && typeof active.sprint.name === 'string' && day(active.sprint.start) && day(active.sprint.end));
     assert.ok(active.issues.length && active.issues.every(issue));
+    const asked = tr.stats.requests;
+    await tr.activeSprint(project);
+    assert.equal(tr.stats.requests, asked, 'asked again at once: from the cache');
+    assert.deepEqual(await tr.activeSprint(project, { fresh: true }), active);
+    assert.ok(tr.stats.requests > asked, 'fresh: asks the service');
     assert.ok(issue(await tr.issue(key)));
     await assert.rejects(tr.issue(missing), e => Number.isInteger(e.status));
     const choices = await tr.statusChoices(key);

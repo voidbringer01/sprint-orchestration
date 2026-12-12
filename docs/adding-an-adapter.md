@@ -26,6 +26,11 @@ Example: GitLab as a code host.
    - Errors carry `status`: 409 for "not set up / token rejected", 502 for "the service failed". The message never
      contains the token, a header or a response body.
    - Keep a small cache with a TTL and a `clearCache()`, like the other adapters, and count requests in `stats`.
+   - `{ fresh: true }` as the last argument (`branchStatus` and `openPrs` here; `lastBuild` for CI, `activeSprint` for a
+     tracker) skips the cache, waits for the new answer and caches it for the pages. A failed fresh request is reported
+     to the caller; for a code host and CI the pages keep the last good answer.
+   - When only some builds of a branch could be read, `branchStatus` adds `buildsError` (the message), so the event log
+     does not take the missing ones for a change.
 2. **Register it.** Add `gitlab: { label: 'GitLab', create: createGitLab }` to `CODE_HOSTS` in `lib/code-host/index.mjs`.
 3. **Test it.** `test/gitlab.test.mjs` starts a fake server with `node:http` (see `test/bitbucket.test.mjs`), tests what is
    special about the vendor, and runs the kit: `codeHostContract('GitLab', { create, auth, … })`.

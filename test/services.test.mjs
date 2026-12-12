@@ -6,6 +6,7 @@ import { createTrackerViews } from '../lib/services/tracker.mjs';
 import { sessionPresets } from '../lib/prompts.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
 import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
+import { createPrs } from '../lib/services/prs.mjs';
 import { createLinks } from '../lib/services/links.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,6 +72,35 @@ test('tracker views: not set up comes before input errors; only offered transiti
   await assert.rejects(views.transition({ key: 'DEMO-1' }, '9'), e => e.status === 400);
   assert.deepEqual(await views.transition({ key: 'DEMO-1' }, '7'), { ok: true, status: 'Done' });
   assert.deepEqual(done, [['DEMO-1', 'hi'], ['DEMO-1', '7']]);
+});
+
+test('fresh reaches the ports from every service that polls', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-fresh-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const asked = [];
+  const note = (name, answer) => async (...args) => { asked.push([name, args.at(-1)?.fresh ?? false]); return answer; };
+  const gitHost = { ...host, branchStatus: note('branchStatus', { prs: [], builds: [] }), me: async () => null,
+    openPrs: note('openPrs', [{ id: 5, source: 'feature/DEMO-1', author: { name: 'Ana', uuid: '{a}' }, reviewers: [] }]) };
+  const build = { ...ci, lastBuild: note('lastBuild', { none: true }) };
+  const remote = createRemote({ codeHost: () => gitHost, ci: () => build, httpError });
+  const tracker = { activeSprint: note('activeSprint', { sprint: null, issues: [] }), browseUrl: () => '' };
+  const views = createTrackerViews({ tracker: () => tracker, trackerName: () => 'Acme Issues', trackerConfigured: () => true, httpError });
+  const sprint = { tickets: [{ key: 'DEMO-1', status: 'in progress' }] };
+  const obs = createObserver({ events: { append: async () => {} }, dir, sprints: () => [57], loadSprint: () => sprint, sessionsByKey: () => new Map(),
+    ticketRepos: async () => [repo('feature/DEMO-1')], withRemotes: remote.withRemotes, ciState: remote.ciState, trackerDrift: views.drift, fetchJob: () => null });
+  const clone = { path: 'C:\\code\\api' };
+  const prs = createPrs({ hq: dir, root: () => dir, gitWorkspace: () => '', codeHost: () => gitHost, ci: () => build, which: async () => null, httpError,
+    scans: async () => ({ known: [clone], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  for (const fresh of [true, false]) {
+    asked.length = 0;
+    await obs.run({ remote: true, fresh });
+    await prs.prList(sprint, { fresh });
+    assert.deepEqual(asked, [['branchStatus', fresh], ['lastBuild', fresh], ['activeSprint', fresh], ['openPrs', fresh], ['lastBuild', fresh]]);
+  }
+  asked.length = 0;
+  await obs.run();
+  await Promise.all([obs.run({ remote: true }), obs.run({ remote: true, fresh: true })]);
+  assert.deepEqual(asked.map(a => a[1]), [true, true, true], 'looks that wait together become one fresh look');
 });
 
 test('prompts name the adapters in use, never a vendor of their own', () => {
@@ -146,6 +176,11 @@ test('observer: a failed code host or CI request is not a change; the one that s
   assert.deepEqual(await look(hostDown, build('SUCCESS')), ['ci.passed'], 'CI is still watched while the code host is down');
   assert.deepEqual(await look(pr(2), ciDown), ['pr.commented'], 'PRs are still watched while CI is down');
   assert.deepEqual(await look(pr(2), build('FAILURE')), ['ci.failed']);
+
+  await look(pr(2));
+  assert.deepEqual(await look({ ...pr(2), builds: [{ state: 'FAILED', url: 'x' }] }), ['ci.failed']);
+  assert.deepEqual(await look({ ...pr(2), buildsError: 'Acme Git 503' }), [], 'some builds could not be read: not a result');
+  assert.deepEqual(await look({ ...pr(2), builds: [{ state: 'FAILED', url: 'x' }] }), []);
 });
 
 test('timeline: logged events join the rows, a logged local build replaces the session summary of it', async t => {

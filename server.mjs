@@ -175,7 +175,7 @@ function fetchEvery(s = loadSettings()) {
 }
 let lastAutoFetch = Date.now();
 setInterval(() => {
-  if (Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true });
+  if (Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
   const minutes = fetchEvery();
   if (!minutes || Date.now() - lastAutoFetch < minutes * 60_000) return;
   lastAutoFetch = Date.now();

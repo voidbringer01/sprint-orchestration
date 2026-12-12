@@ -5,15 +5,16 @@ import http from 'node:http';
 import { bitbucketRepo, branchLinks, createBitbucket } from '../lib/code-host/bitbucket.mjs';
 import { codeHostContract } from './contracts/code-host.contract.mjs';
 
-let server, api, calls = [];
+let server, api, calls = [], down = null, openComments = 2;
 before(async () => {
   server = http.createServer((req, res) => {
     calls.push({ url: req.url, auth: req.headers.authorization, method: req.method });
     const json = (body, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (down?.test(req.url)) return json({}, 503);
     if (req.method === 'POST' && req.url === '/repositories/acme/open/pullrequests/7/approve') return json({ approved: true });
     if (req.method === 'POST' && req.url === '/repositories/acme/open/pullrequests/7/decline') return json({ error: { message: 'Already merged' } }, 400);
     if (req.url.startsWith('/repositories/acme/open/pullrequests?')) return json({ values: [
-      { id: 7, title: 'Fix', links: { html: { href: 'u7' } }, author: { display_name: 'Ana', uuid: '{a}' }, comment_count: 2,
+      { id: 7, title: 'Fix', links: { html: { href: 'u7' } }, author: { display_name: 'Ana', uuid: '{a}' }, comment_count: openComments,
         source: { branch: { name: 'feature/DEMO-9' }, commit: { hash: 'abc123def456' } }, destination: { branch: { name: 'develop' } },
         created_on: '2026-11-30T09:00:00Z', updated_on: '2026-11-30T10:00:00Z',
         reviewers: [{ display_name: 'Me', uuid: '{me}' }, { display_name: 'Ben', uuid: '{b}' }],
@@ -100,6 +101,29 @@ test('openPrs: reviewers with their state; prActivity: oldest first, in words', 
     reviewers: [{ name: 'Me', uuid: '{me}', state: null }, { name: 'Ben', uuid: '{b}', state: 'approved' }] });
   assert.deepEqual((await bb.prActivity({ owner: 'acme', name: 'open' }, 7)).map(a => [a.what, a.who, a.text]), [
     ['updated', 'Ana', undefined], ['commented', 'Ben', 'why this?'], ['approved', 'Ben', undefined], ['merged', 'Ana', undefined]]);
+});
+
+test('fresh: the new answer now and for the next page; a failed one is reported and pages keep the last good answer', async t => {
+  t.after(() => { down = null; openComments = 2; });
+  const bb = client({ token: 'tok' }), ref = { owner: 'acme', name: 'open' };
+  const comments = async opts => (await bb.openPrs(ref, opts))[0].comments;
+  assert.equal(await comments(), 2);
+  openComments = 3;
+  assert.equal(await comments(), 2, 'cached');
+  assert.equal(await comments({ fresh: true }), 3);
+  assert.equal(await comments(), 3);
+  down = /./;
+  await assert.rejects(comments({ fresh: true }), /Bitbucket 503/);
+  assert.equal(await comments(), 3);
+});
+
+test('branchStatus: PR builds that could not be read are reported, not shown as no builds', async t => {
+  t.after(() => { down = null; });
+  const bb = client({ token: 'tok' }), ask = () => bb.branchStatus({ owner: 'acme', name: 'billing' }, 'feature/DEMO-1', 'abc123', { fresh: true });
+  assert.equal((await ask()).buildsError, undefined);
+  down = /pullrequests\/42\/statuses/;
+  const s = await ask();
+  assert.deepEqual([s.prs.length, s.builds.length, s.buildsError], [1, 2, 'Bitbucket 503']);
 });
 
 test('decidePr: posts the decision, asks for the repo PRs again afterwards, and reports what Bitbucket refused', async () => {
