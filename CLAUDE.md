@@ -24,7 +24,7 @@ npm test           # node --test, ~2 minutes; must stay green
 server.mjs                 sprint loading, watchers, Claude launching, settings; composes the services into `app`; router
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
-  routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, settings, system)
+  routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE

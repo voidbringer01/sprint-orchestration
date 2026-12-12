@@ -337,6 +337,9 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
     assert.equal((await post('/api/today/waiting', { id, ...undo })).status, 200);
     assert.equal(await shown(), true);
   }
+  assert.equal((await post('/api/today/waiting', { id, title: 'Some item', done: true, since })).status, 200);
+  assert.equal((await (await fetch(BASE + '/api/today')).json()).recent[0].text, 'Dismissed on Today: Some item');
+  assert.equal((await post('/api/today/waiting', { id, done: null })).status, 200);
   for (const bad of [{ done: true }, { id, snoozeMinutes: -1 }, { id, done: true, since: 'soon' }])
     assert.equal((await post('/api/today/waiting', bad)).status, 400);
 

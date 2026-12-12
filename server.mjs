@@ -373,6 +373,7 @@ const app = {
   trackerName,
   trackerSprints: trackerViews.sprints,
   trackerViews,
+  updateInbox: patch => updateInbox(HQ, patch),
   watchStats,
   which,
   wikiViews,
@@ -432,25 +433,6 @@ http.createServer(async (req, res) => {
   try {
     if (req.method === 'POST') {
       if (!sameOrigin(req)) { json(403, { error: 'Cross-site request refused.' }); return; }
-      if (url.pathname === '/api/today/waiting') {
-        const b = await readJson(req);
-        const id = String(b.id ?? '').trim();
-        if (!id) throw httpError(400, 'Need a waiting item id.');
-        const patch = { id };
-        if ('done' in b) patch.done = b.done == null ? null : !!b.done;
-        if (b.since != null) {
-          if (Number.isNaN(Date.parse(b.since))) throw httpError(400, 'since is not a date.');
-          patch.since = String(b.since);
-        }
-        if ('snoozeMinutes' in b) {
-          const minutes = Number(b.snoozeMinutes);
-          if (!Number.isFinite(minutes) || minutes < 0 || minutes > 60 * 24 * 30) throw httpError(400, 'snoozeMinutes must be between 0 and 43200.');
-          patch.snoozeUntil = minutes ? new Date(Date.now() + minutes * 60_000).toISOString() : null;
-        }
-        updateInbox(HQ, patch);
-        json(200, { ok: true });
-        return;
-      }
       const ws = await dispatchWorkspace(req, res, url.pathname, workspaceCtx(req, res));
       if (ws === false) { json(404, { error: 'Not found.' }); return; }
       if (ws) return;

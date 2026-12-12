@@ -73,6 +73,7 @@ test('today: blockers first, and done or snoozed items are hidden from the inbox
       ] }) },
     }, { root: dir }, 200);
     assert.deepEqual(d.waiting.map(w => w.id), ['old-blocker', 'later-blocker', 'old-non-blocker']);
+    assert.deepEqual(d.hidden.map(w => w.id), ['snoozed', 'done'], 'still there to restore');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
@@ -92,7 +93,7 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
       ] };
       if (path === '/api/tracker/mentions') {
         assert.ok(params?.since);
-        return { mentions: [{ key: 'DEMO-2', title: 'Please answer', by: 'Alex', url: 'https://example.com/t/DEMO-2', at: '2026-12-05T13:00:00Z' }] };
+        return { mentions: [{ id: '31', key: 'DEMO-2', title: 'Please answer', by: 'Alex', url: 'https://example.com/t/DEMO-2', at: '2026-12-05T13:00:00Z' }] };
       }
       return null;
     },
