@@ -1,16 +1,19 @@
 import { esc, chip, button, card, unavailable, ago, empty, pollLine } from '../../ui/kit.js';
 
-const KIND_TONE = { waiting: 'amber', approval: 'amber', question: 'olive', review: 'blue', failed: 'red', task: '' };
+const KIND_TONE = { session: 'amber', question: 'olive', review: 'blue', mention: 'blue', build: 'red', task: '' };
 const CARDS = [['notes', 'Tasks'], ['sprint', 'Sprint']];
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
-function waitingList(items) {
+const itemButton = (label, act, w) => button(label, { act, size: 'sm', attrs: `data-id="${esc(w.id)}" data-title="${esc(w.title)}" data-since="${esc(w.since)}"` });
+
+function waitingList(items, actions = w => itemButton('Snooze', 'wait-snooze', w) + itemButton('Done', 'wait-done', w)) {
   if (!items.length) return empty('Nothing is waiting on you', 'Claude sessions, reviews and questions that need you show up here.');
   return items.map(w => `<div class="k-list-row">
     ${chip(w.label ?? w.kind, KIND_TONE[w.kind] ?? '')}
-    <div class="k-grow"><div class="k-title">${esc(w.title)}</div><div class="k-meta">${esc([w.meta, ago(w.since)].filter(Boolean).join(' · '))}</div></div>
-    ${w.href ? button(w.action ?? 'Open', { href: w.href, size: 'sm' }) : ''}</div>`).join('');
+    <div class="k-grow"><div class="k-title">${esc(w.title)}</div><div class="k-meta">${esc([w.blocksOthers ? 'blocks others' : null, w.meta, ago(w.since)].filter(Boolean).join(' · '))}</div></div>
+    ${w.link ? button(w.action ?? 'Open', { href: w.link, size: 'sm', attrs: /^https?:/.test(w.link) ? 'target="_blank" rel="noopener"' : '' }) : ''}
+    ${actions(w)}</div>`).join('');
 }
 
 function recentList(events = []) {
@@ -37,16 +40,24 @@ const livePage = render => async (el, _params, ctx) => {
   const paint = d => {
     el.innerHTML = render(d);
     el.querySelectorAll('[data-retry]').forEach(a => a.onclick = e => { e.preventDefault(); load(); });
+    const bind = (act, change, said) => el.querySelectorAll(`[data-act="${act}"]`).forEach(b => b.onclick = () => update({ id: b.dataset.id, title: b.dataset.title, ...change(b) }, said));
+    bind('wait-done', b => ({ done: true, since: b.dataset.since || null }), 'Dismissed. Restore it under Waiting on me.');
+    bind('wait-snooze', () => ({ snoozeMinutes: 240 }), 'Snoozed for 4 hours. Restore it under Waiting on me.');
+    bind('wait-restore', () => ({ done: null, snoozeMinutes: 0 }), 'Restored.');
   };
   const load = async () => { const d = await ctx.api('/api/today'); if (!ctx.stale()) paint(d); };
+  const update = async (body, said) => {
+    try { await ctx.api('/api/today/waiting', { body }); ctx.toast(said); await ctx.refreshToday(); } catch (e) { ctx.toast(e.message, 'error'); }
+  };
+  const off = ctx.on('today', d => { if (ctx.stale()) off(); else paint(d); });
   if (ctx.today) paint(ctx.today);
   await load();
-  const off = ctx.on('today', d => { if (ctx.stale()) off(); else paint(d); });
 };
 
 const waitingPage = livePage(d => `<div class="k-page">
-  <div class="k-page-head"><div><h1>Waiting on you</h1><p>${d.waiting.length || 'Nothing'} · oldest first · from every workspace</p></div></div>
-  ${card({ title: 'Waiting on you', flush: true, body: waitingList(d.waiting) })}</div>`);
+  <div class="k-page-head"><div><h1>Waiting on you</h1><p>${d.waiting.length || 'Nothing'} · blockers first, then oldest · from every workspace</p></div></div>
+  ${card({ title: 'Waiting on you', flush: true, body: waitingList(d.waiting) })}
+  ${d.hidden?.length ? card({ title: 'Done or snoozed', meta: 'Hidden from Today', flush: true, body: waitingList(d.hidden, w => itemButton('Restore', 'wait-restore', w)) }) : ''}</div>`);
 
 const home = livePage(d => {
   const n = d.waiting.length;
@@ -57,7 +68,7 @@ const home = livePage(d => {
       <div><h1>${greeting()}</h1><p>${n ? `${n} thing${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for you` : 'Nothing waits for you'} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       <div class="k-row">${button('Standup report', { href: '#/sprint/standup' })}${button('Claude sessions', { href: '#/sprint/sessions', tone: 'primary' })}</div>
     </div>
-    ${card({ title: 'Waiting on you', meta: 'Oldest first · from every workspace', flush: true, body: waitingList(d.waiting) })}
+    ${card({ title: 'Waiting on you', meta: 'Blockers first · then oldest · from every workspace', flush: true, body: waitingList(d.waiting) })}
     ${card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) })}
     <div class="k-grid">${CARDS.map(([id, t]) => workspaceCard(id, t, ws[id])).join('')}</div>
     ${checks ? `<footer class="k-meta">Automatic checks: ${checks}</footer>` : ''}

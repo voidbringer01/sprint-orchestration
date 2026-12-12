@@ -10,7 +10,8 @@ const issue = i => typeof i.key === 'string' && typeof i.summary === 'string' &&
 
 /**
  * create(auth) builds the adapter against the fake server (no auth = no credentials). The fake has an active sprint of
- * `project` with issues assigned to me, the issue `key` with at least one transition and one comment, and no `missing`.
+ * `project` with issues assigned to me, the issue `key` with at least one transition and one comment,
+ * a comment that mentions me after 2026-01-01 when capabilities.inbox is true, and no `missing`.
  */
 export function trackerContract(name, { create, auth, project, key, missing }) {
   test(`${name}: tracker port without credentials: not configured, no calls`, async () => {
@@ -47,6 +48,10 @@ export function trackerContract(name, { create, auth, project, key, missing }) {
     await tr.transition(key, choices[0].id);
     const comments = await tr.comments(key);
     assert.ok(comments.length && comments.every(c => typeof c.text === 'string' && !Number.isNaN(Date.parse(c.createdAt))));
+    if (tr.capabilities.inbox) {
+      const mentions = await tr.mentions(project, '2026-01-01T00:00:00Z');
+      assert.ok(mentions.length && mentions.every(m => ['id', 'key', 'title', 'text', 'url', 'at'].every(f => typeof m[f] === 'string') && m.at === new Date(m.at).toISOString()));
+    }
     await tr.addComment(key, '**Test results (HQ)**\n- passed');
     assert.equal(typeof (await tr.check()).ok, 'boolean');
     assert.ok(tr.stats.requests > 0);

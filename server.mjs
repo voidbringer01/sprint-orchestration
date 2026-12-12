@@ -14,6 +14,7 @@ import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
 import { isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
+import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { TRACKERS } from './lib/tracker/index.mjs';
@@ -372,6 +373,7 @@ const app = {
   trackerName,
   trackerSprints: trackerViews.sprints,
   trackerViews,
+  updateInbox: patch => updateInbox(HQ, patch),
   watchStats,
   which,
   wikiViews,

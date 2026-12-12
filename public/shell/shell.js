@@ -33,6 +33,7 @@ const ctx = {
   emit(event, data) { for (const fn of listeners.get(event) ?? []) fn(data); },
   get jobs() { return state.today?.jobs ?? []; },
   get today() { return state.today; },
+  async refreshToday() { await pollToday(); ctx.refreshMenu(); },
   async saveSettings(patch) { state.settings = await api('/api/settings', { body: patch }); return state.settings; },
   notify,
   setTitle: text => setTitle(text),
@@ -124,11 +125,15 @@ async function switchProfile(id) {
   location.reload();
 }
 
-let todayTimer = null;
+let todayTimer = null, todaySeq = 0;
 async function pollToday() {
   clearTimeout(todayTimer);
   todayTimer = setTimeout(pollToday, 20_000);
-  try { state.today = await api('/api/today'); } catch { return; }
+  const seq = ++todaySeq;
+  let d;
+  try { d = await api('/api/today'); } catch { return; }
+  if (seq !== todaySeq) return;
+  state.today = d;
   const n = state.today.waiting.length;
   const b = $('#waiting-all');
   b.hidden = !n;

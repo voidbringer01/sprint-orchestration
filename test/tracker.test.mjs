@@ -8,6 +8,7 @@ import { trackerContract } from './contracts/tracker.contract.mjs';
 
 let server, url, calls = [];
 const issue = (key, status, cat, subtask = false) => ({ key, fields: { summary: `S ${key}`, status: { name: status, statusCategory: { key: cat } }, issuetype: { name: subtask ? 'Sub-task' : 'Story', subtask } } });
+const note = (id, body, day) => ({ id: String(id), body, author: { displayName: 'Grace' }, created: `${day}T10:00:00.000+0000` });
 
 before(async () => {
   server = http.createServer(async (req, res) => {
@@ -16,12 +17,18 @@ before(async () => {
     calls.push({ method: req.method, url: req.url, auth: req.headers.authorization, body: body && JSON.parse(body) });
     const json = (b, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(b));
     const u = req.url;
-    if (u === '/rest/api/2/myself') return json({ displayName: 'Ada' });
+    if (u === '/rest/api/2/myself') return json({ displayName: 'Ada', accountId: 'acc-1', name: 'ada' });
     if (u.startsWith('/rest/agile/1.0/board?projectKeyOrId=PROJ')) return json({ values: [{ id: 42 }] });
     if (u.startsWith('/rest/agile/1.0/board?projectKeyOrId=NONE')) return json({ values: [] });
     if (u.startsWith('/rest/agile/1.0/board/42/sprint?state=active,future')) return json({ values: [
       { id: 7, name: 'Sprint 7', state: 'active', startDate: '2026-12-01T09:00:00.000Z', endDate: '2026-12-15T09:00:00.000Z' },
       { id: 8, name: 'Sprint 8', state: 'future' }] });
+    if (u.startsWith('/rest/agile/1.0/board/42/issue?jql=updated')) return json({ issues: [
+      { key: 'PROJ-1', fields: { summary: 'S PROJ-1', comment: { total: 3, comments: [
+        note(1, 'cc [~accountid:acc-1]', '2026-12-01'), note(2, 'Ada, no mention', '2026-12-02'), note(3, '[~accountid:acc-10] someone else', '2026-12-03')] } } },
+      { key: 'PROJ-2', fields: { summary: 'S PROJ-2', comment: { total: 120, comments: [] } } },
+      { key: 'PROJ-3', fields: { summary: 'No comments' } }] });
+    if (u.startsWith('/rest/api/2/issue/PROJ-2/comment?orderBy=-created')) return json({ comments: [note(9, 'ping [~Ada]', '2026-12-04')] });
     if (u.startsWith('/rest/agile/1.0/sprint/7/issue')) return json({ issues: [issue('PROJ-1', 'Done', 'done'), issue('PROJ-2', 'To Do', 'new'), issue('PROJ-3', 'Sub', 'new', true)] });
     if (u.startsWith('/rest/agile/1.0/sprint/8/issue')) return json({ issues: [issue('PROJ-9', 'To Do', 'new')] });
     if (u.startsWith('/rest/api/2/issue/PROJ-1?')) return json(issue('PROJ-1', 'Done', 'done'));
@@ -67,6 +74,17 @@ test('Jira: sprints with my issues, active sprint, issue, transitions, comments,
   assert.deepEqual(calls.at(-1).body, { body: '*Test results (HQ)* · {{x}}' });
   assert.equal(j.browseUrl('PROJ-1'), `${url}/browse/PROJ-1`);
   await assert.rejects(createJira({ url, token: 't' }).sprints('NONE'), /no scrum board for project NONE/);
+});
+
+test('Jira: mentions of me by account id or username, newest first, since a time, from the cache', async () => {
+  const j = createJira({ url, user: 'a@x', token: 't' });
+  const all = await j.mentions('PROJ', '2026-11-30T00:00:00Z');
+  assert.deepEqual(all.map(m => [m.key, m.id]), [['PROJ-2', '9'], ['PROJ-1', '1']]);
+  assert.deepEqual(all[1], { id: '1', key: 'PROJ-1', title: 'S PROJ-1', text: 'cc [~accountid:acc-1]', by: 'Grace', url: `${url}/browse/PROJ-1?focusedCommentId=1`, at: '2026-12-01T10:00:00.000Z' });
+  const asked = j.stats.requests;
+  assert.deepEqual((await j.mentions('PROJ', '2026-11-30T00:00:01Z')).length, 2);
+  assert.equal(j.stats.requests, asked);
+  assert.deepEqual((await j.mentions('PROJ', '2026-12-02T00:00:00Z')).map(m => m.key), ['PROJ-2']);
 });
 
 test('markdownToWiki: headings, lists, code blocks, tables, links', () => {

@@ -317,6 +317,8 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.deepEqual(await (await post('/api/settings/test', { feature: 'wiki' })).json(), { ok: false, text: 'No URL, email or token: enter all three and save first.' });
   const drift = await (await fetch(BASE + '/api/tracker/drift?sprint=57')).json();
   assert.deepEqual([drift.configured, drift.name], [false, 'Jira']);
+  const mentions = await (await fetch(BASE + '/api/tracker/mentions')).json();
+  assert.deepEqual([mentions.configured, mentions.supported, mentions.mentions], [false, false, []]);
   assert.equal((await post('/api/settings/test', { feature: 'jenkins' })).status, 200);
   assert.equal((await post('/api/settings/secret', { name: 'NOPE', value: 'x' })).status, 400);
 
@@ -326,6 +328,20 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.match(today.workspaces.sprint.card.title, /^Sprint 57$/);
   assert.ok(today.workspaces.sprint.card.items.length > 0);
   assert.ok(Array.isArray(today.waiting) && Array.isArray(today.jobs));
+
+  const { id, since } = today.waiting[0];
+  const shown = async () => (await (await fetch(BASE + '/api/today')).json()).waiting.some(w => w.id === id);
+  for (const [hide, undo] of [[{ done: true, since }, { done: null }], [{ snoozeMinutes: 5 }, { snoozeMinutes: 0 }]]) {
+    assert.equal((await post('/api/today/waiting', { id, ...hide })).status, 200);
+    assert.equal(await shown(), false);
+    assert.equal((await post('/api/today/waiting', { id, ...undo })).status, 200);
+    assert.equal(await shown(), true);
+  }
+  assert.equal((await post('/api/today/waiting', { id, title: 'Some item', done: true, since })).status, 200);
+  assert.equal((await (await fetch(BASE + '/api/today')).json()).recent[0].text, 'Dismissed on Today: Some item');
+  assert.equal((await post('/api/today/waiting', { id, done: null })).status, 200);
+  for (const bad of [{ done: true }, { id, snoozeMinutes: -1 }, { id, done: true, since: 'soon' }])
+    assert.equal((await post('/api/today/waiting', bad)).status, 400);
 
   assert.ok((await (await fetch(BASE + '/api/settings/repos')).json()).repos.length > 0);
   assert.equal((await fetch(BASE + '/api/sprint?sprint=57')).status, 200); // the old exact route still answers
