@@ -123,6 +123,31 @@ test('observer: the first look records nothing, later looks record what changed,
   assert.ok(!logged.some(e => e.key === 'DEMO-2'), 'done tickets are not watched');
 });
 
+test('observer: a failed code host or CI request is not a change; the one that still answers is', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-observer-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const logged = [];
+  const pr = comments => ({ prs: [{ id: 5, url: 'https://git.example.com/pr/5', state: 'OPEN', comments, changesRequested: [], approvals: [] }], builds: [{ state: 'SUCCESSFUL', url: 'https://ci.example.com/lint' }] });
+  const build = state => ({ job: 'j', last: { state, url: 'https://ci.example.com/3/' } });
+  const hostDown = { error: 'Acme Git 503' }, ciDown = { job: 'j', last: { error: 'Acme CI unreachable' } };
+  let remote;
+  const obs = createObserver({
+    events: { append: async ev => logged.push(ev.kind) }, dir, sprints: () => [57],
+    loadSprint: () => ({ tickets: [{ key: 'DEMO-1', status: 'in progress' }] }), sessionsByKey: () => new Map(),
+    ticketRepos: async () => [repo('feature/DEMO-1')], withRemotes: async () => [remote], ciState: createRemote({}).ciState,
+    trackerDrift: async () => ({ configured: false }), fetchJob: () => null,
+  });
+  const look = async (status, jenkins) => { logged.length = 0; remote = { status, jenkins }; await obs.run({ remote: true }); return [...logged]; };
+
+  await look(hostDown, ciDown);
+  assert.deepEqual(await look(pr(1), build('FAILURE')), [], 'the first answer after a failed first look is the baseline');
+  assert.deepEqual(await look(hostDown, ciDown), []);
+  assert.deepEqual(await look(pr(1), build('FAILURE')), [], 'both back, nothing changed');
+  assert.deepEqual(await look(hostDown, build('SUCCESS')), ['ci.passed'], 'CI is still watched while the code host is down');
+  assert.deepEqual(await look(pr(2), ciDown), ['pr.commented'], 'PRs are still watched while CI is down');
+  assert.deepEqual(await look(pr(2), build('FAILURE')), ['ci.failed']);
+});
+
 test('timeline: logged events join the rows, a logged local build replaces the session summary of it', async t => {
   const hq = mkdtempSync(join(tmpdir(), 'hq-timeline-'));
   t.after(() => rmSync(hq, { recursive: true, force: true }));
