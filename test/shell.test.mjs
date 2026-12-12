@@ -6,7 +6,8 @@ import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
-import { aggregate } from '../lib/ws/today/routes.mjs';
+import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
+import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
 
@@ -55,6 +56,53 @@ test('today: a slow source answers from its last summary instead of holding the 
   assert.ok(Date.now() - t < 550, 'did not wait for the slow run');
   await new Promise(r => setTimeout(r, 700));
   assert.equal((await aggregate({ slow }, {}, 2000)).workspaces.slow.card.title, 'run 2');
+});
+
+test('today: blockers first, and done or snoozed items are hidden from the inbox', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-today-inbox-'));
+  try {
+    updateInbox(dir, { id: 'done', done: true });
+    updateInbox(dir, { id: 'snoozed', snoozeUntil: new Date(Date.now() + 3600_000).toISOString() });
+    const d = await aggregate({
+      sprint: { summary: async () => ({ waiting: [
+        { id: 'later-blocker', title: 'later blocker', kind: 'review', blocksOthers: true, since: '2026-12-05T10:00:00Z' },
+        { id: 'done', title: 'done', kind: 'review', blocksOthers: true, since: '2026-12-05T09:00:00Z' },
+        { id: 'snoozed', title: 'snoozed', kind: 'build', blocksOthers: true, since: '2026-12-05T08:00:00Z' },
+        { id: 'old-blocker', title: 'old blocker', kind: 'review', blocksOthers: true, since: '2026-12-05T07:00:00Z' },
+        { id: 'old-non-blocker', title: 'old non blocker', kind: 'session', blocksOthers: false, since: '2026-12-05T06:00:00Z' },
+      ] }) },
+    }, { root: dir }, 200);
+    assert.deepEqual(d.waiting.map(w => w.id), ['old-blocker', 'later-blocker', 'old-non-blocker']);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('sprint summary: waiting items use inbox kinds and include review/build/question/mention sources', async () => {
+  const out = await sprintSummary({
+    api: async (path, params) => {
+      if (path === '/api/sprints') return [57];
+      if (path === '/api/attention') return [
+        { id: 's1', key: 'DEMO-1', title: 'Session title', state: 'waiting', lastAt: '2026-12-05T10:00:00Z', lastBuild: { ok: false, at: '2026-12-05T09:00:00Z' } },
+      ];
+      if (path === '/api/palette') return { questions: [{ text: 'Need answer' }], tickets: [] };
+      if (path === '/api/job') return {};
+      if (path === '/api/prs') return { prs: [
+        { id: 8, repo: 'repo-a', title: 'Needs review', reviewer: true, review: null, author: { name: 'Casey' }, updated: '2026-12-05T11:00:00Z',
+          mine: true, jenkins: { last: { state: 'FAILURE', at: '2026-12-05T12:00:00Z' } } },
+      ] };
+      if (path === '/api/tracker/mentions') {
+        assert.ok(params?.since);
+        return { mentions: [{ key: 'DEMO-2', title: 'Please answer', by: 'Alex', url: 'https://example.com/t/DEMO-2', at: '2026-12-05T13:00:00Z' }] };
+      }
+      return null;
+    },
+  });
+  const kinds = out.waiting.map(x => x.kind);
+  assert.ok(kinds.includes('session'));
+  assert.ok(kinds.includes('question'));
+  assert.equal(kinds.filter(k => k === 'build').length, 2);
+  assert.ok(kinds.includes('review'));
+  assert.ok(kinds.includes('mention'));
+  assert.ok(out.waiting.every(x => typeof x.blocksOthers === 'boolean' && typeof x.link === 'string' && x.href === x.link));
 });
 
 test('registry: /api/<id>/<sub> goes to that workspace; unknown id = null, handle() === false = false (404)', async () => {

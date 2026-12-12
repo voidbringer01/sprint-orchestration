@@ -317,6 +317,8 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.deepEqual(await (await post('/api/settings/test', { feature: 'wiki' })).json(), { ok: false, text: 'No URL, email or token: enter all three and save first.' });
   const drift = await (await fetch(BASE + '/api/tracker/drift?sprint=57')).json();
   assert.deepEqual([drift.configured, drift.name], [false, 'Jira']);
+  const mentions = await (await fetch(BASE + '/api/tracker/mentions')).json();
+  assert.deepEqual([mentions.configured, mentions.supported, mentions.mentions], [false, false, []]);
   assert.equal((await post('/api/settings/test', { feature: 'jenkins' })).status, 200);
   assert.equal((await post('/api/settings/secret', { name: 'NOPE', value: 'x' })).status, 400);
 
