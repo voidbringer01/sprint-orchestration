@@ -5,16 +5,26 @@ import http from 'node:http';
 import { bitbucketRepo, branchLinks, createBitbucket } from '../lib/code-host/bitbucket.mjs';
 import { codeHostContract } from './contracts/code-host.contract.mjs';
 
-let server, api, calls = [], down = null, openComments = 2;
+let server, api, calls = [], down = null, openComments = 2, refuse = null;
 before(async () => {
-  server = http.createServer((req, res) => {
-    calls.push({ url: req.url, auth: req.headers.authorization, method: req.method });
+  server = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    calls.push({ url: req.url, auth: req.headers.authorization, method: req.method, body: body && JSON.parse(body) });
     const json = (body, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (down?.test(req.url)) return json({}, 503);
     if (req.method === 'POST' && req.url === '/repositories/acme/open/pullrequests/7/approve') return json({ approved: true });
     if (req.method === 'POST' && req.url === '/repositories/acme/open/pullrequests/7/decline') return json({ error: { message: 'Already merged' } }, 400);
+    if (req.method === 'POST' && req.url === '/repositories/acme/open/pullrequests' && refuse) return refuse(req, json);
+    if (req.method === 'POST' && /^\/repositories\/acme\/(open|billing)\/pullrequests$/.test(req.url))
+      return json({ id: 43, links: { html: { href: 'https://bitbucket.org/acme/x/pull-requests/43' } } }, 201);
+    if (req.url === '/repositories/acme/billing/effective-default-reviewers?pagelen=100') return json({
+      values: [{ reviewer_type: 'project', user: { display_name: 'Ana', uuid: '{a}', nickname: 'ana' } }],
+      next: `http://${req.headers.host}/repositories/acme/billing/effective-default-reviewers?pagelen=100&page=2` });
+    if (req.url === '/repositories/acme/billing/effective-default-reviewers?pagelen=100&page=2') return json({
+      values: [{ reviewer_type: 'repository', user: { display_name: 'Ben', uuid: '{b}' } }] });
     if (req.url.startsWith('/repositories/acme/open/pullrequests?')) return json({ values: [
-      { id: 7, title: 'Fix', links: { html: { href: 'u7' } }, author: { display_name: 'Ana', uuid: '{a}' }, comment_count: openComments,
+      { id: 7, title: 'Fix', links: { html: { href: 'u7' } }, author: { display_name: 'Ana', uuid: '{a}', nickname: 'ana' }, comment_count: openComments,
         source: { branch: { name: 'feature/DEMO-9' }, commit: { hash: 'abc123def456' } }, destination: { branch: { name: 'develop' } },
         created_on: '2026-11-30T09:00:00Z', updated_on: '2026-11-30T10:00:00Z',
         reviewers: [{ display_name: 'Me', uuid: '{me}' }, { display_name: 'Ben', uuid: '{b}' }],
@@ -96,9 +106,9 @@ test('openPrs: reviewers with their state; prActivity: oldest first, in words', 
   assert.equal(await client().openPrs({ owner: 'acme', name: 'open' }), null); // no token
   const bb = client({ token: 'tok' });
   const [p] = await bb.openPrs({ owner: 'acme', name: 'open' });
-  assert.deepEqual(p, { id: 7, title: 'Fix', url: 'u7', author: { name: 'Ana', uuid: '{a}' }, source: 'feature/DEMO-9', destination: 'develop',
+  assert.deepEqual(p, { id: 7, title: 'Fix', url: 'u7', author: { name: 'Ana', uuid: '{a}', nick: 'ana' }, source: 'feature/DEMO-9', destination: 'develop',
     commit: 'abc123def456', created: '2026-11-30T09:00:00Z', updated: '2026-11-30T10:00:00Z', comments: 2,
-    reviewers: [{ name: 'Me', uuid: '{me}', state: null }, { name: 'Ben', uuid: '{b}', state: 'approved' }] });
+    reviewers: [{ name: 'Me', uuid: '{me}', nick: null, state: null }, { name: 'Ben', uuid: '{b}', nick: null, state: 'approved' }] });
   assert.deepEqual((await bb.prActivity({ owner: 'acme', name: 'open' }, 7)).map(a => [a.what, a.who, a.text]), [
     ['updated', 'Ana', undefined], ['commented', 'Ben', 'why this?'], ['approved', 'Ben', undefined], ['merged', 'Ana', undefined]]);
 });
@@ -137,6 +147,42 @@ test('decidePr: posts the decision, asks for the repo PRs again afterwards, and 
   assert.equal(calls.length, n + 2, 'the open PR list is asked again after a decision');
   await assert.rejects(bb.decidePr(pr, 7, 'decline'), /Bitbucket 400: Already merged/);
   await assert.rejects(bb.decidePr(pr, 7, 'merge'), /Unknown decision/);
+});
+
+test('defaultReviewers: all pages, from the repo and its project', async () => {
+  assert.deepEqual(await client({ token: 'tok' }).defaultReviewers({ owner: 'acme', name: 'billing' }),
+    [{ uuid: '{a}', name: 'Ana', nick: 'ana' }, { uuid: '{b}', name: 'Ben', nick: null }]);
+});
+
+test('createPr: sends branches, texts and reviewers, and asks for the repo PRs again afterwards', async () => {
+  const bb = client({ token: 'tok' }), repo = { owner: 'acme', name: 'open' };
+  await bb.openPrs(repo);
+  const n = calls.length;
+  assert.deepEqual(await bb.createPr({ repo, from: 'feature/DEMO-1', to: 'develop', title: 'DEMO-1 x', description: '# Why\n\nBecause', reviewers: ['{a}', '{b}'] }),
+    { id: 43, url: 'https://bitbucket.org/acme/x/pull-requests/43' });
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).url, calls.at(-1).body], ['POST', '/repositories/acme/open/pullrequests', {
+    title: 'DEMO-1 x', description: '# Why\n\nBecause', source: { branch: { name: 'feature/DEMO-1' } }, destination: { branch: { name: 'develop' } },
+    reviewers: [{ uuid: '{a}' }, { uuid: '{b}' }] }]);
+  await bb.openPrs(repo);
+  assert.equal(calls.length, n + 2, 'the open PR list is asked again');
+  await assert.rejects(bb.createPr({ repo, from: 'feature/DEMO-1', to: 'develop', title: '  ' }), /title/);
+  assert.equal(calls.length, n + 2, 'nothing is sent without a title');
+});
+
+test('createPr: says why Bitbucket refused, and that a lost answer may mean the PR exists', async t => {
+  t.after(() => { refuse = null; });
+  const bb = client({ token: 'tok' }), repo = { owner: 'acme', name: 'open' };
+  const create = () => bb.createPr({ repo, from: 'feature/DEMO-1', to: 'develop', title: 'x', reviewers: ['{me}'] });
+  refuse = (req, json) => json({ error: { message: 'Me is the author and cannot be included as a reviewer.' } }, 400);
+  await assert.rejects(create(), /Bitbucket 400: Me is the author/);
+  refuse = (req, json) => json({}, 403);
+  await assert.rejects(create(), /write:pullrequest:bitbucket/);
+  await bb.openPrs(repo);
+  refuse = req => req.socket.destroy();
+  await assert.rejects(create(), /may or may not have made the change/);
+  const n = calls.length;
+  await bb.openPrs(repo);
+  assert.equal(calls.length, n + 1, 'the PR may exist: the list is asked again');
 });
 
 codeHostContract('Bitbucket', {

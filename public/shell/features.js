@@ -11,7 +11,7 @@ export const FEATURES = [
 
   { id: 'bitbucket', group: 'service', label: 'Bitbucket', text: 'Pull requests, build links and PR reviews.',
     fields: [{ path: 'bitbucket.user', type: 'text', label: 'Atlassian account email', placeholder: 'leave empty for a repository / workspace access token' }],
-    secret: { name: 'BITBUCKET_TOKEN', label: 'API token', help: 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest (read:user for "requested from me").' } },
+    secret: { name: 'BITBUCKET_TOKEN', label: 'API token', help: 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest, and write:pullrequest to approve or decline (read:user for "requested from me").' } },
   { id: 'jenkins', group: 'service', label: 'Jenkins', text: 'Build results and failure summaries per branch.',
     fields: [
       { path: 'jenkins.url', type: 'text', label: 'URL', placeholder: 'https://jenkins.example.com' },

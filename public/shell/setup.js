@@ -13,7 +13,7 @@ const STEPS = [
     ['instance.worktreesRoot', 'Worktrees folder', 'empty: <repos folder>\\_worktrees'],
     ['instance.gitWorkspace', 'Bitbucket workspace', 'my-company', 'Optional: the workspace in bitbucket.org/<workspace>/<repo>.'],
     ['bitbucket.user', 'Bitbucket account email', 'you@example.com', 'Optional, with the token below: pull requests and build results.'],
-    ['bitbucket.token', 'Bitbucket API token', '', 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest.', false, 'password'],
+    ['bitbucket.token', 'Bitbucket API token', '', 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest, and write:pullrequest to approve or decline.', false, 'password'],
   ] },
   { title: 'Issue tracker', text: 'Tickets, sprint status and comments. Optional: leave the URL empty to skip.', fields: [
     ['tracker.type', 'Tracker', '', '', false, 'select'],
