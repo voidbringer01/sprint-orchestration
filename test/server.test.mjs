@@ -397,6 +397,25 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
 });
 
+test('background runs: the ticket has a list; a run needs a failed build in a worktree, and Claude turned on', async () => {
+  const getJson = async path => (await fetch(BASE + path)).json();
+  assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [] });
+  mkdirSync(join(dir, 'runs'), { recursive: true });
+  const run = { id: '2026-12-01_DEMO-4122_ab', key: 'DEMO-4122', about: 'api Jenkins #1', startedAt: '2026-12-01T10:00:00.000Z', ok: true, result: 'x', costUsd: 0.1 };
+  writeFileSync(join(dir, 'runs', `${run.id}.json`), JSON.stringify({ ...run, prompt: 'p' }));
+  assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [run] });
+  assert.equal(git('status', '--porcelain', '--', 'runs'), '', 'runs are git-ignored');
+
+  assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=triage&repo=99`)).status, 400);
+  assert.equal((await post('/api/run', { key: '4122', kind: 'triage', repo: 99, prompt: 'x' })).status, 400);
+  assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=suggest&repo=nope&pr=1&comment=1`)).status, 400);
+  assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=constructor`)).status, 400);
+  assert.equal((await post('/api/settings', { features: { claude: false } })).status, 200);
+  assert.deepEqual(await getJson('/api/run?key=4122&sprint=57&kind=triage&repo=0'), { configured: false });
+  assert.equal((await post('/api/run', { key: '4122', kind: 'triage', repo: 0, prompt: 'x' })).status, 409);
+  assert.equal((await post('/api/settings', { features: { claude: true } })).status, 200);
+});
+
 test('links: one answer per ticket; the palette lists branches and sessions to jump by', async () => {
   const l = await (await fetch(`${BASE}/api/links?key=4122&sprint=57`)).json();
   assert.equal(l.key, 'DEMO-4122');

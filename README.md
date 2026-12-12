@@ -140,6 +140,7 @@ workspace/
   sprint-<N>/                       README.md board + <KEY>-<n>.md plan per ticket (+ -test-plan.md, -release.md, -pr.md, -pages.json)
   notes/, reviews/
   wiki-cache/                       copies of linked wiki pages for Claude sessions (git-ignored; safe to delete)
+  runs/                             answers of background Claude runs (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
 ```
 
@@ -154,6 +155,10 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Write actions**, each behind a dialog: set status, answer a question, create / clean up worktrees, fetch all,
   commit plans, start or resume a Claude session with task presets (implement, test plan, review, PR description, fix
   build, PR comments, release info, refresh from the tracker), plan the next sprint, add tickets to a sprint.
+- **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):
+  Claude reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
+  answer is on the ticket's Sessions tab. It can only read files, and stops after 5 minutes or at a cost limit ($0.50 per
+  run, $5 per day; Settings → Services → Claude sessions).
 - **Issue tracker** (Settings → Services): Jira Cloud or Data Center. Board vs the active sprint, ticket status and
   transitions, posting RELEASE INFO and test results as comments, and the next sprint's tickets in **Plan next sprint**.
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).

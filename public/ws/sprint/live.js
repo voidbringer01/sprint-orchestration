@@ -98,6 +98,8 @@ function onClick(e) {
     const run = {
       status: () => d.statusDialog(t, a.status),
       session: () => d.sessionDialog(t, a.preset),
+      triage: () => d.runDialog(t, { kind: 'triage', repo: Number(a.repo) }),
+      'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),
       newsprint: () => d.newSprintDialog(),
       addticket: () => d.addTicketDialog(a.keys),
       'tracker-post': () => d.trackerPostDialog(t, a.kind),
@@ -118,6 +120,10 @@ function onClick(e) {
       'pr-create': () => d.createPrDialog(t, Number(a.repo)),
       'pr-merge': () => d.mergePrDialog(a.repo, Number(a.id)),
       'pr-reply': () => d.replyDialog(state.current.changes, Number(a.id)),
+      'pr-suggest': () => {
+        const c = state.current.changes;
+        d.runDialog({ key: c.ticket }, { kind: 'suggest', repo: c.repo, pr: c.id, comment: Number(a.id) });
+      },
       'pr-claude': () => {
         const c = state.current.changes;
         d.sessionDialog({ key: c.ticket }, 'prcomments', `&repo=${encodeURIComponent(c.repo)}&pr=${c.id}&comment=${a.id}`);

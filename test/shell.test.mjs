@@ -238,6 +238,7 @@ test('sprint events: which pop up, with links to the ticket tab; HQ\'s own write
     { title: 'DEMO-1 · Claude is waiting for you: Fix it', body: '', href: '#/sprint/t/1/sessions', tone: '' });
   assert.equal(notification({ kind: 'pr.changes', key: 'DEMO-2', text: 'api PR #7: changes requested' }, href).tone, 'error');
   assert.equal(notification({ kind: 'pr.merged', key: 'DEMO-2', text: 'x' }, href).href, '#/sprint/t/2/repos');
+  assert.deepEqual(notification({ kind: 'claude.run.done', key: 'DEMO-2', text: 'x' }, href), { title: 'DEMO-2 · x', body: '', href: '#/sprint/t/2/sessions', tone: 'ok' });
   assert.equal(notification({ kind: 'fetch.failed', text: 'Fetched 2/3 repos (failed: api)' }, href).href, '#/sprint/sync');
   for (const kind of ['hq.ticket.status', 'ci.running', 'ci.passed', 'pr.opened', 'nonsense']) assert.equal(notification({ kind, text: 'x' }, href), null, kind);
   assert.ok(NOTIFY_KINDS.includes('session.approval') && !NOTIFY_KINDS.includes('hq.ticket.status'));

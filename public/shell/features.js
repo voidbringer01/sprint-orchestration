@@ -36,7 +36,11 @@ export const FEATURES = [
       { path: 'wiki.parent', type: 'text', label: 'Parent page for new pages', placeholder: 'page address; empty: the home page of the space' },
     ],
     secret: { name: 'WIKI_TOKEN', label: 'API token', help: 'id.atlassian.com → Security → API tokens, without scopes. The Jira Cloud token of the same account works here too.' } },
-  { id: 'claude', group: 'service', label: 'Claude sessions', text: 'Reads Claude Code transcripts (sessions, usage) and starts sessions from HQ.' },
+  { id: 'claude', group: 'service', label: 'Claude sessions', text: 'Reads Claude Code transcripts (sessions, usage) and starts sessions from HQ.',
+    fields: [
+      { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'A run (Triage on a failed build, Suggest fix on a PR comment) stops there. Amounts are API list prices, also with a subscription.' },
+      { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: '0 turns background runs off.' },
+    ] },
 
   { id: 'claudeapp', group: 'start', label: 'Claude app', text: 'Starts the Claude desktop app.' },
   { id: 'trackertab', group: 'start', needs: 'tracker', label: 'Tracker tab', text: 'Opens the issue tracker (its URL from Services → Issue tracker) next to HQ in the browser.' },

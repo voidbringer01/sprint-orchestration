@@ -77,6 +77,39 @@ export async function sessionDialog(t, presetId, query = '') {
   copyButton(form.querySelector('#ss-copy'), () => ta.value, 'Copy prompt');
 }
 
+/** A headless run for a ticket: shows the whole prompt and command before it starts. what = { kind: 'triage', repo: index } or { kind: 'suggest', repo: folder, pr, comment }. */
+export async function runDialog(t, what) {
+  const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
+  let r;
+  try { r = await get(`/api/run?key=${key}&${new URLSearchParams(what)}`); } catch (e) { return fail(e); }
+  if (!r.configured) return fail(new Error('Claude sessions are turned off: Settings → Services.'));
+  const local = [r.unpushed && `${r.unpushed} unpushed commit${r.unpushed > 1 ? 's' : ''}`, r.dirty && `${r.dirty} uncommitted change${r.dirty > 1 ? 's' : ''}`].filter(Boolean);
+  const form = dialog({
+    title: r.about, confirm: 'Start in the background',
+    body: `${r.cli ? '' : '<p class="hint attn-text">Claude Code CLI not found (<code>npm install -g @anthropic-ai/claude-code</code>).</p>'}
+      ${local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')} that the ${what.kind === 'triage' ? 'build did' : 'pull request does'} not have. Claude reads the files as they are now.</p>` : ''}
+      ${r.outdated ? '<p class="hint attn-text">The pull request has commits that the worktree does not have. Pull them first, or Claude reads older files.</p>' : ''}
+      ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
+      <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal">${esc(r.command)}</pre>
+      ${hint(`Claude can only read files in that folder. It cannot change, run or post anything. It stops after ${r.minutes} minutes or at about ${usd(r.runUsd)}; ${usd(r.spentToday)} of ${usd(r.dayUsd)} for today is used. The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
+    run: async f => {
+      await post('/api/run', { key, ...what, url: r.url, prompt: f.get('prompt') });
+      return `${r.about} started: HQ tells you when it is ready`;
+    },
+  });
+  form.querySelector('[type=submit]').disabled = !r.cli;
+}
+
+export function runResultDialog(r) {
+  if (!r) return;
+  dialog({
+    title: r.about, confirm: 'Copy answer', cancel: 'Close',
+    body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result)}</div>
+      ${hint(`From reading the files at ${r.commit ? `commit <code>${esc(r.commit.slice(0, 12))}</code>` : 'that time'}, without running anything. Nothing was changed. ${ext(r.url, r.kind === 'suggest' ? 'Open the pull request' : 'Open the build')}`)}`,
+    run: async () => { await navigator.clipboard.writeText(r.result); return 'Answer copied'; },
+  });
+}
+
 function livePrompt(form, names, query) {
   const ta = form.elements.prompt;
   let edited = false, timer;

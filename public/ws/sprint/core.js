@@ -128,9 +128,9 @@ async function run(soft) {
 export const currentPage = () => (inSprint() ? view : null);
 export const rerender = () => { if (inSprint() && view) return run(true); };
 
-export function dialog({ title, body, confirm: label, danger = false, run: work }) {
+export function dialog({ title, body, confirm: label, cancel, danger = false, run: work }) {
   const done = confirm({
-    title, body, confirmLabel: label, danger,
+    title, body, confirmLabel: label, cancelLabel: cancel, danger,
     run: async f => {
       try { return await work(f); } catch (e) { if (e.status === 409) rerender(); throw e; }
     },

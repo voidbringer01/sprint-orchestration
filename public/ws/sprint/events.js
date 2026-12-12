@@ -3,6 +3,8 @@
 const NOTIFY = {
   'session.waiting': { tab: 'sessions' },
   'session.approval': { tab: 'sessions' },
+  'claude.run.done': { tab: 'sessions', tone: 'ok' },
+  'claude.run.failed': { tab: 'sessions', tone: 'error' },
   'local.build.passed': { tab: 'sessions', tone: 'ok' },
   'local.build.failed': { tab: 'sessions', tone: 'error' },
   'ci.failed': { tab: 'repos', tone: 'error' },

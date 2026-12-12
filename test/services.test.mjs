@@ -393,6 +393,7 @@ test('timeline: logged events join the rows, a logged local build replaces the s
     ['session', 'Claude session started: Fix'],
   ], 'newest first; PR events come from the code host, not the log; no second row for the same build');
   assert.equal(timelineRow(log[1]).state, 'FAILURE');
+  assert.equal(timelineRow({ kind: 'claude.run.done', text: 'x' }).kind, 'session');
   assert.equal(timelineRow({ kind: 'ci.passed', text: 'x' }), null);
   assert.equal(timelineRow({ kind: 'ticket.status', at: 'x', text: 'Jira status: A → B' }).kind, 'status');
 });
@@ -634,6 +635,7 @@ test('threadText: one whole thread, asked now and short enough for a prompt; gon
 
   assert.equal(await prs.threadText('api', '5', '1'), 'api PR #5 (https://git.example.com/pr/5), src/a.js line 3. Ana: Rename this || (reply) Ben: To what?');
   assert.equal(await prs.threadText('api', '5', '3'), await prs.threadText('api', '5', '1'), 'any comment of the thread');
+  assert.deepEqual((({ pr, text, ...r }) => ({ pr: pr.id, ...r }))(await prs.reviewThread('api', '5', '3')), { pr: 5, id: 1, path: 'src/a.js', line: 3 });
   assert.match(await prs.threadText('api', '5', '2'), /src\/a\.js line 3 of the file before the change\. Ana: Why remove it\?$/);
   assert.match(await prs.threadText('api', '5', '4'), /pr\/5\)\. Ana: Nice$/);
   comments.push(c(6, 6, 'Moved', { outdated: true }));

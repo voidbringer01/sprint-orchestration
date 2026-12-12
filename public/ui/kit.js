@@ -91,14 +91,14 @@ export function toast(text, tone = '') {
   setTimeout(() => el.remove(), tone === 'error' ? 8000 : 4000);
 }
 
-export function confirm({ title, body = '', run, confirmLabel = 'Confirm', danger = false }) {
+export function confirm({ title, body = '', run, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false }) {
   let d = document.getElementById('k-dialog');
   if (!d) {
     d = Object.assign(document.createElement('dialog'), { id: 'k-dialog', className: 'k-dialog' });
     document.body.append(d);
   }
   d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2><div>${body}</div><p class="k-dialog-error" role="alert" hidden></p>
-    <div class="k-dialog-actions"><button type="button" class="k-btn" value="cancel">Cancel</button>
+    <div class="k-dialog-actions"><button type="button" class="k-btn" value="cancel">${esc(cancelLabel)}</button>
     <button type="submit" class="k-btn ${danger ? 'danger' : 'primary'}">${esc(confirmLabel)}</button></div></form>`;
   const form = d.querySelector('form'), err = d.querySelector('.k-dialog-error'), ok = form.querySelector('[type=submit]');
   return new Promise(resolve => {
