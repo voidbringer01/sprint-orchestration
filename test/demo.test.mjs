@@ -37,6 +37,8 @@ test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the 
   const { files } = placeThreads(parsePatch(await host.prDiff(billing, 87)), await host.prComments(billing, 87));
   assert.deepEqual(files.flatMap(f => f.threads.map(t => [f.path, f.lines[t.at]?.text.trim()])), [['pom.xml', '<artifactId>jackson-databind</artifactId>'], ['src/test/java/ReconnectIT.java', 'Thread.sleep(5_000);']],
     'the demo comments sit on the lines they talk about');
+  await host.replyComment(billing, 87, 2, 'Dropped');
+  assert.deepEqual((await host.prComments(billing, 87)).filter(c => c.thread === 2).map(c => c.text.slice(0, 11)), ['Please drop', 'Dropped']);
   const build = await (await fetch('https://jenkins.example.com/job/billing-service/job/feature%252FDEMO-4094/lastBuild/api/json')).json();
   assert.equal(build.result, 'FAILURE');
   const next = await (await fetch('https://tracker.example.com/rest/agile/1.0/sprint/58/issue')).json();

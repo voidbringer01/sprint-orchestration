@@ -1,6 +1,6 @@
 # Plan: PR diff and comment threads inside HQ
 
-Status: steps 1 and 2 are in the code (2026-12) but not tried on a real repository yet. Issue
+Status: steps 1 to 3 are in the code (2026-12) but not tried on a real repository yet. Issue
 [#7](https://github.com/voidbringer01/sprint-orchestration/issues/7). Extends the code host port; see
 [adding-an-adapter.md](adding-an-adapter.md). Each step ends with `npm test` green and is useful without the next one.
 
@@ -104,7 +104,7 @@ Requests (Bitbucket Cloud, checked against its published API spec):
   end of file", a removed line starting with `-- `, both limits, every place a thread can go); `services.test.mjs`
   (diff fails, PR not open, ticket found or not); `server.test.mjs` (route, not set up, bad repo name).
 
-### Step 3: Reply (S, after 2)
+### Step 3: Reply (S, after 2) ✅
 
 - `replyTo(repo, id, b)` in the service and `POST /api/prs/reply`, scope `sprint`, with `audit`: `Replied to a comment
   on orders-service #219`. 400 for an empty text or an id that is not a whole number, 409 when Bitbucket is not set up,

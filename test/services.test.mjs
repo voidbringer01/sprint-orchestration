@@ -585,3 +585,23 @@ test('prChanges: an open PR with its files, threads and ticket; what cannot be r
   gitHost.openPrs = async () => { throw new Error('Acme Git 503'); };
   await assert.rejects(prs.prChanges(sprint, 'api', 5), e => e.status === 502 && /503/.test(e.message));
 });
+
+test('replyTo: answers one comment; refuses what it cannot post, and passes on why the code host did not', async () => {
+  const sent = [];
+  let up = true, refuse = null;
+  const gitHost = { ...host, configured: () => up, replyComment: async (...args) => { if (refuse) throw refuse; sent.push(args); } };
+  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const status = n => e => e.status === n;
+
+  assert.deepEqual(await prs.replyTo('api', 5, { comment: 7, text: ' Done.\n\nSee MAX ' }), { ok: true });
+  assert.deepEqual(sent, [[{ owner: 'acme', name: 'api' }, 5, 7, 'Done.\n\nSee MAX']]);
+  for (const b of [{ comment: 7, text: ' \n' }, { comment: 7 }, { text: 'x' }, { comment: 1.5, text: 'x' }, { comment: 'x', text: 'x' }]) await assert.rejects(prs.replyTo('api', 5, b), status(400));
+  await assert.rejects(prs.replyTo('other', 5, { comment: 7, text: 'x' }), status(400));
+  await assert.rejects(prs.replyTo('api', 'x', { comment: 7, text: 'x' }), status(400));
+  refuse = new Error('Acme Git 404: comment not found');
+  await assert.rejects(prs.replyTo('api', 5, { comment: 7, text: 'x' }), e => e.status === 502 && /comment not found/.test(e.message));
+  up = false;
+  await assert.rejects(prs.replyTo('api', 5, { comment: 7, text: 'x' }), status(409));
+  assert.equal(sent.length, 1);
+});

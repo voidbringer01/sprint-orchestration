@@ -113,6 +113,11 @@ function bitbucket(url, init) {
   }
   if (/diffstat$/.test(rest)) return json({ values: [] });
   let c = /^pullrequests\/(\d+)\/comments$/.exec(rest);
+  if (c && init?.method === 'POST') {
+    const sent = JSON.parse(init.body), list = COMMENTS[`${repo}/${c[1]}`] ??= [];
+    list.push({ id: 100 + list.length, user: ME, created_on: new Date().toISOString(), ...sent });
+    return json(list.at(-1), 201);
+  }
   if (c) return json({ values: COMMENTS[`${repo}/${c[1]}`] ?? [] });
   c = /^pullrequests\/(\d+)\/diff$/.exec(rest);
   if (c) return new Response(DIFFS[`${repo}/${c[1]}`] ?? SMALL_DIFF, { headers: { 'content-type': 'text/plain' } });

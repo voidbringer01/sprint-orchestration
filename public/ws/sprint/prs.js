@@ -105,7 +105,8 @@ const STATUS = { added: ['new', 'ok'], removed: ['deleted', 'danger'], renamed: 
 const plural = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`;
 
 const threadBox = (t, where = '') => `<div class="thread">${where ? `<div class="muted small">${where}</div>` : ''}${t.comments.map(c =>
-  `<div class="cm"><b>${esc(c.author)}</b> <span class="muted small">${ago(c.at)}</span><div class="text">${esc(c.text)}</div></div>`).join('')}</div>`;
+  `<div class="cm"><b>${esc(c.author)}</b> <span class="muted small">${ago(c.at)}</span><div class="text">${esc(c.text)}</div></div>`).join('')}
+  ${btn('Reply', { act: 'pr-reply', ic: 'message', sm: true, attrs: `data-id="${esc(t.id)}"` })}</div>`;
 const codeLine = ({ kind, text, old, new: now }) => `<span class="l ${LINE[kind][0]}"><i>${old ?? ''}</i><i>${now ?? ''}</i>${LINE[kind][1]}${esc(text)}</span>`;
 
 function fileDiff(f, i, name) {
@@ -126,7 +127,8 @@ async function changes(el, repo, id) {
   if (el.querySelector('#prchanges')?.dataset.pr !== `${repo}/${id}`) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Asking Bitbucket for the changes and comments of ${esc(folder)} #${esc(id)}…</p></div>`;
   const d = await get(api);
   if (!d.configured) { el.innerHTML = `<div class="k-page">${pageHead(`${folder} #${id}`)}${needsBitbucket()}</div>`; return; }
-  const p = d.pr, threads = [...d.general, ...d.files.flatMap(f => f.threads)].length;
+  const p = d.pr, all = [...d.general, ...d.files.flatMap(f => f.threads)], threads = all.length;
+  state.current.changes = { name: d.name, repo: folder, id: p.id, threads: all };
   const nav = d.files.map((f, i) => `<button type="button" data-jump="f-pr-${i}"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span> ${esc(f.path)}
     ${f.threads.length ? chip(plural(f.threads.length, 'thread'), 'attn', 'message') : ''}</button>`).join('');
   el.innerHTML = `<div class="k-page wide" id="prchanges" data-pr="${esc(`${repo}/${id}`)}">

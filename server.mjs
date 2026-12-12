@@ -352,6 +352,7 @@ const app = {
   readJsonOr,
   repoList,
   resetScans: gitRepos.reset,
+  replyTo: prs.replyTo,
   reviewFile: prs.reviewFile,
   reviewJobs: prs.reviewJobs,
   reviewName: prs.reviewName,
