@@ -77,6 +77,38 @@ export async function sessionDialog(t, presetId, query = '') {
   copyButton(form.querySelector('#ss-copy'), () => ta.value, 'Copy prompt');
 }
 
+/** A headless run on the failed build of a ticket's repo: shows the whole prompt and command before it starts. */
+export async function triageDialog(t, idx) {
+  const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
+  let r;
+  try { r = await get(`/api/run?key=${key}&kind=triage&repo=${idx}`); } catch (e) { return fail(e); }
+  if (!r.configured) return fail(new Error('Claude sessions are turned off: Settings → Services.'));
+  const local = [r.unpushed && `${r.unpushed} unpushed commit${r.unpushed > 1 ? 's' : ''}`, r.dirty && `${r.dirty} uncommitted change${r.dirty > 1 ? 's' : ''}`].filter(Boolean);
+  const form = dialog({
+    title: `Triage · ${r.about}`, confirm: 'Start in the background',
+    body: `${r.cli ? '' : '<p class="hint attn-text">Claude Code CLI not found (<code>npm install -g @anthropic-ai/claude-code</code>).</p>'}
+      ${local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')} that the build did not have. Claude reads the files as they are now.</p>` : ''}
+      ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
+      <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal">${esc(r.command)}</pre>
+      ${hint(`Claude can only read files in that folder. It cannot change, run or post anything. It stops after ${r.minutes} minutes or at about ${usd(r.runUsd)}; ${usd(r.spentToday)} of ${usd(r.dayUsd)} for today is used. The answer comes to the Sessions tab.`)}`,
+    run: async f => {
+      await post('/api/run', { key, kind: 'triage', repo: idx, build: r.build, prompt: f.get('prompt') });
+      return `Triage of ${r.about} started: HQ tells you when it is ready`;
+    },
+  });
+  form.querySelector('[type=submit]').disabled = !r.cli;
+}
+
+export function runResultDialog(r) {
+  if (!r) return;
+  dialog({
+    title: `Triage · ${r.about}`, confirm: 'Copy answer', cancel: 'Close',
+    body: `<div class="quote" style="max-height:60vh" tabindex="0">${esc(r.result)}</div>
+      ${hint(`From reading the files at ${r.commit ? `commit <code>${esc(r.commit.slice(0, 12))}</code>` : 'that time'}, without running anything. Nothing was changed. ${ext(r.url, 'Open the build')}`)}`,
+    run: async () => { await navigator.clipboard.writeText(r.result); return 'Answer copied'; },
+  });
+}
+
 function livePrompt(form, names, query) {
   const ta = form.elements.prompt;
   let edited = false, timer;

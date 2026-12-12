@@ -98,6 +98,8 @@ function onClick(e) {
     const run = {
       status: () => d.statusDialog(t, a.status),
       session: () => d.sessionDialog(t, a.preset),
+      triage: () => d.triageDialog(t, Number(a.repo)),
+      'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),
       newsprint: () => d.newSprintDialog(),
       addticket: () => d.addTicketDialog(a.keys),
       'tracker-post': () => d.trackerPostDialog(t, a.kind),

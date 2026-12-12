@@ -43,6 +43,8 @@ lib/                       server-side modules, plain functions; one concern per
                            (workspace/wiki-cache/), publishing release info and test plans
   services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker, wiki, polls): factories that get
                            their ports and helpers as arguments, never import an adapter or the container
+  services/headless.mjs    background Claude runs: `claude -p` with read-only tools in a ticket worktree, time and cost limits,
+                           results in workspace/runs/<id>.json; never give it a tool that writes, runs or posts
   prompts.mjs              the prompt texts for Claude sessions (pure)
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
                            "linked to this ticket" view instead of gathering the parts again

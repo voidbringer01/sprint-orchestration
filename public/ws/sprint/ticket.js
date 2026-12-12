@@ -68,7 +68,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'tests') body = testsTab(t);
   if (tab === 'questions') body = questions(qs);
   if (tab === 'checks') body = checksList(t.checks);
-  if (tab === 'sessions') body = sessionsList(t.sessions);
+  if (tab === 'sessions') body = '<div id="runs"></div>' + sessionsList(t.sessions);
   if (tab === 'changes') body = changesPicker(t, repoIdx) + '<div id="jfail"></div><div id="diff"></div>';
   if (tab === 'history') body = '<div id="hist"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
@@ -85,6 +85,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   linksStrip(el, key).catch(() => {});
   if (tab === 'plan') wikiCard(el, key).catch(() => {});
   if (tab === 'release' || tab === 'tests') wikiPublish(el, key, tab).catch(() => {});
+  if (tab === 'sessions') await runsCard(el, key);
   if (tab === 'history') await history(el, key);
   if (tab === 'timeline') await timelineTab(el, key);
 });
@@ -274,6 +275,16 @@ function checksList(checks) {
     ${c.fix?.status ? btn(`Set status to “${c.fix.status}”`, { act: 'status', sm: true, attrs: `data-status="${esc(c.fix.status)}"` }) : ''}</div>`).join('')}</div>`;
 }
 
+/** The headless runs of the ticket, above its sessions; nothing when there are none. */
+async function runsCard(el, key) {
+  const { runs } = await get(`/api/runs?key=${key}`);
+  state.current.runs = runs;
+  el.querySelector('#runs').innerHTML = runs.length ? `<div class="k-card"><h2>Background runs</h2>${runs.map(r => `<div class="aside-row"><div class="grow">
+      ${!r.finishedAt ? chip('running', '', 'history') : r.ok ? chip('ready', 'ok', 'check') : chip('failed', 'danger', 'warn')} Triage of ${ext(r.url, esc(r.about))}
+      <div class="muted small">${ago(r.startedAt)}${r.finishedAt ? ` · $${r.costUsd.toFixed(2)}` : ''}${r.error ? ` · ${esc(r.error)}` : ''}</div></div>
+      ${r.ok ? btn('Read answer', { act: 'run-result', sm: true, attrs: `data-id="${esc(r.id)}" aria-label="Read the answer about ${esc(r.about)}"` }) : ''}</div>`).join('')}</div>` : '';
+}
+
 function sessionsList(sessions) {
   if (!sessions.length) return emptyCard(`No Claude session linked to this ticket yet.<br>
     <span class="small">Sessions link by title, git branch, working folder, or files they touch outside the HQ folder.</span>`);
@@ -319,7 +330,8 @@ async function jenkinsFailure(el, key, idx) {
     ${f.errors.length ? `<div class="lbl" style="margin-top:12px">Error lines in the log</div><pre class="cmd mono jlog">${esc(f.errors.join('\n'))}</pre>` : ''}
     <details style="margin-top:10px" ${f.errors.length || f.tests.length ? '' : 'open'}><summary>Last ${f.tail.split('\n').length} log lines</summary><pre class="cmd mono jlog">${esc(f.tail)}</pre></details>
     <div class="t-actions" style="margin-top:12px"><a class="k-btn sm" href="${esc(last.url)}" target="_blank" rel="noopener">Open build in Jenkins ${icon('ext', 'sm')}</a>
-      ${btn('Fix with Claude', { act: 'session', ic: 'bot', sm: true, tone: 'amber', attrs: 'data-preset="fixbuild"' })}</div>
+      ${btn('Fix with Claude', { act: 'session', ic: 'bot', sm: true, tone: 'amber', attrs: 'data-preset="fixbuild"' })}
+      ${btn('Triage', { act: 'triage', ic: 'search', sm: true, attrs: `data-repo="${idx}" title="Claude reads the code in the background and says why the build failed"` })}</div>
   </div>`;
 }
 

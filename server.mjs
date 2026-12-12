@@ -34,6 +34,8 @@ import { createWikiViews } from './lib/services/wiki.mjs';
 import { createObserver } from './lib/services/observer.mjs';
 import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
+import { createHeadless } from './lib/services/headless.mjs';
+import { repoDiff } from './lib/git.mjs';
 import { notesFor } from './lib/ws/notes/routes.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
 import { parseKeys } from './lib/keys.mjs';
@@ -310,6 +312,10 @@ setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
+const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
+  limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
+  diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
+
 const app = {
   CACHE_MS,
   CLAUDE,
@@ -331,6 +337,7 @@ const app = {
   events,
   fetchEvery,
   fetchJob: gitRepos.fetchJob,
+  headless,
   httpError,
   integrations: services,
   isDone,

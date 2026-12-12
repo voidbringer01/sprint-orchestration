@@ -393,6 +393,7 @@ test('timeline: logged events join the rows, a logged local build replaces the s
     ['session', 'Claude session started: Fix'],
   ], 'newest first; PR events come from the code host, not the log; no second row for the same build');
   assert.equal(timelineRow(log[1]).state, 'FAILURE');
+  assert.equal(timelineRow({ kind: 'claude.run.done', text: 'x' }).kind, 'session');
   assert.equal(timelineRow({ kind: 'ci.passed', text: 'x' }), null);
   assert.equal(timelineRow({ kind: 'ticket.status', at: 'x', text: 'Jira status: A → B' }).kind, 'status');
 });
