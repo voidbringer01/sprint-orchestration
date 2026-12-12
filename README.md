@@ -103,9 +103,10 @@ prompt, so Claude starts from the real failure. **Address PR comments** does the
 
 ![A Claude review of a PR](docs/screenshots/pr-review.png)
 
-**Pull requests** lists the PRs waiting on your review. **Review with Claude** checks the PR out into its own worktree
-and runs two read-only review sessions. Their findings come back sorted by severity, with file, line and a suggested
-fix. Approve, request changes, decline or post the review to Bitbucket, each through a dialog.
+**Pull requests** lists the PRs waiting on your review. Open one to read its changes in HQ, with the open comments next
+to the lines they are about. Very long files are left to Bitbucket. **Review with Claude** checks the PR out into its own
+worktree and runs two read-only review sessions. Their findings come back sorted by severity, with file, line and a
+suggested fix. Approve, request changes, decline or post the review to Bitbucket, each through a dialog.
 
 ### 9. Standup and sprint review
 

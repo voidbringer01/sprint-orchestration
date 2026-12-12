@@ -555,3 +555,33 @@ test('wiki publish: creates once, then replaces that page, and never one that ch
     assert.equal((await views.publishTarget(58, t, 'release')).page, null);
   } finally { rmSync(hq, { recursive: true, force: true }); }
 });
+
+test('prChanges: an open PR with its files, threads and ticket; what cannot be read is said, the rest is shown', async () => {
+  const open = { id: 5, title: 'x', url: 'u', author: { name: 'Ana' }, source: 'feature/DEMO-1', destination: 'main', commit: 'abc' };
+  const comments = [{ id: 1, thread: 1, author: 'Ana', text: 'Rename this', path: 'src/a.js', line: 3, side: 'new', reply: false, at: null },
+    { id: 2, thread: 2, author: 'Ben', text: 'Nice', path: null, line: null, side: null, reply: false, at: null }];
+  const asked = [];
+  const gitHost = { ...host, openPrs: async (ref, o) => { asked.push(o.fresh); return [open]; }, prComments: async (ref, id, o) => { asked.push(o.fresh); return comments; },
+    prDiff: async (ref, id, o) => { asked.push(o.fresh); return 'diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -3 +3 @@\n-old\n+new\n'; } };
+  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const sprint = { tickets: [{ key: 'DEMO-12' }, { key: 'DEMO-1' }] }, status = n => e => e.status === n;
+
+  const d = await prs.prChanges(sprint, 'api', '5');
+  assert.deepEqual([d.name, d.pr, d.ticket, d.reviewed, d.problems, asked], ['Acme Git', open, 'DEMO-1', false, [], [false, false, false]]);
+  assert.deepEqual(d.files.map(f => [f.path, f.threads.map(t => f.lines[t.at].text)]), [['src/a.js', ['new']]]);
+  assert.deepEqual(d.general.map(t => t.id), [2]);
+  await prs.prChanges(sprint, 'api', 5, { fresh: true });
+  assert.deepEqual(asked.slice(3), [true, true, true]);
+  assert.equal((await prs.prChanges({ tickets: [{ key: 'DEMO-12' }] }, 'api', 5)).ticket, null);
+
+  await assert.rejects(prs.prChanges(sprint, 'api', 6), e => e.status === 409 && /not open any more/.test(e.message));
+  await assert.rejects(prs.prChanges(sprint, 'other', 5), status(400));
+  await assert.rejects(prs.prChanges(sprint, 'api', 'x'), status(400));
+
+  gitHost.prDiff = async () => { throw new Error('The diff is too large'); };
+  const noDiff = await prs.prChanges(sprint, 'api', 5);
+  assert.deepEqual([noDiff.hasDiff, noDiff.files, noDiff.general.map(t => t.id), noDiff.problems], [false, [], [1, 2], ['Could not read the diff: The diff is too large']]);
+  gitHost.openPrs = async () => { throw new Error('Acme Git 503'); };
+  await assert.rejects(prs.prChanges(sprint, 'api', 5), e => e.status === 502 && /503/.test(e.message));
+});

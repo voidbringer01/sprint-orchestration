@@ -1,6 +1,6 @@
 # Plan: PR diff and comment threads inside HQ
 
-Status: step 1 is in the code (2026-12) but not tried on a real repository yet. Issue
+Status: steps 1 and 2 are in the code (2026-12) but not tried on a real repository yet. Issue
 [#7](https://github.com/voidbringer01/sprint-orchestration/issues/7). Extends the code host port; see
 [adding-an-adapter.md](adding-an-adapter.md). Each step ends with `npm test` green and is useful without the next one.
 
@@ -82,7 +82,7 @@ Requests (Bitbucket Cloud, checked against its published API spec):
 - `test/bitbucket.test.mjs`: the redirect, status 555, over 3 MB, two pages of comments, a comment on a removed line, a
   reply in a resolved thread, the body of a reply, and the comments asked again afterwards.
 
-### Step 2: the page, read only (M, after 1)
+### Step 2: the page, read only (M, after 1) ✅
 
 - `lib/patch.mjs`, pure (add it to `PURE` in `boundaries.test.mjs` and to the list in `CLAUDE.md`):
   - `parsePatch(text)` → `[{ path, oldPath, add, del, binary, lines: [{ kind, text, old, new }] }]`. It reads hunks by

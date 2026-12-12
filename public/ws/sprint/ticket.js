@@ -212,6 +212,7 @@ function releaseTab(t) {
 function reposTable(t, key) {
   const rows = t.repos.map((r, i) => {
     const s = r.state, prs = r.remote?.status?.prs, openPr = prs?.find(p => p.state === 'OPEN');
+    const folder = r.path?.split(/[\\/]/).filter(Boolean).pop() ?? '';
     const flags = [
       !r.planned && chip('not in plan', 'attn', 'warn'),
       s.dirty && chip(`${s.dirty} uncommitted`, 'attn', 'pencil'),
@@ -228,8 +229,9 @@ function reposTable(t, key) {
       <td class="mono xs" style="max-width:240px;word-break:break-all">${s.worktree ? `${icon('folder', 'sm')} ${esc(s.worktree)}` : '<span class="muted">—</span>'}</td>
       <td style="max-width:280px">${s.lastCommit ? `${esc(s.lastCommit.subject)}<div class="muted small">${ago(s.lastCommit.date)}</div>` : '<span class="muted">—</span>'}</td>
       <td class="acts">${s.branch ? `<a href="${tHref(key, `changes/${i}`)}">Changes</a>` : ''}
+        ${openPr ? `<a href="#/sprint/prs/${encodeURIComponent(folder)}/${openPr.id}/changes">PR comments</a>` : ''}
         ${prs && s.ahead && s.stage !== 'merged' && !openPr ? btn('Create PR', { act: 'pr-create', ic: 'branch', sm: true, attrs: `data-repo="${i}"` }) : ''}
-        ${openPr ? btn('Merge PR', { act: 'pr-merge', ic: 'branch', sm: true, attrs: `data-repo="${esc(r.path.split(/[\\/]/).filter(Boolean).pop())}" data-id="${openPr.id}"` }) : ''}
+        ${openPr ? btn('Merge PR', { act: 'pr-merge', ic: 'branch', sm: true, attrs: `data-repo="${esc(folder)}" data-id="${openPr.id}"` }) : ''}
         ${r.path && !s.worktree && s.stage !== 'error' && s.stage !== 'merged' ? btn('Create worktree', { act: 'worktree', ic: 'folder', sm: true, attrs: `data-repo="${i}"` }) : ''}
         ${s.stage === 'merged' && s.worktree ? btn('Clean up', { act: 'cleanup', ic: 'folder', sm: true, attrs: `data-repo="${i}"` }) : ''}</td>
     </tr>

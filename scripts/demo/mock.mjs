@@ -34,6 +34,52 @@ const COMMENTS = {
   ],
 };
 
+const SMALL_DIFF = `diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -12,3 +12,4 @@ ## Configuration
+ | Variable | Default |
+ |---|---|
+ | TIMEOUT_MS | 2000 |
++| RETRIES | 3 |
+`;
+const DIFFS = {
+  'billing-service/87': `diff --git a/pom.xml b/pom.xml
+--- a/pom.xml
++++ b/pom.xml
+@@ -55,9 +55,9 @@
+     <dependency>
+       <groupId>com.example</groupId>
+       <artifactId>events-lib</artifactId>
+-      <version>2.3.1</version>
++      <version>2.4.0</version>
+     </dependency>
+     <dependency>
+       <artifactId>jackson-databind</artifactId>
+       <version>2.17.0</version>
+     </dependency>
+diff --git a/src/main/java/InvoiceListener.java b/src/main/java/InvoiceListener.java
+--- a/src/main/java/InvoiceListener.java
++++ b/src/main/java/InvoiceListener.java
+@@ -18,7 +18,8 @@ public class InvoiceListener {
+ 
+   @EventHandler
+   public void on(InvoiceCreated event) {
+-    invoices.save(event.invoice());
++    if (!invoices.exists(event.id()))
++      invoices.save(event.invoice());
+   }
+ 
+   @Override
+diff --git a/src/test/java/ReconnectIT.java b/src/test/java/ReconnectIT.java
+new file mode 100644
+--- /dev/null
++++ b/src/test/java/ReconnectIT.java
+@@ -0,0 +1,46 @@
+${Array.from({ length: 46 }, (_, i) => `+${{ 0: 'class ReconnectIT {', 38: '  @Test', 39: '  void readsAgainAfterTheBrokerComesBack() throws Exception {', 40: '    broker.restart();', 41: '    Thread.sleep(5_000);', 42: '    broker.send(invoice("A-1"));', 43: '    assertThat(listener.received()).contains("A-1");', 44: '  }', 45: '}' }[i] ?? (i % 6 ? `  // set up the broker, step ${i}` : '')}`).join('\n')}
+`,
+};
+
 function bitbucket(url, init) {
   const m = /\/repositories\/acme\/([\w-]+)\/(.*)$/.exec(url.pathname);
   if (url.pathname === '/2.0/user') return json(ME);
@@ -68,6 +114,8 @@ function bitbucket(url, init) {
   if (/diffstat$/.test(rest)) return json({ values: [] });
   let c = /^pullrequests\/(\d+)\/comments$/.exec(rest);
   if (c) return json({ values: COMMENTS[`${repo}/${c[1]}`] ?? [] });
+  c = /^pullrequests\/(\d+)\/diff$/.exec(rest);
+  if (c) return new Response(DIFFS[`${repo}/${c[1]}`] ?? SMALL_DIFF, { headers: { 'content-type': 'text/plain' } });
   c = /^pullrequests\/(\d+)\/activity$/.exec(rest);
   if (c) {
     const p = all.find(x => x.id === Number(c[1]));

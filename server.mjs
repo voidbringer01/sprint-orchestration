@@ -346,6 +346,7 @@ const app = {
   openPrComments,
   openTerminal,
   polls: scheduler.status,
+  prChanges: prs.prChanges,
   prDraft: prs.prDraft,
   prList: prs.prList,
   readJsonOr,
