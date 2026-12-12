@@ -408,6 +408,8 @@ test('background runs: the ticket has a list; a run needs a failed build in a wo
 
   assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=triage&repo=99`)).status, 400);
   assert.equal((await post('/api/run', { key: '4122', kind: 'triage', repo: 99, prompt: 'x' })).status, 400);
+  assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=suggest&repo=nope&pr=1&comment=1`)).status, 400);
+  assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=constructor`)).status, 400);
   assert.equal((await post('/api/settings', { features: { claude: false } })).status, 200);
   assert.deepEqual(await getJson('/api/run?key=4122&sprint=57&kind=triage&repo=0'), { configured: false });
   assert.equal((await post('/api/run', { key: '4122', kind: 'triage', repo: 0, prompt: 'x' })).status, 409);

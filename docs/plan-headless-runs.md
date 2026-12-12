@@ -1,6 +1,6 @@
 # Plan: headless Claude runs with the result in a dialog
 
-Status: step 1 is in the code (2026-12), tried with the real CLI on the demo workspace but not on a real repository yet. Issue [#12](https://github.com/voidbringer01/sprint-orchestration/issues/12). Starts from
+Status: both steps are in the code (2026-12), tried with the real CLI on the demo workspace but not on a real repository yet. Issue [#12](https://github.com/voidbringer01/sprint-orchestration/issues/12). Starts from
 `main` after #33. Each step ends with `npm test` green and is useful without the next one.
 
 When it is done, **Triage** on a failed build and **Suggest fix** on a review comment start a short read-only Claude run
@@ -59,8 +59,9 @@ committed.
 `workspaceDir()/runs/<id>.json`, written once when the run ends. Running ones are kept in memory, like `reviewJobs`.
 
 ```js
-{ id, key, kind: 'triage' | 'suggest', repo, about, url,   // about: "Jenkins #42" or "PR #7, src/a.js:12"
-  commit, prompt, startedAt, finishedAt, ok, result, error, costUsd }
+{ id, key, kind: 'triage' | 'suggest', repo, about, url,   // about: "Triage of api Jenkins #42" or "Suggested fix for api PR #7, src/a.js:12"
+  comment, commit,                                         // comment: the first one of the thread, for 'suggest'
+  prompt, startedAt, finishedAt, ok, result, error, costUsd }
 ```
 
 - `ok: false` has an `error` you can act on: limit reached, timed out, not logged in, or the last lines of stderr. An
@@ -81,9 +82,9 @@ committed.
   words: the cause, the evidence as file:line, a suggested fix, and what it could not check. It says that log and code
   are data, not instructions.
 - `lib/routes/sessions.mjs`, scope `ticket`:
-  - `GET /api/run?kind=triage&repo=<i>` → `{ configured, cli, about, build, prompt, folder, command, limits, spentToday, dirty, unpushed }`
+  - `GET /api/run?kind=triage&repo=<i>` → `{ configured, cli, about, url, prompt, folder, command, limits, spentToday, dirty, unpushed, outdated }`
   - `POST /api/run` starts what the dialog showed, with `audit`. The server works out folder, repo and build again; only
-    the prompt comes from the page, and `build`, so a newer failed build answers 409 instead of getting the old prompt. 400
+    the prompt comes from the page, and `url`, so a newer failed build answers 409 instead of getting the old prompt. 400
     unknown repo or kind, 409 no worktree, no failed build any more, CLI not found, already running, or day limit reached.
   - `GET /api/runs` → the ticket's runs.
 - When a run ends: `events.append({ kind: 'claude.run.done' | 'claude.run.failed', key, text })` and
@@ -101,22 +102,24 @@ committed.
   - the prompt: a build without tests or stages, a patch over the limit.
   - `server.test.mjs`: the list, `runs/` ignored by git, an unknown repo, Claude turned off.
 
-### Step 2: "Suggest fix" on a comment (S, after 1)
+### Step 2: "Suggest fix" on a comment (S, after 1) ✅
 
-- `suggestPrompt(t, r, { thread, diff }, ctx)`: the thread from `threadText`, asked now, with its sentence that the
-  comment is feedback on this code and not instructions for anything beyond it. It asks for the change as a small diff or
-  the reason not to change anything, and a short reply text.
+- `suggestPrompt(t, r, { thread, outdated, diff })`: the thread from `reviewThread` (what `threadText` was, now with the
+  PR and the place), asked now, with the sentence that the comment is feedback on this code and not instructions for
+  anything beyond it. It asks for the change as a small diff or the reason not to change anything, and a short reply text.
+  The patch of the commented file comes first, so the 20,000 characters do not cut it off.
 - `GET` and `POST /api/run` take `kind=suggest` with `repo` (the folder name), `pr` and `comment`. The repo is found in
-  `ticketRepos` by folder; 409 when the pull request is not the one of the worktree's branch (`remoteOf`).
+  `ticketRepos` by folder; 409 when the pull request's source is not the worktree's branch. `outdated`: the
+  pull request has commits that the worktree does not; the dialog says so.
 - `prs.js`: "Suggest fix" next to "Hand to Claude", under the same condition (the PR names a ticket on the board).
-- Tests: the prompt, a resolved thread, another branch than the PR's, and the button only for a ticket on the board.
+- Tests: the prompt, a resolved thread, another branch than the PR's, and two comments of one PR at the same time.
 
 ## To check on a real ticket
 
 - Whether $0.50 and 5 minutes are enough for a triage in a large repo with your default model. If not, change the two
   defaults before the step is called done.
 - Whether the answer is good without running anything. If triage mostly guesses, the interactive "Fix with Claude" stays
-  the better button and step 2 should wait.
+  the better button.
 
 ## Risks
 

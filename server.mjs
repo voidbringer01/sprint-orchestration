@@ -314,7 +314,7 @@ const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFo
 
 const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
   limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
-  diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
+  reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
 
 const app = {
   CACHE_MS,

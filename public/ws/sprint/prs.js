@@ -107,7 +107,8 @@ const plural = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : '
 const threadBox = (t, where = '') => `<div class="thread">${where ? `<div class="muted small">${where}</div>` : ''}${t.comments.map(c =>
   `<div class="cm"><b>${esc(c.author)}</b> <span class="muted small">${ago(c.at)}</span><div class="text">${esc(c.text)}</div></div>`).join('')}
   <div class="chips">${btn('Reply', { act: 'pr-reply', ic: 'message', sm: true, attrs: `data-id="${esc(t.id)}"` })}
-    ${state.current.changes.ticket ? btn('Hand to Claude', { act: 'pr-claude', ic: 'bot', sm: true, attrs: `data-id="${esc(t.id)}"` }) : ''}</div></div>`;
+    ${state.current.changes.ticket ? btn('Suggest fix', { act: 'pr-suggest', ic: 'search', sm: true, attrs: `data-id="${esc(t.id)}" title="Claude reads the code in the background and suggests a change and a reply"` })
+      + btn('Hand to Claude', { act: 'pr-claude', ic: 'bot', sm: true, attrs: `data-id="${esc(t.id)}"` }) : ''}</div></div>`;
 const codeLine = ({ kind, text, old, new: now }) => `<span class="l ${LINE[kind][0]}"><i>${old ?? ''}</i><i>${now ?? ''}</i>${LINE[kind][1]}${esc(text)}</span>`;
 
 function fileDiff(f, i, name) {

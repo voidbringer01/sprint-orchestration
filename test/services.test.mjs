@@ -635,6 +635,7 @@ test('threadText: one whole thread, asked now and short enough for a prompt; gon
 
   assert.equal(await prs.threadText('api', '5', '1'), 'api PR #5 (https://git.example.com/pr/5), src/a.js line 3. Ana: Rename this || (reply) Ben: To what?');
   assert.equal(await prs.threadText('api', '5', '3'), await prs.threadText('api', '5', '1'), 'any comment of the thread');
+  assert.deepEqual((({ pr, text, ...r }) => ({ pr: pr.id, ...r }))(await prs.reviewThread('api', '5', '3')), { pr: 5, id: 1, path: 'src/a.js', line: 3 });
   assert.match(await prs.threadText('api', '5', '2'), /src\/a\.js line 3 of the file before the change\. Ana: Why remove it\?$/);
   assert.match(await prs.threadText('api', '5', '4'), /pr\/5\)\. Ana: Nice$/);
   comments.push(c(6, 6, 'Moved', { outdated: true }));
