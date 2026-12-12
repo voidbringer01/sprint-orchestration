@@ -30,6 +30,7 @@ import { createTicketViews } from './lib/services/ticket.mjs';
 import { createPrs, REVIEW_KINDS, readJsonOr } from './lib/services/prs.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
 import { createObserver } from './lib/services/observer.mjs';
+import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
 import { notesFor } from './lib/ws/notes/routes.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
@@ -245,7 +246,7 @@ function changed(kind, ms) {
   timers.set(kind, setTimeout(() => {
     timers.delete(kind);
     eventStats[kind] = Date.now();
-    if (kind === 'git') observer.run({ remote: true });
+    if (kind === 'git' || kind === 'remote') observer.run({ remote: true });
     else if (kind === 'sessions' || kind === 'plans') observer.run();
     for (const res of listeners) res.write(`data: ${JSON.stringify({ kind })}\n\n`);
   }, ms));
@@ -298,6 +299,8 @@ const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, load
 servicesReady.then(() => observer.run({ remote: true }));
 const scheduler = createScheduler({ open: () => listeners.size > 0, jobs: [
   { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
+  ...createPolls({ currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci, trackerConfigured,
+    trackerDrift: trackerViews.drift, prList: prs.prList, ticketRepos, withRemotes, changed: () => changed('remote', 0) }),
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()) });

@@ -14,7 +14,7 @@ const decisionButtons = (name = '') => [['approve', 'Approve', 'check'], ['reque
   .map(([decision, label, ic]) => btn(label, { act: 'pr-decide', ic, sm: true, attrs: `data-decision="${decision}"${name ? ` data-name="${esc(name)}"` : ''}` })).join('');
 
 async function list(el) {
-  el.innerHTML = `<div class="k-page"><p class="muted" role="status">Asking Bitbucket for the open PRs of every repo in REPOS.md…</p></div>`;
+  if (!el.querySelector('#prcount')) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Asking Bitbucket for the open PRs of every repo in REPOS.md…</p></div>`;
   const d = state.prs = await get('/api/prs');
   prFilter.who ??= d.me ? 'reviewer' : 'all';
   if (!d.me && prFilter.who !== 'all') prFilter.who = 'all';

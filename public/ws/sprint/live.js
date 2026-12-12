@@ -63,7 +63,7 @@ async function refreshCommit() {
 }
 
 let livePending = null;
-const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', 'release'], sessions: ['sessions', 'plan'], git: ['repos', 'checks', 'plan'] };
+const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', 'release'], sessions: ['sessions', 'plan'], git: ['repos', 'checks', 'plan'], remote: ['repos', 'checks', 'plan'] };
 const busy = () => $('#k-dialog')?.open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
@@ -76,7 +76,7 @@ function liveUpdate(kind) {
   const tab = v.params?.[1] ?? 'plan';
   const fits = v.name === 't' ? (LIVE_TABS[kind] ?? []).includes(tab)
     : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews'
-    : v.name === 'prs' ? kind === 'reviews' : v.name === 'usage' ? kind === 'sessions'
+    : v.name === 'prs' ? kind === 'reviews' || kind === 'remote' : v.name === 'usage' ? kind === 'sessions'
     : v.name === 'board' && kind !== 'reviews';
   if (!fits) return;
   if (busy()) { livePending = kind; return; }

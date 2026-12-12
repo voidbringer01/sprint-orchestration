@@ -29,8 +29,8 @@ lib/                       server-side modules, plain functions; one concern per
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE
   observe.mjs              pure diff of two snapshots → events; services/observer.mjs takes the snapshots (events/state.json)
-  scheduler.mjs            runs the jobs that poll while a page is open: interval, jitter, backoff, one per service. Git fetch is
-                           one (server.mjs); no setInterval for a new poll
+  scheduler.mjs            runs the jobs that poll while a page is open: interval, jitter, backoff, one per service. The jobs:
+                           git fetch (server.mjs), tracker, PRs, builds (services/polls.mjs); no setInterval for a new poll
   project.mjs              workspace path, project key, branch prefixes (written only by the container)
   settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
@@ -38,7 +38,7 @@ lib/                       server-side modules, plain functions; one concern per
   tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
   code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs
   ci/                      CI port (jobs per repo, builds, failures): index.mjs, jenkins.mjs
-  services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker): factories that get
+  services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker, polls): factories that get
                            their ports and helpers as arguments, never import an adapter or the container
   prompts.mjs              the prompt texts for Claude sessions (pure)
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes): use it for a new

@@ -6,6 +6,7 @@ import { createTrackerViews } from '../lib/services/tracker.mjs';
 import { sessionPresets } from '../lib/prompts.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
 import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
+import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createLinks } from '../lib/services/links.mjs';
 import { mkdtempSync, rmSync } from 'node:fs';
@@ -101,6 +102,65 @@ test('fresh reaches the ports from every service that polls', async t => {
   await obs.run();
   await Promise.all([obs.run({ remote: true }), obs.run({ remote: true, fresh: true })]);
   assert.deepEqual(asked.map(a => a[1]), [true, true, true], 'looks that wait together become one fresh look');
+});
+
+test('polls: pages hear only about changed answers; an error is no change and fails the job only when nothing came through', async () => {
+  const last = (state = 'SUCCESS') => ({ state, url: 'https://ci.example.com/3/' });
+  const pr = o => ({ repo: 'api', name: 'api-PR5', id: 5, comments: 1, review: null, job: null, jenkins: { last: last() }, ...o });
+  const world = { drift: { configured: true, drift: { status: [] } }, prs: { repos: ['api', 'web'], errors: [], prs: [pr()] }, remote: { status: { prs: [], builds: [] }, jenkins: { last: last() } } };
+  let sprint = { tickets: [{ key: 'DEMO-1', status: 'in progress' }, { key: 'DEMO-2', status: 'done' }] }, news = 0;
+  const on = { host: true, ci: true, tracker: true }, asked = [];
+  const jobs = Object.fromEntries(createPolls({ currentSprint: () => sprint, codeHost: () => ({ configured: () => on.host }), ci: () => ({ configured: () => on.ci }),
+    trackerConfigured: () => on.tracker, trackerDrift: async (_, o) => { asked.push(o); return world.drift; }, prList: async (_, o) => { asked.push(o); return world.prs; },
+    ticketRepos: async t => [repo(`feature/${t.key}`)], withRemotes: async (repos, merged, o) => { asked.push(o); assert.equal(repos[0].state.branch, 'feature/DEMO-1'); return [world.remote]; },
+    changed: () => news++ }).map(j => [j.id, j]));
+  const run = async id => { news = 0; await jobs[id].run(); return news; };
+  const set = (key, value) => { world[key] = value; };
+
+  for (const id of ['tracker', 'prs', 'builds']) assert.deepEqual([await run(id), await run(id)], [1, 0], `${id}: the first answer, then nothing new`);
+  assert.ok(asked.every(o => o.fresh === true));
+
+  set('drift', { configured: true, drift: { status: [{ key: 'DEMO-1', tracker: 'In Review' }] } });
+  assert.equal(await run('tracker'), 1);
+  const drift = world.drift;
+  set('drift', { configured: true, error: 'Acme Issues 503' });
+  await assert.rejects(run('tracker'), /Acme Issues 503/);
+  set('drift', drift);
+  assert.equal(await run('tracker'), 0, 'back with the same answer');
+
+  const prs = (list, ...down) => set('prs', { repos: ['api', 'web'], errors: down.map(r => ({ repo: r, error: 'Acme Git 503' })), prs: list });
+  prs([pr({ comments: 2 })]);
+  assert.equal(await run('prs'), 1);
+  prs([pr({ comments: 2, review: { findings: 1 }, job: {} })]);
+  assert.equal(await run('prs'), 0, 'reviews are local and have their own event');
+  prs([pr({ comments: 2, jenkins: { last: last('FAILURE') } })]);
+  assert.equal(await run('prs'), 1);
+  prs([], 'api');
+  assert.equal(await run('prs'), 0, 'a repo that failed did not lose its PRs');
+  prs([], 'api', 'web');
+  await assert.rejects(run('prs'), /Acme Git 503/);
+  prs([]);
+  assert.equal(await run('prs'), 1, 'the PR was closed');
+
+  const down = { error: 'down' };
+  set('remote', { status: { prs: [{ id: 5 }], builds: [] }, jenkins: { last: down } });
+  assert.equal(await run('builds'), 1, 'a new PR is passed on while CI is down');
+  set('remote', { status: { prs: [], builds: [], buildsError: 'Acme Git 503' }, jenkins: { last: last('FAILURE') } });
+  await assert.rejects(run('builds'), /Acme Git 503/);
+  assert.equal(news, 1, 'a new build is passed on while the code host is down');
+  set('remote', { status: null, jenkins: { last: down } });
+  await assert.rejects(run('builds'), /down/, 'CI alone');
+  set('remote', null);
+  assert.equal(await run('builds'), 0, 'no pushed branch');
+  sprint = null;
+  assert.deepEqual([await run('tracker'), await run('prs'), await run('builds')], [0, 0, 0], 'no sprint yet');
+
+  assert.deepEqual(Object.values(jobs).map(j => [j.id, j.service, j.everyMs(), j.enabled()]),
+    [['tracker', 'tracker', 300_000, true], ['prs', 'code-host', 300_000, true], ['builds', 'code-host', 300_000, true]]);
+  on.host = false;
+  assert.deepEqual([jobs.prs.enabled(), jobs.builds.enabled()], [false, true]);
+  on.ci = false;
+  assert.equal(jobs.builds.enabled(), false);
 });
 
 test('prompts name the adapters in use, never a vendor of their own', () => {
