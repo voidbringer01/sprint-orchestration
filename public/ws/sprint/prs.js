@@ -38,7 +38,7 @@ async function list(el) {
           ${p.review ? `<a href="${reviewHref(p.repo, p.id)}"><div class="chips">${findingChips(p.review)}</div></a>
             <div class="muted small">reviewed ${ago(p.review.reviewedAt)}${p.review.stale ? ' · <b class="attn-text">new commits since</b>' : ''}</div>` : ''}</td>
         <td class="acts">${running ? '' : btn(p.review ? 'Review again' : 'Review with Claude', { act: 'review-pr', ic: 'bot', sm: true, tone: p.review && !p.review.stale ? '' : 'amber', attrs: `data-name="${esc(p.name)}"` })}
-          <div class="chips" style="margin-top:6px">${decisionButtons(p.name)}</div></td>
+          <div class="chips" style="margin-top:6px">${decisionButtons(p.name)}${p.mine ? btn('Merge', { act: 'pr-merge', ic: 'branch', sm: true, attrs: `data-repo="${esc(p.repo)}" data-id="${p.id}"` }) : ''}</div></td>
       </tr>`;
     }).join('') || `<tr><td colspan="5"><div class="k-empty">${prFilter.who === 'reviewer' ? 'No open PR waits for your review.' : 'No open PR matches.'}</div></td></tr>`;
     el.querySelector('#prcount').textContent = `${shown.length} of ${d.prs.length} open`;

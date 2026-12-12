@@ -4,7 +4,7 @@ const realFetch = globalThis.fetch;
 const H = 3600_000, now = Date.now();
 const iso = ago => new Date(now - ago).toISOString();
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
-const user = (name, uuid = `{${name}}`) => ({ display_name: name, uuid });
+const user = (name, uuid = `{${name}}`) => ({ display_name: name, uuid, nickname: name.split(' ')[0].toLowerCase() });
 const ME = user('Sam Demo', '{me}');
 const ADA = user('Ada Lovelace'), GRACE = user('Grace Hopper'), ALAN = user('Alan Turing'), LINUS = user('Linus Example');
 
@@ -34,19 +34,35 @@ const COMMENTS = {
   ],
 };
 
-function bitbucket(url) {
+function bitbucket(url, init) {
   const m = /\/repositories\/acme\/([\w-]+)\/(.*)$/.exec(url.pathname);
   if (url.pathname === '/2.0/user') return json(ME);
   if (!m) return null;
   const [, repo, rest] = m;
   const all = PRS[repo] ?? [];
+  if (rest === 'effective-default-reviewers') return json({ values: [ADA, GRACE, ME].map(u => ({ user: u, reviewer_type: 'repository' })) });
+  if (rest === 'pullrequests' && init?.method === 'POST') {
+    const sent = JSON.parse(init.body), people = [ADA, GRACE, ALAN, LINUS].filter(u => sent.reviewers.some(r => r.uuid === u.uuid));
+    const made = pr(300 + Object.values(PRS).flat().length, repo, sent.source.branch.name, sent.title, { people: people.map(u => [u, null]), created: 0 });
+    (PRS[repo] ??= []).unshift(made);
+    return json(made, 201);
+  }
   if (rest === 'pullrequests') {
     const q = url.searchParams.get('q');
     if (q) { const b = /"(.*)"/.exec(q)[1]; return json({ values: all.filter(p => p.source.branch.name === b) }); }
     return json({ values: all.filter(p => p.state === 'OPEN') });
   }
+  const one = /^pullrequests\/(\d+)(\/mergeability\/checks|\/merge)?$/.exec(rest), p = one && all.find(x => x.id === Number(one[1]));
+  if (p && one[2] === '/merge') { Object.assign(p, { state: 'MERGED', merge_commit: { hash: `m${p.id}` } }); return json(p); }
+  if (p && one[2]) {
+    const given = p.participants.filter(x => x.approved).length, red = p.id === 87, enforced = repo !== 'inventory-service';
+    const check = (kind, ok, needs, has) => ({ type: 'standard_merge_check', status: ok ? 'PASSED' : 'FAILED', required: enforced, blocking: enforced && !ok, check: { kind }, requirement: { [kind]: needs }, observed: { count: has } });
+    return json({ values: [{ type: 'pullrequest_state_check', status: 'PASSED', blocking: false, state: p.state }, { type: 'git_mergeability_check', status: 'PASSED', blocking: false, reason: 'clean' },
+      check('minimum_approvals', given >= 2, 2, given), check('minimum_successful_builds', !red, 1, red ? 0 : 1)] });
+  }
+  if (p) return json({ ...p, destination: { ...p.destination, branch: { ...p.destination.branch, merge_strategies: ['merge_commit', 'squash'], default_merge_strategy: 'squash' } } });
   if (/^commit\/[^/]+\/statuses$/.test(rest) || /^pullrequests\/\d+\/statuses$/.test(rest)) {
-    const failed = repo === 'billing-service' && rest.startsWith('pullrequests/87');
+    const failed = repo === 'billing-service';
     return json({ values: [{ state: failed ? 'FAILED' : 'SUCCESSFUL', name: `${repo} CI`, url: `https://jenkins.example.com/job/${repo}/`, updated_on: iso(5 * H) }] });
   }
   if (/diffstat$/.test(rest)) return json({ values: [] });
@@ -184,7 +200,7 @@ function confluence(url, init) {
 
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input.url);
-  const res = url.host === 'api.bitbucket.org' ? bitbucket(url)
+  const res = url.host === 'api.bitbucket.org' ? bitbucket(url, init)
     : url.host === 'jenkins.example.com' ? jenkins(url)
     : url.host === 'tracker.example.com' ? jira(url, init)
     : url.host === 'wiki.example.com' ? confluence(url, init) : undefined;

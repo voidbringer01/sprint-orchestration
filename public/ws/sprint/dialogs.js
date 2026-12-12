@@ -1,4 +1,4 @@
-import { state, esc, icon, chip, ext, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, STATUSES, STALE, rerender, kn, pkey } from './core.js';
+import { state, esc, icon, chip, btn, ext, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, STATUSES, STALE, rerender, kn, pkey } from './core.js';
 
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
 const hint = html => `<p class="hint muted">${html}</p>`;
@@ -241,6 +241,86 @@ export function reviewPrDialog(p) {
         Talk the findings through in each session. Nothing is posted to Bitbucket.</p>`,
     run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
   });
+}
+
+/** The reviewer list of the dialog; `picked` = what you ticked or unticked yourself (uuid → checked). */
+const reviewerList = (p, picked) => `${p.reviewers.map(r => `<label><input type="checkbox" name="reviewer" value="${esc(r.uuid)}" ${picked.get(r.uuid) ?? (r.isDefault || r.owns.length > 0) ? 'checked' : ''}>
+    <span>${esc(r.name)} <span class="muted small">${esc([r.isDefault && 'default reviewer', r.owns.length && `owns ${r.owns.join(', ')}`].filter(Boolean).join(' · '))}</span></span></label>`).join('')
+    || `<p class="muted small">Nobody to suggest. You can add people on ${esc(p.name)} afterwards.</p>`}`;
+const reviewerNotes = p => [
+  p.owners.length && hint(`Also own what this changes, but HQ cannot match them to a person on ${esc(p.name)}: ${p.owners.map(o => `<code>${esc(o.owner)}</code> (${esc(o.patterns.join(', '))})`).join(', ')}.`),
+  ...p.reviewerProblems.map(x => `<p class="hint attn-text">${esc(x)}</p>`),
+  p.reviewers.length && !p.knowsMe && hint(`${esc(p.name)} does not accept the author as a reviewer. Untick yourself if you are in the list; with the <code>read:user:bitbucket</code> scope on the token HQ leaves you out.`),
+].filter(Boolean).join('');
+
+export async function createPrDialog(t, idx) {
+  const key = kn(t.key);
+  let p;
+  try { p = await get(`/api/prs/create?key=${key}&repo=${idx}`); } catch (e) { return fail(e); }
+  if (!p.configured) return fail(new Error(`${p.name} is not set up: Settings → Services.`));
+  const left = [p.unpushed && `${p.unpushed} unpushed commit${p.unpushed > 1 ? 's' : ''}`, p.dirty && `${p.dirty} uncommitted change${p.dirty > 1 ? 's' : ''}`].filter(Boolean);
+  const form = dialog({
+    title: `Create pull request · ${p.repo}`, confirm: 'Create pull request',
+    body: `${left.length ? `<p class="hint attn-text">Not in the pull request: ${left.join(' and ')} in your clone. Push first if ${p.unpushed + p.dirty > 1 ? 'they belong' : 'it belongs'} in it.</p>` : ''}
+      <div class="dgrid two">${fld('From', `<input value="${esc(p.from)}" readonly>`)}
+        ${fld('Into', `<input name="to" required list="pr-targets" autocomplete="off" value="${esc(p.to)}">`)}</div>
+      <datalist id="pr-targets">${p.targets.map(b => `<option value="${esc(b)}">`).join('')}</datalist>
+      ${fld('Title', `<input name="title" required maxlength="255" value="${esc(p.title)}">`)}
+      ${fld('Description <span class="muted">(Markdown)</span>', `<textarea name="description" rows="12" maxlength="30000">${esc(p.description)}</textarea>`)}
+      <div class="drow">${p.written ? hint(`Title and description are from <code>${esc(p.file)}</code>. Changes here are not saved to it.`)
+        : `${btn('Write PR description', { ic: 'bot', sm: true, attrs: 'id="pr-write"' })}${hint(`Nothing for this repo in <code>${esc(p.file)}</code> yet. A Claude session can write it from the plan and the branch.`)}`}</div>
+      <fieldset class="pick-fields"><legend>Reviewers</legend><div id="pr-reviewers" class="pick-list"></div></fieldset>
+      <div id="pr-notes" aria-live="polite"></div>
+      ${hint(`Opened as you, for everyone who can see the repo; the reviewers are notified. Needs the <code>write:pullrequest:bitbucket</code> scope on the token.`)}`,
+    run: async f => {
+      const r = await post('/api/prs/create', { key, repo: idx, from: p.from, to: f.get('to'), title: f.get('title'), description: f.get('description'), reviewers: f.getAll('reviewer') });
+      return `Created ${r.repo} #${r.id}`;
+    },
+  });
+  const list = form.querySelector('#pr-reviewers'), picked = new Map();
+  const showReviewers = d => { list.innerHTML = reviewerList(d, picked); form.querySelector('#pr-notes').innerHTML = reviewerNotes(d); };
+  showReviewers(p);
+  list.onchange = e => picked.set(e.target.value, e.target.checked);
+  // Another target has another CODEOWNERS file and other changed files.
+  form.elements.to.onchange = async e => {
+    const to = e.target.value;
+    if (!p.targets.includes(to)) return;
+    try {
+      const d = await state.ctx.api(`/api/prs/create?key=${key}&repo=${idx}&sprint=${state.n}&to=${encodeURIComponent(to)}`);
+      if (form.isConnected && form.elements.to.value === to) showReviewers(d);
+    } catch (x) { fail(x); }
+  };
+  form.querySelector('#pr-write')?.addEventListener('click', () => { form.querySelector('[value=cancel]').click(); sessionDialog(t, 'pr'); });
+}
+
+const CHECK_CHIP = { passed: ['ok', 'ok', 'check'], failed: ['failed', 'attn', 'warn'], pending: ['not done yet', 'attn', 'history'], unknown: ['not known', 'attn', 'help'] };
+
+export async function mergePrDialog(repo, id) {
+  let p;
+  try { p = await get(`/api/prs/merge?repo=${encodeURIComponent(repo)}&id=${id}`); } catch (e) { return fail(e); }
+  const blocked = p.checks.some(c => c.blocking), open = p.checks.filter(c => c.state !== 'passed').map(c => c.text);
+  const n = state => p.builds.filter(b => b.state === state).length;
+  const builds = [n('FAILED') + n('STOPPED') && chip(`${n('FAILED') + n('STOPPED')} failed`, 'danger', 'warn'), n('INPROGRESS') && chip(`${n('INPROGRESS')} running`, 'attn', 'history'),
+    n('SUCCESSFUL') && chip(`${n('SUCCESSFUL')} passed`, 'ok', 'check')].filter(Boolean).join('') || (p.statusError ? '' : chip('none'));
+  const form = dialog({
+    title: `Merge · ${repo} #${id}`, confirm: open.length && !blocked ? 'Merge anyway' : 'Merge', danger: open.length > 0,
+    body: `<p>${ext(p.url, `<b>${esc(p.title)}</b>`)}<br><span class="muted mono">${esc(p.source)} → ${esc(p.destination)}</span></p>
+      ${blocked ? `<p class="hint attn-text" role="alert">${esc(p.name)} does not allow this merge yet: see the checks marked “blocks”.</p>`
+        : open.length ? `<p class="hint attn-text" role="alert">Not every check has passed. ${esc(p.name)} only warns about it and would merge.</p>` : ''}
+      <ul class="flist">${p.checks.map(c => { const [word, tone, ic] = CHECK_CHIP[c.state]; return `<li>${chip(c.blocking ? `blocks · ${word}` : word, c.blocking ? 'danger' : tone, ic)} ${esc(c.text)}</li>`; }).join('')}</ul>
+      <p class="chips">Approved by: ${p.approvals.map(a => chip(a, 'ok', 'check')).join('') || chip('nobody')}${p.changesRequested.map(a => chip(`${a} requested changes`, 'danger', 'warn')).join('')}</p>
+      <p class="chips">Builds: ${builds}</p>
+      ${p.statusError ? `<p class="hint attn-text">Could not read all approvals and builds: ${esc(p.statusError)}</p>` : ''}
+      ${p.strategies.length ? fld('Strategy', `<select name="strategy">${p.strategies.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('')}</select>`)
+        : hint(`${esc(p.name)} did not say which strategies ${esc(p.destination)} allows, so it uses its default.`)}
+      ${fld(`Commit message <span class="muted">(empty: ${esc(p.name)} writes one; not used when the strategy makes no commit)</span>`, '<textarea name="message" rows="3" maxlength="20000"></textarea>')}
+      ${hint(`Merges into <code>${esc(p.destination)}</code> as you. HQ cannot undo it. The branch stays on ${esc(p.name)}. Needs the <code>write:pullrequest:bitbucket</code> scope on the token.`)}`,
+    run: async f => {
+      const r = await post('/api/prs/merge', { repo, id, version: p.version, accepted: open, strategy: f.get('strategy') ?? '', message: f.get('message') });
+      return r.state === 'QUEUED' ? `${p.name} accepted the merge of ${repo} #${id} and does it later` : `Merged ${repo} #${id} into ${r.to}`;
+    },
+  });
+  form.querySelector('[type=submit]').disabled = blocked;
 }
 
 const PR_DECISION = {

@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parsePlan, parseSprintReadme, parseReposMd, parseQuestions } from '../lib/parse.mjs';
+import { parsePlan, parseSprintReadme, parseReposMd, parseQuestions, parsePrText } from '../lib/parse.mjs';
 
 const hq = p => readFileSync(new URL(`fixtures/hq/${p}`, import.meta.url), 'utf8');
 
@@ -11,6 +11,18 @@ test('sprint README board', () => {
   assert.match(b.title, /Sprint 57/);
   assert.deepEqual(b.tickets.map(t => t.key), ['DEMO-4109', 'DEMO-4094', 'DEMO-4033', 'DEMO-4122', 'DEMO-4123', 'DEMO-4061']);
   assert.equal(b.tickets[0].planFile, 'DEMO-4109.md');
+});
+
+test('PR text: one part per repo; other headings are text; an older file is one text for every repo', () => {
+  const md = '# orders-service: DEMO-1 Retry\r\n\r\nWhy\r\n\r\n```sh\r\n# note: not a repo\r\n```\r\n\r\n# `Web-App`: DEMO-1 Button: blue\r\n\r\n## Testing\r\n- one\r\n';
+  assert.deepEqual(parsePrText(md, ['orders-service', 'web-app', 'billing']), {
+    'orders-service': { title: 'DEMO-1 Retry', description: 'Why\n\n```sh\n# note: not a repo\n```' },
+    'web-app': { title: 'DEMO-1 Button: blue', description: '## Testing\n- one' } });
+  const old = parsePrText(hq('sprint-57/DEMO-4109-pr.md'), ['a', 'b']);
+  assert.equal(old.a.title, 'DEMO-4109: Handle a repeated payment callback');
+  assert.match(old.a.description, /^A second payment callback[\s\S]*in a row\.$/);
+  assert.deepEqual(old.a, old.b);
+  assert.deepEqual(parsePrText('Just text\n', ['a']), { a: { title: null, description: 'Just text' } });
 });
 
 test('plan header, repos and questions', () => {

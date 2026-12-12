@@ -124,7 +124,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   assert.match(s.presets.find(p => p.id === 'testplan').prompt, /^DEMO-4109: .*set ✅\/❌ per case/);
   for (const p of s.presets) assert.match(p.prompt, /^DEMO-4109: .*Read CLAUDE\.md/); // every preset links to the ticket
   assert.equal(s.prompt, s.presets[0].prompt);
-  assert.match(s.presets.find(p => p.id === 'pr').prompt, /to sprint-57\/DEMO-4109-pr\.md in /);
+  assert.match(s.presets.find(p => p.id === 'pr').prompt, /to sprint-57\/DEMO-4109-pr\.md in .*"# <repo folder>: <pull request title>"/);
   assert.match(s.presets.find(p => p.id === 'refresh').prompt, /the Jira MCP tools/);
   assert.equal((await post('/api/session', { key: '4109', folder: 99, prompt: 'x' })).status, 400);
   const r = await post('/api/session', { key: '4109', folder: 0, prompt: 'DEMO-4109: go' });
@@ -289,6 +289,11 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.equal((await post('/api/prs/review', { repo: '..\evil', id: 1 })).status, 400);
   assert.equal((await post('/api/prs/decide', { repo: 'repo-a', id: 1, decision: 'merge' })).status, 400);
   assert.equal((await post('/api/prs/decide', { repo: '..\evil', id: 1, decision: 'approve' })).status, 400);
+  assert.deepEqual(await (await fetch(`${BASE}/api/prs/create?sprint=57&key=4109&repo=0`)).json(), { configured: false, name: 'Bitbucket' });
+  assert.equal((await fetch(`${BASE}/api/prs/merge?sprint=57&repo=repo-a&id=1`)).status, 409);
+  assert.equal((await post('/api/prs/merge', { repo: 'repo-a', id: 1, version: 'x' })).status, 409);
+  assert.equal((await post('/api/prs/merge', { repo: 'repo-a', id: 'x' })).status, 400);
+  assert.equal((await post('/api/prs/create', { key: '4109', repo: 0, from: 'x', to: 'develop', title: 'x' })).status, 409);
 });
 
 test('review: the findings of both review sessions are merged; a started review without findings is not listed', async () => {

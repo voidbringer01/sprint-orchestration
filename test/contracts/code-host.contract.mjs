@@ -12,6 +12,8 @@ const isoOrNull = v => v === null || v === undefined || !Number.isNaN(Date.parse
 /**
  * create(auth) builds the adapter against the fake server (no auth = no token). remoteUrl is a clone URL of a repo the
  * fake knows: `branch` has a PR with comments and activity, `sha` has commit statuses. foreignUrl is another host's.
+ * The repo has default reviewers, and the fake accepts a new PR from `branch` to develop;
+ * the PR of `branch` is open and can be merged.
  */
 export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, branch, sha }) {
   test(`${name}: code host port without a token: links only, no calls`, async () => {
@@ -30,6 +32,10 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
     assert.deepEqual(await host.prActivity(ref, 1), []);
     assert.equal(await host.me(), null);
     await assert.rejects(host.decidePr(ref, 1, 'approve'));
+    assert.equal(await host.defaultReviewers(ref), null);
+    await assert.rejects(host.createPr({ repo: ref, from: branch, to: 'develop', title: 'x' }));
+    assert.equal(await host.mergeState(ref, 1), null);
+    await assert.rejects(host.mergePr(ref, 1, 'v', {}));
     const c = await host.check();
     assert.ok(c.ok === false && typeof c.text === 'string');
     assert.equal(host.stats.requests, 0);
@@ -63,8 +69,8 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
     const open = await host.openPrs(ref);
     assert.ok(open.length);
     for (const p of open) {
-      assert.ok(Number.isInteger(p.id) && typeof p.author.name === 'string' && isoOrNull(p.updated));
-      assert.ok(p.reviewers.every(r => typeof r.name === 'string' && 'uuid' in r && 'state' in r));
+      assert.ok(Number.isInteger(p.id) && typeof p.author.name === 'string' && 'nick' in p.author && isoOrNull(p.updated));
+      assert.ok(p.reviewers.every(r => typeof r.name === 'string' && 'uuid' in r && 'nick' in r && 'state' in r));
     }
     const beforeOpen = host.stats.requests;
     assert.deepEqual(await host.openPrs(ref, { fresh: true }), open);
@@ -74,6 +80,19 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
     assert.deepEqual(activity.map(a => a.at), activity.map(a => a.at).sort(), 'oldest first');
     assert.ok(host.decisions.includes('approve') && host.decisions.includes('decline'));
     await assert.rejects(host.decidePr(ref, id, 'no-such-decision'));
+    const reviewers = await host.defaultReviewers(ref);
+    assert.ok(reviewers.length && reviewers.every(r => typeof r.name === 'string' && 'uuid' in r && 'nick' in r));
+    const draft = { repo: ref, from: branch, to: 'develop', title: 'A title', description: 'Why', reviewers: reviewers.map(r => r.uuid) };
+    const made = await host.createPr(draft);
+    assert.ok(Number.isInteger(made.id) && /^https?:\/\//.test(made.url));
+    for (const missing of ['from', 'to', 'title']) await assert.rejects(host.createPr({ ...draft, [missing]: '' }), missing);
+    const m = await host.mergeState(ref, id);
+    assert.ok(typeof m.version === 'string' && m.state === 'OPEN' && ['title', 'url', 'source', 'destination', 'commit'].every(k => typeof m[k] === 'string'));
+    assert.ok(m.strategies.length && m.strategies.every(s => typeof s.id === 'string' && typeof s.label === 'string'));
+    assert.ok(m.checks.length && m.checks.every(c => c.text && ['passed', 'failed', 'pending', 'unknown'].includes(c.state) && typeof c.blocking === 'boolean'));
+    await assert.rejects(host.mergePr(ref, id, `not ${m.version}`, {}), e => e.status === 409, 'another version is not merged');
+    assert.equal((await host.mergeState(ref, id)).state, 'OPEN');
+    assert.ok(['MERGED', 'QUEUED'].includes((await host.mergePr(ref, id, m.version, { strategy: m.strategies[0].id, message: 'x' })).state));
     assert.equal(typeof (await host.check()).ok, 'boolean');
     assert.ok(host.stats.requests > 0);
     host.clearCache();

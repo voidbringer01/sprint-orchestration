@@ -92,6 +92,7 @@ function readSprint(n) {
     const releaseFile = join(dir, `${t.key}-release.md`), testFile = join(dir, `${t.key}-test-plan.md`);
     return { ...t, md, planPath: relative(HQ, file).replace(/\\/g, '/'), plan,
       releasePath: relative(HQ, releaseFile).replace(/\\/g, '/'), release: existsSync(releaseFile) ? read(releaseFile) : null,
+      prPath: relative(HQ, join(dir, `${t.key}-pr.md`)).replace(/\\/g, '/'),
       testPlanPath: relative(HQ, testFile).replace(/\\/g, '/'), testPlan: existsSync(testFile) ? read(testFile) : null };
   });
   const start = /\d{4}-\d{2}-\d{2}/.exec(board.title)?.[0];
@@ -294,7 +295,7 @@ function assetFile(pathname) {
 // --- routes ----------------------------------------------------------------
 const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events });
-const prs = createPrs({ hq: HQ, root: () => ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, codeHost, ci,
+const prs = createPrs({ hq: HQ, root: () => ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
   which, claude: CLAUDE, launchClaude, changed, httpError });
 const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
@@ -323,6 +324,7 @@ const app = {
   ciFailures,
   cleanupItems: ticketViews.cleanupItems,
   clip,
+  createPr: prs.createPr,
   decide: prs.decide,
   dirty,
   eventStats,
@@ -337,11 +339,14 @@ const app = {
   linksOf: links.linksOf,
   listeners,
   loadReview: prs.loadReview,
+  mergeInfo: prs.mergeInfo,
+  mergePr: prs.merge,
   num,
   observer,
   openPrComments,
   openTerminal,
   polls: scheduler.status,
+  prDraft: prs.prDraft,
   prList: prs.prList,
   readJsonOr,
   repoList,
