@@ -29,6 +29,8 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
     assert.equal(await host.branchStatus(ref, branch, sha), null);
     assert.equal(await host.openPrs(ref), null);
     assert.equal(await host.prComments(ref, 1), null);
+    assert.equal(await host.prDiff(ref, 1), null);
+    await assert.rejects(host.replyComment(ref, 1, 1, 'x'));
     assert.deepEqual(await host.prActivity(ref, 1), []);
     assert.equal(await host.me(), null);
     await assert.rejects(host.decidePr(ref, 1, 'approve'));
@@ -62,10 +64,19 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
     assert.ok(host.stats.requests > asked, 'fresh: asks the service');
 
     const id = s.prs[0].id;
-    for (const c of await host.prComments(ref, id)) {
+    const comments = await host.prComments(ref, id);
+    assert.ok(comments.some(c => c.line !== null) && comments.some(c => c.reply), 'the fake must have a comment on a line and a reply');
+    for (const c of comments) {
       assert.ok(typeof c.author === 'string' && c.text && typeof c.reply === 'boolean');
       assert.ok((c.path === null || typeof c.path === 'string') && (c.line === null || Number.isInteger(c.line)));
+      assert.ok(c.line === null ? c.side === null : ['new', 'old'].includes(c.side));
+      assert.ok(c.reply ? c.thread !== c.id : c.thread === c.id, 'thread = the id of its first comment');
     }
+    assert.deepEqual(await host.prComments(ref, id, { fresh: true }), comments);
+    assert.match(await host.prDiff(ref, id), /^@@ -\d+(,\d+)? \+\d+(,\d+)? @@/m, 'a unified diff');
+    await host.replyComment(ref, id, comments[0].id, 'Done');
+    await assert.rejects(host.replyComment(ref, id, comments[0].id, ' '), 'empty text');
+    await assert.rejects(host.replyComment(ref, id, undefined, 'Done'), 'no comment to answer');
     const open = await host.openPrs(ref);
     assert.ok(open.length);
     for (const p of open) {

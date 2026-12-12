@@ -6,6 +6,7 @@ import { bitbucketRepo, branchLinks, createBitbucket } from '../lib/code-host/bi
 import { codeHostContract } from './contracts/code-host.contract.mjs';
 
 let server, api, calls = [], down = null, openComments = 2, refuse = null, checksDown = false, source = 'abc123', mergeAnswer = 200;
+const DIFF = 'diff --git a/src/A.java b/src/A.java\n--- a/src/A.java\n+++ b/src/A.java\n@@ -12 +12 @@\n-int n = 5;\n+int n = MAX; // größer\n';
 before(async () => {
   server = http.createServer(async (req, res) => {
     let body = '';
@@ -52,6 +53,22 @@ before(async () => {
           { role: 'PARTICIPANT', approved: false, state: null, user: { display_name: 'Cy' } }] }] });
     if (req.url.startsWith('/repositories/acme/billing/pullrequests/42/diffstat')) return json({ values: [
       { status: 'modified' }, { status: 'merge conflict' }] });
+    if (req.url === '/repositories/acme/billing/pullrequests/42/diff') return res.writeHead(302, { location: '/repositories/acme/billing/diff/abc123..def456' }).end();
+    if (req.url === '/repositories/acme/billing/diff/abc123..def456') return res.writeHead(200, { 'content-type': 'text/plain' }).end(DIFF);
+    if (req.url === '/repositories/acme/billing/pullrequests/44/diff') return res.writeHead(200, { 'content-type': 'text/plain' }).end('x'.repeat((3 << 20) + 1));
+    if (req.url === '/repositories/acme/billing/pullrequests/45/diff') return json({}, 555);
+    if (req.method === 'POST' && /\/pullrequests\/\d+\/comments$/.test(req.url)) return json({ id: 99 }, 201);
+    if (req.url.startsWith('/repositories/acme/billing/pullrequests/43/comments')) return json(req.url.includes('page=2') ? { values: [
+      { id: 16, user: { display_name: 'Ana' }, content: { raw: 'answer in a resolved thread' }, parent: { id: 11 } },
+      { id: 17, user: { display_name: 'Ana' }, content: { raw: 'answer to the answer' }, parent: { id: 13 } },
+      { id: 18, user: { display_name: 'Ana' }, content: { raw: 'answer to a deleted one' }, parent: { id: 14 } },
+      { id: 19, user: { display_name: 'Me' }, content: { raw: 'draft' }, pending: true }] } : {
+      next: `http://${req.headers.host}/repositories/acme/billing/pullrequests/43/comments?pagelen=100&page=2`, values: [
+        { id: 11, user: { display_name: 'Ben' }, content: { raw: 'fixed' }, resolution: { type: 'comment_resolution' } },
+        { id: 12, user: { display_name: 'Ben' }, content: { raw: 'why remove this?' }, inline: { path: 'a.sql', from: 5, to: null } },
+        { id: 13, user: { display_name: 'Ana' }, content: { raw: 'not used' }, parent: { id: 12 } },
+        { id: 14, user: { display_name: 'Ben' }, content: { raw: '' }, deleted: true, inline: { path: 'b.sql', from: null, to: 8 } },
+        { id: 15, user: { display_name: 'Ben' }, content: { raw: 'whole file' }, inline: { path: 'c.sql' } }] });
     if (req.url.startsWith('/repositories/acme/billing/pullrequests/42/comments')) return json({ values: [
       { id: 1, user: { display_name: 'Ben' }, content: { raw: 'Use a constant here' }, inline: { path: 'src/A.java', to: 12 } },
       { id: 2, user: { display_name: 'Ana' }, content: { raw: 'done' }, resolution: { type: 'comment_resolution' } },
@@ -90,8 +107,8 @@ test('branchStatus: null without token; PRs + worst build first with one; errors
     approvals: ['Ana'], changesRequested: ['Ben'], reviewers: ['Ana', 'Ben'], comments: 3, tasks: 1, conflicts: 1 }]);
   assert.match(decodeURIComponent(calls.find(c => c.url.includes('pullrequests?')).url), /fields=\+values\.participants/);
   assert.deepEqual(await basic.prComments({ owner: 'acme', name: 'billing' }, 42), [
-    { id: 1, author: 'Ben', text: 'Use a constant here', path: 'src/A.java', line: 12, reply: false, at: undefined },
-    { id: 4, author: 'Me', text: 'Will do', path: null, line: null, reply: true, at: undefined }]); // resolved + deleted left out
+    { id: 1, thread: 1, author: 'Ben', text: 'Use a constant here', path: 'src/A.java', line: 12, side: 'new', reply: false, at: undefined },
+    { id: 4, thread: 1, author: 'Me', text: 'Will do', path: 'src/A.java', line: 12, side: 'new', reply: true, at: undefined }]); // resolved + deleted left out
   assert.deepEqual(s.builds.map(b => [b.on, b.state, b.url]),
     [['branch', 'FAILED', 'https://jenkins/2'], ['pr', 'INPROGRESS', 'https://jenkins/pr'], ['branch', 'SUCCESSFUL', 'https://jenkins/1']]);
   assert.equal(calls.at(-1).auth, `Basic ${Buffer.from('me@example.com:tok').toString('base64')}`);
@@ -110,6 +127,40 @@ test('branchStatus: null without token; PRs + worst build first with one; errors
   assert.equal(calls.length, m); // a rejected token is not retried on every page load
   assert.equal(bearer.stats.lastError, 'HTTP 401');
   assert.equal(basic.stats.lastError, null, 'each client keeps its own stats');
+});
+
+test('prComments: all pages in threads; resolved threads, deleted comments and drafts are left out', async () => {
+  const list = await client({ token: 'tok' }).prComments({ owner: 'acme', name: 'billing' }, 43);
+  assert.deepEqual(list.map(c => [c.id, c.thread, c.path, c.line, c.side, c.reply]), [
+    [12, 12, 'a.sql', 5, 'old', false], [13, 12, 'a.sql', 5, 'old', true], [15, 15, 'c.sql', null, null, false],
+    [17, 12, 'a.sql', 5, 'old', true], [18, 14, 'b.sql', 8, 'new', true]]);
+});
+
+test('prDiff: follows the redirect with the token, is cached, and says when the diff is too large', async () => {
+  const bb = client({ token: 'tok' }), repo = { owner: 'acme', name: 'billing' };
+  assert.equal(await bb.prDiff(repo, 42), DIFF);
+  assert.deepEqual([calls.at(-1).url, calls.at(-1).auth], ['/repositories/acme/billing/diff/abc123..def456', 'Bearer tok']);
+  const n = calls.length;
+  await bb.prDiff(repo, 42);
+  assert.equal(calls.length, n, 'cached');
+  await bb.prDiff(repo, 42, { fresh: true });
+  assert.equal(calls.length, n + 2);
+  await assert.rejects(bb.prDiff(repo, 44), /too large/, 'over 3 MB');
+  await assert.rejects(bb.prDiff(repo, 45), /too large/, 'Bitbucket gave up');
+});
+
+test('replyComment: answers the comment, and asks for the comments again afterwards', async () => {
+  const bb = client({ token: 'tok' }), repo = { owner: 'acme', name: 'billing' };
+  await bb.prComments(repo, 42);
+  const n = calls.length;
+  await bb.replyComment(repo, 42, 1, 'Done.\n\nSee MAX');
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).url, calls.at(-1).body],
+    ['POST', '/repositories/acme/billing/pullrequests/42/comments', { content: { raw: 'Done.\n\nSee MAX' }, parent: { id: 1 } }]);
+  await bb.prComments(repo, 42);
+  assert.equal(calls.length, n + 2);
+  await assert.rejects(bb.replyComment(repo, 42, 1, ' \n'), /needs a comment to answer and a text/);
+  await assert.rejects(bb.replyComment(repo, 42, undefined, 'x'), /needs a comment to answer and a text/);
+  assert.equal(calls.length, n + 2, 'nothing is sent without a comment or a text');
 });
 
 test('openPrs: reviewers with their state; prActivity: oldest first, in words', async () => {
