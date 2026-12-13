@@ -1,6 +1,6 @@
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle,
-  buildCmd, buildChip, tokChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
+  buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
 } from './core.js';
 import { isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
@@ -43,6 +43,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
           ${active ? `<a href="${tHref(key, 'sessions')}">${chip(`${active} session working`, 'ok', 'bot')}</a>` : ''}
           ${waiting ? `<a href="${tHref(key, 'sessions')}">${chip(`${waiting} waiting for you`, 'attn', 'bot')}</a>` : ''}
           ${build ? buildChip(build) : ''}
+          ${(c => (c ? `<a href="${tHref(key, 'sessions')}">${c}</a>` : ''))(usageChip(t.usage))}
           <span id="tracker-chip"></span>
         </div>
         <div class="muted mono small" style="margin-top:8px">${esc(t.planPath)}</div>

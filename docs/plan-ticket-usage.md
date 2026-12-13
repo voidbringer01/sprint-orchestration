@@ -1,6 +1,6 @@
 # Plan: Claude usage per ticket, with an optional budget warning
 
-Status: Step 1 done (2026-12), Step 2 in progress. Issue [#15](https://github.com/voidbringer01/sprint-orchestration/issues/15), size S. Starts from `origin/main` (after #34). Each step ends with `npm test` green and is useful without the next one.
+Status: done (2026-12), Steps 1 and 2. Issue [#15](https://github.com/voidbringer01/sprint-orchestration/issues/15), size S. Starts from `origin/main` (after #34). Each step ends with `npm test` green and is useful without the next one.
 
 When it is done, each ticket shows on its page and on the board how many tokens its Claude sessions used this sprint, and about what that costs at API list prices, background runs included. With a budget set in Settings, the ticket turns amber at 80% and red when over, and the Start Claude session dialog says so. Nothing is blocked.
 
