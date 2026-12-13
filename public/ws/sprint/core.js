@@ -74,7 +74,7 @@ export const needsYou = s => s.state === 'waiting' || s.state === 'approval';
 export const sessionChip = s => ({
   working: () => chip('working now', 'ok', 'bot'),
   waiting: () => chip('waiting for you', 'attn', 'bot'),
-  approval: () => chip(`${s.pendingTool ?? 'tool'} quiet 2+ min — approval?`, 'attn', 'bot'),
+  approval: () => chip(s.live ? `needs approval: ${s.pendingTool ?? 'a tool'}` : `${s.pendingTool ?? 'tool'} quiet 2+ min — approval?`, 'attn', 'bot'),
 })[s.state]?.() ?? chip(`idle ${ago(s.lastAt).replace(' ago', '')}`, '', 'bot');
 export const sessionTitle = s => (t => (t.length > 110 ? `${t.slice(0, 110)}…` : t))(s.title || s.firstPrompt?.split('\n')[0] || s.id);
 export const buildCmd = b => /\b(?:mvnw?|gradlew?)(?:\.cmd)?\s[^;&|>\n]*/.exec(b?.command ?? '')?.[0].trim().slice(0, 100) ?? null;

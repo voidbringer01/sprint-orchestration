@@ -129,13 +129,13 @@ async function sessionFolders(t) {
   ];
 }
 
-/** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume). */
+/** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume), plus the HQ hooks once turned on. */
 async function openTerminal(cwd, title, args) {
   const [cli, wt, pwsh] = await Promise.all([which(CLAUDE), which('wt.exe'), which('pwsh.exe')]);
   if (!cli) throw httpError(409, 'Claude Code CLI not found — install it, then try again.');
   if (!wt) throw httpError(409, 'Windows Terminal (wt.exe) not found.');
   spawn(wt, ['-w', 'new', 'new-tab', '--title', title, '-d', cwd,
-    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, '-Claude', cli],
+    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli],
   { detached: true, stdio: 'ignore', windowsHide: false }).unref();
 }
 
@@ -320,7 +320,7 @@ const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, 
   limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
 
-const hooks = createHooks({ hq: HQ, port: PORT, claudeOn, httpError });
+const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError });
 if (existsSync(HQ)) hooks.writeConfig();
 
 const app = {

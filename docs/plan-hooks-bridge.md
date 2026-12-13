@@ -1,6 +1,6 @@
 # Plan: hooks bridge, live session state from Claude Code hooks
 
-Status: step 1 done (2026-12). Issue [#10](https://github.com/voidbringer01/sprint-orchestration/issues/10). Starts from `main`. Each step ends with `npm test` green and is useful without the next.
+Status: done (2026-12): steps 1 and 2. What is left is in "To check on a real session". Issue [#10](https://github.com/voidbringer01/sprint-orchestration/issues/10). Starts from `main`. Each step ends with `npm test` green and is useful without the next.
 
 When it is done, a session's state on the board, on Today and on the Sessions page changes within a second of what happens in the terminal. "Needs approval" comes from Claude Code's own permission prompt, not from 2 minutes of silence. A long build stops showing up as "approval?". Transcripts stay the source for history (prompts, files, usage, builds, ticket links); a hook only updates the state.
 

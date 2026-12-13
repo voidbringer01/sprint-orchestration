@@ -1,12 +1,13 @@
-// scripts/hq-hook.mjs as Claude Code runs it: the event as JSON on stdin, the workspace folder as its argument.
+// scripts/hq-hook.mjs as Claude Code runs it (the event as JSON on stdin, the workspace folder as its argument), and Turn on.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createHooks } from '../lib/services/hooks.mjs';
 
 const SCRIPT = fileURLToPath(new URL('../scripts/hq-hook.mjs', import.meta.url));
 const EVENT = { session_id: 'abc-1', transcript_path: 'x.jsonl', cwd: 'C:/x', hook_event_name: 'UserPromptSubmit', prompt: 'my secret prompt' };
@@ -51,4 +52,11 @@ test('exits 0 quietly when HQ is not running or not set up', async () => {
   assert.deepEqual(await run(dir), { code: 0, out: '' });
   assert.deepEqual(await run(join(dir, 'missing')), { code: 0, out: '' });
   assert.deepEqual(await run(dir, 'not json'), { code: 0, out: '' });
+});
+
+test('Turn on refuses a path a hook command cannot quote, and writes nothing', () => {
+  const hq = join(dir, 'a$b');
+  const hooks = createHooks({ hq, app: dir, port: 1, claudeOn: () => true, httpError: (status, msg) => Object.assign(new Error(msg), { status }) });
+  assert.throws(() => hooks.install(), { status: 409 });
+  assert.equal(existsSync(hq), false);
 });

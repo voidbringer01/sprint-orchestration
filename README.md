@@ -70,6 +70,11 @@ to the ticket. It opens in Windows Terminal, or you copy the prompt into a sessi
 you*, *approval?* (a tool call quiet for two minutes, usually a permission prompt) or *idle*. Each row shows the last
 reply, the branch, the last local build and the tokens used. **Resume** reopens the session in Windows Terminal.
 
+**Live session state** (Settings, under the Claude switch) adds Claude Code hooks: a session then tells HQ when it
+starts a turn, stops, or shows a permission prompt, and the state changes within a second — *needs approval* comes from
+the prompt itself, and a long build stays *working*. Sessions HQ starts get the hooks automatically; for sessions you
+start yourself, the card has a snippet for your own `~/.claude/settings.json`.
+
 ### 6. Answer Claude's questions
 
 ![Answering a question](docs/screenshots/answer.png)

@@ -249,6 +249,30 @@ test('hooks: a session event needs the secret from .config/hook.json, changes th
   assert.equal((await hook({ secret, hook_event_name: 'Stop' })).status, 200);
 });
 
+test('hooks: the settings card shows the snippet without the secret; Turn on writes it to .config and logs it', async () => {
+  const h = await (await fetch(`${BASE}/api/hooks`)).json();
+  const { secret } = JSON.parse(read('.config/hook.json'));
+  assert.equal(h.installed, false);
+  assert.ok(!JSON.stringify(h).includes(secret), 'the secret never goes to the page');
+  assert.match(h.command, /^node ".*\/scripts\/hq-hook\.mjs" ".*"$/);
+  assert.deepEqual(Object.keys(h.settings.hooks), ['SessionStart', 'UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd']);
+  assert.equal(h.settings.hooks.SessionStart[0].matcher, 'startup|resume');
+  assert.equal(h.settings.hooks.Stop[0].hooks[0].command, h.command);
+
+  assert.deepEqual(await (await post('/api/hooks/install', {})).json(), { file: h.file });
+  assert.deepEqual(JSON.parse(read('.config/claude-hooks.json')), h.settings);
+  assert.equal((await (await fetch(`${BASE}/api/hooks`)).json()).installed, true);
+  const logged = readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l));
+  assert.ok(logged.some(e => e.kind === 'hq.hooks.install' && e.text === 'Turned on live session state (Claude Code hooks)'));
+  assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
+
+  assert.equal((await post('/api/settings', { features: { claude: false } })).status, 200);
+  assert.deepEqual(await (await fetch(`${BASE}/api/hooks`)).json(), { configured: false });
+  assert.deepEqual(await (await post('/api/hooks', { secret, session_id: 's1', hook_event_name: 'Stop' })).json(), { configured: false });
+  assert.equal((await post('/api/hooks/install', {})).status, 409);
+  assert.equal((await post('/api/settings', { features: { claude: true } })).status, 200);
+});
+
 test('sync status: fetch, scan, Bitbucket/Jenkins off in tests, watchers, last HQ commit', async () => {
   const s = await (await fetch(`${BASE}/api/sync`)).json();
   assert.equal(s.fetch.every, 0); // HQ_FETCH_MINUTES=0 in tests
