@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { syncMcp } from '../lib/setup.mjs';
 
-test('syncMcp: writes only when something changes, keeps other keys, leaves a broken file alone', () => {
+test('syncMcp: writes only when something changes, keeps other keys, reads a BOM, says so and leaves a broken file alone', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-mcp-'));
   const file = join(dir, '.mcp.json');
   try {
@@ -19,8 +19,13 @@ test('syncMcp: writes only when something changes, keeps other keys, leaves a br
     assert.equal(syncMcp(dir, false, 4777), true);
     assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { other: 1, mcpServers: { a: { command: 'a' } } });
     assert.equal(syncMcp(dir, false, 4777), false);
-    writeFileSync(file, '{ broken');
-    assert.equal(syncMcp(dir, true, 4777), false);
-    assert.equal(readFileSync(file, 'utf8'), '{ broken');
+    writeFileSync(file, '﻿{"other":2}');
+    assert.equal(syncMcp(dir, true, 4777), true);
+    assert.equal(JSON.parse(readFileSync(file, 'utf8')).other, 2);
+    for (const broken of ['{ broken', '[]']) {
+      writeFileSync(file, broken);
+      assert.throws(() => syncMcp(dir, true, 4777), /not a JSON object, so the sprint-hq entry was not added/);
+      assert.equal(readFileSync(file, 'utf8'), broken);
+    }
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
