@@ -6,6 +6,7 @@ import { createTrackerViews } from '../lib/services/tracker.mjs';
 import { sessionPresets } from '../lib/prompts.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
 import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
+import { ticketUsage } from '../lib/services/sessions.mjs';
 import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createLinks } from '../lib/services/links.mjs';
@@ -464,6 +465,28 @@ test('timeline: logged events join the rows, a logged local build replaces the s
   assert.equal(timelineRow({ kind: 'claude.run.done', text: 'x' }).kind, 'session');
   assert.equal(timelineRow({ kind: 'ci.passed', text: 'x' }), null);
   assert.equal(timelineRow({ kind: 'ticket.status', at: 'x', text: 'Jira status: A → B' }).kind, 'status');
+});
+
+test('ticket usage: sessions plus finished runs; budget levels', async () => {
+  const sessions = [{ tokens: { input: 1, output: 2, cacheWrite: 3, cacheRead: 4, total: 10, usd: 3 } }, { tokens: { input: 1, output: 0, cacheWrite: 0, cacheRead: 0, total: 1, usd: 1 } }];
+  const runs = [{ costUsd: 4 }, { startedAt: '2026-12-02T10:00:00.000Z' }];
+  assert.deepEqual(ticketUsage(sessions, runs), { input: 2, output: 2, cacheWrite: 3, cacheRead: 4, total: 11, usd: 8, runsUsd: 4, budgetUsd: 0, level: null },
+    'a run still going has no cost yet');
+  assert.equal(ticketUsage(sessions, runs, 10).level, 'near', 'exactly 80 %');
+  assert.equal(ticketUsage(sessions, runs, 10.2).level, null);
+  assert.equal(ticketUsage(sessions, runs, 8).level, 'near');
+  assert.equal(ticketUsage(sessions, runs, 7.9).level, 'over');
+  assert.equal(ticketUsage([]).usd, 0);
+
+  const session = { id: 's1', state: 'idle', lastAt: '2026-12-02T09:00:00.000Z', tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 5, usd: 1 } };
+  const sprint = { start: '2026-12-01', tickets: [{ key: 'DEMO-1', title: 'x' }] };
+  const runsOf = key => (key === 'DEMO-1' ? [{ costUsd: 2, startedAt: '2026-12-01T00:30:00' }, { costUsd: 40, startedAt: '2026-11-30T23:00:00' },
+    { costUsd: 50, startedAt: '2026-11-20T08:00:00.000Z' }] : []);
+  const views = createTicketViews({ hq: tmpdir(), root: () => tmpdir(), sprints: () => [], codeHost: () => host, ci: () => ci, ticketRepos: async () => [], withRemotes: async () => [],
+    ciState: () => null, scanAt: () => null, sessionsByKey: () => new Map([['1', [session]]]), runsOf, ticketBudget: () => 3.5 });
+  const board = await views.boardView(1, sprint);
+  assert.deepEqual([board.tickets[0].usage.usd, board.tickets[0].usage.runsUsd, board.tickets[0].usage.level], [3, 2, 'near'], 'runs from before the sprint\'s first day are left out, as session days are');
+  assert.equal((await views.ticketView(1, sprint, sprint.tickets[0])).usage.usd, 3);
 });
 
 test('links: branches, PRs, builds, deploy jobs, sessions and notes of one ticket; no outside calls when asked', async () => {

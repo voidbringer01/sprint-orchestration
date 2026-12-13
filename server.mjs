@@ -297,7 +297,8 @@ function assetFile(pathname) {
 
 // --- routes ----------------------------------------------------------------
 const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
-  ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events });
+  ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
+  ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0) });
 const prs = createPrs({ hq: HQ, root: () => ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
   which, claude: CLAUDE, launchClaude, changed, httpError });
 const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigured, httpError });
@@ -386,6 +387,7 @@ const app = {
   testService,
   threadText: prs.threadText,
   ticketRepos,
+  ticketUsageOf: ticketViews.usageOf,
   ticketView: ticketViews.ticketView,
   timeline: ticketViews.timeline,
   today,
