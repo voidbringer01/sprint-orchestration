@@ -51,8 +51,9 @@ test('questions: open/answered, who, continuation lines', () => {
     '  counts? — Grace Hopper',
     '- [x] Q3 done',
     '- [ ] Q4 ANSWERED: yes',
+    '- [ ] (Claude, 2026-12-13) Which retries stay unanswered: the callback or the poll?',
   ].join('\n'));
-  assert.deepEqual(qs.map(q => q.open), [true, true, false, false]);
+  assert.deepEqual(qs.map(q => q.open), [true, true, false, false, true]);
   assert.equal(qs[0].who, 'Ada Lovelace (reporter)');
   assert.equal(qs[1].who, 'Grace Hopper');
   assert.match(qs[1].text, /Which status counts\?/);
