@@ -397,6 +397,28 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
 });
 
+test('diff: a token in the repo origin URL never reaches the page', async () => {
+  const repo = join(dir, 'leaky-service');
+  mkdirSync(repo);
+  const rgit = (...args) => execFileSync('git', ['-C', repo, ...args], { env: { ...process.env, ...gitEnv } });
+  rgit('init', '-q', '-b', 'develop');
+  rgit('commit', '-q', '--allow-empty', '-m', 'init');
+  rgit('branch', 'feature/DEMO-4033');
+  rgit('remote', 'add', 'origin', 'https://ada:secret-token@example.com/acme/leaky-service.git');
+  const plan = join(dir, 'sprint-57', 'DEMO-4033.md'), original = read('sprint-57/DEMO-4033.md');
+  writeFileSync(plan, original.replace(/(\| config-repo .*\n)/, `$1| leaky-service | \`${repo}\` | develop | Nothing |\n`));
+  await post('/api/refresh', {});
+  const t = await (await fetch(`${BASE}/api/ticket?key=4033&sprint=57`)).json();
+  const i = t.repos.findIndex(r => r.name === 'leaky-service');
+  assert.ok(i >= 0, 'the plan lists the repo');
+  const res = await fetch(`${BASE}/api/diff?key=4033&sprint=57&repo=${i}`);
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.equal(JSON.parse(text).repo, 'leaky-service');
+  assert.ok(!text.includes('secret-token'), 'the origin URL is not sent');
+  writeFileSync(plan, original);
+});
+
 test('background runs: the ticket has a list; a run needs a failed build in a worktree, and Claude turned on', async () => {
   const getJson = async path => (await fetch(BASE + path)).json();
   assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [] });
