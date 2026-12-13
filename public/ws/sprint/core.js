@@ -82,6 +82,15 @@ export const buildChip = b => `<span title="${esc(b.command ?? '')}">${b.ok
   ? chip(`local build passed ${ago(b.at)}`, 'ok', 'check') : chip(`local build failed ${ago(b.at)}`, 'danger', 'warn')}</span>`;
 export const fmtTok = n => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n ?? 0));
 export const tokChip = t => (t?.total ? `<span title="${esc(`output ${fmtTok(t.output)} · input ${fmtTok(t.input + t.cacheWrite)} · cache read ${fmtTok(t.cacheRead)}`)}">${chip(`${fmtTok(t.total)} tokens`)}</span>` : '');
+/** A ticket's Claude usage this sprint, amber near its budget and red over it. */
+export const usageChip = u => {
+  if (!u?.total && !u?.usd) return '';
+  const tip = [`output ${fmtTok(u.output)} · input ${fmtTok(u.input + u.cacheWrite)} · cache read ${fmtTok(u.cacheRead)}`,
+    u.runsUsd ? `background runs ≈ $${u.runsUsd.toFixed(2)}` : '',
+    'Estimated at API list prices; a session linked to two tickets counts for both.'].filter(Boolean).join('\n');
+  const text = `${fmtTok(u.total)} tokens · ≈ $${u.usd.toFixed(2)}${u.budgetUsd ? ` of $${u.budgetUsd}` : ''}`;
+  return `<span title="${esc(tip)}">${chip(text, { over: 'danger', near: 'attn' }[u.level] ?? '', 'bot')}</span>`;
+};
 
 export const STALE = Symbol('stale');
 let routeSeq = 0;

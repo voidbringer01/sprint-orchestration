@@ -4,6 +4,9 @@ const fld = (label, control) => `<label class="k-field"><span>${label}</span>${c
 const hint = html => `<p class="hint muted">${html}</p>`;
 const copyBtn = id => `<button type="button" class="k-btn sm" id="${id}">${icon('copy', 'sm')}<span>Copy prompt</span></button>`;
 const fail = e => { if (e !== STALE) toast(e.message, 'error'); };
+const budgetNote = (key, u) => (!u?.level ? '' : `<p class="drow">${chip(u.level === 'over'
+  ? `${key} is over its $${u.budgetUsd} budget: about $${u.usd.toFixed(2)}`
+  : `${key} has used about $${u.usd.toFixed(2)} of its $${u.budgetUsd} budget`, u.level === 'over' ? 'danger' : 'attn', 'warn')} <span class="muted">The session starts anyway.</span></p>`);
 const statusNote = s => String(s ?? '').split(/\s+[—–-]\s+/).slice(1).join(' — ');
 
 export function statusDialog(t, preset) {
@@ -49,6 +52,12 @@ const pagesNote = ({ files, failed }) => [
   ...failed.map(p => `<p class="hint attn-text">${esc(p.title)}: ${esc(p.error.replace(/\.?$/, '.'))} ${p.copy ? 'The prompt names the copy saved earlier.' : 'It is not in the prompt.'}</p>`),
 ].filter(Boolean).join('');
 
+const contextNote = ({ file, cut, error }) => [
+  error ? `<p class="hint attn-text">HQ could not write <code>${esc(file)}</code> (${esc(error)}): the session reads an older copy if there is one. Close what has it open and open this dialog again.</p>`
+    : hint(`HQ wrote <code>${esc(file)}</code> for the session: description, plan, open questions, PR comments, failing builds.`),
+  cut.length && hint(`Cut to fit: ${esc(cut.join(', '))}.`),
+].filter(Boolean).join('');
+
 export async function sessionDialog(t, presetId, query = '') {
   const key = kn(t.key);
   let s;
@@ -59,13 +68,15 @@ export async function sessionDialog(t, presetId, query = '') {
     body: `<div class="dgrid two">
         ${fld('Task', `<select name="preset">${s.presets.map(p => `<option value="${p.id}" ${p === first ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`)}
         ${fld('Start in', `<select name="folder">${s.folders.map((f, i) => `<option value="${i}">${esc(f.label)}</option>`).join('')}</select>`)}</div>
+      <p class="hint muted" id="ss-when">${esc(first.when)}</p>
+      ${budgetNote(t.key, s.usage)}
       ${fld('Prompt <span class="muted">(picking a task replaces it)</span>', `<textarea name="prompt" rows="9" required maxlength="8000">${esc(first.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('ss-copy')}
         ${hint(`${s.cli
           ? 'Opens a new Windows Terminal window running <code>claude "&lt;prompt&gt;"</code>; you answer its permission prompts there.'
           : `Claude Code CLI not found (<code>npm install -g @anthropic-ai/claude-code</code>), so paste the prompt into a Claude session started in <code>${esc(s.hq)}</code>.`}
           Keep the prompt starting with <code>${esc(t.key)}:</code> — that links the session to this ticket.`)}</div>
-      ${pagesNote(s.pages)}`,
+      ${pagesNote(s.pages)}${contextNote(s.context)}`,
     run: async f => {
       if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }
       await post('/api/session', { key, folder: Number(f.get('folder')), prompt: f.get('prompt') });
@@ -73,7 +84,11 @@ export async function sessionDialog(t, presetId, query = '') {
     },
   });
   const ta = form.elements.prompt;
-  form.elements.preset.onchange = e => { ta.value = s.presets.find(p => p.id === e.target.value).prompt; };
+  form.elements.preset.onchange = e => {
+    const p = s.presets.find(x => x.id === e.target.value);
+    ta.value = p.prompt;
+    form.querySelector('#ss-when').textContent = p.when;
+  };
   copyButton(form.querySelector('#ss-copy'), () => ta.value, 'Copy prompt');
 }
 
