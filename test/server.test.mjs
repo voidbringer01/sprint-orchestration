@@ -550,6 +550,22 @@ test('MCP: tools/list answers without HQ; a tool call says HQ is not running', a
   } finally { c.close(); }
 });
 
+test('MCP: another program on the port is not taken for HQ, also for ask_question', async () => {
+  const other = http.createServer((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end('<html>hello</html>')).listen(0, '127.0.0.1');
+  await new Promise(r => other.once('listening', r));
+  const c = mcp(other.address().port);
+  try {
+    for (const [name, args] of [['plan', { key: '4109' }], ['ask_question', { key: '4109', text: 'Who decides?' }]]) {
+      const r = await c.tool(name, args);
+      assert.equal(r.isError, true, name);
+      assert.match(r.content[0].text, /Something other than Sprint HQ answered/);
+    }
+  } finally {
+    c.close();
+    await new Promise(r => other.close(r));
+  }
+});
+
 test('MCP: ask_question adds an open question to the plan, the inbox lists it, the event log has it once', async () => {
   const c = mcp();
   try {

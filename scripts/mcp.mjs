@@ -38,6 +38,7 @@ async function request(path, init = {}) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) return { error: body.error || `Sprint HQ answered ${res.status}.` };
   if (body.configured === false) return { error: body.text || 'Turned off in Sprint HQ.' };
+  if (typeof body.text !== 'string' && body.ok !== true) return { error: `Something other than Sprint HQ answered at ${BASE}.` };
   return body;
 }
 
