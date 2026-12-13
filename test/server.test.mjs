@@ -126,6 +126,10 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   assert.equal(s.prompt, s.presets[0].prompt);
   assert.match(s.presets.find(p => p.id === 'pr').prompt, /to sprint-57\/DEMO-4109-pr\.md in .*"# <repo folder>: <pull request title>"/);
   assert.match(s.presets.find(p => p.id === 'refresh').prompt, /the Jira MCP tools/);
+  assert.equal(s.context.file, 'context/DEMO-4109.md');
+  assert.match(read(s.context.file), /^Written by Sprint HQ at .*\n\n# DEMO-4109: .*\n\n## Ticket\n\nNot set up\./);
+  for (const p of s.presets.filter(x => x.id !== 'release')) assert.match(p.prompt, /Also read context\/DEMO-4109\.md in the same folder/);
+  assert.equal(git('status', '--porcelain', '--', 'context'), '', 'the context file is git-ignored');
   assert.equal((await fetch(`${BASE}/api/session?key=4109&sprint=57&repo=repo-a&pr=1&comment=1`)).status, 409); // no Bitbucket in tests
   assert.equal((await post('/api/session', { key: '4109', folder: 99, prompt: 'x' })).status, 400);
   const r = await post('/api/session', { key: '4109', folder: 0, prompt: 'DEMO-4109: go' });
@@ -393,6 +397,7 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.match(read('.gitignore'), /^\.config\/$/m);
   assert.match(read('.gitignore'), /^events\/$/m);
   assert.match(read('.gitignore'), /^wiki-cache\/$/m);
+  assert.match(read('.gitignore'), /^context\/$/m);
   assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
   assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
 });
@@ -442,7 +447,7 @@ test('wiki pages: search, link and unlink on a ticket, in the links, the palette
   await new Promise(r => wiki.once('listening', r));
   try {
     const url = `http://127.0.0.1:${wiki.address().port}`;
-    assert.equal((await post('/api/settings', { workspaces: { wiki: { url, user: 'ada@acme.test', space: 'DEMO' } } })).status, 200);
+    assert.equal((await post('/api/settings', { workspaces: { wiki: { url, user: 'ada@acme.test', space: 'DEMO' }, tracker: { url } } })).status, 200); // the context file asks the tracker: here, not the setup test's host
     assert.equal((await post('/api/settings/secret', { name: 'WIKI_TOKEN', value: 'wiki-token' })).status, 200);
     const linked = { id: '100', title: 'Simulator spec', url: `${url}/wiki/spaces/DEMO/pages/100` };
     assert.deepEqual((await getJson('/api/wiki/search?q=spec')).results, [{ ...linked, space: '' }]);

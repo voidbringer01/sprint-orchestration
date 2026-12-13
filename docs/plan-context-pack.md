@@ -1,6 +1,6 @@
 # Plan: a context file per ticket for Claude sessions
 
-Status: Step 1 done (readers, renderer, tracker description); Step 2 in progress. Issue [#13](https://github.com/voidbringer01/sprint-orchestration/issues/13). Starts from `main` after #34; wiki pages (#2) have landed. Each step ends with `npm test` green and is useful without the next one.
+Status: done (2026-12): Step 1 (readers, renderer, tracker description) and Step 2 (written for sessions, presets point to it). Issue [#13](https://github.com/voidbringer01/sprint-orchestration/issues/13). Starts from `main` after #34; wiki pages (#2) have landed. Each step ends with `npm test` green and is useful without the next one.
 
 When it is done, opening "Start Claude session" on a ticket writes `context/DEMO-123.md` in the workspace: the tracker description, a short plan summary, the open questions, the open PR comments, the last failing build of each repo, and the linked wiki pages. Every preset tells the session to read it. Each section is clipped, and the file says what was cut and where the full text is.
 

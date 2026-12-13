@@ -141,6 +141,7 @@ workspace/
   notes/, reviews/
   wiki-cache/                       copies of linked wiki pages for Claude sessions (git-ignored; safe to delete)
   runs/                             answers of background Claude runs (git-ignored; safe to delete)
+  context/                          what HQ gathered per ticket for Claude sessions (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
 ```
 
