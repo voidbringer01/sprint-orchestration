@@ -1,11 +1,10 @@
 // Sprint HQ server: sprint loading, file watchers, Claude launching, settings, and the composition of the services in
 // lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
 import http from 'node:http';
-import { readFileSync, readdirSync, existsSync, writeFileSync, watch } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, writeFileSync, rmSync, watch } from 'node:fs';
 import { join, dirname, relative, resolve, extname, sep } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parsePlan, parseSprintReadme } from './lib/parse.mjs';
 import { flatPrompt } from './lib/edit.mjs';
@@ -149,9 +148,10 @@ async function launchClaude(cwd, rawPrompt, title, mode = null) {
   if (!claudeOn()) throw httpError(409, 'Claude sessions are turned off in Settings.');
   const prompt = flatPrompt(rawPrompt);
   if (!prompt || prompt.length > 8000) throw httpError(400, 'Prompt must be 1–8000 characters.');
-  const promptFile = join(tmpdir(), `hq-claude-${title.replace(/\W+/g, '-')}-${Date.now()}.txt`);
+  const promptFile = join(HQ, '.config', `hq-claude-${title.replace(/\W+/g, '-')}-${Date.now()}.txt`);
   writeFileSync(promptFile, prompt);
-  await openTerminal(cwd, title, ['-PromptFile', promptFile, ...(mode ? ['-PermissionMode', mode] : [])]);
+  await openTerminal(cwd, title, ['-PromptFile', promptFile, ...(mode ? ['-PermissionMode', mode] : [])])
+    .catch(e => { rmSync(promptFile, { force: true }); throw e; });
 }
 
 /** The sprint a day (YYYY-MM-DD) belongs to: the newest that had started by then; else the newest. A planned next sprint is not it. */
