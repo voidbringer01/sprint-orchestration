@@ -13,6 +13,7 @@ const issue = i => typeof i.key === 'string' && typeof i.summary === 'string' &&
  * `project` with issues assigned to me, the issue `key` with at least one transition and one comment,
  * a comment that mentions me after 2026-01-01 when capabilities.inbox is true, a work log entry of mine on `key` that
  * started on 2026-12-01 (UTC) when capabilities.worklog is true, and no `missing`.
+ * With capabilities.create, `project` has a sub-task type and another one, and accepts new issues.
  */
 export function trackerContract(name, { create, auth, project, key, missing }) {
   test(`${name}: tracker port without credentials: not configured, no calls`, async () => {
@@ -21,6 +22,7 @@ export function trackerContract(name, { create, auth, project, key, missing }) {
     assert.equal(tr.configured(), false);
     assert.equal((await tr.check()).ok, false);
     await assert.rejects(tr.me(), e => e.status === 409, 'not set up is a 409 the page explains');
+    if (tr.capabilities.create) await assert.rejects(tr.createIssue({ project, type: '1', summary: 'x' }), e => e.status === 409);
     assert.equal(typeof tr.browseUrl(key), 'string');
     assert.equal(tr.stats.requests, 0);
   });
@@ -54,6 +56,15 @@ export function trackerContract(name, { create, auth, project, key, missing }) {
       assert.ok(mentions.length && mentions.every(m => ['id', 'key', 'title', 'text', 'url', 'at'].every(f => typeof m[f] === 'string') && m.at === new Date(m.at).toISOString()));
     }
     await tr.addComment(key, '**Test results (HQ)**\n- passed');
+    if (tr.capabilities.create) {
+      const types = await tr.issueTypes(project);
+      assert.ok(types.every(x => typeof x.id === 'string' && typeof x.name === 'string' && typeof x.subtask === 'boolean'));
+      for (const subtask of [true, false]) {
+        const made = await tr.createIssue({ project, type: types.find(x => x.subtask === subtask).id, parent: subtask ? key : null, summary: 'New', description: '- a' });
+        assert.ok(typeof made.key === 'string' && made.url === tr.browseUrl(made.key));
+      }
+      await assert.rejects(tr.createIssue({ project, type: types[0].id, summary: ' ' }), 'no summary');
+    }
     if (tr.capabilities.worklog) {
       const day = ['2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z'];
       const entries = await tr.worklogs(key, ...day);
