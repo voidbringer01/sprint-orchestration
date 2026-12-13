@@ -35,7 +35,8 @@ complete, stateful and observable, and add a control port.
 
 ```
 scripts/demo/
-  mock.mjs            --import entry: fetch patch, fault table, write log, control listener
+  mock.mjs            fetch patch, fault table, write log, reset (tests import it alone)
+  control.mjs         --import entry of the demo server: mock.mjs plus the control port
   mock/<port>.mjs     one stateful fake per vendor: create(seed) -> { handle(url, init), state, reset() }
                       (split out only once mock.mjs grows past ~400 lines)
   fake-claude.mjs     based on the fake in test/headless.test.mjs, shared by the test and the demo
@@ -59,7 +60,7 @@ and any ref format works), falling back to a made-up hash; the #60 "outdated" ch
 
 | Call | What it does |
 |---|---|
-| `GET /__mock/writes?since=<seq>` | every non-GET the fakes got: seq, method, path, parsed body. No auth header. Also `<root>/mock-writes.jsonl` |
+| `GET /__mock/writes?since=<seq>` | every non-GET the fakes got: seq, method, path, parsed body, the status answered. No auth header. Also `<ws>/.config/mock-writes.jsonl` |
 | `GET /__mock/state` | current fake state, for read-after-write checks |
 | `GET /__mock/unanswered` | requests no fake handled; must be empty after a check |
 | `POST /__mock/reset` | fakes back to the seed, `writeSessions()` again (fresh session ids, so old hook state matches nothing), then HQ `POST /api/refresh` |
@@ -132,7 +133,7 @@ It runs only when asked or listed as a step of a feature plan.
      time; Jira-markup descriptions on DEMO-4033 and DEMO-4094 (one over 6000 characters, for the context cut note);
      real head shas.
    - Run the four kits in `demo.test.mjs`; unanswered must be 0.
-3. **Verify loop** (~1 day). Write log, state, reset, fault and hook on the control port; `mcp-call.mjs`;
+3. **Verify loop** (~1 day). Done in `feature/demo-verify`. Write log, state, reset, fault and hook on the control port; `mcp-call.mjs`;
    `.claude/launch.json`; the `verify-demo` skill. Dry run it on "Set status".
 4. **Stateful fakes** (~1 day, one port at a time, as features need them). Jira transitions and comments stick;
    Bitbucket approve/decline/merge change state and activity, createPr keeps the target, one PR with conflicts;

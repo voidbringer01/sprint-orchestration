@@ -7,23 +7,25 @@ import { shoot } from './shoot.mjs';
 
 const APP = fileURLToPath(new URL('../../', import.meta.url));
 const PORT = Number(process.env.PORT ?? 4790);
-const BASE = `http://127.0.0.1:${PORT}/`;
+const BASE = `http://127.0.0.1:${PORT}/`, MOCK_PORT = PORT + 1;
 const screenshots = process.argv.includes('--screenshots');
 
 // A taken port would get the demo tokens posted into whatever HQ already runs there, and its demo folder wiped.
-const portFree = () => new Promise(ok => { const s = createServer().once('error', () => ok(false)).listen(PORT, '127.0.0.1', () => s.close(() => ok(true))); });
-const needPort = async () => { if (!await portFree()) { console.error(`Port ${PORT} is in use: stop that server or set PORT.`); process.exit(1); } };
+const portFree = port => new Promise(ok => { const s = createServer().once('error', () => ok(false)).listen(port, '127.0.0.1', () => s.close(() => ok(true))); });
+const needPort = async () => {
+  for (const port of [PORT, MOCK_PORT]) if (!await portFree(port)) { console.error(`Port ${port} is in use: stop that server or set PORT (the demo takes PORT and PORT+1).`); process.exit(1); }
+};
 await needPort();
 // Screenshots keep C:\code, the paths the fixture plans show; a live demo gets a folder per port, so two runs never wipe each other.
 const paths = buildDemo(screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? liveRoot(PORT)));
 const config = join(paths.ws, '.config');
 await needPort();
-const server = spawn(process.execPath, ['--import', new URL('mock.mjs', import.meta.url).href, join(APP, 'server.mjs')], {
+const server = spawn(process.execPath, ['--import', new URL('control.mjs', import.meta.url).href, join(APP, 'server.mjs')], {
   cwd: APP, stdio: 'inherit',
   env: {
     ...process.env, PORT: String(PORT), HQ_WORKSPACE: paths.ws, HQ_REPOS_ROOT: paths.repos, HQ_WORKTREES: paths.worktrees, CLAUDE_PROJECTS: paths.claude,
     HQ_SETTINGS: join(config, 'settings.json'), HQ_SECRETS: join(config, 'secrets.bin'), HQ_VAULT: join(config, 'vault.bin'), HQ_NOTES_DATA: join(paths.ws, 'notes'),
-    HQ_LEGACY_ENV: 'off', HQ_FETCH_MINUTES: '0',
+    HQ_LEGACY_ENV: 'off', HQ_FETCH_MINUTES: '0', HQ_MOCK_PORT: String(MOCK_PORT),
     // An existing program makes the start-session dialogs show their launch button; the screenshots never press it.
     HQ_CLAUDE: screenshots ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'where.exe') : 'hq-demo-no-claude-cli',
   },
@@ -46,7 +48,7 @@ try {
     await shoot(BASE, join(APP, 'docs', 'screenshots'), process.argv.slice(2).filter(a => !a.startsWith('--')));
     stop(0);
   }
-  console.log(`\nSprint HQ demo: ${BASE}  (data in ${paths.root}; Ctrl+C stops it)`);
+  console.log(`\nSprint HQ demo: ${BASE}  (data in ${paths.root}; Ctrl+C stops it)\nControl port: http://127.0.0.1:${MOCK_PORT}/__mock/writes, /state, /unanswered, /reset, /fault, /hook`);
 } catch (e) {
   console.error(e.message);
   stop(1);

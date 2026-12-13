@@ -135,7 +135,9 @@ release notes and a per-ticket summary the same way.
 with ticket branches and Claude transcripts in `%TEMP%\hq-demo\<port>` (wiped and rebuilt on every run; `HQ_DEMO_ROOT`
 picks another folder, `PORT` another port). Bitbucket, Jenkins, Jira and Confluence answer from made-up data inside the
 server process, and the demo repos push and fetch local bare repos under `demo\_remote\`, so nothing leaves your machine and
-your own tokens are not read. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures
+your own tokens are not read. A control port at PORT+1 (http://127.0.0.1:4791/__mock/writes) lists what HQ asked the
+fakes to write and can reset them or make them fail; the `verify-demo` skill (`.claude/skills/`) walks a change through
+it. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures
 the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.
 
 To set up an empty workspace of your own without touching your real one, start the app with `HQ_WORKSPACE` pointing

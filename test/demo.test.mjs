@@ -1,11 +1,16 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { execFile, execFileSync } from 'node:child_process';
+import { createServer } from 'node:http';
+import { once } from 'node:events';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildDemo, demoPaths, liveRoot, settings } from '../scripts/demo/build.mjs';
-import { unanswered } from '../scripts/demo/mock.mjs';
+import { unanswered, writes, addFault, reset } from '../scripts/demo/mock.mjs';
+import { control } from '../scripts/demo/control.mjs';
 import { createWiki } from '../lib/wiki/index.mjs';
 import { createCodeHost } from '../lib/code-host/index.mjs';
 import { parsePatch, placeThreads } from '../lib/patch.mjs';
@@ -106,3 +111,58 @@ wikiContract('demo Confluence', { create: (a = {}) => createWiki({ url: demo.wik
   pageUrl: 'https://wiki.example.com/wiki/spaces/ACME/pages/98311/Customer+data+export', missing: '404', space: 'ACME' });
 
 test('the demo mock answered every call the kits made', () => assert.deepEqual(unanswered, []));
+
+test('demo faults answer in place of the fake, every write is logged, and reset brings the seed back', async () => {
+  const tr = createTracker({ url: 'https://tracker.example.com', board: 7, user: 'dev@example.com', token: 'demo' });
+  const host = createCodeHost({ token: 'demo' }), customers = { owner: 'acme', name: 'customer-service' };
+  const before = writes.length;
+  addFault({ host: 'tracker.example.com', method: 'post', path: '/rest/api/2/issue/DEMO-4094/transitions', answer: 503 });
+  await assert.rejects(tr.transition('DEMO-4094', '31'), /Jira 503/);
+  assert.ok((await tr.statusChoices('DEMO-4094')).length, 'a GET on the same path is not faulted');
+  addFault({ host: 'wiki.example.com', answer: 'down' });
+  await assert.rejects(fetch('https://wiki.example.com/wiki/rest/api/user/current'), e => e.cause?.code === 'ECONNREFUSED');
+  addFault({ host: 'jenkins.example.com', answer: 'timeout' });
+  await assert.rejects(fetch('https://jenkins.example.com/me/api/json', { signal: AbortSignal.timeout(20) }), { name: 'TimeoutError' });
+  addFault({ host: 'api.bitbucket.org', path: '/2.0/user', answer: 'html' });
+  assert.match((await fetch('https://api.bitbucket.org/2.0/user')).headers.get('content-type'), /html/);
+  assert.throws(() => addFault({ host: 'example.org', answer: 500 }), /host is one of/);
+  assert.throws(() => addFault({ host: 'wiki.example.com', answer: 200 }), /answer is/);
+  await host.createPr({ repo: customers, from: 'feature/DEMO-4033', to: 'develop', title: 'Kept until reset' });
+  reset();
+  await tr.transition('DEMO-4094', '31');
+  assert.deepEqual(writes.slice(before).map(w => [w.method, w.host, w.status]),
+    [['POST', 'tracker.example.com', 503], ['POST', 'api.bitbucket.org', 201], ['POST', 'tracker.example.com', 204]]);
+  assert.deepEqual(writes.at(-1).body, { transition: { id: '31' } });
+  assert.ok(!(await host.openPrs(customers, { fresh: true })).some(p => p.title === 'Kept until reset'), 'reset drops what the demo made');
+});
+
+test('the control port changes nothing without x-hq and names its routes', async t => {
+  control.listen(0, '127.0.0.1');
+  await once(control, 'listening');
+  t.after(() => control.close());
+  const base = `http://127.0.0.1:${control.address().port}/__mock`, hq = { 'x-hq': '1' };
+  const fault = JSON.stringify({ host: 'wiki.example.com', answer: 500 });
+  assert.equal((await fetch(`${base}/fault`, { method: 'POST', body: fault })).status, 403);
+  assert.deepEqual((await (await fetch(`${base}/fault`, { method: 'POST', headers: hq, body: fault })).json()).faults.map(f => f.answer), [500]);
+  assert.equal((await fetch(`${base}/fault`, { method: 'POST', headers: hq, body: '{"host":"example.org"}' })).status, 400);
+  assert.deepEqual((await (await fetch(`${base}/fault`, { method: 'DELETE', headers: hq })).json()).faults, []);
+  const { last, writes: since } = await (await fetch(`${base}/writes?since=${writes.length - 1}`)).json();
+  assert.equal(last, writes.length);
+  assert.equal(since.length, 1);
+  assert.match((await (await fetch(`${base}/nope`)).json()).error, /GET \/__mock\/writes/);
+});
+
+test('mcp-call asks the workspace sprint-hq entry for a tool, as a Claude session would', async t => {
+  const hq = createServer((req, res) => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ text: `HQ was asked ${req.url}` })));
+  hq.listen(0, '127.0.0.1');
+  await once(hq, 'listening');
+  t.after(() => hq.close());
+  const ws = join(root, 'mcp-ws');
+  mkdirSync(ws, { recursive: true });
+  writeFileSync(join(ws, '.mcp.json'), JSON.stringify({ mcpServers: { 'sprint-hq': {
+    command: process.execPath, args: [fileURLToPath(new URL('../scripts/mcp.mjs', import.meta.url))], env: { HQ_PORT: String(hq.address().port) } } } }));
+  const call = fileURLToPath(new URL('../scripts/demo/mcp-call.mjs', import.meta.url));
+  const { stdout } = await promisify(execFile)(process.execPath, [call, ws, 'ticket', '{"key":"DEMO-4094"}']);
+  assert.equal(stdout.trim(), 'HQ was asked /api/mcp/read?key=DEMO-4094&part=ticket');
+  await assert.rejects(promisify(execFile)(process.execPath, [call, ws, 'ticket', '{}']), e => e.code === 1 && /key is required/.test(e.stdout));
+});
