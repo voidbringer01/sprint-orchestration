@@ -3,6 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
+import net from 'node:net';
 import { mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -474,4 +475,75 @@ test('wiki pages: search, link and unlink on a ticket, in the links, the palette
     wiki.close();
     await post('/api/settings/secret', { name: 'WIKI_TOKEN', value: '' });
   }
+});
+
+const MCP = fileURLToPath(new URL('../scripts/mcp.mjs', import.meta.url));
+
+/** The MCP script over stdio: send() writes one line, call() also waits for the answer with the same id. */
+function mcp(port = PORT) {
+  const child = spawn(process.execPath, [MCP], { env: { ...process.env, HQ_PORT: String(port) } });
+  const waiting = new Map(), lines = [];
+  let rest = '', next = 1;
+  child.stdout.setEncoding('utf8').on('data', chunk => {
+    const parts = (rest + chunk).split('\n');
+    rest = parts.pop();
+    for (const line of parts) {
+      lines.push(line);
+      const msg = JSON.parse(line);
+      waiting.get(msg.id)?.(msg);
+    }
+  });
+  const send = msg => child.stdin.write((typeof msg === 'string' ? msg : JSON.stringify({ jsonrpc: '2.0', ...msg })) + '\n');
+  const answer = id => new Promise(done => waiting.set(id, done));
+  const call = (method, params, id = next++) => { const a = answer(id); send({ id, method, params }); return a; };
+  const tool = async (name, args) => (await call('tools/call', { name, arguments: args })).result;
+  return { send, answer, call, tool, lines, close: () => child.stdin.end() };
+}
+
+test('MCP: initialize, tools/list and the read tools over stdio; protocol errors', async () => {
+  const c = mcp();
+  try {
+    const init = await c.call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+    assert.equal(init.result.protocolVersion, '2025-06-18');
+    assert.deepEqual(init.result.capabilities, { tools: {} });
+    assert.equal(init.result.serverInfo.name, 'sprint-hq');
+    assert.equal((await c.call('initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion, '2025-11-25');
+    c.send({ method: 'notifications/initialized' });
+    assert.deepEqual((await c.call('ping')).result, {});
+    assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log']);
+
+    const plan = await c.tool('plan', { key: '4109' });
+    assert.equal(plan.isError, undefined, plan.content[0].text);
+    assert.match(plan.content[0].text, /^# DEMO-4109/m);
+    assert.match((await c.tool('questions', { key: 'DEMO-4123' })).content[0].text, /Grace Hopper/);
+    assert.match((await c.tool('ticket', { key: '4123' })).content[0].text, /^## Ticket/);
+    assert.match((await c.tool('pr_comments', { key: '4123' })).content[0].text, /^## Open pull request comments\n\nNot set up\./);
+    assert.match((await c.tool('build_log', { key: '4123' })).content[0].text, /^## Failing builds\n\nNot set up\./);
+    const off = await c.tool('plan', { key: '9999' });
+    assert.equal(off.isError, true);
+    assert.match(off.content[0].text, /not on this sprint board/);
+
+    assert.equal((await c.call('tools/call', { name: 'plan', arguments: {} })).error.code, -32602);
+    assert.equal((await c.call('tools/call', { name: 'nope', arguments: { key: '4109' } })).error.code, -32602);
+    assert.equal((await c.call('server/discover', {})).error.code, -32601, 'a 2026-07-28 client falls back to initialize');
+    const parseError = c.answer(null);
+    c.send('{not json');
+    assert.equal((await parseError).error.code, -32700);
+    assert.equal((await parseError).id, null);
+    assert.ok(c.lines.every(l => JSON.parse(l).id !== undefined), 'no answer to a notification');
+  } finally { c.close(); }
+});
+
+test('MCP: tools/list answers without HQ; a tool call says HQ is not running', async () => {
+  const free = net.createServer().listen(0, '127.0.0.1');
+  await new Promise(r => free.once('listening', r));
+  const port = free.address().port;
+  await new Promise(r => free.close(r));
+  const c = mcp(port);
+  try {
+    assert.equal((await c.call('tools/list')).result.tools.length, 5);
+    const r = await c.tool('plan', { key: '4109' });
+    assert.equal(r.isError, true);
+    assert.match(r.content[0].text, new RegExp(`not running at http://127\\.0\\.0\\.1:${port}`));
+  } finally { c.close(); }
 });

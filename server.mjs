@@ -350,6 +350,7 @@ const app = {
   listeners,
   loadReview: prs.loadReview,
   mergeInfo: prs.mergeInfo,
+  mcpOn: () => isOn(loadSettings(), 'mcp'),
   mergePr: prs.merge,
   num,
   observer,

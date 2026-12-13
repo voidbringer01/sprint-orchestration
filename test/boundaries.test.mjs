@@ -83,3 +83,7 @@ test('the boundary check sees the code it guards', () => {
   assert.ok(graph['server.mjs'].includes('lib/routes/index.mjs'));
   assert.ok(files('lib/routes/').length >= 8 && files('public/').length > 20);
 });
+
+test('the MCP script imports only node: built-ins, so it never reaches settings or tokens', () => {
+  assert.deepEqual(violations(['scripts/mcp.mjs'], i => !i.startsWith('node:')), []);
+});
