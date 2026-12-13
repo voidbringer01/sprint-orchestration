@@ -35,8 +35,8 @@ complete, stateful and observable, and add a control port.
 
 ```
 scripts/demo/
-  mock.mjs            fetch patch, fault table, write log, reset (tests import it alone)
-  control.mjs         --import entry of the demo server: mock.mjs plus the control port
+  mock.mjs            fetch patch, fault table, write log, reset
+  control.mjs         --import entry of the demo server: mock.mjs plus the control port (listens only with HQ_MOCK_PORT)
   mock/<port>.mjs     one stateful fake per vendor: create(seed) -> { handle(url, init), state, reset() }
                       (split out only once mock.mjs grows past ~400 lines)
   fake-claude.mjs     based on the fake in test/headless.test.mjs, shared by the test and the demo
@@ -56,7 +56,7 @@ Real `git push` (dated with the pushed commit) replaces `update-ref`, which also
 `source.commit.hash` with the branch head in the bare repo (`git rev-parse` through `HQ_REPOS_ROOT`, so a push moves it
 and any ref format works), falling back to a made-up hash; the #60 "outdated" check sees real commits.
 
-**Control port** (`HQ_MOCK_PORT`, set by `run.mjs` to PORT+1; not started in tests), loopback only:
+**Control port** (`HQ_MOCK_PORT`, set by `run.mjs` to PORT+1; tests start it on a free port), 127.0.0.1 only (it checks the Host header):
 
 | Call | What it does |
 |---|---|

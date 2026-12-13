@@ -1,7 +1,7 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile, execFileSync } from 'node:child_process';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
@@ -136,7 +136,7 @@ test('demo faults answer in place of the fake, every write is logged, and reset 
   assert.ok(!(await host.openPrs(customers, { fresh: true })).some(p => p.title === 'Kept until reset'), 'reset drops what the demo made');
 });
 
-test('the control port changes nothing without x-hq and names its routes', async t => {
+test('the control port changes nothing without x-hq, serves only 127.0.0.1 and names its routes', async t => {
   control.listen(0, '127.0.0.1');
   await once(control, 'listening');
   t.after(() => control.close());
@@ -146,9 +146,13 @@ test('the control port changes nothing without x-hq and names its routes', async
   assert.deepEqual((await (await fetch(`${base}/fault`, { method: 'POST', headers: hq, body: fault })).json()).faults.map(f => f.answer), [500]);
   assert.equal((await fetch(`${base}/fault`, { method: 'POST', headers: hq, body: '{"host":"example.org"}' })).status, 400);
   assert.deepEqual((await (await fetch(`${base}/fault`, { method: 'DELETE', headers: hq })).json()).faults, []);
-  const { last, writes: since } = await (await fetch(`${base}/writes?since=${writes.length - 1}`)).json();
-  assert.equal(last, writes.length);
-  assert.equal(since.length, 1);
+  const before = writes.length;
+  await fetch('https://tracker.example.com/rest/api/2/issue/DEMO-4033/comment', { method: 'POST', body: '{"body":"Seen on the control port"}' });
+  const { last, writes: since } = await (await fetch(`${base}/writes?since=${before}`)).json();
+  assert.equal(last, before + 1);
+  assert.deepEqual(since.map(w => w.body), [{ body: 'Seen on the control port' }]);
+  const rebound = await new Promise(ok => request(`${base}/state`, { headers: { host: 'demo.example.com:4791' } }, res => { res.resume(); ok(res.statusCode); }).end());
+  assert.equal(rebound, 403, 'a page whose name was rebound to 127.0.0.1');
   assert.match((await (await fetch(`${base}/nope`)).json()).error, /GET \/__mock\/writes/);
 });
 
@@ -165,4 +169,14 @@ test('mcp-call asks the workspace sprint-hq entry for a tool, as a Claude sessio
   const { stdout } = await promisify(execFile)(process.execPath, [call, ws, 'ticket', '{"key":"DEMO-4094"}']);
   assert.equal(stdout.trim(), 'HQ was asked /api/mcp/read?key=DEMO-4094&part=ticket');
   await assert.rejects(promisify(execFile)(process.execPath, [call, ws, 'ticket', '{}']), e => e.code === 1 && /key is required/.test(e.stdout));
+  await assert.rejects(promisify(execFile)(process.execPath, [call, ws, 'ticket', '{key']), e => e.code === 2 && /not JSON/.test(e.stderr));
+  writeFileSync(join(ws, '.mcp.json'), JSON.stringify({ mcpServers: { 'sprint-hq': { command: process.execPath, args: ['-e', 'process.exit(3)'] } } }));
+  await assert.rejects(promisify(execFile)(process.execPath, [call, ws, 'ticket', '{"key":"DEMO-4094"}']), e => e.code === 1 && /ended \(exit code 3\) before it answered/.test(e.stderr));
+});
+
+test('a write the fake cannot read is still logged', async () => {
+  const before = writes.length;
+  await assert.rejects(fetch('https://wiki.example.com/wiki/api/v2/pages/98311', { method: 'PUT', body: '{"title":"no version"}' }));
+  assert.match(writes.at(-1).status, /^the fake threw/);
+  assert.equal(writes.length, before + 1);
 });

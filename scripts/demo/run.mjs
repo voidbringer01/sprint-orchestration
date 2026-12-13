@@ -6,7 +6,7 @@ import { buildDemo, demoPaths, liveRoot, writeSessions } from './build.mjs';
 import { shoot } from './shoot.mjs';
 
 const APP = fileURLToPath(new URL('../../', import.meta.url));
-const PORT = Number(process.env.PORT ?? 4790);
+const PORT = Number(process.argv.find(a => a.startsWith('--port='))?.slice(7) ?? process.env.PORT ?? 4790);
 const BASE = `http://127.0.0.1:${PORT}/`, MOCK_PORT = PORT + 1;
 const screenshots = process.argv.includes('--screenshots');
 

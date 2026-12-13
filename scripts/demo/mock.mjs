@@ -359,7 +359,10 @@ function faulted(answer, signal = AbortSignal.timeout(60_000)) {
 const asJson = text => { try { return JSON.parse(text); } catch { return text; } };
 function logWrite(url, method, body, status) {
   writes.push({ seq: writes.length + 1, at: new Date().toISOString(), method, host: url.host, path: url.pathname + url.search, body: body == null ? null : asJson(String(body)), status });
-  if (process.env.HQ_WORKSPACE) appendFileSync(join(process.env.HQ_WORKSPACE, '.config', 'mock-writes.jsonl'), JSON.stringify(writes.at(-1)) + '\n');
+  // Only the demo server keeps a file: a test run may have HQ_WORKSPACE pointing at someone's real workspace.
+  if (!process.env.HQ_MOCK_PORT) return;
+  try { appendFileSync(join(process.env.HQ_WORKSPACE, '.config', 'mock-writes.jsonl'), JSON.stringify(writes.at(-1)) + '\n'); }
+  catch (e) { console.log('[mock] could not keep the write log:', e.message); }
 }
 
 globalThis.fetch = async (input, init) => {
@@ -368,7 +371,9 @@ globalThis.fetch = async (input, init) => {
   if (!fake && LOOPBACK.includes(url.hostname)) return realFetch(input, init);
   if (!fake) { console.log('[mock] refused', method, url.href); throw new TypeError('fetch failed', { cause: new Error(`the demo never calls ${url.host}`) }); }
   const fault = faults.find(f => f.host === url.host && (!f.method || f.method === method) && (!f.path || url.pathname.startsWith(f.path)));
-  const res = fault ? null : fake(url, init);
+  let res = null;
+  try { res = fault ? null : fake(url, init); }
+  catch (e) { if (method !== 'GET') logWrite(url, method, init?.body, `the fake threw: ${e.message}`); throw e; }
   if (method !== 'GET') logWrite(url, method, init?.body, fault ? fault.answer : res?.status ?? 404);
   if (fault) return faulted(fault.answer, init?.signal);
   if (res === null) { unanswered.push(`${method} ${url.href}`); console.log('[mock] unanswered', unanswered.at(-1)); return new Response('', { status: 404 }); }

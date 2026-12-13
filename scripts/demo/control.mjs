@@ -1,5 +1,5 @@
 // The demo's control port, for checking a feature against the fakes: what they were asked to write, their state,
-// faults, a reset, and Claude Code hook events. Loaded with node --import by run.mjs; tests use mock.mjs alone.
+// faults, a reset, and Claude Code hook events. Loaded with node --import by run.mjs; it listens only when HQ_MOCK_PORT is set.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
@@ -51,8 +51,10 @@ const send = (res, status, body) => res.writeHead(status, { 'content-type': 'app
 
 export const control = createServer(async (req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1'), route = ROUTES[`${req.method} ${url.pathname}`];
+  // A page whose name was rebound to 127.0.0.1 sends its own host: HQ refuses those too.
+  if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? '')) return send(res, 403, { error: 'Only http://127.0.0.1 is served.' });
   if (!route) return send(res, 404, { error: `No ${req.method} ${url.pathname}. Routes: ${Object.keys(ROUTES).join(', ')}` });
-  // Like HQ's own API: a page in the browser cannot send this header to another origin without asking first.
+  // A page in the browser cannot send this header to another origin without asking first, as with HQ's own API.
   if (req.method !== 'GET' && req.headers['x-hq'] !== '1') return send(res, 403, { error: 'Send the header x-hq: 1.' });
   try {
     let text = '';

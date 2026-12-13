@@ -6,6 +6,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["scripts/demo/run.mjs"],
       "port": 4790
+    },
+    {
+      "name": "demo-2",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/demo/run.mjs", "--port=4794"],
+      "port": 4794
     }
   ]
 }
