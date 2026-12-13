@@ -1,6 +1,6 @@
 # Plan: Sprint HQ as an MCP server for Claude sessions
 
-Status: step 1 done (read tools over stdio); steps 2 and 3 to do (2026-12). Issue [#11](https://github.com/voidbringer01/sprint-orchestration/issues/11). Starts from the branch of #13 (context pack): the read tools use #13's readers. Each step ends with `npm test` green and works without the steps after it.
+Status: steps 1 (read tools over stdio) and 2 (ask_question) done; step 3 to do (2026-12). Issue [#11](https://github.com/voidbringer01/sprint-orchestration/issues/11). Starts from the branch of #13 (context pack): the read tools use #13's readers. Each step ends with `npm test` green and works without the steps after it.
 
 When it is done, a Claude session started in the HQ folder has six `sprint-hq` tools. Five read: `ticket`, `plan`, `questions`, `pr_comments`, `build_log`. One writes: `ask_question` adds an open question to the ticket's plan, which then shows in HQ's inbox. The MCP process holds no token; it only calls HQ's own routes on 127.0.0.1.
 

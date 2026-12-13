@@ -12,12 +12,20 @@ const reader = (name, description) => ({
   call: ({ key }) => request(`/api/mcp/read?${new URLSearchParams({ key, part: name })}`),
 });
 
+async function askQuestion({ key, text }) {
+  const r = await request('/api/mcp/question', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ key, text }) });
+  return r.error ? r : { text: `Added to the open questions of ${r.key}; it shows in the HQ inbox.` };
+}
+
 const TOOLS = [
   reader('ticket', 'The ticket from the issue tracker: summary, status, link and description.'),
   reader('plan', 'The ticket\'s full plan file from the HQ workspace (Markdown).'),
   reader('questions', 'The open questions in the ticket\'s plan, with who to ask.'),
   reader('pr_comments', 'Open comments on the ticket\'s pull requests.'),
   reader('build_log', 'The last failing CI build of each of the ticket\'s repos: stages, failed tests, error lines, end of the log.'),
+  { name: 'ask_question', call: askQuestion,
+    description: 'Add an open question to the ticket\'s plan; it shows in the HQ inbox for the user to ask. One question, one line; end it with "Who to ask: <name>."',
+    inputSchema: { type: 'object', properties: { key: KEY, text: { type: 'string', description: 'The question, at most 1000 characters' } }, required: ['key', 'text'] } },
 ];
 
 async function request(path, init = {}) {
@@ -30,7 +38,7 @@ async function request(path, init = {}) {
   const body = await res.json().catch(() => ({}));
   if (!res.ok) return { error: body.error || `Sprint HQ answered ${res.status}.` };
   if (body.configured === false) return { error: body.text || 'Turned off in Sprint HQ.' };
-  return { text: body.text };
+  return body;
 }
 
 const send = msg => process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...msg }) + '\n');

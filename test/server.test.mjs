@@ -510,7 +510,7 @@ test('MCP: initialize, tools/list and the read tools over stdio; protocol errors
     assert.equal((await c.call('initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion, '2025-11-25');
     c.send({ method: 'notifications/initialized' });
     assert.deepEqual((await c.call('ping')).result, {});
-    assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log']);
+    assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log', 'ask_question']);
 
     const plan = await c.tool('plan', { key: '4109' });
     assert.equal(plan.isError, undefined, plan.content[0].text);
@@ -541,9 +541,27 @@ test('MCP: tools/list answers without HQ; a tool call says HQ is not running', a
   await new Promise(r => free.close(r));
   const c = mcp(port);
   try {
-    assert.equal((await c.call('tools/list')).result.tools.length, 5);
+    assert.equal((await c.call('tools/list')).result.tools.length, 6);
     const r = await c.tool('plan', { key: '4109' });
     assert.equal(r.isError, true);
     assert.match(r.content[0].text, new RegExp(`not running at http://127\\.0\\.0\\.1:${port}`));
+  } finally { c.close(); }
+});
+
+test('MCP: ask_question adds an open question to the plan, the inbox lists it, the event log has it once', async () => {
+  const c = mcp();
+  try {
+    const text = 'Does a refund reuse the original callback id? Who to ask: Ada Lovelace.';
+    const r = await c.tool('ask_question', { key: '4109', text });
+    assert.equal(r.isError, undefined, r.content[0].text);
+    assert.match(r.content[0].text, /^Added to the open questions of DEMO-4109/);
+    assert.match(read('sprint-57/DEMO-4109.md'), new RegExp(`^- \\[ \\] \\(Claude, \\d{4}-\\d{2}-\\d{2}\\) ${text.replace(/[?.]/g, '\\$&')}$`, 'm'));
+    const p = await (await fetch(`${BASE}/api/palette?sprint=57`)).json();
+    assert.ok(p.questions.some(q => q.key === 'DEMO-4109' && q.open && q.text.endsWith(text)));
+    const again = await c.tool('ask_question', { key: '4109', text });
+    assert.equal(again.isError, true);
+    assert.match(again.content[0].text, /already open/);
+    const { events } = await (await fetch(`${BASE}/api/events/recent?kinds=hq.mcp.question`)).json();
+    assert.deepEqual(events.map(e => [e.key, e.text]), [['DEMO-4109', `Claude asked: ${text.slice(0, 80)}`]]);
   } finally { c.close(); }
 });
