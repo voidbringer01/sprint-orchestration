@@ -86,5 +86,26 @@ test('token usage: per local day, one count per message id (its content blocks r
     '2026-12-02': { input: 1, output: 10, cacheWrite: 10, cacheRead: 100 },
   });
   assert.deepEqual(sumUsage([s.usage, s.usage], '2026-12-02'), { '2026-12-02': { input: 2, output: 20, cacheWrite: 20, cacheRead: 200 } });
-  assert.deepEqual(usageTotal(s.usage), { input: 2, output: 15, cacheWrite: 20, cacheRead: 200, total: 237 });
+  assert.deepEqual(usageTotal(s.usage), { input: 2, output: 15, cacheWrite: 20, cacheRead: 200, total: 237, usd: 0 });
+});
+
+test('token usage: ≈ $ per message by its model', async () => {
+  const { parseSession, usageTotal } = await import('../lib/sessions.mjs');
+  const { usdOf } = await import('../lib/prices.mjs');
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≈ ${b}`);
+  near(usdOf('claude-opus-5-5', { input: 1e6 }), 4);
+  near(usdOf('claude-opus-5-5', { output: 1e6, cacheWrite: 1e6, cacheRead: 1e6 }), 20 + 5 + 0.2);
+  near(usdOf('claude-haiku-4-5-20251001', { input: 1e6 }), 1, 'a dated id');
+  near(usdOf('us.anthropic.claude-sonnet-5-5', { input: 1e6 }), 2, 'a cloud id');
+  near(usdOf('claude-opus-5', { input: 1e6 }), 5, 'Opus 5 is not priced as Opus 5.5');
+  near(usdOf('claude-fable-5', { cacheRead: 1e6 }), 1);
+  near(usdOf('claude-fable-5-2', { cacheRead: 1e6 }), 0.2);
+  near(usdOf('claude-unknown-9', { input: 1e6 }), usdOf('claude-opus-5-5', { input: 1e6 }));
+  assert.equal(usdOf(undefined, { input: 1e6 }), 0);
+  assert.equal(usdOf('<synthetic>', { input: 1e6 }), 0);
+
+  const line = (id, model, input) => JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00', message: { id, model, content: [], usage: { input_tokens: input } } });
+  const s = parseSession([line('m1', 'claude-opus-5-5', 1e6), line('m2', 'claude-haiku-4-5', 2e6)].join('\n'), 'x');
+  near(s.usage['2026-12-01'].usd, 4 + 2);
+  near(usageTotal(s.usage).usd, 6);
 });
