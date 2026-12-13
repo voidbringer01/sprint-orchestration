@@ -78,6 +78,9 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   and server helpers use `app.services.bitbucket()`, `.jenkins()`, `.tracker()`, `.wiki()`, never a module-level client or
   `process.env`. A token never goes back to the page, into a log, a prompt or an error message.
 - **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
+  Two exceptions, both in the workspace and both behind the `mcp` switch: an MCP tool call (`/api/mcp/*`; Claude Code asks
+  before it runs one, the route is audited, and `ask_question` only adds one line to a git-tracked plan), and HQ keeping
+  its own `sprint-hq` entry in `.mcp.json`. Nothing that reaches an outside system goes without a dialog.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or
   not configured, its routes answer with `configured: false` and the page shows how to set it up.
 - **A new integration** (issue tracker, code host, CI, wiki) is a new file in `lib/tracker/`, `lib/code-host/`,
