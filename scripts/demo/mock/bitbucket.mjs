@@ -1,4 +1,3 @@
-// The demo's fake Bitbucket Cloud: seed data, the answers HQ's adapter needs, and what writes change.
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { H, iso, json } from './common.mjs';
@@ -40,7 +39,7 @@ const seedComments = () => ({
       inline: { path: 'src/test/java/ReconnectIT.java', to: 42 }, parent: { id: 1 } },
   ],
 });
-let PRS, COMMENTS;
+let PRS, COMMENTS, nextId = 300;
 export function reset() { [PRS, COMMENTS] = [seedPrs(), seedComments()]; }
 reset();
 export const state = () => ({ prs: PRS, comments: COMMENTS });
@@ -115,7 +114,9 @@ export function handle(url, init) {
     const sent = JSON.parse(init.body), from = sent.source?.branch?.name, to = sent.destination?.branch?.name;
     if (!sent.title?.trim() || !from || !to) return refuse('A pull request needs a title, a source branch and a destination branch.');
     const people = [ADA, GRACE, ALAN, LINUS].filter(u => (sent.reviewers ?? []).some(r => r.uuid === u.uuid));
-    const made = pr(300 + Object.values(PRS).flat().length, repo, from, sent.title, { people: people.map(u => [u, null]), created: 0, to });
+    // Ids go on after a reset: HQ keeps reviews and events by PR id, as Bitbucket never reuses one.
+    const made = touch(pr(nextId++, repo, from, sent.title, { people: people.map(u => [u, null]), to }));
+    made.created_on = made.updated_on;
     (PRS[repo] ??= []).unshift(made);
     return json(made, 201);
   }

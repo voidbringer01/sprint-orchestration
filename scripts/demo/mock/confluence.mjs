@@ -1,4 +1,3 @@
-// The demo's fake Confluence Cloud: seed data, the answers HQ's adapter needs, and what writes change.
 // Pages keep the storage format HQ sends; readers get the view Confluence would render from it.
 import { H, iso, json } from './common.mjs';
 
@@ -17,10 +16,11 @@ reset();
 export const state = () => ({ pages: PAGES });
 
 const escape = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-const cdata = s => s.replace(/\]\]><!\[CDATA\[/g, '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, text) => escape(text));
-/** What Confluence shows for storage XHTML: code macros as <pre>, the text of other macros, no ac:/ri: tags. */
-export const view = storage => storage
+const decode = s => s.replace(/&(lt|gt|quot|amp);/g, (_, e) => ({ lt: '<', gt: '>', quot: '"', amp: '&' }[e]));
+const cdata = s => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, text) => escape(text));
+const view = storage => storage
   .replace(/<ac:structured-macro ac:name="code"[\s\S]*?<ac:plain-text-body>([\s\S]*?)<\/ac:plain-text-body>\s*<\/ac:structured-macro>/g, (_, body) => `<pre><code>${cdata(body)}</code></pre>`)
+  .replace(/<ac:image\b[^>]*?ac:alt="([^"]*)"[\s\S]*?<\/ac:image>/g, '<img alt="$1"/>')
   .replace(/<!\[CDATA\[[\s\S]*?\]\]>/g, cdata)
   .replace(/<\/?(ac|ri):[^>]*>/g, '');
 
@@ -39,13 +39,14 @@ export function handle(url, init) {
   if (p === '/wiki/api/v2/spaces') return json({ results: url.searchParams.get('keys') === 'ACME' ? [{ id: '1', key: 'ACME' }] : [] });
   if (p === '/wiki/rest/api/content/search') {
     const words = (/text ~ "(.*)"$/.exec(url.searchParams.get('cql'))?.[1] ?? '').toLowerCase().split(/\s+/);
-    const hits = PAGES.filter(x => words.every(w => `${x.title} ${view(x.storage).replace(/<[^>]+>/g, ' ')}`.toLowerCase().includes(w)));
+    const hits = PAGES.filter(x => words.every(w => `${x.title} ${decode(view(x.storage).replace(/<[^>]+>/g, ' '))}`.toLowerCase().includes(w)));
     return json({ results: hits.map(x => ({ id: x.id, type: 'page', title: x.title, space: { key: 'ACME', name: 'Acme Shop' }, _links: { webui: links(x).webui } })), _links: { base: BASE } });
   }
   if (p === '/wiki/api/v2/pages' && method === 'POST') {
     if (sent.spaceId !== '1') return fail(400, 'Space not found');
     if (!sent.title?.trim()) return fail(400, 'Title is required');
     if (PAGES.some(x => x.title === sent.title)) return fail(400, 'A page with this title already exists in this space');
+    if (sent.parentId && !PAGES.some(x => x.id === String(sent.parentId))) return fail(404, 'Parent page not found');
     if (sent.body?.representation !== 'storage') return fail(400, 'Body representation must be storage');
     PAGES.push(page(String(98500 + PAGES.length), sent.title, sent.body.value, { number: 1, createdAt: new Date().toISOString(), parentId: sent.parentId ?? null }));
     return json(answer(PAGES.at(-1), 'storage'));
@@ -60,6 +61,8 @@ export function handle(url, init) {
   if (at < 0) return fail(404, 'Not Found');
   if (method === 'PUT') {
     if (sent.version?.number !== PAGES[at].version.number + 1) return fail(409, 'Version conflict');
+    if (!sent.title?.trim()) return fail(400, 'Title is required');
+    if (PAGES.some(x => x.id !== id && x.title === sent.title)) return fail(400, 'A page with this title already exists in this space');
     if (sent.body?.representation !== 'storage') return fail(400, 'Body representation must be storage');
     PAGES[at] = { ...PAGES[at], title: sent.title, storage: sent.body.value, version: { number: sent.version.number, createdAt: new Date().toISOString() } };
     return json(answer(PAGES[at], 'storage'));

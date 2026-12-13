@@ -1,5 +1,4 @@
-// The demo's fake Jira Cloud: seed data, the answers HQ's adapter needs, and what writes change.
-import { H, now, iso, json, day } from './common.mjs';
+import { H, now, json, day } from './common.mjs';
 
 const ST = { todo: ['To Do', 'new'], prog: ['In Progress', 'indeterminate'], review: ['In Review', 'indeterminate'], done: ['Done', 'done'] };
 const status = st => ({ name: ST[st][0], statusCategory: { key: ST[st][1] } });
@@ -67,7 +66,7 @@ const seedComments = () => ({
   'DEMO-4094': [{ id: '10480', author: LINUS_J, created: jiraTime(now - 18 * H), body: 'billing-service still fails ReconnectIT on the branch build, see build #18.' }],
 });
 const TYPES = [['10001', 'Story'], ['10002', 'Task'], ['10004', 'Bug'], ['10003', 'Sub-task', true]].map(([id, name, subtask = false]) => ({ id, name, subtask }));
-let ACTIVE, NEXT, WORKLOGS, COMMENTS, CREATED;
+let ACTIVE, NEXT, WORKLOGS, COMMENTS, CREATED, nextKey = 4200;
 export function reset() {
   [ACTIVE, NEXT, WORKLOGS, COMMENTS, CREATED] = [seedActive(), seedNext(), seedWorklogs(), seedComments(), []];
 }
@@ -88,7 +87,7 @@ export function handle(url, init) {
   if (p === '/rest/api/2/issue' && init?.method === 'POST') {
     const { fields } = JSON.parse(init.body), type = TYPES.find(t => t.id === fields.issuetype?.id);
     if (!fields.summary?.trim() || !type) return json({ errorMessages: [], errors: fields.summary?.trim() ? { issuetype: 'Specify a valid issue type' } : { summary: 'You must specify a summary of the issue.' } }, 400);
-    const key = `DEMO-${4200 + CREATED.length}`;
+    const key = `DEMO-${nextKey++}`;
     CREATED.push({ key, fields: { summary: fields.summary, issuetype: { name: type.name, subtask: type.subtask }, status: status('todo'), description: fields.description ?? null } });
     return json({ id: String(20000 + CREATED.length), key, self: `https://tracker.example.com/rest/api/2/issue/${key}` }, 201);
   }

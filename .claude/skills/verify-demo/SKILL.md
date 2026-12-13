@@ -7,7 +7,7 @@ description: Check a Sprint HQ change end to end on the demo (`npm run demo`) ag
 
 The demo is HQ running on made-up data. `node scripts/demo/run.mjs` builds a workspace, git repos and Claude
 transcripts in `%TEMP%\hq-demo\<port>` and starts HQ. Jira, Bitbucket, Jenkins and Confluence are fakes inside the
-server process (`scripts/demo/mock.mjs`); nothing leaves the machine. A control port, PORT+1, shows what the fakes were
+server process (one file per vendor in `scripts/demo/mock/`); nothing leaves the machine. A control port, PORT+1, shows what the fakes were
 asked to do. Details: `docs/plan-demo-mocks.md`.
 
 **Use your own demo.** `.claude/launch.json` has two entries: `demo` (HQ on 4790, control on 4791) and `demo-2` (4794
@@ -76,7 +76,7 @@ Call both APIs with `curl -s` from the Bash tool.
    - Work log: the demo's sessions and work logs are dated on the day it was built; for another day pass `?day=`
      (`$HQ/api/tracker/worklog?day=YYYY-MM-DD`).
 8. **Finish.** `curl -s $MOCK/__mock/unanswered` must list nothing: a call HQ made that no fake answers means the
-   feature needs its mock answer (add it to `scripts/demo/mock.mjs` in the same change). Then `preview_stop` the demo
+   feature needs its mock answer (add it to the vendor's file in `scripts/demo/mock/` in the same change). Then `preview_stop` the demo
    you started. Report each check from step 2 as passed or failed, with what you saw.
 
 ## What the demo has, and cannot show yet

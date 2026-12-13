@@ -1,4 +1,3 @@
-// The demo's fake Jenkins: seed data, the answers HQ's adapter needs, and what writes change.
 import { H, now, json } from './common.mjs';
 
 const seedBuilds = () => Object.fromEntries(Object.entries({ // job path -> [number, result | null (running), hours ago]
@@ -18,7 +17,6 @@ export function reset() { BUILDS = seedBuilds(); }
 reset();
 export const state = () => ({ builds: BUILDS });
 
-/** Ends a running build: the one of `job` (a job path, e.g. job/deploy-test), else the newest running one. */
 export function finish({ job, result = 'SUCCESS' } = {}) {
   if (!RESULTS.includes(result)) throw new Error(`result is one of ${RESULTS.join(', ')}`);
   const running = Object.keys(BUILDS).filter(k => BUILDS[k].result === null).sort((a, b) => BUILDS[b].at - BUILDS[a].at);
