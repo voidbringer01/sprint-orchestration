@@ -321,7 +321,6 @@ const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, 
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
 
 const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError });
-if (existsSync(HQ)) hooks.writeConfig();
 
 const app = {
   CACHE_MS,
@@ -500,4 +499,8 @@ http.createServer(async (req, res) => {
     if (!e.status) console.error(e);
     json(e.status ?? 500, { error: e.message });
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`Sprint HQ: http://127.0.0.1:${PORT}  (HQ = ${HQ})`));
+}).listen(PORT, '127.0.0.1', () => {
+  // Only once the port is ours: a second start that fails to bind must not replace the running server's secret.
+  if (existsSync(HQ)) hooks.writeConfig();
+  console.log(`Sprint HQ: http://127.0.0.1:${PORT}  (HQ = ${HQ})`);
+});
