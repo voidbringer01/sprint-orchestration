@@ -32,7 +32,7 @@ before(async () => {
     if (u.startsWith('/rest/api/2/issue/PROJ-2/comment?orderBy=-created')) return json({ comments: [note(9, 'ping [~Ada]', '2026-12-04')] });
     if (u.startsWith('/rest/agile/1.0/sprint/7/issue')) return json({ issues: [issue('PROJ-1', 'Done', 'done'), issue('PROJ-2', 'To Do', 'new'), issue('PROJ-3', 'Sub', 'new', true)] });
     if (u.startsWith('/rest/agile/1.0/sprint/8/issue')) return json({ issues: [issue('PROJ-9', 'To Do', 'new')] });
-    if (u.startsWith('/rest/api/2/issue/PROJ-1?')) return json(issue('PROJ-1', 'Done', 'done'));
+    if (u.startsWith('/rest/api/2/issue/PROJ-1?')) return json((i => ({ ...i, fields: { ...i.fields, description: 'h1. Goal\n* a' } }))(issue('PROJ-1', 'Done', 'done')));
     if (u.startsWith('/rest/api/2/issue/NOPE-1?')) return json({ errorMessages: ['Issue does not exist'] }, 404);
     if (u === '/rest/api/2/issue/PROJ-1/transitions' && req.method === 'GET') return json({ transitions: [{ id: '31', name: 'Reopen', to: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } }] });
     if (u === '/rest/api/2/issue/PROJ-1/transitions') return res.writeHead(204).end();
@@ -79,7 +79,7 @@ test('Jira: sprints with my issues, active sprint, issue, transitions, comments,
   const active = await j.activeSprint('PROJ');
   assert.deepEqual(active.sprint, { name: 'Sprint 7', start: '2026-12-01', end: '2026-12-15' });
   assert.deepEqual(active.issues[0], { key: 'PROJ-1', summary: 'S PROJ-1', type: 'Story', subtask: false, status: 'Done', category: 'done' });
-  assert.deepEqual(await j.issue('PROJ-1'), { key: 'PROJ-1', summary: 'S PROJ-1', type: 'Story', subtask: false, status: 'Done', category: 'done' });
+  assert.deepEqual(await j.issue('PROJ-1'), { key: 'PROJ-1', summary: 'S PROJ-1', type: 'Story', subtask: false, status: 'Done', category: 'done', description: 'h1. Goal\n* a' });
   await assert.rejects(j.issue('NOPE-1'), /Jira 404 — not found or not visible to you: Issue does not exist/);
   assert.deepEqual(await j.statusChoices('PROJ-1'), [{ id: '31', name: 'In Progress', action: 'Reopen', category: 'inprogress' }]);
   await j.transition('PROJ-1', '31');
