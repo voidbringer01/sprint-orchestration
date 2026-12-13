@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parsePlan, parseSprintReadme } from './lib/parse.mjs';
 import { flatPrompt } from './lib/edit.mjs';
-import { warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
+import { listSessions, warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
 import { isOn } from './public/shell/features.js';
@@ -19,7 +19,7 @@ import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { TRACKERS } from './lib/tracker/index.mjs';
 import { workspaceDir, keyNum, fullKey } from './lib/project.mjs';
-import { ensureIgnored, seedWorkspace } from './lib/setup.mjs';
+import { ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
@@ -38,6 +38,7 @@ import { createLinks } from './lib/services/links.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
 import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
+import { createWorklog } from './lib/services/worklog.mjs';
 import { hasCommit, repoDiff, worktreeNow } from './lib/git.mjs';
 import { notesFor } from './lib/ws/notes/routes.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
@@ -51,16 +52,17 @@ const { secrets, codeHost, ci, tracker, trackerName, trackerConfigured } = servi
 const HQ = workspaceDir();
 const events = createEventLog({ dir: join(HQ, 'events') });
 let ROOT = HQ, WORKTREE_ROOT = HQ;
+const PORT = Number(process.env.PORT ?? 4777);
 
 /** Instance paths, then the integration clients for the active profile. */
 async function applyServices(s = loadSettings()) {
   ROOT = process.env.HQ_REPOS_ROOT ?? s.instance.reposRoot ?? join(HQ, '..');
   WORKTREE_ROOT = process.env.HQ_WORKTREES ?? s.instance.worktreesRoot ?? join(ROOT, '_worktrees');
   await services.rebuild(s);
+  try { if (existsSync(HQ)) syncMcp(HQ, isOn(s, 'mcp'), PORT); } catch (e) { console.warn(`[mcp] .mcp.json: ${e.message}`); }
   scheduler.reset();
 }
 const servicesReady = applyServices();
-const PORT = Number(process.env.PORT ?? 4777);
 const CACHE_MS = 90_000; // open pages repaint every 2 min, so each repaint sees a fresh scan; Rescan forces one
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
@@ -150,6 +152,12 @@ async function launchClaude(cwd, rawPrompt, title, mode = null) {
   const promptFile = join(tmpdir(), `hq-claude-${title.replace(/\W+/g, '-')}-${Date.now()}.txt`);
   writeFileSync(promptFile, prompt);
   await openTerminal(cwd, title, ['-PromptFile', promptFile, ...(mode ? ['-PermissionMode', mode] : [])]);
+}
+
+/** The sprint a day (YYYY-MM-DD) belongs to: the newest that had started by then; else the newest. A planned next sprint is not it. */
+function sprintOn(day) {
+  const all = sprints().map(loadSprint);
+  return all.find(s => s.start && s.start <= day) ?? all[0];
 }
 
 /** Next sprint after the newest sprint folder: number + 1, starting when it ends, same length (default 14 days). */
@@ -325,6 +333,8 @@ const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFo
 const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
   limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError });
+const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
+  sessionsSince: async since => { if (!claudeOn()) return []; await warmSessions(since); return listSessions(since); } });
 
 const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError });
 
@@ -362,6 +372,7 @@ const app = {
   listeners,
   loadReview: prs.loadReview,
   mergeInfo: prs.mergeInfo,
+  mcpOn: () => isOn(loadSettings(), 'mcp'),
   mergePr: prs.merge,
   num,
   observer,
@@ -391,6 +402,7 @@ const app = {
   settingsView,
   setup,
   sprintDay,
+  sprintOn,
   sprintPlan,
   sprintSince,
   sprints,
@@ -411,21 +423,27 @@ const app = {
   which,
   wikiViews,
   withRemotes,
+  worklog,
   worktreeFor,
 };
 const router = createRouter(ROUTE_GROUPS.flatMap(group => group(app)));
 
-/** Builds the handler context for the route's scope: the sprint from ?sprint= / body.sprint, the ticket from key. */
+/**
+ * Builds the handler context for the route's scope: the sprint from ?sprint= / body.sprint, the ticket from key.
+ * Without a sprint: the newest one, or with `anySprint` the newest whose board has the ticket.
+ */
 async function resolveRoute(route, input, method) {
   await servicesReady;
   const get = method === 'GET';
   const base = get ? { q: input } : { b: input };
   if (route.scope === 'none') return audited(route, base);
-  const n = Number(get ? input.get('sprint') : input.sprint) || sprints()[0];
+  const key = fullKey(get ? input.get('key') : input.key);
+  const withTicket = () => sprints().find(m => loadSprint(m).tickets.some(x => x.key === key));
+  const n = Number(get ? input.get('sprint') : input.sprint) || (route.anySprint && withTicket()) || sprints()[0];
   if (get && !n) return route.noSprint ? route.noSprint() : { error: 'no sprint-<N> folder in ' + HQ };
   const sprint = loadSprint(n);
   if (route.scope === 'sprint') return audited(route, { ...base, n, sprint });
-  const t = sprint.tickets.find(x => x.key === fullKey(get ? input.get('key') : input.key));
+  const t = sprint.tickets.find(x => x.key === key);
   if (!t) {
     if (get) return { error: 'ticket not on this sprint board' };
     throw httpError(400, 'Ticket not on this sprint board.');

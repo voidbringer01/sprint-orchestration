@@ -5,7 +5,7 @@ import { mkdtempSync, existsSync, writeFileSync, rmSync, realpathSync, readFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRepoState } from '../lib/services/repos.mjs';
-import { worktreePlan, cleanupPlan, scanRepo, repoState, worktreeNow, hasCommit, git, clearGitCache, readWorktrees, originUrl, normPath } from '../lib/git.mjs';
+import { worktreePlan, cleanupPlan, scanRepo, repoState, worktreeNow, hasCommit, myCommits, git, clearGitCache, readWorktrees, originUrl, normPath } from '../lib/git.mjs';
 
 const ROOT = 'C:\\nonexistent-hq-test\\_worktrees';
 const scan = (branches = {}, worktrees = {}, baseRef = 'origin/develop') =>
@@ -134,5 +134,44 @@ test('scheduled fetch: pages hear about moved refs and failures, not about nothi
     assert.deepEqual(await fetched(repos.autoFetch), ['fetch,git', 2, 0, 1], 'one broken repo is reported, not a failed run');
     rmSync(join(dir, 'web-origin'), { recursive: true, force: true });
     await assert.rejects(repos.autoFetch(), /No repo could be fetched\. (api|web): /);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('myCommits: mine by author date, also after the branch was merged; others and rebased old work left out', async () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'hq-mine-')));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'x', GIT_AUTHOR_EMAIL: 'x@example.com', GIT_COMMITTER_NAME: 'x', GIT_COMMITTER_EMAIL: 'x@example.com',
+    GIT_AUTHOR_DATE: '2026-12-11T18:00:00Z', GIT_COMMITTER_DATE: '2026-12-11T18:00:00Z' };
+  const g = (...args) => execFileSync('git', ['-C', dir, ...args], { env, stdio: 'pipe' });
+  const c = (msg, at, who = 'Ada <ada@example.com>', committed = at) => execFileSync('git', ['-C', dir, 'commit', '-q', '--allow-empty', '-m', msg, `--author=${who}`],
+    { env: { ...env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: committed }, stdio: 'pipe' });
+  try {
+    g('init', '-q', '-b', 'main');
+    g('config', 'user.email', 'ada@example.com');
+    c('base', '2026-12-01T09:00:00Z');
+    c('my own commit on main', '2026-12-11T08:00:00Z');
+    g('checkout', '-q', '-b', 'feature/DEMO-1');
+    c('DEMO-1 first', '2026-12-11T09:30:00Z');
+    c('by someone else', '2026-12-11T10:00:00Z', 'Grace <grace@example.com>');
+    c('a near miss', '2026-12-11T10:05:00Z', 'Not Ada <notada@example.com>');
+    c('rebased today, written before', '2026-12-09T15:00:00Z', undefined, '2026-12-11T10:10:00Z');
+    c('DEMO-1 the next day', '2026-12-12T00:30:00Z');
+    g('checkout', '-q', 'main');
+    c('main moved', '2026-12-11T11:00:00Z', 'Grace <grace@example.com>');
+    g('checkout', '-q', 'feature/DEMO-1');
+    g('merge', '-q', '--no-ff', 'main', '-m', 'merge main');
+    c('DEMO-1 second', '2026-12-11T14:00:00+01:00');
+    const day = ['2026-12-11T00:00:00.000Z', '2026-12-12T00:00:00.000Z'];
+    const subjects = async st => (await myCommits(dir, st, ...day)).map(x => x.subject);
+    const st = { ref: 'feature/DEMO-1', baseRef: 'main', stage: 'pushed' };
+    assert.deepEqual(await subjects(st), ['DEMO-1 first', 'DEMO-1 second']);
+    g('checkout', '-q', 'main');
+    g('merge', '-q', '--no-ff', 'feature/DEMO-1', '-m', 'merge DEMO-1');
+    assert.deepEqual(await subjects({ ...st, stage: 'merged' }), ['DEMO-1 first', 'DEMO-1 second'], 'not the base commits the branch had merged');
+    writeFileSync(join(dir, '.mailmap'), 'Ada <ada@acme.example> <ada@example.com>\n');
+    g('add', '.mailmap');
+    c('DEMO-1 with a mailmap', '2026-12-11T15:00:00Z');
+    assert.deepEqual(await subjects({ ...st, ref: 'main', baseRef: 'feature/DEMO-1' }), ['DEMO-1 with a mailmap'], 'a .mailmap does not hide my commits');
+    g('config', '--unset', 'user.email');
+    assert.deepEqual(await subjects(st), [], 'without user.email nobody is me');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });

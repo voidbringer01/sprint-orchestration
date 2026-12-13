@@ -1,6 +1,6 @@
 # Plan: work log suggestions from sessions and commits
 
-Status: step 1 is in the code (2026-12) but not tried on a real Jira yet. Issue [#8](https://github.com/voidbringer01/sprint-orchestration/issues/8). Starts from `main`
+Status: both steps are in the code (2026-12), tried on the demo workspace but not on a real Jira or a real day yet. Issue [#8](https://github.com/voidbringer01/sprint-orchestration/issues/8). Starts from `main`
 after #34. Each step is its own pull request and ends with `npm test` green.
 
 When it is done, **Log work** on Today opens a dialog with one row per ticket you worked on that day: the time, taken from
@@ -30,14 +30,16 @@ Measured on 400 real transcripts. Total time compared with "gaps over 10 minutes
 | 10 minutes, and at most 30 minutes after your last prompt | 0.82 × |
 
 1. **A minute counts when the session was active and you were around.** Active: the transcript has a line, or lies in a
-   gap of at most 10 minutes. Around: your last prompt in that session is at most 30 minutes old. `startedAt` and `lastAt`
+   gap of at most 10 minutes. Around: your last prompt in that session is at most 30 minutes old; the summary that a
+   compacted conversation starts with is not a prompt. `startedAt` and `lastAt`
    are useless here (20 times too much), and without the second rule a run that Claude does alone overnight becomes your
    work. Both numbers are constants in `lib/worklog.mjs`, not settings: the result is a suggestion that you edit.
 2. **A minute is never counted twice.** When sessions of two tickets run at the same time, or one session belongs to two
    tickets, each ticket gets half of the minute. The issue only says "overlaps are merged"; that is right within a ticket,
    but across tickets it would log two hours for one.
 3. **A commit counts for the 30 minutes before it.** This covers work without Claude. Minutes that a session of the same
-   ticket already has are not added again.
+   ticket already has are not added again. A commit on two tickets' branches (one cut from the other) counts for the
+   ticket whose branch has the fewest commits over the base.
 4. **Rounding:** each ticket's total to the nearest 15 minutes. What rounds to 0 is named under the rows, not suggested.
 
 ### What the issue does not say
@@ -49,19 +51,24 @@ Measured on 400 real transcripts. Total time compared with "gaps over 10 minutes
    suggests only the rest, starting after the logged part. When the entries cannot be read, the row is unticked too and
    shows the tracker's error.
 7. **One confirm, but one request per row.** The tracker has no "all or nothing". The page posts row by row and locks each
-   row that is done. After an error the dialog stays open, names the ticket, and "Log" sends only what is left.
-8. **Sending a row again is safe.** Before it writes, HQ asks for your entries again. One with the same start and the same
-   duration means that the row is already there (a timeout after the tracker had saved it, or a second tab), and it is
-   not posted again.
+   row that is done. After an error the dialog stays open, names the ticket, and "Log" sends only what is left. Cancel
+   stops before the next row.
+8. **Sending a row again is safe.** The page sends the logged time it showed. Before it writes, HQ adds up your entries
+   again. The same sum: it posts. More by exactly this row, with an entry of its start and length: the row is already
+   there (a timeout after the tracker had saved it, or a second tab), and it is not posted again. Anything else: 409,
+   open the dialog again. The start and length alone are not enough: an entry you made yourself can match them.
 9. **Only your commits, by author date.** The branch may have commits of others, and a rebase gives old commits today's
-   commit date. So `--author=<email from git config>` and a filter on the author date. `commitsSince`, which the standup
+   commit date. So `--author=<email from git config>`, `--no-mailmap` (a `.mailmap` rewrites the address it matches), and a
+   filter on the author date. `commitsSince`, which the standup
    uses, does neither, so this uses `logEntries`.
 10. **Commits of a branch merged on the same day still count.** `--not <base>` finds nothing after a merge. For the stage
     `merged`, HQ excludes the first parent of the merge commit instead.
 11. **Only tickets on the board can be logged,** as for every other write to the tracker. Time on other tickets is named
     under the rows, so it does not get lost.
 12. **Without commits the comment is empty.** A session title is not meant for the tracker, and it can say things you would
-    not post there.
+    not post there. Past 2,000 characters the last subjects become "… and N more".
+13. **The day picks the sprint.** Today has no sprint picker, and the newest sprint folder is the next one as soon as it is
+    planned. So the dialog uses the newest sprint that had started on that day.
 
 ## Checked
 
@@ -104,25 +111,25 @@ Jira (from its published API description, not tried on a real Jira):
   the day before are left out, the exact body of the POST, and the 404 without time tracking.
 - `docs/adding-an-adapter.md` (optional methods) and the port table in `docs/architecture.md`.
 
-### Step 2: the suggestion and the dialog (M, after 1)
+### Step 2: the suggestion and the dialog (M, after 1) ✅
 
 - `lib/sessions.mjs`: `feed` collects two sets per session, `minutes` (every line with a timestamp) and `prompts` (where it
   sets `lastPrompt` today), as whole minutes since 1970. They grow with the transcript like the rest of the parse.
 - `lib/worklog.mjs`, pure, and in the `PURE` list of `boundaries.test.mjs`:
   - `workedMinutes({ minutes, prompts })`: decision 1.
   - `suggestWorklog({ from, to, sessions: [{ keys, minutes, prompts }], commits: [{ key, at, subject }], logged })` →
-    `{ rows: [{ key, from, to, seconds, summary, logged }], small: [{ key, seconds }] }`, sorted by start. `logged` is
+    `{ rows: [{ key, from, to, seconds, summary, logged }], small: [{ key, seconds, logged }] }`, sorted by start. `logged` is
     seconds per key.
 - `lib/git.mjs`: `myCommits(path, state, from, to)` → `[{ date, subject }]`, decisions 9 and 10. `[]` when git has no
   `user.email`.
-- `lib/services/worklog.mjs`: `createWorklog({ hq, claudeOn, ticketRepos, tracker, trackerName, trackerConfigured, httpError })`:
+- `lib/services/worklog.mjs`: `createWorklog({ hq, sessionsSince, ticketRepos, tracker, trackerName, trackerConfigured, httpError })`:
   - `draft(sprint, day)`: the day in local time, sessions through `listSessions` and `sessionKeys`, commits of the board's
-    tickets, then `worklogs` for the rows only. It waits for `warmSessions` first; during HQ's first seconds
+    tickets, then `worklogs` for the rows only. `sessionsSince` waits for `warmSessions` first; during HQ's first seconds
     `listSessions` leaves out what is not read yet, and the day would look too short.
   - `log(t, { started, seconds, comment })`: decision 8, then `addWorklog`. 400 unless `started` is a date that is not in
     the future, `seconds` is a whole number from 60 to 86,400 and the comment has at most 2,000 characters.
 - `lib/routes/tracker.mjs`:
-  - `GET /api/tracker/worklog?day=YYYY-MM-DD`, scope `sprint` → `{ configured, supported, name, day, rows, small, offBoard }`.
+  - `GET /api/tracker/worklog?day=YYYY-MM-DD`, scope `sprint` → `{ n, configured, supported, name, day, rows, small, offBoard }`.
     `configured: false` or `supported: false` come back before any git or transcript work.
   - `POST /api/tracker/worklog`, scope `ticket`, with `audit` ("Logged 2.5 h in Jira for 2026-12-11"). That puts it on the
     ticket's timeline and under "Last 24 hours" without more code.
@@ -137,8 +144,8 @@ Jira (from its published API description, not tried on a real Jira):
     logged time, more logged than worked.
   - `sessions.test.mjs`: lines out of order; `sessions-incremental.test.mjs`: the sets after a transcript grew.
   - `git.test.mjs`: another author, a rebased commit, a merged branch.
-  - `server.test.mjs` with a fake tracker: the draft, a row sent twice ends as one entry, a ticket that is not on the
-    board, tracker off.
+  - `services.test.mjs` with a fake tracker: the draft, a row sent twice ends as one entry, wrong input. `server.test.mjs`: a
+    ticket that is not on the board, tracker off.
 
 ## To check on a real day
 

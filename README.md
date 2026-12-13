@@ -37,6 +37,9 @@ The screenshots use the made-up `DEMO` project: none of the tickets, repos or pe
 **Today** collects everything that needs you: PRs where you are a requested reviewer, Claude sessions that finished
 their turn or have gone quiet on a tool call, and the open questions in the plans. `Ctrl K` finds or runs anything.
 
+**Log work** suggests the day's time per ticket from your Claude sessions and commits, with the commit subjects as the
+comment. You correct the rows, and HQ adds them to the tracker. Time you already logged that day is taken off.
+
 ### 2. Read the board
 
 The **board** (top of this page) has one row per ticket. It shows the status in the sprint README and in Jira, each
@@ -152,6 +155,7 @@ workspace/
   runs/                             answers of background Claude runs (git-ignored; safe to delete)
   context/                          what HQ gathered per ticket for Claude sessions (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
+  .mcp.json                         the sprint-hq MCP server for sessions started here (written by HQ; other entries kept)
 ```
 
 The workspace can be its own local git repository (the wizard offers it): plan history, standup "then → now" and
@@ -169,6 +173,10 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   Claude reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
   answer is on the ticket's Sessions tab. It can only read files, and stops after 5 minutes or at a cost limit ($0.50 per
   run, $5 per day; Settings → Services → Claude sessions).
+- **HQ tools for Claude** (Settings → Services, on by default): HQ registers itself in the workspace's `.mcp.json`, next to
+  any servers already there. A Claude session started in the HQ folder can then read a ticket, its plan, open questions,
+  PR comments and the last failed build, and add an open question to the plan (it shows in the inbox). Claude Code asks
+  once before it starts the project's server. HQ must be running; turning the switch off removes only its entry.
 - **Issue tracker** (Settings → Services): Jira Cloud or Data Center. Board vs the active sprint, ticket status and
   transitions, posting RELEASE INFO and test results as comments, and the next sprint's tickets in **Plan next sprint**.
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).

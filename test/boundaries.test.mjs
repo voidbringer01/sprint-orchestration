@@ -23,7 +23,7 @@ const graph = Object.fromEntries(sourceFiles(ROOT).map(f => [rel(f), importsOf(f
 const files = prefix => Object.keys(graph).filter(f => f.startsWith(prefix));
 
 const SHARED = ['public/shell/features.js', 'public/ws/notes/model.js', 'public/ws/notes/core/scheduler.js'];
-const PURE = ['lib/parse.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/prompts.mjs', 'lib/context.mjs', 'lib/keys.mjs', 'lib/codeowners.mjs', 'lib/patch.mjs', 'lib/observe.mjs', 'lib/scheduler.mjs', 'lib/http/router.mjs', 'lib/prices.mjs'];
+const PURE = ['lib/parse.mjs', 'lib/worklog.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/prompts.mjs', 'lib/context.mjs', 'lib/keys.mjs', 'lib/codeowners.mjs', 'lib/patch.mjs', 'lib/observe.mjs', 'lib/scheduler.mjs', 'lib/http/router.mjs', 'lib/prices.mjs'];
 const ADAPTERS = ['lib/tracker/jira.mjs', 'lib/code-host/bitbucket.mjs', 'lib/ci/jenkins.mjs', 'lib/wiki/confluence.mjs'];
 const IO = /^node:(fs|fs\/promises|child_process|http|https|net|os|worker_threads)$/;
 
@@ -82,4 +82,8 @@ test('only the composition root builds clients, and nothing writes process.env',
 test('the boundary check sees the code it guards', () => {
   assert.ok(graph['server.mjs'].includes('lib/routes/index.mjs'));
   assert.ok(files('lib/routes/').length >= 8 && files('public/').length > 20);
+});
+
+test('the MCP script imports only node: built-ins, so it never reaches settings or tokens', () => {
+  assert.deepEqual(violations(['scripts/mcp.mjs'], i => !i.startsWith('node:')), []);
 });

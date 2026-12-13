@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LIMITS, contextFile, renderBuilds, renderContext, renderPrComments, renderQuestions, renderTicket } from '../lib/context.mjs';
+import { LIMITS, capText, contextFile, renderBuilds, renderContext, renderPrComments, renderQuestions, renderTicket } from '../lib/context.mjs';
 
 const URL = 'https://issues.example.com/DEMO-1';
 const ticket = description => ({ key: 'DEMO-1', summary: 'Export', status: 'In Progress', url: URL, description });
@@ -89,4 +89,11 @@ test('context: the whole file, also for a ticket without a plan', () => {
   assert.match(withPlan.markdown, /`sprint-1\/DEMO-1\.md`: Export · Status: in progress · Branch: feature\/DEMO-1/);
   assert.match(withPlan.markdown, /_Cut: 1 more character\. All of it: sprint-1\/DEMO-1\.md_/);
   assert.deepEqual(withPlan.cut, ['Plan goal']);
+});
+
+test('capText: whole at the limit; one over is cut with a note, and a fence the cut left open is closed first', () => {
+  assert.equal(capText('abc', 3, '`p.md`'), 'abc');
+  assert.equal(capText('abcd', 3, '`p.md`'), 'abc\n\n_Cut: 1 more character. All of it: `p.md`_');
+  assert.equal(capText('## X\n\n````\nlong text', 15, null), '## X\n\n````\nlong\n````\n\n_Cut: 5 more characters._');
+  assert.equal(capText('```js\na\n```\nbcdef', 13, null), '```js\na\n```\nb\n\n_Cut: 4 more characters._');
 });
