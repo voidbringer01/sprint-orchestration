@@ -37,6 +37,14 @@ before(async () => {
     if (u === '/rest/api/2/issue/PROJ-1/transitions') return res.writeHead(204).end();
     if (u.startsWith('/rest/api/2/issue/PROJ-1/comment') && req.method === 'GET') return json({ comments: [{ body: 'RELEASE INFO:\n- none', created: '2026-12-02T10:00:00.000+0000' }] });
     if (u === '/rest/api/2/issue/PROJ-1/comment') return json({ id: '1' }, 201);
+    if (u.startsWith('/rest/api/2/issue/createmeta/PROJ/issuetypes')) return json({ issueTypes: [{ id: '10001', name: 'Bug', subtask: false }, { id: '10003', name: 'Sub-task', subtask: true }], total: 2 });
+    if (u.startsWith('/rest/api/2/issue/createmeta/DC/issuetypes')) return json({ values: [{ id: '1', name: 'Bug', subtask: false }], isLast: true });
+    if (u === '/rest/api/2/issue') {
+      const { summary } = calls.at(-1).body.fields;
+      if (summary === 'no answer') return req.socket.destroy();
+      if (summary === 'cut off') return res.writeHead(201, { 'content-type': 'application/json' }).end('{"key":');
+      return summary === 'no team' ? json({ errorMessages: [], errors: { customfield_10050: 'Team is required.' } }, 400) : json({ id: '9', key: 'PROJ-10' }, 201);
+    }
     res.writeHead(404).end();
   }).listen(0, '127.0.0.1');
   await new Promise(r => server.once('listening', r));
@@ -85,6 +93,33 @@ test('Jira: mentions of me by account id or username, newest first, since a time
   assert.deepEqual((await j.mentions('PROJ', '2026-11-30T00:00:01Z')).length, 2);
   assert.equal(j.stats.requests, asked);
   assert.deepEqual((await j.mentions('PROJ', '2026-12-02T00:00:00Z')).map(m => m.key), ['PROJ-2']);
+});
+
+test('Jira: issue types of Cloud and Data Center; a sub-task and a bug as Jira gets them', async () => {
+  const j = createJira({ url, token: 't' });
+  assert.deepEqual(await j.issueTypes('PROJ'), [{ id: '10001', name: 'Bug', subtask: false }, { id: '10003', name: 'Sub-task', subtask: true }]);
+  assert.deepEqual(await j.issueTypes('DC'), [{ id: '1', name: 'Bug', subtask: false }]);
+  assert.deepEqual(await j.createIssue({ project: 'PROJ', type: '10003', parent: 'PROJ-1', summary: 'Add the index' }), { key: 'PROJ-10', url: `${url}/browse/PROJ-10` });
+  assert.deepEqual(calls.at(-1).body, { fields: { project: { key: 'PROJ' }, issuetype: { id: '10003' }, summary: 'Add the index', parent: { key: 'PROJ-1' } } });
+  await j.createIssue({ project: 'PROJ', type: '10001', summary: 'Export fails', description: '**Steps**\n1. Open' });
+  assert.deepEqual(calls.at(-1).body, { fields: { project: { key: 'PROJ' }, issuetype: { id: '10001' }, summary: 'Export fails', description: '*Steps*\n# Open' } });
+});
+
+test('Jira: a refused write says why; one without an answer says to look first and clears the cache', async () => {
+  const j = createJira({ url, token: 't' });
+  const create = summary => j.createIssue({ project: 'PROJ', type: '10001', summary });
+  await assert.rejects(create('no team'), /^Error: Jira 400: Team is required\.$/);
+  for (const summary of ['no answer', 'cut off']) {
+    await j.issue('PROJ-1');
+    const asked = j.stats.requests;
+    await assert.rejects(create(summary), e => e.status === 502 && /may or may not have made the change/.test(e.message));
+    await j.issue('PROJ-1');
+    assert.equal(j.stats.requests, asked + 2, 'the issue is asked again');
+  }
+});
+
+test('markdownToWiki: numbered lists, also mixed with bullets', () => {
+  assert.equal(markdownToWiki('1. a\n   - b\n   - c\n2. d\n\n- e\n  1. f'), '# a\n#* b\n#* c\n# d\n\n* e\n*# f');
 });
 
 test('markdownToWiki: headings, lists, code blocks, tables, links', () => {
