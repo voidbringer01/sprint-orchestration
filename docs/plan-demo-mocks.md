@@ -9,23 +9,12 @@ Checked against main at `ceaef4f` (#60).
 ## Where it stands
 
 `scripts/demo/mock.mjs` is loaded with `node --import` and patches `globalThis.fetch` for four made-up hosts. It answers
-most reads well, and since #58 it answers the Jira work log and `myself.accountId`. What is missing:
+most reads well, and since #58 it answers the Jira work log and `myself.accountId`. Steps 1 and 2 made it safe (offline, its own
+folder and port, local remotes), answered the tracker calls it left open, and run the four kits against it. What is missing:
 
-- **It is not safe.**
-  - Unknown hosts go to the real network (`return realFetch(...)`).
-  - Demo repos have `origin = https://bitbucket.org/acme/...`, so Fetch and the PR review fetch (and any push from a
-    session) try the internet.
-  - The demo root defaults to `C:\code`; `hq`, `demo` and `claude` under it are wiped on every start.
-  - `run.mjs` only probes `/api/sprints` before posting the demo tokens, so on a taken port it writes them into another
-    HQ instance.
-  - The launch prompt file goes to `os.tmpdir()` (`server.mjs:152`), outside the workspace.
-  - Settings > Import runs `reg delete` on real HKCU values even with `HQ_LEGACY_ENV=off` (`lib/runtime/container.mjs:40`).
 - **Writes do not stick and are not recorded.** Approve, decline, Jira transitions and comments return 200 and change
   nothing. Jenkins "run job" queues nothing. Wiki pages keep no storage body apart from the view. Nothing can assert
   "exactly one POST /transitions with id 31".
-- **Unanswered tracker calls.** Create ticket (`createmeta/<project>/issuetypes`, `POST /issue`) and the inbox
-  mentions search (`board/<id>/issue`) fall through to 404. Issues have no `description`, so the ticket context file
-  (#52) has nothing to show.
 - **No error paths.** 401, 5xx, timeouts, version conflicts and "queued" merges cannot be triggered.
 - **No Claude.**
   - `HQ_CLAUDE` points at a program that does not exist, so background runs (triage, suggest a fix) and session
@@ -35,8 +24,6 @@ most reads well, and since #58 it answers the Jira work log and `myself.accountI
     and Copy command fail.
   - Demo transcripts have `usage` but no `message.model`, so the ticket cost (#55) is always $0 and the budget colours
     never show.
-- **Drift.** The four conformance kits (`test/contracts/`) do not run against the mock. Run by hand, 6 of 8 pass; the
-  Jira kit stops at comments and hides three more gaps (mentions, create, a work log in its window).
 
 Works already and needs nothing new: the hook config and `.mcp.json` are written inside the demo workspace, the MCP
 tools (#59) answer against the demo, and `hq-hook.mjs` / `mcp.mjs` only call HQ on loopback.
@@ -64,8 +51,9 @@ Child processes (`mcp.mjs`, `hq-hook.mjs`) do not load the patch, but they only 
 `url.<that folder>/.insteadOf` and `.pushInsteadOf` for `https://bitbucket.org/acme/` (a global pushInsteadOf would
 otherwise win for pushes). HQ reads the raw `remote.origin.url` (`git.mjs`
 `originUrl()`), so it still sees `acme/<repo>`, while fetch and push go to the bare repo (checked on git 2.47).
-Real `git push` (dated with the pushed commit) replaces `update-ref`, which also gives the timeline real "pushed" reflogs. `build.mjs` records the
-head sha of each pushed PR branch and the mock answers `source.commit.hash` with it, so the #60 "outdated" check works.
+Real `git push` (dated with the pushed commit) replaces `update-ref`, which also gives the timeline real "pushed" reflogs. The mock answers
+`source.commit.hash` with the branch head in the bare repo (`git rev-parse` through `HQ_REPOS_ROOT`, so a push moves it
+and any ref format works), falling back to a made-up hash; the #60 "outdated" check sees real commits.
 
 **Control port** (`HQ_MOCK_PORT`, set by `run.mjs` to PORT+1; not started in tests), loopback only:
 
@@ -136,7 +124,7 @@ It runs only when asked or listed as a step of a feature plan.
      (it holds machine paths).
    - `container.mjs:40` removes only names the legacy env actually holds.
    - Tests: the remote resolves locally, fetch works offline, the prompt file lands in the workspace, the import guard.
-2. **Drift guard and seed** (~½ day).
+2. **Drift guard and seed** (~½ day). Done in `feature/demo-seed`.
    - Mock answers: `board/7/issue` (comments, one mentioning `[~accountid:me]`), `createmeta/DEMO/issuetypes`,
      `POST /rest/api/2/issue` (match these before the issue regex).
    - Seed: a Jira comment; a Bitbucket reply (a comment with `parent`) on billing-service #87; a work log of mine

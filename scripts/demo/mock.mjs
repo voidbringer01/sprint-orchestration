@@ -1,8 +1,8 @@
 // Loaded with node --import into the demo server: Bitbucket, Jenkins, Jira and Confluence answer with made-up data, nothing leaves the machine.
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 
-const day =(offset, hhmm = '08:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
+const day = (offset, hhmm = '08:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
 const realFetch = globalThis.fetch;
 const H = 3600_000, now = Date.now();
 const iso = ago => new Date(now - ago).toISOString();
@@ -13,7 +13,7 @@ const ADA = user('Ada Lovelace'), GRACE = user('Grace Hopper'), ALAN = user('Ala
 
 // The branch as the demo's bare repo has it, so a PR's head is a commit the ticket worktree knows; a push moves it.
 const pushed = (repo, branch) => {
-  try { return readFileSync(join(process.env.HQ_REPOS_ROOT, '_remote', 'acme', `${repo}.git`, 'refs', 'heads', ...branch.split('/')), 'utf8').trim().slice(0, 12); }
+  try { return execFileSync('git', ['--git-dir', join(process.env.HQ_REPOS_ROOT, '_remote', 'acme', `${repo}.git`), 'rev-parse', '--verify', '-q', '--short=12', `refs/heads/${branch}`], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null; }
   catch { return null; }
 };
 const pr = (id, repo, branch, title, { state = 'OPEN', author = ME, people = [], comments = 0, tasks = 0, created = 30 * H, mergeHash, head = `abc${id}def` } = {}) => ({

@@ -20,9 +20,21 @@ const root = mkdtempSync(join(tmpdir(), 'hq-demo-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args]).toString().trim();
 
+// Before the build: the mock dates its work logs when it loads, and the build takes long enough to cross midnight.
+test('the demo tracker has what Today, the inbox and the context file read', async () => {
+  const tr = createTracker({ url: 'https://tracker.example.com', board: 7, user: 'dev@example.com', token: 'demo' });
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const mine = await tr.worklogs('DEMO-4033', start.toISOString(), new Date(start.getTime() + 864e5).toISOString());
+  assert.deepEqual(mine.map(w => [w.id, w.started]), [['900', new Date(start.getTime() + 5 * 60_000).toISOString()]],
+    'my entry from 00:05 local time, not the teammate\'s');
+  assert.ok((await tr.issue('DEMO-4033')).description.length > 6000, 'long enough for the context file\'s cut note');
+  assert.deepEqual((await tr.mentions('DEMO')).map(m => m.key), ['DEMO-4033']);
+});
+
 test('the demo builds a workspace, ticket branches in every stage and Claude transcripts', async t => {
-  // A global pushInsteadOf (fetch over https, push over ssh) must not send the demo's pushes anywhere.
-  writeFileSync(join(root, 'global.gitconfig'), '[url "ssh://git@127.0.0.1:1/"]\n\tpushInsteadOf = https://bitbucket.org/\n');
+  // A global pushInsteadOf (fetch over https, push over ssh) must not send the demo's pushes anywhere; reftable leaves no ref files to read.
+  writeFileSync(join(root, 'global.gitconfig'), '[url "ssh://git@127.0.0.1:1/"]\n\tpushInsteadOf = https://bitbucket.org/\n[init]\n\tdefaultRefFormat = reftable\n');
   process.env.GIT_CONFIG_GLOBAL = join(root, 'global.gitconfig');
   t.after(() => delete process.env.GIT_CONFIG_GLOBAL);
   const p = buildDemo(demoPaths(root));
@@ -48,16 +60,6 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   t.after(() => delete process.env.HQ_REPOS_ROOT);
   const pr87 = await (await fetch('https://api.bitbucket.org/2.0/repositories/acme/billing-service/pullrequests/87')).json();
   assert.equal(pr87.source.commit.hash, git(join(p.repos, 'billing-service'), 'rev-parse', '--short=12', 'feature/DEMO-4094'), 'a PR head is the commit the branch has');
-});
-
-test('the demo tracker has what Today, the inbox and the context file read', async () => {
-  const tr = createTracker({ url: 'https://tracker.example.com', board: 7, user: 'dev@example.com', token: 'demo' });
-  const start = new Date();
-  start.setHours(0, 0, 0, 0);
-  assert.deepEqual((await tr.worklogs('DEMO-4033', start.toISOString(), new Date(start.getTime() + 864e5).toISOString())).map(w => w.id), ['900'],
-    'my entry from this morning, not the teammate\'s');
-  assert.ok((await tr.issue('DEMO-4033')).description.length > 6000, 'long enough for the context file\'s cut note');
-  assert.deepEqual((await tr.mentions('DEMO')).map(m => m.key), ['DEMO-4033']);
 });
 
 test('the demo mock refuses every outside host it does not fake', async () => {
