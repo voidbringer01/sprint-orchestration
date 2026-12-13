@@ -103,7 +103,7 @@ export async function runDialog(t, what) {
     title: r.about, confirm: 'Start in the background',
     body: `${r.cli ? '' : '<p class="hint attn-text">Claude Code CLI not found (<code>npm install -g @anthropic-ai/claude-code</code>).</p>'}
       ${local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')} that the ${what.kind === 'triage' ? 'build did' : 'pull request does'} not have. Claude reads the files as they are now.</p>` : ''}
-      ${r.outdated ? '<p class="hint attn-text">The pull request has commits that the worktree does not have. Pull them first, or Claude reads older files.</p>' : ''}
+      ${r.outdated ? `<p class="hint attn-text">${what.kind === 'triage' ? 'The branch on origin' : 'The pull request'} has commits that the worktree does not have. Pull them first, or Claude reads older files.</p>` : ''}
       ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
       <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal">${esc(r.command)}</pre>
       ${hint(`Claude can only read files in that folder. It cannot change, run or post anything. It stops after ${r.minutes} minutes or at about ${usd(r.runUsd)}; ${usd(r.spentToday)} of ${usd(r.dayUsd)} for today is used. The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,

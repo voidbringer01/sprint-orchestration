@@ -5,7 +5,7 @@ import { mkdtempSync, existsSync, writeFileSync, rmSync, realpathSync, readFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRepoState } from '../lib/services/repos.mjs';
-import { worktreePlan, cleanupPlan, scanRepo, repoState, myCommits, git, clearGitCache, readWorktrees, originUrl, normPath } from '../lib/git.mjs';
+import { worktreePlan, cleanupPlan, scanRepo, repoState, worktreeNow, hasCommit, myCommits, git, clearGitCache, readWorktrees, originUrl, normPath } from '../lib/git.mjs';
 
 const ROOT = 'C:\\nonexistent-hq-test\\_worktrees';
 const scan = (branches = {}, worktrees = {}, baseRef = 'origin/develop') =>
@@ -80,6 +80,29 @@ test('cleanup on a real repo: merged branch → worktree removed, branch deleted
       assert.equal(existsSync(join(root, `DEMO-${k}-repo`)), false);
       assert.equal(g(repo, 'branch', '--list', `feature/DEMO-${k}`).trim() === '', branchGone);
     }
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('worktreeNow: what is checked out at this moment, against origin as last fetched', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-now-'));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@localhost', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@localhost' };
+  const g = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { env, stdio: 'pipe' }).toString().trim();
+  const commit = (cwd, name) => { g(cwd, 'commit', '-q', '--allow-empty', '-m', name); return g(cwd, 'rev-parse', 'HEAD'); };
+  try {
+    const origin = join(dir, 'origin'), repo = join(dir, 'repo'), st = { worktree: repo, branch: 'feature/DEMO-1' };
+    g(dir, 'init', '-q', '-b', 'feature/DEMO-1', origin);
+    const base = commit(origin, 'base');
+    g(dir, 'clone', '-q', origin, repo);
+    assert.deepEqual(await worktreeNow(st), { localSha: base, dirty: 0, behind: 0, unpushed: 0 });
+
+    const theirs = commit(origin, 'theirs');
+    assert.equal(await hasCommit(repo, theirs.slice(0, 12)), false, 'not fetched yet');
+    g(repo, 'fetch', '-q');
+    const mine = commit(repo, 'mine');
+    writeFileSync(join(repo, 'a.txt'), '1');
+    assert.deepEqual(await worktreeNow(st), { localSha: mine, dirty: 1, behind: 1, unpushed: 1 });
+    assert.deepEqual([await hasCommit(repo, theirs.slice(0, 12)), await hasCommit(repo, base.slice(0, 12))], [false, true]);
+    assert.deepEqual(await worktreeNow({ ...st, branch: 'feature/DEMO-2' }), { localSha: mine, dirty: 1, behind: 0, unpushed: 0 }, 'a branch that is not on origin');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

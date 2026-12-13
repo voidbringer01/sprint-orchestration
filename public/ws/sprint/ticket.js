@@ -86,7 +86,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   linksStrip(el, key).catch(() => {});
   if (tab === 'plan') wikiCard(el, key).catch(() => {});
   if (tab === 'release' || tab === 'tests') wikiPublish(el, key, tab).catch(() => {});
-  if (tab === 'sessions') await runsCard(el, key);
+  if (tab === 'sessions') await runsCard(el, key).catch(e => { if (e !== STALE) el.querySelector('#runs').innerHTML = emptyCard(`Could not read the background runs: ${esc(e.message)}`); });
   if (tab === 'history') await history(el, key);
   if (tab === 'timeline') await timelineTab(el, key);
 });

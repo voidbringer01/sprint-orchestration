@@ -39,7 +39,9 @@ committed.
    own record.
 7. **A run needs the ticket's worktree of that repo.** Without one the dialog says so and points to "Create worktree".
    For a comment, the worktree's branch must also be the one of the pull request. If the worktree has uncommitted or
-   unpushed work, the dialog says that the run reads those files, not the ones that were built or commented on.
+   unpushed work, the dialog says that the run reads those files, not the ones that were built or commented on. It also
+   says when origin (as last fetched) or the pull request has commits that the worktree does not. All of that is asked
+   from the worktree itself, because the board's scan can be minutes old.
 8. **The answer is shown as plain text.** It can repeat text from a comment or a log, and `md()` lets raw HTML through.
    Same reason as for comments in [plan-pr-diff-comments.md](plan-pr-diff-comments.md).
 
@@ -66,8 +68,9 @@ committed.
 
 - `ok: false` has an `error` you can act on: limit reached, timed out, not logged in, or the last lines of stderr. An
   old CLI that does not know a flag stops there too, so it never runs with fewer limits.
-- The day's total is the `costUsd` of today's files. A running or killed run counts with its full limit, because its
-  real cost is not known.
+- The day's total is the `costUsd` of today's files. A running, killed or crashed run counts with its full limit, because
+  its real cost is not known. A limit of 0, per run or per day, turns runs off.
+- If the file cannot be written, the run stays in memory until HQ stops, and the notification says so.
 - At most two runs at a time, and one per build or comment.
 
 ## Steps
