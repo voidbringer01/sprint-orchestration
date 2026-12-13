@@ -1,4 +1,4 @@
-import { state, esc, chip, btn, md, get, page, searchBox, pageHead, tHref, LEVEL, sessionChip, buildChip } from './core.js';
+import { state, esc, chip, btn, md, get, page, searchBox, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip } from './core.js';
 import { stageBar, remoteChips, legend } from './render.js';
 
 function kpis(d) {
@@ -65,7 +65,7 @@ function rows(tickets) {
       serious.length > 2 && `<a href="${tHref(t.key, 'checks')}">${chip(`+${serious.length - 2} more`, 'attn')}</a>`,
       t.repos.some(r => r.dirty) && chip('uncommitted changes', 'attn', 'pencil'),
     ].filter(Boolean).join('');
-    const s = t.sessions;
+    const s = t.sessions, usage = usageChip(t.usage);
     return `<tr class="row" data-href="${tHref(t.key)}">
       <td class="key"><a href="${tHref(t.key)}">${esc(t.key)}</a><div class="muted sans">${esc(t.typeSp)}</div></td>
       <td><b>${esc(t.title)}</b><div class="muted small">${esc(t.status)}</div>${trackerChip(t.key)}${flags ? `<div class="chips clip">${flags}</div>` : ''}
@@ -75,8 +75,9 @@ function rows(tickets) {
       <td>${s.count ? `<a href="${tHref(t.key, 'sessions')}" title="${esc(s.title ?? '')}">${s.waiting
           ? chip(`${s.waiting > 1 ? `${s.waiting} ` : ''}waiting for you`, 'attn', 'bot')
           : sessionChip({ state: s.active ? 'working' : 'idle', lastAt: s.lastAt })}</a>
-        <div class="muted small" style="margin-top:4px">${s.count} session${s.count > 1 ? 's' : ''}</div>
-        ${s.build ? `<div class="chips">${buildChip(s.build)}</div>` : ''}` : '<span class="muted">—</span>'}</td>
+        <div class="muted small" style="margin-top:4px">${s.count} session${s.count > 1 ? 's' : ''}</div>` : ''}
+        ${usage ? `<div class="chips">${usage}</div>` : ''}
+        ${s.build ? `<div class="chips">${buildChip(s.build)}</div>` : ''}${!s.count && !usage ? '<span class="muted">—</span>' : ''}</td>
       <td class="num">${t.openQuestions ? `<a href="${tHref(t.key, 'questions')}">${chip(`${t.openQuestions} open`, 'attn', 'help')}</a>` : '<span class="muted">0</span>'}</td>
     </tr>`;
   }).join('');

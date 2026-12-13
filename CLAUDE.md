@@ -49,6 +49,7 @@ lib/                       server-side modules, plain functions; one concern per
   services/headless.mjs    background Claude runs: `claude -p` with read-only tools in a ticket worktree, time and cost limits,
                            results in workspace/runs/<id>.json; never give it a tool that writes, runs or posts
   prompts.mjs              the prompt texts for Claude sessions (pure)
+  prices.mjs               Claude API list prices per model, to estimate what session tokens cost (pure)
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
                            "linked to this ticket" view instead of gathering the parts again
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
@@ -90,7 +91,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `checks`, `edit`, `standup`, `review`, `prompts`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`) do no I/O, route groups don't import each other.
+  (`parse`, `checks`, `edit`, `standup`, `review`, `prompts`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

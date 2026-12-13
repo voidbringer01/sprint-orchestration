@@ -4,6 +4,9 @@ const fld = (label, control) => `<label class="k-field"><span>${label}</span>${c
 const hint = html => `<p class="hint muted">${html}</p>`;
 const copyBtn = id => `<button type="button" class="k-btn sm" id="${id}">${icon('copy', 'sm')}<span>Copy prompt</span></button>`;
 const fail = e => { if (e !== STALE) toast(e.message, 'error'); };
+const budgetNote = (key, u) => (!u?.level ? '' : `<p class="drow">${chip(u.level === 'over'
+  ? `${key} is over its $${u.budgetUsd} budget: about $${u.usd.toFixed(2)}`
+  : `${key} has used about $${u.usd.toFixed(2)} of its $${u.budgetUsd} budget`, u.level === 'over' ? 'danger' : 'attn', 'warn')} <span class="muted">The session starts anyway.</span></p>`);
 const statusNote = s => String(s ?? '').split(/\s+[—–-]\s+/).slice(1).join(' — ');
 
 export function statusDialog(t, preset) {
@@ -59,6 +62,7 @@ export async function sessionDialog(t, presetId, query = '') {
     body: `<div class="dgrid two">
         ${fld('Task', `<select name="preset">${s.presets.map(p => `<option value="${p.id}" ${p === first ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`)}
         ${fld('Start in', `<select name="folder">${s.folders.map((f, i) => `<option value="${i}">${esc(f.label)}</option>`).join('')}</select>`)}</div>
+      ${budgetNote(t.key, s.usage)}
       ${fld('Prompt <span class="muted">(picking a task replaces it)</span>', `<textarea name="prompt" rows="9" required maxlength="8000">${esc(first.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('ss-copy')}
         ${hint(`${s.cli
