@@ -42,6 +42,7 @@ export const FEATURES = [
       { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: '0 turns background runs off.' },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'The ticket turns amber at 80 % and red above it; sessions still start. Estimated from tokens at API list prices, background runs included.' },
     ] },
+  { id: 'mcp', group: 'service', needs: 'claude', label: 'HQ tools for Claude (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json: sessions started in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, and add an open question to the plan.' },
 
   { id: 'claudeapp', group: 'start', label: 'Claude app', text: 'Starts the Claude desktop app.' },
   { id: 'trackertab', group: 'start', needs: 'tracker', label: 'Tracker tab', text: 'Opens the issue tracker (its URL from Services → Issue tracker) next to HQ in the browser.' },
