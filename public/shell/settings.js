@@ -182,7 +182,7 @@ async function page(el, _params, ctx) {
     if (act === 'preset-edit') ctx.confirm({
       title: `Edit task preset: ${preset.label}`, confirmLabel: 'Save',
       body: `<p class="k-meta">Writes <code>${esc(file)}</code>. Only sessions started after saving use it. The ticket key and title always come first.</p>
-        ${field('Text', `<textarea name="text" class="mono" rows="16" maxlength="8000" required>${esc(preset.text)}</textarea>`)}
+        ${field('Text', `<textarea name="text" class="mono" rows="16" maxlength="8000" required>${esc(preset.text.trimEnd())}</textarea>`)}
         <details><summary>Placeholders</summary><ul class="k-meta">${presets.vars.map(([name, help]) => `<li><code>{{${esc(name)}}}</code> ${esc(help)}</li>`).join('')}</ul></details>`,
       run: async form => { presets.presets = (await api('/api/settings/presets', { body: { id: preset.id, text: form.get('text') } })).presets; paint(); return `Saved ${file}`; },
     });

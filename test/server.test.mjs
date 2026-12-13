@@ -151,7 +151,7 @@ test('task presets: edit one in Settings, a session uses it; bad saves are refus
 
   const refused = await post('/api/settings/presets', { id: 'review', text: 'Use {{nope}} and {{key}}.' });
   assert.equal(refused.status, 400);
-  assert.match((await refused.json()).error, /Unknown placeholder: nope\. Known: key, /);
+  assert.match((await refused.json()).error, /Unknown placeholder: \{\{nope\}\}\. Known: key, /);
   assert.equal((await post('/api/settings/presets', { id: '../x', text: 'x' })).status, 400);
   assert.equal((await post('/api/settings/presets', { id: 'review', text: '---\nlabel: x\n---\n  ' })).status, 400);
   assert.equal((await post('/api/settings/presets', { id: 'review', text: 'x'.repeat(8001) })).status, 400);

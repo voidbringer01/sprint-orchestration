@@ -342,6 +342,24 @@ test('presets: shipped files use known placeholders only; workspace files replac
   assert.match(one.prompt, /^DEMO-1: T\. Read CLAUDE\.md.*The comment, up to the end of this prompt: Ana: Rename this$/);
 });
 
+test('presets: saving the built-in text unchanged keeps it built-in; the length limit survives a resave; every {{…}} must be known', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-presets-save-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const presets = createPresets({ dir, builtinDir: BUILTIN_PRESETS, httpError });
+  const review = () => presets.list().find(p => p.id === 'review');
+  const saved = presets.save('review', review().text.replace(/\n/g, '\r\n')).find(p => p.id === 'review');
+  assert.equal(saved.edited, false);
+  assert.equal(existsSync(join(dir, 'review.md')), false);
+
+  presets.save('max', 'x'.repeat(8000) + '\n\n');
+  assert.equal(readFileSync(join(dir, 'max.md'), 'utf8').length, 8001);
+  presets.save('max', readFileSync(join(dir, 'max.md'), 'utf8'));
+  assert.throws(() => presets.save('max', 'x'.repeat(8001)), /at most 8000 characters; this one has 8001/);
+
+  assert.throws(() => presets.save('sp', 'Use {{ key }}, {{test-plan}} and {{key}}.'), /Unknown placeholders: \{\{ key \}\}, \{\{test-plan\}\}\. Known: key, /);
+  assert.equal(existsSync(join(dir, 'sp.md')), false);
+});
+
 test('observer: the first look records nothing, later looks record what changed, a restart compares with the saved look', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-observer-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
