@@ -10,6 +10,7 @@ import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createLinks } from '../lib/services/links.mjs';
 import { createWikiViews } from '../lib/services/wiki.mjs';
+import { createWorklog } from '../lib/services/worklog.mjs';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -653,4 +654,68 @@ test('threadText: one whole thread, asked now and short enough for a prompt; gon
   await assert.rejects(prs.threadText('api;x', '5', '1'), status(400));
   up = false;
   await assert.rejects(prs.threadText('api', '5', '1'), status(409));
+});
+
+test('work log service: the day from sessions, what is logged taken off, other tickets named; an entry sent twice is posted once', async () => {
+  const day = new Date(Date.now() - 864e5).toLocaleDateString('sv-SE');
+  const minute = hhmm => Date.parse(`${day}T${hhmm}:00`) / 60_000;
+  const busy = (title, a, b) => { const m = Array.from({ length: minute(b) - minute(a) + 1 }, (_, i) => minute(a) + i); return { title, files: [], minutes: new Set(m), prompts: new Set(m) }; };
+  const entries = [{ key: 'DEMO-1', started: new Date(`${day}T08:00:00`).toISOString(), seconds: 3600 }];
+  let tracker = null, failFor = null;
+  const sprint = { tickets: [{ key: 'DEMO-1', title: 'Export', plan: { title: 'Export invoices' } }] };
+  const w = createWorklog({ hq: 'C:\\hq', ticketRepos: async () => [], httpError, trackerConfigured: () => !!tracker, tracker: () => tracker,
+    trackerName: () => tracker?.name ?? 'the issue tracker', sessionsSince: async () => [busy('DEMO-1: export', '09:00', '10:59'), busy('DEMO-77: support', '13:00', '13:59')] });
+
+  assert.deepEqual(await w.draft(sprint, day), { configured: false, supported: false, name: 'the issue tracker', day });
+  await assert.rejects(w.log(sprint.tickets[0], {}), e => e.status === 409);
+  tracker = { name: 'Acme Issues', capabilities: {}, browseUrl: k => `https://issues.example.com/${k}` };
+  assert.equal((await w.draft(sprint, day)).supported, false);
+  Object.assign(tracker, { capabilities: { worklog: true },
+    worklogs: async (key, from, to) => { if (key === failFor) throw new Error('Acme 404'); return entries.filter(e => e.key === key && e.started >= from && e.started < to); },
+    addWorklog: async (key, e) => { entries.push({ key, ...e }); } });
+
+  const d = await w.draft(sprint, day);
+  assert.deepEqual(d.rows.map(r => [r.key, r.title, r.from, r.seconds, r.logged, r.error]),
+    [['DEMO-1', 'Export invoices', new Date(`${day}T10:00:00`).toISOString(), 3600, 3600, null]], 'two hours worked, one logged: the second hour');
+  assert.deepEqual([d.small, d.offBoard], [[], [{ key: 'DEMO-77', seconds: 3600 }]]);
+  failFor = 'DEMO-1';
+  assert.deepEqual((await w.draft(sprint, day)).rows.map(r => [r.seconds, r.error]), [[7200, 'Acme 404']]);
+  failFor = null;
+
+  const row = { started: d.rows[0].from, seconds: 3600, comment: '- Add the CSV writer', logged: 3600 };
+  assert.deepEqual(await w.log(sprint.tickets[0], row), { ok: true, day, seconds: 3600, url: 'https://issues.example.com/DEMO-1' });
+  assert.equal((await w.log(sprint.tickets[0], row)).already, true, 'sent again after it got there: not posted twice');
+  await assert.rejects(w.log(sprint.tickets[0], { ...row, seconds: 4500 }), e => e.status === 409 && /changed since the dialog opened/.test(e.message),
+    'the hours were changed after it got there: refused, not posted twice');
+  assert.equal(entries.length, 2);
+  const manual = { key: 'DEMO-1', started: new Date(`${day}T12:00:00`).toISOString(), seconds: 3600 };
+  entries.push(manual);
+  assert.equal((await w.log(sprint.tickets[0], { ...row, started: manual.started, logged: 10800 })).already, undefined,
+    'an entry of yours with the same start and length that the dialog already counted is not this row');
+  assert.equal(entries.length, 4);
+  for (const bad of [{ ...row, started: new Date(Date.now() + 6e5).toISOString() }, { ...row, started: 'soon' }, { ...row, seconds: 30 }, { ...row, seconds: 1.5 * 3600 + 0.5 }, { ...row, comment: 'x'.repeat(2001) }, { ...row, logged: -1 }])
+    await assert.rejects(w.log(sprint.tickets[0], bad), e => e.status === 400);
+  assert.equal(entries.length, 4);
+});
+
+test('work log service: a commit on two stacked ticket branches counts for the lower one only', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-stack-'));
+  const day = new Date(Date.now() - 864e5).toLocaleDateString('sv-SE');
+  const env = at => ({ ...process.env, GIT_AUTHOR_NAME: 'Ada', GIT_AUTHOR_EMAIL: 'ada@example.com', GIT_COMMITTER_NAME: 'Ada', GIT_COMMITTER_EMAIL: 'ada@example.com', GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at });
+  const g = (at, ...args) => execFileSync('git', ['-C', dir, ...args], { env: env(at), stdio: 'pipe' });
+  try {
+    g('2026-01-01T09:00:00', 'init', '-q', '-b', 'main');
+    g('2026-01-01T09:00:00', 'config', 'user.email', 'ada@example.com');
+    g('2026-01-01T09:00:00', 'commit', '-q', '--allow-empty', '-m', 'base');
+    g('2026-01-01T09:00:00', 'checkout', '-q', '-b', 'feature/DEMO-1');
+    g(`${day}T10:00:00`, 'commit', '-q', '--allow-empty', '-m', 'DEMO-1 work');
+    g(`${day}T10:00:00`, 'checkout', '-q', '-b', 'feature/DEMO-2');
+    g(`${day}T14:00:00`, 'commit', '-q', '--allow-empty', '-m', 'DEMO-2 work');
+    const branch = { 'DEMO-1': ['feature/DEMO-1', 1], 'DEMO-2': ['feature/DEMO-2', 2] };
+    const w = createWorklog({ hq: 'C:\\hq', httpError, trackerConfigured: () => true, trackerName: () => 'Acme Issues', sessionsSince: async () => [],
+      tracker: () => ({ name: 'Acme Issues', capabilities: { worklog: true }, worklogs: async () => [] }),
+      ticketRepos: async t => [{ path: dir, state: { ref: branch[t.key][0], baseRef: 'main', stage: 'pushed', ahead: branch[t.key][1], lastCommit: { date: new Date().toISOString() } } }] });
+    const d = await w.draft({ tickets: [{ key: 'DEMO-2', title: 'b' }, { key: 'DEMO-1', title: 'a' }] }, day);
+    assert.deepEqual(d.rows.map(r => [r.key, r.seconds / 60, r.summary]), [['DEMO-1', 30, '- DEMO-1 work'], ['DEMO-2', 30, '- DEMO-2 work']]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

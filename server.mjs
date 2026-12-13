@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parsePlan, parseSprintReadme } from './lib/parse.mjs';
 import { flatPrompt } from './lib/edit.mjs';
-import { warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
+import { listSessions, warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
 import { isOn } from './public/shell/features.js';
@@ -35,6 +35,7 @@ import { createObserver } from './lib/services/observer.mjs';
 import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createWorklog } from './lib/services/worklog.mjs';
 import { repoDiff } from './lib/git.mjs';
 import { notesFor } from './lib/ws/notes/routes.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
@@ -146,6 +147,12 @@ async function launchClaude(cwd, rawPrompt, title, mode = null) {
   const promptFile = join(tmpdir(), `hq-claude-${title.replace(/\W+/g, '-')}-${Date.now()}.txt`);
   writeFileSync(promptFile, prompt);
   await openTerminal(cwd, title, ['-PromptFile', promptFile, ...(mode ? ['-PermissionMode', mode] : [])]);
+}
+
+/** The sprint a day (YYYY-MM-DD) belongs to: the newest that had started by then; else the newest. A planned next sprint is not it. */
+function sprintOn(day) {
+  const all = sprints().map(loadSprint);
+  return all.find(s => s.start && s.start <= day) ?? all[0];
 }
 
 /** Next sprint after the newest sprint folder: number + 1, starting when it ends, same length (default 14 days). */
@@ -315,6 +322,8 @@ const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFo
 const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
   limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
+const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
+  sessionsSince: async since => { if (!claudeOn()) return []; await warmSessions(since); return listSessions(since); } });
 
 const app = {
   CACHE_MS,
@@ -375,6 +384,7 @@ const app = {
   settingsView,
   setup,
   sprintDay,
+  sprintOn,
   sprintPlan,
   sprintSince,
   sprints,
@@ -394,6 +404,7 @@ const app = {
   which,
   wikiViews,
   withRemotes,
+  worklog,
   worktreeFor,
 };
 const router = createRouter(ROUTE_GROUPS.flatMap(group => group(app)));

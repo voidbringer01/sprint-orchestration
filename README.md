@@ -37,6 +37,9 @@ The screenshots use the made-up `DEMO` project: none of the tickets, repos or pe
 **Today** collects everything that needs you: PRs where you are a requested reviewer, Claude sessions that finished
 their turn or have gone quiet on a tool call, and the open questions in the plans. `Ctrl K` finds or runs anything.
 
+**Log work** suggests the day's time per ticket from your Claude sessions and commits, with the commit subjects as the
+comment. You correct the rows, and HQ adds them to the tracker. Time you already logged that day is taken off.
+
 ### 2. Read the board
 
 The **board** (top of this page) has one row per ticket. It shows the status in the sprint README and in Jira, each

@@ -189,6 +189,7 @@ const ACTIVE = [
   issue('DEMO-4061', 'Distributed tracing for all services', 'Story', 'todo'),
   issue('DEMO-4131', 'Holiday import fails for leap years', 'Bug', 'todo'),
 ];
+const WORKLOGS = [{ key: 'DEMO-4033', id: '900', author: { accountId: 'me', displayName: 'Sam Demo' }, started: `${day(0, '00:05')}.000+0000`, timeSpentSeconds: 1800 }];
 const NEXT = [
   issue('DEMO-4150', 'Show the export history on the customer page', 'Story', 'todo'),
   issue('DEMO-4151', 'Rate-limit the export endpoint', 'Task', 'todo'),
@@ -197,7 +198,7 @@ const NEXT = [
 
 function jira(url, init) {
   const p = url.pathname;
-  if (p === '/rest/api/2/myself') return json({ displayName: 'Sam Demo' });
+  if (p === '/rest/api/2/myself') return json({ displayName: 'Sam Demo', accountId: 'me' });
   if (p === '/rest/agile/1.0/board/7/sprint') return json({ values: [
     { id: 57, name: 'DEMO Sprint 57', state: 'active', startDate: day(-11), endDate: day(3, '16:00') },
     { id: 58, name: 'DEMO Sprint 58', state: 'future', startDate: day(3), endDate: day(17, '16:00') }] });
@@ -211,6 +212,12 @@ function jira(url, init) {
       { id: '11', name: 'Start progress', to: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } },
       { id: '21', name: 'Send to review', to: { name: 'In Review', statusCategory: { key: 'indeterminate' } } },
       { id: '31', name: 'Done', to: { name: 'Done', statusCategory: { key: 'done' } } }] });
+    if (m[2] === '/worklog') {
+      if (!init?.method || init.method === 'GET') return json({ worklogs: WORKLOGS.filter(w => w.key === m[1]) });
+      const sent = JSON.parse(init.body);
+      WORKLOGS.push({ key: m[1], id: String(900 + WORKLOGS.length), author: { accountId: 'me', displayName: 'Sam Demo' }, ...sent });
+      return json(WORKLOGS.at(-1), 201);
+    }
     if (m[2] === '/comment') return init?.method === 'POST' ? json({}, 201) : json({ comments: [] });
   }
   return null;
