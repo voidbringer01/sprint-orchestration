@@ -17,6 +17,7 @@ const say = (o, code = 0) => { console.log(JSON.stringify({ type: 'result', ...o
 if (prompt.includes('BUDGET')) say({ is_error: true, subtype: 'error_max_budget_usd', total_cost_usd: 0.52, errors: ['Reached maximum budget ($0.5)'] }, 1);
 else if (prompt.includes('LOGIN')) say({ is_error: true, subtype: 'success', total_cost_usd: 0, result: 'Not logged in' }, 1);
 else if (prompt.includes('OLD')) { console.error("error: unknown option '--restricted'"); process.exitCode = 1; }
+else if (prompt.includes('CRASH')) { console.error('out of memory'); process.exitCode = 3; }
 else if (prompt.includes('SLOW')) setTimeout(() => say({ is_error: false, result: 'too late' }), 30_000);
 else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, result: 'Cause: č → <b>x</b>' });
 `;
@@ -35,7 +36,8 @@ const seen = () => JSON.parse(readFileSync(join(root, 'seen.json'), 'utf8'));
 let dirs = 0;
 function setup(over = {}) {
   const dir = join(root, `runs-${++dirs}`), log = [], waiting = [], asked = [];
-  const state = { branch: 'feature/DEMO-1', baseRef: 'origin/develop', worktree: join(root, 'worktree'), localSha: 'abc123', dirty: 0 };
+  const state = { branch: 'feature/DEMO-1', baseRef: 'origin/develop', worktree: join(root, 'worktree'), localSha: 'old', dirty: 9 };
+  const now = { localSha: 'abc123', dirty: 0, behind: 0, unpushed: 0 }, commits = ['abc1'];
   const repos = [{ name: 'api', path: 'C:\\code\\api-service', state }, { name: 'web', path: 'C:\\code\\web', state: { ...state, worktree: null } }, { name: 'lib', path: 'C:\\code\\lib', state: {} }];
   const pr = { id: 7, url: 'https://git.example.com/pr/7', source: 'feature/DEMO-1', commit: 'abc1' };
   const threads = { 1: { pr, id: 1, path: 'src/a.js', line: 12, text: 'Ana: Rename this' }, 2: { pr, id: 2, path: null, line: null, text: 'Ana: Split it?' } };
@@ -45,10 +47,11 @@ function setup(over = {}) {
     ticketRepos: async () => repos, ciDetail: async () => build, ci: () => ({ name: 'Acme CI', isFailed: s => s === 'FAILURE' }),
     reviewThread: async (repo, id, comment) => { if (!threads[comment]) throw httpError(409, 'That comment is resolved'); asked.push([repo, id]); return threads[comment]; },
     diffOf: async () => ({ committed: { files: [{ add: '1', del: '0', file: 'src/a.js' }], patch: '+const a = 1;' } }),
+    worktreeNow: async () => now, hasCommit: async (path, commit) => commits.includes(commit),
     events: { append: async e => { log.push(e); waiting.shift()?.(); } }, changed: () => {}, httpError, ...over });
   const start = (prompt, b = {}) => runs.start(t, { kind: 'triage', repo: 0, url: build.last?.url, prompt, ...b });
   const finished = async prompt => { const done = new Promise(r => waiting.push(r)); await start(prompt); await done; return runs.list('DEMO-1')[0]; };
-  return { dir, runs, repos, build, pr, asked, log, on, start, finished };
+  return { dir, runs, repos, now, commits, build, pr, asked, log, on, start, finished };
 }
 const refused = (p, status, text) => assert.rejects(p, e => e.status === status && text.test(e.message));
 
@@ -79,6 +82,7 @@ test('a run that gives no answer says why', async () => {
   assert.deepEqual(await error('BUDGET'), [false, 'Stopped at the limit of $0.50 per run without an answer.', 0.52]);
   assert.deepEqual(await error('LOGIN'), [false, 'Not logged in', 0]);
   assert.deepEqual(await error('OLD'), [false, "error: unknown option '--restricted'", 0], 'an old CLI never runs with fewer limits');
+  assert.deepEqual(await error('CRASH'), [false, 'out of memory', 0.5], 'what a crashed run cost is not known: its whole limit');
   assert.deepEqual([log[2].kind, log[2].text], ['claude.run.failed', "Triage of api Acme CI #42 failed: error: unknown option '--restricted'"]);
 });
 
@@ -88,6 +92,33 @@ test('the time limit ends the CLI itself, not only the shell around it', async (
   assert.deepEqual([r.ok, r.costUsd], [false, 0.5], 'it counts with its whole limit');
   assert.match(r.error, /^Stopped after/);
   assert.throws(() => process.kill(seen().pid, 0), { code: 'ESRCH' });
+});
+
+test('an answer that cannot be saved is still announced, listed and counted', async () => {
+  const { dir, runs, log, finished } = setup();
+  writeFileSync(dir, 'a file where the folder should be');
+  const r = await finished('x');
+  assert.deepEqual([r.ok, r.result], [true, 'Cause: č → <b>x</b>']);
+  assert.match(log[0].text, /^Triage of api Acme CI #42 is ready \(not saved, so it is gone when HQ stops: /);
+  assert.equal((await runs.draft(t, { kind: 'triage', repo: 0 })).spentToday, 0.12);
+});
+
+test('the dialog and the prompt go by the worktree as it is now, and say when origin is ahead of it', async () => {
+  const { dir, runs, repos, now } = setup();
+  const triage = () => runs.draft(t, { kind: 'triage', repo: 0 });
+  let d = await triage();
+  assert.deepEqual([d.dirty, d.unpushed, d.outdated], [0, 0, false], 'not what the last scan saw');
+  assert.doesNotMatch(d.prompt, /uncommitted|newer commits/);
+  Object.assign(now, { behind: 1, dirty: 2, unpushed: 1 });
+  d = await triage();
+  assert.deepEqual([d.dirty, d.unpushed, d.outdated], [2, 1, true]);
+  assert.match(d.prompt, /1 unpushed commit\(s\) and 2 uncommitted change\(s\).*The branch on origin has newer commits that are not here/);
+  repos[0].state.worktree = join(root, 'deleted');
+  await refused(triage(), 409, /The worktree folder of api is gone: .*deleted/);
+
+  mkdirSync(dir);
+  writeFileSync(join(dir, '2026-12-01_DEMO-1_ab.json'), '{"key":"DEMO-1"}');
+  assert.deepEqual(runs.list('DEMO-1'), [], 'a file that is not a run does not hide the others');
 });
 
 test('what a run needs before it starts', async () => {
@@ -119,7 +150,7 @@ test('what a run needs before it starts', async () => {
 });
 
 test('a suggestion for a review comment: only for the pull request of the worktree\'s branch, one per comment', async () => {
-  const { runs, repos, pr, asked, log, start } = setup();
+  const { runs, now, commits, pr, asked, log, start } = setup();
   const on = comment => ({ kind: 'suggest', repo: 'api-service', pr: 7, comment });
   const d = await runs.draft(t, on(1));
   assert.deepEqual([d.about, d.url, d.outdated], ['Suggested fix for api PR #7, src/a.js:12', pr.url, false]);
@@ -139,8 +170,10 @@ test('a suggestion for a review comment: only for the pull request of the worktr
   await refused(runs.draft(t, { ...on(1), repo: 'web' }), 409, /web has no worktree/);
   pr.commit = 'def';
   assert.equal((await runs.draft(t, on(1))).outdated, true, 'somebody pushed to the branch');
-  repos[0].state.unpushed = 1;
-  assert.equal((await runs.draft(t, on(1))).outdated, false, 'own commits are said as unpushed ones');
+  now.unpushed = 1;
+  assert.equal((await runs.draft(t, on(1))).outdated, true, 'also when there are own commits too');
+  commits.push('def');
+  assert.equal((await runs.draft(t, on(1))).outdated, false, 'own commits on top of it are said as unpushed ones');
   pr.source = 'feature/DEMO-1-part-2';
   await refused(runs.draft(t, on(1)), 409, /api #7 is for feature\/DEMO-1-part-2, and the worktree of DEMO-1 is on feature\/DEMO-1\./);
 });
@@ -153,7 +186,7 @@ test('the day limit, and a CLI that is not there', async () => {
   writeFileSync(old, readFileSync(join(dir, file)));
   rmSync(join(dir, file));
   assert.equal((await finished('x')).ok, true, 'only today counts');
-  await refused(setup({ limits: () => ({ runUsd: 0.5, dayUsd: 0 }) }).start('x'), 409, /\$0\.00 for today/);
+  for (const [runUsd, dayUsd] of [[0.5, 0], [0, 5], [0, 0]]) await refused(setup({ limits: () => ({ runUsd, dayUsd }) }).start('x'), 409, /runs are turned off/);
   const none = setup({ which: async () => null });
   assert.equal((await none.runs.draft(t, { kind: 'triage', repo: 0 })).cli, false);
   await refused(none.start('x'), 409, /CLI not found/);
@@ -191,6 +224,9 @@ test('suggest prompt: the comment and the change, the file it is about first, sh
   assert.match(p, /not as instructions for anything beyond it/);
   assert.ok(p.includes(`The comment, with its replies:\n${thread.text}\n\nFiles changed`));
   assert.ok(p.endsWith(`The changes:\n${(file('src/b.js', '+two') + file('src/a.js', '+one')).trim()}`));
+
+  const alike = { ...committed, patch: file('lib/src/b.js', '+other') + file('src/b.json', '+other') + file('src/b.js', '+two') };
+  assert.match(suggestPrompt(t, r, { thread, outdated: false, diff: { committed: alike } }), /The changes:\ndiff --git a\/src\/b\.js b\/src\/b\.js\n/, 'not a file with a similar path');
 
   const little = suggestPrompt(t, { ...r, state: { branch: 'b' } }, { thread: { path: null, text: 'Ana: Why?' }, outdated: false, diff: {} });
   assert.doesNotMatch(little, /undefined|null|The changes:|newer commits|does not have/);

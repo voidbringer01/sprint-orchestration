@@ -38,7 +38,7 @@ import { createLinks } from './lib/services/links.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
 import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
-import { repoDiff } from './lib/git.mjs';
+import { hasCommit, repoDiff, worktreeNow } from './lib/git.mjs';
 import { notesFor } from './lib/ws/notes/routes.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
 import { parseKeys } from './lib/keys.mjs';
@@ -324,7 +324,7 @@ const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFo
 
 const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
   limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
-  reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
+  reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError });
 
 const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError });
 
