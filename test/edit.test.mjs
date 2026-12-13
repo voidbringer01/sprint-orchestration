@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { setPlanStatus, setReadmeStatus, answerQuestion, readmeNote, flatPrompt } from '../lib/edit.mjs';
+import { setPlanStatus, setReadmeStatus, answerQuestion, addQuestion, readmeNote, flatPrompt } from '../lib/edit.mjs';
 import { parsePlan, parseSprintReadme } from '../lib/parse.mjs';
 
 const hq = p => readFileSync(new URL(`fixtures/hq/${p}`, import.meta.url), 'utf8');
@@ -50,4 +50,16 @@ test('setPlanStatus: backticks in the status line do not count as a change (pars
   const md = '# DEMO-1: x\n\n- **Status:** PR - GUI (worktree `_worktrees/DEMO-1-gui`)\n';
   assert.match(setPlanStatus(md, 'done', 'PR - GUI (worktree _worktrees/DEMO-1-gui)'), /^- \*\*Status:\*\* done$/m);
   assert.throws(() => setPlanStatus(md, 'done', 'in progress'), /meanwhile/);
+});
+
+test('addQuestion: appends to the open questions with a marker in front; adds the section when missing', () => {
+  const md = ['# DEMO-1: t', '', '## Open questions', '- [ ] Q1 first?', '  more of Q1', '', '## Risks', '- r'].join('\r\n');
+  const out = addQuestion(md, 'Which tenant?\nWho to ask: Ada Lovelace.', '2026-12-13');
+  assert.equal(out, ['# DEMO-1: t', '', '## Open questions', '- [ ] Q1 first?', '  more of Q1',
+    '- [ ] (Claude, 2026-12-13) Which tenant? Who to ask: Ada Lovelace.', '', '## Risks', '- r'].join('\r\n'));
+  assert.deepEqual(parsePlan(out).questions.map(q => [q.open, q.who]), [[true, null], [true, 'Ada Lovelace']]);
+  assert.throws(() => addQuestion(out, ' Which tenant?  Who to ask: Ada Lovelace. ', 'd'), e => e.status === 409);
+  assert.equal(addQuestion('# DEMO-2: t\n\n## Goal\ng\n\n', 'Why?', '2026-12-13'), '# DEMO-2: t\n\n## Goal\ng\n\n## Open questions\n- [ ] (Claude, 2026-12-13) Why?\n');
+  assert.throws(() => addQuestion(md, ' \n ', 'd'), e => e.status === 400);
+  assert.throws(() => addQuestion(md, 'x'.repeat(1001), 'd'), e => e.status === 400);
 });

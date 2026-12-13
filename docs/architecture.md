@@ -158,7 +158,7 @@ export default {
 | `IssueTracker` | `me, sprints, activeSprint, issue, statusChoices, transition, comments, addComment`; optional: `mentions`, `issueTypes, createIssue`, `worklogs, addWorklog` | jira → linear, github-issues, gitlab |
 | `CodeHost` | `repoOf(remoteUrl), branchLinks, branchStatus, openPrs, prComments, prDiff, replyComment, prActivity, decidePr, defaultReviewers, createPr, mergeState, mergePr` | bitbucket → github, gitlab |
 | `CI` | `branchJob, lastBuild, jobBuilds, buildFailure, runJob(repo, kind, branch)` | jenkins → github-actions, gitlab-ci |
-| `Agent` | `listSessions(since), sessionState, keysOf(session), usage, launch(cwd, prompt, mode), resume(id)`, headless runs (`lib/services/headless.mjs`), live state from Claude Code hooks (`lib/services/hooks.mjs`, `scripts/hq-hook.mjs` → `POST /api/hooks`) | claude-code → others |
+| `Agent` | `listSessions(since), sessionState, keysOf(session), usage, launch(cwd, prompt, mode), resume(id)`, headless runs (`lib/services/headless.mjs`), live state from Claude Code hooks (`lib/services/hooks.mjs`, `scripts/hq-hook.mjs` → `POST /api/hooks`); sessions call back into HQ over MCP (`scripts/mcp.mjs` → `/api/mcp/*`) | claude-code → others |
 | `Git` | `scan(repo), repoState, diff, fetchAll, worktreeAdd/Remove, commitsSince, log` | git-cli |
 | `WorkspaceStore` | `readSprint, sprints, readPlan, writePlan(expectVersion), repos, planChanges, commitPlans` | fs-markdown |
 | `SecretStore` | `get, set, status` | dpapi (Windows) → macOS keychain, libsecret, encrypted file |

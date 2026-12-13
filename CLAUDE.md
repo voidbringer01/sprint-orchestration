@@ -24,7 +24,8 @@ npm test           # node --test, ~2 minutes; must stay green
 server.mjs                 sprint loading, watchers, Claude launching, settings; composes the services into `app`; router
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
-  routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system)
+  routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
+                           mcp: what scripts/mcp.mjs reads and the open question it adds)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE
@@ -34,7 +35,7 @@ lib/                       server-side modules, plain functions; one concern per
   project.mjs              workspace path, project key, branch prefixes (written only by the container)
   settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
-  setup.mjs                seeds a workspace from workspace-template/
+  setup.mjs                seeds a workspace from workspace-template/; syncMcp() keeps the sprint-hq entry of workspace/.mcp.json
   tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
   code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs
   ci/                      CI port (jobs per repo, builds, failures): index.mjs, jenkins.mjs
@@ -65,6 +66,8 @@ public/                    the page: no framework, no bundler; ES modules served
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
   ui/kit.js, ui/tokens.css shared components and design tokens
   ws/<id>/                 one folder per workspace: index.js (menu, pages, commands, init) + its pages
+scripts/mcp.mjs            HQ as an MCP server (stdio) for sessions started in the workspace; imports only node: built-ins
+                           and talks to HQ only over HTTP on 127.0.0.1, so it never holds a token
 workspace-template/        files a new workspace starts with ({{PROJECT}}, {{BASE}}, … are filled by setup.mjs); except
                            templates/presets/: the built-in task presets, read from the app folder and never copied
 test/                      node:test files; fixtures/hq is a fake workspace; contracts/ = port conformance kits
@@ -82,6 +85,9 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   and server helpers use `app.services.bitbucket()`, `.jenkins()`, `.tracker()`, `.wiki()`, never a module-level client or
   `process.env`. A token never goes back to the page, into a log, a prompt or an error message.
 - **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
+  Two exceptions, both in the workspace and both behind the `mcp` switch: an MCP tool call (`/api/mcp/*`; Claude Code asks
+  before it runs one, the route is audited, and `ask_question` only adds one line to a git-tracked plan), and HQ keeping
+  its own `sprint-hq` entry in `.mcp.json`. Nothing that reaches an outside system goes without a dialog.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or
   not configured, its routes answer with `configured: false` and the page shows how to set it up.
 - **A new integration** (issue tracker, code host, CI, wiki) is a new file in `lib/tracker/`, `lib/code-host/`,
@@ -91,8 +97,9 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   `lib/runtime/container.mjs` creates one, and nothing else may know which vendor is in use.
 - **Routes** live in `lib/routes/<group>.mjs`: `export default app => [{ method, path, scope, handler }]`. `scope` is
   `none`, `sprint` (handler gets `{ q | b, n, sprint }`) or `ticket` (also `t`, and for POST `readmePath`, `planPath`).
-  GET handlers get the query as `q` (URLSearchParams) and answer `{ error }` for a 400; POST handlers get the body as
-  `b` and throw `httpError(status, message)`. A write route has `audit: ctx => text` (ctx + `result`): it goes into the event
+  Without `sprint` in the query or body it is the newest sprint; a ticket route with `anySprint: true` takes the newest
+  sprint whose board has the ticket. GET handlers get the query as `q` (URLSearchParams) and answer `{ error }` for a 400;
+  POST handlers get the body as `b` and throw `httpError(status, message)`. A write route has `audit: ctx => text` (ctx + `result`): it goes into the event
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
