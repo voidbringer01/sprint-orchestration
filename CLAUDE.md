@@ -45,7 +45,9 @@ lib/                       server-side modules, plain functions; one concern per
                            their ports and helpers as arguments, never import an adapter or the container
   services/headless.mjs    background Claude runs: `claude -p` with read-only tools in a ticket worktree, time and cost limits,
                            results in workspace/runs/<id>.json; never give it a tool that writes, runs or posts
-  prompts.mjs              the prompt texts for Claude sessions (pure)
+  prompts.mjs              the prompt texts for Claude sessions (pure); task presets are filled here from their .md texts
+  services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
+                           by workspace/templates/presets/<id>.md
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
                            "linked to this ticket" view instead of gathering the parts again
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
@@ -57,7 +59,8 @@ public/                    the page: no framework, no bundler; ES modules served
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
   ui/kit.js, ui/tokens.css shared components and design tokens
   ws/<id>/                 one folder per workspace: index.js (menu, pages, commands, init) + its pages
-workspace-template/        files a new workspace starts with ({{PROJECT}}, {{BASE}}, … are filled by setup.mjs)
+workspace-template/        files a new workspace starts with ({{PROJECT}}, {{BASE}}, … are filled by setup.mjs); except
+                           templates/presets/: the built-in task presets, read from the app folder and never copied
 test/                      node:test files; fixtures/hq is a fake workspace; contracts/ = port conformance kits
 ```
 

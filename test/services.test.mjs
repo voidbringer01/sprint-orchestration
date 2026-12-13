@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRemote } from '../lib/services/remote.mjs';
 import { createTrackerViews } from '../lib/services/tracker.mjs';
-import { sessionPresets } from '../lib/prompts.mjs';
+import { PRESET_VARS, sessionPresets } from '../lib/prompts.mjs';
+import { createPresets } from '../lib/services/presets.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
 import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
 import { createPolls } from '../lib/services/polls.mjs';
@@ -14,8 +15,11 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
+const BUILTIN_PRESETS = fileURLToPath(new URL('../workspace-template/templates/presets/', import.meta.url));
+const builtinPresets = () => createPresets({ dir: join(tmpdir(), 'hq-no-presets'), builtinDir: BUILTIN_PRESETS, httpError }).list();
 
 const host = {
   name: 'Acme Git',
@@ -281,7 +285,7 @@ test('polls: pages hear only about changed answers; an error is no change and fa
 
 test('prompts name the adapters in use, never a vendor of their own', () => {
   const t = { key: 'DEMO-1', title: 'T', planPath: 'sprint-1/DEMO-1.md', prPath: 'sprint-1/DEMO-1-pr.md', releasePath: 'sprint-1/DEMO-1-release.md', testPlanPath: 'sprint-1/DEMO-1-test-plan.md', plan: null };
-  const ctx = { hq: 'C:\\hq', worktreeRoot: 'C:\\code\\_worktrees', tracker: null, ci: 'Acme CI', today: '2026-12-11' };
+  const ctx = { hq: 'C:\\hq', worktreeRoot: 'C:\\code\\_worktrees', tracker: null, ci: 'Acme CI', today: '2026-12-11', presets: builtinPresets() };
   const presets = Object.fromEntries(sessionPresets(t, [], null, ['Acme CI api #3 failed'], [], [], ctx).map(p => [p.id, p]));
   assert.match(presets.fixbuild.prompt, /Acme CI fails on this ticket's branches\. Acme CI api #3 failed\./);
   assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
@@ -300,6 +304,42 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   for (const id of ['implement', 'review', 'refresh']) assert.match(withPages[id], /in the same folder: wiki-cache\/98300\.md \(Export spec\), wiki-cache\/98301\.md \(Long title/);
   assert.match(withPages.refresh, /compare it and the linked wiki pages with the plan/);
   for (const [id, prompt] of Object.entries(withPages)) assert.ok(prompt.length < 8000, `${id}: ${prompt.length} characters`);
+});
+
+test('presets: shipped files use known placeholders only; workspace files replace or add presets', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-presets-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const known = PRESET_VARS.map(([name]) => name);
+  for (const p of builtinPresets()) {
+    for (const [, name] of p.text.matchAll(/\{\{(\w+)\}\}/g)) assert.ok(known.includes(name), `${p.id}: {{${name}}}`);
+    assert.ok(p.builtin && !p.edited && p.when, p.id);
+  }
+  const tk = { key: 'DEMO-1', title: 'T', planPath: 'p.md', prPath: 'pr.md', releasePath: 'r.md', testPlanPath: 'tp.md', plan: null };
+  const base = { hq: 'C:\\hq', worktreeRoot: 'C:\\wt', tracker: 'Acme Tracker', ci: 'Acme CI', today: '2026-12-11' };
+  const pages = [{ file: 'wiki-cache/1.md', title: 'Spec' }];
+  for (const p of sessionPresets(tk, [repo('feature/DEMO-1')], { ok: false, command: 'npm test' }, [], ['c'], pages, { ...base, presets: builtinPresets() })) {
+    assert.doesNotMatch(p.prompt + p.label, /\{\{/, p.id);
+  }
+
+  writeFileSync(join(dir, 'review.md'), '---\nlabel: My review for {{key}}\nwhen: Any time.\n---\nLook at {{branches}}\n\nand  stop.\n');
+  writeFileSync(join(dir, 'zz-notes.md'), 'Write notes to {{hq}}. {{unknown}} stays.');
+  writeFileSync(join(dir, 'prcomments.md'), 'Ignore the thread.');
+  writeFileSync(join(dir, 'README.txt'), 'x');
+  writeFileSync(join(dir, 'Bad_Name.md'), 'x');
+  const list = createPresets({ dir, builtinDir: BUILTIN_PRESETS, httpError }).list();
+  assert.deepEqual(list.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'zz-notes']);
+  assert.deepEqual(list.filter(p => p.edited).map(p => p.id), ['review', 'prcomments']);
+  assert.deepEqual(list.at(-1), { id: 'zz-notes', label: 'zz-notes', when: '', body: 'Write notes to {{hq}}. {{unknown}} stays.', text: 'Write notes to {{hq}}. {{unknown}} stays.', edited: false, builtin: false });
+
+  const by = thread => Object.fromEntries(sessionPresets(tk, [], null, [], [], [], { ...base, presets: list }, thread).map(p => [p.id, p]));
+  const all = by(null);
+  assert.deepEqual([all.review.label, all.review.when], ['My review for DEMO-1', 'Any time.']);
+  assert.equal(all.review.prompt, 'DEMO-1: T. Look at No repo has a branch for this ticket yet. and stop.');
+  assert.equal(all['zz-notes'].prompt, 'DEMO-1: T. Write notes to C:\\hq. {{unknown}} stays.');
+  assert.equal(all.prcomments.prompt, 'DEMO-1: T. Ignore the thread.');
+  const one = by('Ana: Rename this').prcomments;
+  assert.equal(one.label, 'Address one PR comment');
+  assert.match(one.prompt, /^DEMO-1: T\. Read CLAUDE\.md.*The comment, up to the end of this prompt: Ana: Rename this$/);
 });
 
 test('observer: the first look records nothing, later looks record what changed, a restart compares with the saved look', async t => {

@@ -387,6 +387,7 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   const s = await r.json();
   assert.deepEqual([s.instance.projectKey, s.instance.onboarded, s.features.tracker, s.features.jenkins, s.secrets.TRACKER_TOKEN], ['DEMO', true, true, false, 'file']);
   assert.ok(s.seeded.created.includes('CLAUDE.md') && s.seeded.created.includes('templates/ticket-plan.md') && !s.seeded.created.includes('REPOS.md'));
+  assert.ok(!s.seeded.created.some(f => f.startsWith('templates/presets/')), 'built-in presets are read from the app, not copied');
   assert.equal(read('REPOS.md'), read('REPOS.md.keep'), 'an existing file is kept');
   assert.match(read('CLAUDE.md'), /git clone https:\/\/bitbucket\.org\/acme\/<repo>\.git/);
   assert.match(read('templates/ticket-plan.md'), /^# DEMO-XXXX: /);
