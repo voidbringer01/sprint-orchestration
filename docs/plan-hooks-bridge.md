@@ -22,7 +22,7 @@ When it is done, a session's state on the board, on Today and on the Sessions pa
 
    | Hook (matcher) | State |
    |---|---|
-   | `SessionStart` (`startup\|resume`) | `waiting` |
+   | `SessionStart` | not used: a resume is you opening it, not Claude waiting for you |
    | `UserPromptSubmit` | `working` |
    | `Notification` with `notification_type: permission_prompt` or `elicitation_dialog`, or a message matching `/permission/i` | `approval` |
    | `Notification` with `idle_prompt`, or a message matching `/waiting for your input/i` | `waiting` |
@@ -43,7 +43,6 @@ When it is done, a session's state on the board, on Today and on the Sessions pa
 ```json
 {
   "hooks": {
-    "SessionStart":     [{ "matcher": "startup|resume", "hooks": [{ "type": "command", "command": "node \"<APP>/scripts/hq-hook.mjs\" \"<HQ>\"", "timeout": 5 }] }],
     "UserPromptSubmit": [{ "hooks": [{ "type": "command", "command": "node \"<APP>/scripts/hq-hook.mjs\" \"<HQ>\"", "timeout": 5 }] }],
     "Notification":     [{ "hooks": [{ "type": "command", "command": "node \"<APP>/scripts/hq-hook.mjs\" \"<HQ>\"", "timeout": 5 }] }],
     "Stop":             [{ "hooks": [{ "type": "command", "command": "node \"<APP>/scripts/hq-hook.mjs\" \"<HQ>\"", "timeout": 5 }] }],

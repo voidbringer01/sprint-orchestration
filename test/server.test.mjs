@@ -235,7 +235,7 @@ test('hooks: a session event needs the secret from .config/hook.json, changes th
   while (!text.includes('"sessions"') && Date.now() < deadline) text += new TextDecoder().decode((await reader.read()).value);
   ac.abort();
   assert.match(text, /data: \{"kind":"sessions"\}/, 'pushed within a second, not after the 5 s transcript debounce');
-  assert.deepEqual([(await s1()).state, (await s1()).live], ['approval', true]);
+  assert.deepEqual([(await s1()).state, (await s1()).live, (await s1()).pendingTool], ['approval', true, 'Bash'], 'the tool the prompt names');
   const attention = await (await fetch(`${BASE}/api/attention?sprint=57`)).json();
   assert.deepEqual(attention.map(s => [s.id, s.state, s.live]), [['s1', 'approval', true]]);
   assert.deepEqual(await (await hook({ secret, hook_event_name: 'Stop' })).json(), { ok: true, state: 'waiting' });
@@ -263,8 +263,7 @@ test('hooks: the settings card shows the snippet without the secret; Turn on wri
   assert.equal(h.installed, false);
   assert.ok(!JSON.stringify(h).includes(secret), 'the secret never goes to the page');
   assert.match(h.command, /^node ".*\/scripts\/hq-hook\.mjs" ".*"$/);
-  assert.deepEqual(Object.keys(h.settings.hooks), ['SessionStart', 'UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd']);
-  assert.equal(h.settings.hooks.SessionStart[0].matcher, 'startup|resume');
+  assert.deepEqual(Object.keys(h.settings.hooks), ['UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd']);
   assert.equal(h.settings.hooks.Stop[0].hooks[0].command, h.command);
 
   assert.deepEqual(await (await post('/api/hooks/install', {})).json(), { file: h.file });
