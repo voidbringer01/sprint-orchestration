@@ -4,15 +4,17 @@ const SUPPORTED = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const BASE = `http://127.0.0.1:${Number(process.env.HQ_PORT) || 4777}`;
 const NOT_RUNNING = `Sprint HQ is not running at ${BASE}. Start it (npm start or the Sprint HQ shortcut) and try again.`;
 const KEY = { type: 'string', description: 'Ticket key, e.g. DEMO-123 or 123' };
+const SPRINT = { type: 'integer', description: 'Sprint number, the N of the sprint-<N> folder the plan is in. Leave out: the newest sprint whose board has the ticket.' };
+const inSprint = sprint => (sprint == null || sprint === '' ? {} : { sprint: String(sprint) });
 
 const reader = (name, description) => ({
-  name, description, inputSchema: { type: 'object', properties: { key: KEY }, required: ['key'] },
-  call: ({ key }) => request(`/api/mcp/read?${new URLSearchParams({ key, part: name })}`),
+  name, description, inputSchema: { type: 'object', properties: { key: KEY, sprint: SPRINT }, required: ['key'] },
+  call: ({ key, sprint }) => request(`/api/mcp/read?${new URLSearchParams({ key, part: name, ...inSprint(sprint) })}`),
 });
 
-async function askQuestion({ key, text }) {
-  const r = await request('/api/mcp/question', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ key, text }) });
-  return r.error ? r : { text: `Added to the open questions of ${r.key}; it shows in the HQ inbox.` };
+async function askQuestion({ key, text, sprint }) {
+  const r = await request('/api/mcp/question', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ key, text, ...inSprint(sprint) }) });
+  return r.error ? r : { text: `Added to the open questions of ${r.key} in ${r.plan}; it shows in the HQ inbox.` };
 }
 
 const TOOLS = [
@@ -23,7 +25,7 @@ const TOOLS = [
   reader('build_log', 'The last failing CI build of each of the ticket\'s repos: stages, failed tests, error lines, end of the log.'),
   { name: 'ask_question', call: askQuestion,
     description: 'Add an open question to the ticket\'s plan; it shows in the HQ inbox for the user to ask. One question, one line; end it with "Who to ask: <name>."',
-    inputSchema: { type: 'object', properties: { key: KEY, text: { type: 'string', description: 'The question, at most 1000 characters' } }, required: ['key', 'text'] } },
+    inputSchema: { type: 'object', properties: { key: KEY, text: { type: 'string', description: 'The question, at most 1000 characters' }, sprint: SPRINT }, required: ['key', 'text'] } },
 ];
 
 async function request(path, init = {}) {

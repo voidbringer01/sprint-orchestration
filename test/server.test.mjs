@@ -590,3 +590,23 @@ test('MCP: HQ registers itself in the workspace .mcp.json next to other servers,
   }
   assert.deepEqual(servers(), { tracker: { command: 'x' }, 'sprint-hq': hq });
 });
+
+test('MCP: a sprint planned ahead does not hide the running one; sprint picks the board', async () => {
+  const next = join(dir, 'sprint-58');
+  mkdirSync(next);
+  writeFileSync(join(next, 'README.md'), '# DEMO Sprint 58 — 2026-12-14 → 2026-12-28\n\n| Ticket | Title | Status | Plan |\n|---|---|---|---|\n| DEMO-4123 | Edit and delete public holidays | planned | [plan](DEMO-4123.md) |\n');
+  writeFileSync(join(next, 'DEMO-4123.md'), '# DEMO-4123: Edit and delete public holidays (sprint 58)\n\n## Open questions\n');
+  const c = mcp();
+  try {
+    assert.match((await c.tool('plan', { key: '4109' })).content[0].text, /^# DEMO-4109/m);
+    assert.match((await c.tool('plan', { key: '4123' })).content[0].text, /\(sprint 58\)/);
+    assert.doesNotMatch((await c.tool('plan', { key: '4123', sprint: 57 })).content[0].text, /\(sprint 58\)/);
+    const r = await c.tool('ask_question', { key: '4123', sprint: 57, text: 'Which calendar wins? Who to ask: Grace Hopper.' });
+    assert.match(r.content[0].text, /in sprint-57\/DEMO-4123\.md/);
+    assert.match(read('sprint-57/DEMO-4123.md'), /Which calendar wins\?/);
+    assert.doesNotMatch(read('sprint-58/DEMO-4123.md'), /Which calendar/);
+  } finally {
+    c.close();
+    rmSync(next, { recursive: true, force: true });
+  }
+});
