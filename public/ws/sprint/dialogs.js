@@ -49,8 +49,9 @@ const pagesNote = ({ files, failed }) => [
   ...failed.map(p => `<p class="hint attn-text">${esc(p.title)}: ${esc(p.error.replace(/\.?$/, '.'))} ${p.copy ? 'The prompt names the copy saved earlier.' : 'It is not in the prompt.'}</p>`),
 ].filter(Boolean).join('');
 
-const contextNote = ({ file, cut }) => [
-  hint(`HQ wrote <code>${esc(file)}</code> for the session: description, plan, open questions, PR comments, failing builds.`),
+const contextNote = ({ file, cut, error }) => [
+  error ? `<p class="hint attn-text">HQ could not write <code>${esc(file)}</code> (${esc(error)}): the session reads an older copy if there is one. Close what has it open and open this dialog again.</p>`
+    : hint(`HQ wrote <code>${esc(file)}</code> for the session: description, plan, open questions, PR comments, failing builds.`),
   cut.length && hint(`Cut to fit: ${esc(cut.join(', '))}.`),
 ].filter(Boolean).join('');
 

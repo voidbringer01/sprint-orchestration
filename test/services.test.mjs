@@ -100,6 +100,25 @@ test('context file: every section from the readers; a part that fails or is not 
   assert.match(file(), /## Ticket\n\nNot set up\./);
   assert.match(file(), /## Plan\n\nNo plan yet\./);
   assert.deepEqual(readdirSync(join(dir, 'context')), ['DEMO-1.md'], 'no .tmp left');
+
+  const down = { ...host, branchStatus: async () => ({ error: 'Acme Git 503' }) };
+  const ciDown = { ...ci, lastBuild: async () => ({ error: 'Acme CI unreachable' }) };
+  const downRemote = createRemote({ codeHost: () => down, ci: () => ciDown, httpError });
+  assert.deepEqual(await downRemote.openPrComments(repos), [], 'the prompt leaves an unreadable PR out');
+  const outage = createContext({ hq: dir, tracker: () => tracker, trackerConfigured: () => false, codeHost: () => down,
+    prCommentsOf: downRemote.prCommentsOf, ciDetail: downRemote.ciDetail, ci: () => ciDown });
+  await outage.write(ticket, repos, pages);
+  assert.match(file(), /## Open pull request comments\n\n### api\n\nCould not be read: Acme Git 503/);
+  assert.match(file(), /## Failing builds\n\n### api\n\nCould not be read: Acme CI unreachable/);
+  const noComments = createRemote({ codeHost: () => ({ ...host, prComments: async () => { throw new Error('Acme Git 500'); } }), ci: () => ci, httpError });
+  assert.deepEqual(await noComments.prCommentsOf(repos), [{ repo: 'api', error: 'Acme Git 500' }]);
+
+  rmSync(join(dir, 'context', 'DEMO-1.md'));
+  mkdirSync(join(dir, 'context', 'DEMO-1.md'));
+  const blocked = await context.write(ticket, repos, pages);
+  assert.equal(blocked.file, 'context/DEMO-1.md');
+  assert.ok(blocked.error, 'a file that cannot be written is an answer, not a 500');
+  assert.deepEqual(readdirSync(join(dir, 'context')), ['DEMO-1.md'], 'no .tmp left after a failed write');
 });
 
 test('tracker views: not set up comes before input errors; only offered transitions', async () => {
