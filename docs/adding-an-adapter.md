@@ -30,6 +30,8 @@ Example: GitLab as a code host.
    - `{ fresh: true }` as the last argument (`branchStatus` and `openPrs` here; `lastBuild` for CI, `activeSprint` for a
      tracker) skips the cache, waits for the new answer and caches it for the pages. A failed fresh request is reported
      to the caller; for a code host and CI the pages keep the last good answer.
+   - Methods the comment calls optional come with a flag in `capabilities`. Leave both out when the vendor cannot do it;
+     the page then hides the action.
    - When only some builds of a branch could be read, `branchStatus` adds `buildsError` (the message), so the event log
      does not take the missing ones for a change.
 2. **Register it.** Add `gitlab: { label: 'GitLab', create: createGitLab }` to `CODE_HOSTS` in `lib/code-host/index.mjs`.
