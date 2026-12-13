@@ -129,7 +129,7 @@ It runs only when asked or listed as a step of a feature plan.
 1. **Offline and safe** (~½ day). Done in `feature/demo-offline`.
    - The fetch guard: only HQ's own loopback port passes; unknown hosts are refused.
    - Bare remotes + `insteadOf` + real pushes.
-   - `run.mjs`: the root defaults to `%TEMP%\hq-demo-<port>` (screenshots keep `C:\code`, the paths the pictures
+   - `run.mjs`: the root defaults to `%TEMP%\hq-demo\<port>` (screenshots keep `C:\code`, the paths the pictures
      show); the copied plans list the demo's own repo paths; it checks the port is free before the build and again before
      spawning, so the demo tokens never go to another instance.
    - The launch prompt file goes under the workspace, not `os.tmpdir()`; `.mcp.json` joins `IGNORED` in `lib/setup.mjs`

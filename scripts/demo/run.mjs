@@ -1,9 +1,8 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDemo, demoPaths, writeSessions } from './build.mjs';
+import { buildDemo, demoPaths, liveRoot, writeSessions } from './build.mjs';
 import { shoot } from './shoot.mjs';
 
 const APP = fileURLToPath(new URL('../../', import.meta.url));
@@ -16,7 +15,7 @@ const portFree = () => new Promise(ok => { const s = createServer().once('error'
 const needPort = async () => { if (!await portFree()) { console.error(`Port ${PORT} is in use: stop that server or set PORT.`); process.exit(1); } };
 await needPort();
 // Screenshots keep C:\code, the paths the fixture plans show; a live demo gets a folder per port, so two runs never wipe each other.
-const paths = buildDemo(screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? join(tmpdir(), `hq-demo-${PORT}`)));
+const paths = buildDemo(screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? liveRoot(PORT)));
 const config = join(paths.ws, '.config');
 await needPort();
 const server = spawn(process.execPath, ['--import', new URL('mock.mjs', import.meta.url).href, join(APP, 'server.mjs')], {

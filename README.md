@@ -132,7 +132,7 @@ release notes and a per-ticket summary the same way.
 ### Try it on the demo
 
 `npm run demo` builds this demo and runs the app on it at http://127.0.0.1:4790. It creates the workspace, git repos
-with ticket branches and Claude transcripts in `%TEMP%\hq-demo-<port>` (wiped and rebuilt on every run; `HQ_DEMO_ROOT`
+with ticket branches and Claude transcripts in `%TEMP%\hq-demo\<port>` (wiped and rebuilt on every run; `HQ_DEMO_ROOT`
 picks another folder, `PORT` another port). Bitbucket, Jenkins, Jira and Confluence answer from made-up data inside the
 server process, and the demo repos push and fetch local bare repos under `demo\_remote\`, so nothing leaves your machine and
 your own tokens are not read. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures

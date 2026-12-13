@@ -1,10 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, cpSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { seedWorkspace } from '../../lib/setup.mjs';
 
 const FIXTURE = fileURLToPath(new URL('../../test/fixtures/hq/', import.meta.url));
+
+// The port is a folder of its own: `hq-demo-4790` reads as ticket DEMO-4790, and every session in it would count for that ticket.
+export const liveRoot = port => join(tmpdir(), 'hq-demo', String(port));
 
 export function demoPaths(root = process.env.HQ_DEMO_ROOT ?? 'C:\\code') {
   root = resolve(root);

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDemo, demoPaths } from '../scripts/demo/build.mjs';
+import { buildDemo, demoPaths, liveRoot } from '../scripts/demo/build.mjs';
 import '../scripts/demo/mock.mjs';
 import { createWiki } from '../lib/wiki/index.mjs';
 import { createCodeHost } from '../lib/code-host/index.mjs';
@@ -68,4 +68,8 @@ test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the 
   assert.match((await wiki.page(spec.id)).markdown, /\| profile\.json \| customer-service \|/);
   const page = await wiki.createPage({ space: 'ACME', title: 'DEMO-4109 release info', markdown: 'RELEASE INFO' });
   assert.equal((await wiki.updatePage(page.id, page.version, { title: page.title, markdown: 'again' })).version, 2);
+});
+
+test('a live demo folder has no ticket key in its path', () => {
+  assert.doesNotMatch(liveRoot(4790), /demo-\d/i, 'every session and commit under it would count for that ticket');
 });
