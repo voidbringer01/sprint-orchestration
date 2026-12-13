@@ -29,7 +29,9 @@ export function workLogDialog(ctx) {
       const saved = () => cards().filter(el => el.dataset.saved).length;
       if (!rows.length && !saved()) throw new Error('Tick at least one ticket.');
       day.disabled = true;
-      try { for (const el of rows) await save(el); } finally { day.disabled = false; }
+      // Cancel closes the dialog but cannot stop this loop; a new dialog replaces the form.
+      const open = () => form.isConnected && form.closest('dialog').open;
+      try { for (const el of rows) if (open()) await save(el); } finally { day.disabled = false; }
       return `Logged work on ${saved()} ticket${saved() > 1 ? 's' : ''} in ${draft.name}`;
     },
   });
@@ -39,7 +41,7 @@ export function workLogDialog(ctx) {
   async function save(el) {
     const r = draft.rows.find(x => x.key === el.dataset.key);
     try {
-      await ctx.api('/api/tracker/worklog', { body: { sprint: draft.n, key: r.key, started: r.from,
+      await ctx.api('/api/tracker/worklog', { body: { sprint: draft.n, key: r.key, started: r.from, logged: r.logged,
         seconds: Math.round(Number(el.querySelector('[name=hours]').value) * 3600), comment: el.querySelector('[name=comment]').value } });
     } catch (e) {
       const saved = cards().filter(x => x.dataset.saved).length;

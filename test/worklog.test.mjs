@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { workedMinutes, suggestWorklog } from '../lib/worklog.mjs';
+import { workedMinutes, suggestWorklog, COMMENT_MAX } from '../lib/worklog.mjs';
 
 const DAY = Date.parse('2026-12-11T00:00:00Z') / 60_000;
 const day = { from: DAY, to: DAY + 1440 };
@@ -49,4 +49,13 @@ test('suggestWorklog: logged time is taken off and the rest starts after it; mor
   const [r] = suggestWorklog({ ...day, sessions: [work], logged: { 'DEMO-7': 3600 } }).rows;
   assert.deepEqual([r.from, r.seconds, r.logged], ['2026-12-11T10:00:00.000Z', 3600, 3600]);
   assert.deepEqual(suggestWorklog({ ...day, sessions: [work], logged: { 'DEMO-7': 3 * 3600 } }), { rows: [], small: [{ key: 'DEMO-7', seconds: 7200, logged: 10800 }] });
+});
+
+test('suggestWorklog: a long list of commits is cut to fit the comment limit', () => {
+  const commits = Array.from({ length: 60 }, (_, i) => ({ key: 'DEMO-8', at: at(9, i), subject: `Step ${String(i).padStart(2, '0')}: ${'x'.repeat(40)}` }));
+  const [r] = suggestWorklog({ ...day, commits }).rows;
+  assert.ok(r.summary.length <= COMMENT_MAX);
+  assert.match(r.summary, /^- Step 00: x+\n/);
+  assert.match(r.summary, /\n- … and \d+ more$/);
+  assert.equal(suggestWorklog({ ...day, commits: [{ ...commits[0], subject: 'y'.repeat(3000) }] }).rows[0].summary, '- … and 1 more');
 });

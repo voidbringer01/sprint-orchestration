@@ -144,6 +144,10 @@ test('myCommits: mine by author date, also after the branch was merged; others a
     g('checkout', '-q', 'main');
     g('merge', '-q', '--no-ff', 'feature/DEMO-1', '-m', 'merge DEMO-1');
     assert.deepEqual(await subjects({ ...st, stage: 'merged' }), ['DEMO-1 first', 'DEMO-1 second'], 'not the base commits the branch had merged');
+    writeFileSync(join(dir, '.mailmap'), 'Ada <ada@acme.example> <ada@example.com>\n');
+    g('add', '.mailmap');
+    c('DEMO-1 with a mailmap', '2026-12-11T15:00:00Z');
+    assert.deepEqual(await subjects({ ...st, ref: 'main', baseRef: 'feature/DEMO-1' }), ['DEMO-1 with a mailmap'], 'a .mailmap does not hide my commits');
     g('config', '--unset', 'user.email');
     assert.deepEqual(await subjects(st), [], 'without user.email nobody is me');
   } finally { rmSync(dir, { recursive: true, force: true }); }

@@ -93,8 +93,9 @@ test('parseSession: the minutes with a line, and those where you typed a prompt,
   const t = (type, hhmmss, content) => line({ type, timestamp: `2026-12-11T${hhmmss}.000Z`, message: { content } });
   const s = parseSession([t('user', '09:00:05', 'DEMO-1: start'), t('assistant', '09:03:30', [{ type: 'text', text: 'ok' }]),
     t('assistant', '09:02:10', [{ type: 'text', text: 'a late line' }]), t('user', '09:03:59', [{ type: 'tool_result', content: 'ok' }]),
-    t('user', '09:04:00', '<system-reminder>not typed</system-reminder>')].join('\n'), 'm');
+    t('user', '09:04:00', '<system-reminder>not typed</system-reminder>'),
+    line({ type: 'user', isCompactSummary: true, timestamp: '2026-12-11T09:05:00.000Z', message: { content: 'This session is being continued from a previous conversation.' } })].join('\n'), 'm');
   const at = hhmm => Date.parse(`2026-12-11T${hhmm}:00Z`) / 60_000;
-  assert.deepEqual([...s.minutes].sort(), [at('09:00'), at('09:02'), at('09:03'), at('09:04')]);
-  assert.deepEqual([...s.prompts], [at('09:00')]);
+  assert.deepEqual([...s.minutes].sort(), [at('09:00'), at('09:02'), at('09:03'), at('09:04'), at('09:05')]);
+  assert.deepEqual([...s.prompts], [at('09:00')], 'nobody typed the summary of a compacted conversation');
 });

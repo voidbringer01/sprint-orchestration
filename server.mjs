@@ -149,6 +149,12 @@ async function launchClaude(cwd, rawPrompt, title, mode = null) {
   await openTerminal(cwd, title, ['-PromptFile', promptFile, ...(mode ? ['-PermissionMode', mode] : [])]);
 }
 
+/** The sprint a day (YYYY-MM-DD) belongs to: the newest that had started by then; else the newest. A planned next sprint is not it. */
+function sprintOn(day) {
+  const all = sprints().map(loadSprint);
+  return all.find(s => s.start && s.start <= day) ?? all[0];
+}
+
 /** Next sprint after the newest sprint folder: number + 1, starting when it ends, same length (default 14 days). */
 function nextSprint() {
   const prev = sprints()[0];
@@ -378,6 +384,7 @@ const app = {
   settingsView,
   setup,
   sprintDay,
+  sprintOn,
   sprintPlan,
   sprintSince,
   sprints,

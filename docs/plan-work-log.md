@@ -30,14 +30,16 @@ Measured on 400 real transcripts. Total time compared with "gaps over 10 minutes
 | 10 minutes, and at most 30 minutes after your last prompt | 0.82 × |
 
 1. **A minute counts when the session was active and you were around.** Active: the transcript has a line, or lies in a
-   gap of at most 10 minutes. Around: your last prompt in that session is at most 30 minutes old. `startedAt` and `lastAt`
+   gap of at most 10 minutes. Around: your last prompt in that session is at most 30 minutes old; the summary that a
+   compacted conversation starts with is not a prompt. `startedAt` and `lastAt`
    are useless here (20 times too much), and without the second rule a run that Claude does alone overnight becomes your
    work. Both numbers are constants in `lib/worklog.mjs`, not settings: the result is a suggestion that you edit.
 2. **A minute is never counted twice.** When sessions of two tickets run at the same time, or one session belongs to two
    tickets, each ticket gets half of the minute. The issue only says "overlaps are merged"; that is right within a ticket,
    but across tickets it would log two hours for one.
 3. **A commit counts for the 30 minutes before it.** This covers work without Claude. Minutes that a session of the same
-   ticket already has are not added again.
+   ticket already has are not added again. A commit on two tickets' branches (one cut from the other) counts for the
+   ticket whose branch has the fewest commits over the base.
 4. **Rounding:** each ticket's total to the nearest 15 minutes. What rounds to 0 is named under the rows, not suggested.
 
 ### What the issue does not say
@@ -49,19 +51,24 @@ Measured on 400 real transcripts. Total time compared with "gaps over 10 minutes
    suggests only the rest, starting after the logged part. When the entries cannot be read, the row is unticked too and
    shows the tracker's error.
 7. **One confirm, but one request per row.** The tracker has no "all or nothing". The page posts row by row and locks each
-   row that is done. After an error the dialog stays open, names the ticket, and "Log" sends only what is left.
-8. **Sending a row again is safe.** Before it writes, HQ asks for your entries again. One with the same start and the same
-   duration means that the row is already there (a timeout after the tracker had saved it, or a second tab), and it is
-   not posted again.
+   row that is done. After an error the dialog stays open, names the ticket, and "Log" sends only what is left. Cancel
+   stops before the next row.
+8. **Sending a row again is safe.** The page sends the logged time it showed. Before it writes, HQ adds up your entries
+   again. The same sum: it posts. More by exactly this row, with an entry of its start and length: the row is already
+   there (a timeout after the tracker had saved it, or a second tab), and it is not posted again. Anything else: 409,
+   open the dialog again. The start and length alone are not enough: an entry you made yourself can match them.
 9. **Only your commits, by author date.** The branch may have commits of others, and a rebase gives old commits today's
-   commit date. So `--author=<email from git config>` and a filter on the author date. `commitsSince`, which the standup
+   commit date. So `--author=<email from git config>`, `--no-mailmap` (a `.mailmap` rewrites the address it matches), and a
+   filter on the author date. `commitsSince`, which the standup
    uses, does neither, so this uses `logEntries`.
 10. **Commits of a branch merged on the same day still count.** `--not <base>` finds nothing after a merge. For the stage
     `merged`, HQ excludes the first parent of the merge commit instead.
 11. **Only tickets on the board can be logged,** as for every other write to the tracker. Time on other tickets is named
     under the rows, so it does not get lost.
 12. **Without commits the comment is empty.** A session title is not meant for the tracker, and it can say things you would
-    not post there.
+    not post there. Past 2,000 characters the last subjects become "… and N more".
+13. **The day picks the sprint.** Today has no sprint picker, and the newest sprint folder is the next one as soon as it is
+    planned. So the dialog uses the newest sprint that had started on that day.
 
 ## Checked
 
