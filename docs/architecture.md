@@ -272,4 +272,5 @@ Each step is one or a few PRs, behaviour unchanged, `npm test` green. Steps 1–
 - **TypeScript**: if the JSDoc types grow large, move `core/` and `ports/` first; they have no IO and convert cleanly.
 - **UI framework**: if pages get interactive enough that string templates hurt, swap `ui/` behind the generated client.
 - **Prompt texts** are product content: once they change often, move them to versioned markdown templates in the
-  workspace so users can tune them without code changes.
+  workspace so users can tune them without code changes. Done for the session task presets: built-in texts in
+  `workspace-template/templates/presets/`, your own in `workspace/templates/presets/`, edited in Settings.

@@ -68,6 +68,7 @@ export async function sessionDialog(t, presetId, query = '') {
     body: `<div class="dgrid two">
         ${fld('Task', `<select name="preset">${s.presets.map(p => `<option value="${p.id}" ${p === first ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`)}
         ${fld('Start in', `<select name="folder">${s.folders.map((f, i) => `<option value="${i}">${esc(f.label)}</option>`).join('')}</select>`)}</div>
+      <p class="hint muted" id="ss-when">${esc(first.when)}</p>
       ${budgetNote(t.key, s.usage)}
       ${fld('Prompt <span class="muted">(picking a task replaces it)</span>', `<textarea name="prompt" rows="9" required maxlength="8000">${esc(first.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('ss-copy')}
@@ -83,7 +84,11 @@ export async function sessionDialog(t, presetId, query = '') {
     },
   });
   const ta = form.elements.prompt;
-  form.elements.preset.onchange = e => { ta.value = s.presets.find(p => p.id === e.target.value).prompt; };
+  form.elements.preset.onchange = e => {
+    const p = s.presets.find(x => x.id === e.target.value);
+    ta.value = p.prompt;
+    form.querySelector('#ss-when').textContent = p.when;
+  };
   copyButton(form.querySelector('#ss-copy'), () => ta.value, 'Copy prompt');
 }
 

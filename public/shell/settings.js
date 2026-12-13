@@ -81,10 +81,24 @@ function jobsCard(s, repos) {
       <tbody>${repos.map(row).join('')}</tbody></table></div>` });
 }
 
+function presetsCard(s, data) {
+  if (!isOn(s, 'claude')) return '';
+  const title = 'Task presets';
+  if (!data) return card({ title, body: '<p class="k-meta">Loading presets…</p>' });
+  const state = p => (!p.builtin ? chip('custom', 'blue') : p.edited ? chip('edited', 'amber') : chip('built-in'));
+  const row = p => `<tr data-preset="${esc(p.id)}"><td><b>${esc(p.label)}</b><div class="k-meta">${esc(p.when)}</div></td><td>${state(p)}</td>
+    <td class="s-row">${button('Edit', { act: 'preset-edit', size: 'sm' })}${p.edited || !p.builtin ? button(p.builtin ? 'Reset to built-in' : 'Delete', { act: 'preset-reset', size: 'sm' }) : ''}</td></tr>`;
+  return card({ title, flush: true,
+    meta: `The tasks of <b>Start Claude session</b>. An edit is saved as <code>${esc(data.dir)}\\&lt;id&gt;.md</code>; any other &lt;id&gt;.md there is offered as an extra task.`,
+    body: `<div class="k-table-box"><table class="k-table"><thead><tr><th>Task</th><th>Text</th><th></th></tr></thead>
+      <tbody>${data.presets.map(row).join('')}</tbody></table></div>` });
+}
+
 async function page(el, _params, ctx) {
   let current = ctx.settings;
-  let repos = null, polls = [];
+  let repos = null, polls = [], presets = null;
   ctx.api('/api/settings/repos').then(r => { repos = r.repos; paint(); }, () => { repos = []; paint(); });
+  if (isOn(current, 'claude')) ctx.api('/api/settings/presets').then(r => { presets = r; paint(); }, e => toast(e.message, 'error'));
   const paint = () => {
     const s = current;
     el.innerHTML = `<div class="k-page s-page">
@@ -93,6 +107,7 @@ async function page(el, _params, ctx) {
       ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: FEATURES.filter(f => f.group === g.id).map(f => featureHtml(s, f)).join('') })).join('')}
       ${card({ title: 'Automatic checks', meta: 'What HQ asks for by itself while a page is open. After a failure it waits longer, up to an hour; saving a setting or token ends that.', flush: true, body: `<div id="set-polls">${pollTable(polls)}</div>` })}
       ${jobsCard(s, repos)}
+      ${presetsCard(s, presets)}
       ${card({ title: 'Notifications', body: `<label class="s-head"><input type="checkbox" id="set-notify" ${isNotifyOn() ? 'checked' : ''}>
         <span>Desktop notifications while this tab is in the background (waiting sessions, build results, finished fetches). This browser only.</span></label>` })}
       <details class="k-card s-raw"><summary>All fields of this profile as stored</summary><pre class="mono">${esc(JSON.stringify(s.workspaces ?? {}, null, 2))}</pre></details>
@@ -161,6 +176,20 @@ async function page(el, _params, ctx) {
       title: 'Move tokens into the encrypted file', confirmLabel: 'Move',
       body: '<p class="k-meta">Copies BITBUCKET_TOKEN and JENKINS_TOKEN into workspace\\.config\\secrets.bin (DPAPI, your Windows user), BITBUCKET_USER, JENKINS_USER and JENKINS_URL into this profile, then removes all five from your Windows user environment. Values are never shown.</p>',
       run: async () => { const r = await api('/api/settings/import', { body: {} }); current = await ctx.saveSettings({}); paint(); return r.moved.length ? `Moved ${r.moved.join(', ')}.` : 'Nothing left to move.'; },
+    });
+    const preset = presets?.presets.find(p => p.id === e.target.closest('[data-preset]')?.dataset.preset);
+    const file = preset && `${presets.dir}\\${preset.id}.md`;
+    if (act === 'preset-edit') ctx.confirm({
+      title: `Edit task preset: ${preset.label}`, confirmLabel: 'Save',
+      body: `<p class="k-meta">Writes <code>${esc(file)}</code>. Only sessions started after saving use it. The ticket key and title always come first.</p>
+        ${field('Text', `<textarea name="text" class="mono" rows="16" maxlength="8000" required>${esc(preset.text.trimEnd())}</textarea>`)}
+        <details><summary>Placeholders</summary><ul class="k-meta">${presets.vars.map(([name, help]) => `<li><code>{{${esc(name)}}}</code> ${esc(help)}</li>`).join('')}</ul></details>`,
+      run: async form => { presets.presets = (await api('/api/settings/presets', { body: { id: preset.id, text: form.get('text') } })).presets; paint(); return `Saved ${file}`; },
+    });
+    if (act === 'preset-reset') ctx.confirm({
+      title: preset.builtin ? 'Reset task preset to built-in' : 'Delete task preset', confirmLabel: preset.builtin ? 'Reset' : 'Delete', danger: true,
+      body: `<p>Deletes <code>${esc(file)}</code>. ${preset.builtin ? `Sessions started afterwards use the built-in text of <b>${esc(preset.id)}</b>.` : 'The task is no longer offered.'}</p>`,
+      run: async () => { presets.presets = (await api('/api/settings/presets/reset', { body: { id: preset.id } })).presets; paint(); return `Deleted ${file}`; },
     });
     const box = e.target.closest('[data-feature]');
     if (act === 'secret') {

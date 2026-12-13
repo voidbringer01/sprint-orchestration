@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
-import { mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -135,6 +135,47 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   const r = await post('/api/session', { key: '4109', folder: 0, prompt: 'DEMO-4109: go' });
   assert.equal(r.status, 409);
   assert.match((await r.json()).error, /CLI not found/);
+});
+
+test('task presets: edit one in Settings, a session uses it; bad saves are refused; reset brings the built-in back', async () => {
+  const presets = async () => (await (await fetch(BASE + '/api/settings/presets')).json());
+  const first = await presets();
+  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh'].map(id => [id, true, false]));
+  assert.ok(first.vars.some(([name]) => name === 'branches'));
+  const file = join('templates', 'presets', 'review.md');
+
+  const saved = await post('/api/settings/presets', { id: 'review', text: '---\r\nlabel: Quick review\r\nwhen: Any time.\r\n---\r\nReview {{branches}} for {{key}}.\r\n' });
+  assert.equal(saved.status, 200);
+  assert.equal(read(file), '---\nlabel: Quick review\nwhen: Any time.\n---\nReview {{branches}} for {{key}}.\n');
+  assert.deepEqual((await saved.json()).presets.filter(p => p.edited).map(p => p.id), ['review']);
+  const s = await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json();
+  const review = s.presets.find(p => p.id === 'review');
+  assert.equal(review.label, 'Quick review');
+  assert.match(review.prompt, /^DEMO-4109: .*\. Review (No repo has a branch|The ticket's branches).* for DEMO-4109\.$/);
+
+  const refused = await post('/api/settings/presets', { id: 'review', text: 'Use {{nope}} and {{key}}.' });
+  assert.equal(refused.status, 400);
+  assert.match((await refused.json()).error, /Unknown placeholder: \{\{nope\}\}\. Known: key, /);
+  assert.equal((await post('/api/settings/presets', { id: '../x', text: 'x' })).status, 400);
+  assert.equal((await post('/api/settings/presets', { id: 'review', text: '---\nlabel: x\n---\n  ' })).status, 400);
+  assert.equal((await post('/api/settings/presets', { id: 'review', text: 'x'.repeat(8001) })).status, 400);
+  assert.equal(read(file), '---\nlabel: Quick review\nwhen: Any time.\n---\nReview {{branches}} for {{key}}.\n', 'a refused save writes nothing');
+
+  assert.equal((await post('/api/settings/presets', { id: 'notes', text: 'Write notes.' })).status, 200);
+  assert.equal((await presets()).presets.at(-1).id, 'notes');
+  assert.equal((await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json()).presets.at(-1).prompt.endsWith('. Write notes.'), true);
+
+  const reset = await post('/api/settings/presets/reset', { id: 'review' });
+  assert.equal(reset.status, 200);
+  assert.equal((await reset.json()).builtin, true);
+  assert.equal(existsSync(join(dir, file)), false);
+  assert.equal((await post('/api/settings/presets/reset', { id: 'notes' })).status, 200);
+  assert.equal((await post('/api/settings/presets/reset', { id: 'notes' })).status, 200, 'a missing file is fine');
+  assert.equal((await post('/api/settings/presets/reset', { id: '../x' })).status, 400);
+  const back = await presets();
+  assert.deepEqual([back.presets.length, back.presets.find(p => p.id === 'review').label, back.presets.some(p => p.edited)], [8, 'Review the branch', false]);
+  const texts = readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l).text);
+  for (const t of ['Saved task preset review', 'Reset task preset review to built-in', 'Deleted task preset notes']) assert.ok(texts.includes(t), t);
 });
 
 test('new sprint wizard: next number and dates from the latest sprint, prompt, launch refused without CLI', async () => {
@@ -393,6 +434,7 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   const s = await r.json();
   assert.deepEqual([s.instance.projectKey, s.instance.onboarded, s.features.tracker, s.features.jenkins, s.secrets.TRACKER_TOKEN], ['DEMO', true, true, false, 'file']);
   assert.ok(s.seeded.created.includes('CLAUDE.md') && s.seeded.created.includes('templates/ticket-plan.md') && !s.seeded.created.includes('REPOS.md'));
+  assert.ok(!s.seeded.created.some(f => f.startsWith('templates/presets/')), 'built-in presets are read from the app, not copied');
   assert.equal(read('REPOS.md'), read('REPOS.md.keep'), 'an existing file is kept');
   assert.match(read('CLAUDE.md'), /git clone https:\/\/bitbucket\.org\/acme\/<repo>\.git/);
   assert.match(read('templates/ticket-plan.md'), /^# DEMO-XXXX: /);

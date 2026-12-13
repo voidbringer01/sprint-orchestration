@@ -59,7 +59,8 @@ ticket. It writes the files only after you approve them.
 The ticket page has the plan, each repo's stage, the ticket's Claude sessions and its open questions. Its tabs show
 the timeline, the diff against the base branch, the test plan, checks and git history. **Start Claude session** has
 task presets: implement, write and run the test plan, review, PR description, fix the build, address PR comments,
-release info, refresh from the tracker. The prompt starts with the ticket key, which is how HQ links the session back
+release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
+of your own there becomes an extra task. The prompt starts with the ticket key, which is how HQ links the session back
 to the ticket. It opens in Windows Terminal, or you copy the prompt into a session of your own.
 
 ### 5. Keep an eye on every session
