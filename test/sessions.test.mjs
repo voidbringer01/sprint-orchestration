@@ -95,6 +95,7 @@ test('token usage: ≈ $ per message by its model', async () => {
   const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} ≈ ${b}`);
   near(usdOf('claude-opus-5-5', { input: 1e6 }), 4);
   near(usdOf('claude-opus-5-5', { output: 1e6, cacheWrite: 1e6, cacheRead: 1e6 }), 20 + 5 + 0.2);
+  near(usdOf('claude-opus-5-5', { cacheWrite: 3e6, cacheWrite1h: 2e6 }), 5 + 2 * 8, '1-hour cache writes cost 2 × input');
   near(usdOf('claude-haiku-4-5-20251001', { input: 1e6 }), 1, 'a dated id');
   near(usdOf('us.anthropic.claude-sonnet-5-5', { input: 1e6 }), 2, 'a cloud id');
   near(usdOf('claude-opus-5', { input: 1e6 }), 5, 'Opus 5 is not priced as Opus 5.5');
@@ -108,6 +109,12 @@ test('token usage: ≈ $ per message by its model', async () => {
   const s = parseSession([line('m1', 'claude-opus-5-5', 1e6), line('m2', 'claude-haiku-4-5', 2e6)].join('\n'), 'x');
   near(s.usage['2026-12-01'].usd, 4 + 2);
   near(usageTotal(s.usage).usd, 6);
+
+  const cached = JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00', message: { id: 'm3', model: 'claude-opus-5-5', content: [],
+    usage: { cache_creation_input_tokens: 3e6, cache_creation: { ephemeral_5m_input_tokens: 1e6, ephemeral_1h_input_tokens: 2e6 } } } });
+  const c = parseSession(cached, 'y').usage['2026-12-01'];
+  assert.equal(c.cacheWrite, 3e6);
+  near(c.usd, 5 + 16);
 });
 
 test('noteHook: hook events → live state; other events and bad ids say nothing', () => {
