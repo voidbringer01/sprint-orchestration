@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
-import { agentCards } from '../public/ws/sprint/agents.js';
+import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
@@ -275,4 +275,14 @@ test('agents: live sessions on open sprint tickets, needs-you oldest first, then
   assert.deepEqual([cards[1].key, cards[1].t.title, cards[1].other], ['DEMO-2', 'two', ['DEMO-1']]);
   assert.equal(cards[4].today.total, 5);
   assert.equal(others, 2);
+});
+
+test('agents: tokens and estimated cost today, from the per-day usage with usd', () => {
+  const { cards } = agentCards([{ id: 'a', state: 'idle', lastAt: '2026-12-13T08:00', keys: [{ key: 'DEMO-1', onBoard: true, done: false }], usage: {
+    '2026-12-13': { input: 1000, output: 181000, cacheWrite: 0, cacheRead: 0, usd: 1.2 },
+    '2026-12-12': { input: 0, output: 5000, cacheWrite: 0, cacheRead: 0, usd: 9 },
+  } }], [{ key: 'DEMO-1', title: 'one' }], '2026-12-13');
+  assert.equal(cards[0].today.usd, 1.2);
+  assert.match(todayChip(cards[0].today), /182k tokens · ≈ \$1\.20 today/);
+  assert.equal(todayChip({ total: 0, usd: 0 }), '');
 });

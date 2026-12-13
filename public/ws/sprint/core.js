@@ -85,8 +85,9 @@ export const tokChip = t => (t?.total ? `<span title="${esc(`output ${fmtTok(t.o
 export const usageOf = (usage, day = '') => Object.entries(usage ?? {}).filter(([d]) => !day || d === day).reduce((a, [, u]) => {
   for (const k of ['input', 'output', 'cacheWrite', 'cacheRead']) a[k] += u[k];
   a.total += u.input + u.output + u.cacheWrite + u.cacheRead;
+  a.usd += u.usd ?? 0;
   return a;
-}, { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0 });
+}, { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0, usd: 0 });
 /** A ticket's Claude usage this sprint, amber near its budget and red over it. */
 export const usageChip = u => {
   if (!u?.total && !u?.usd) return '';

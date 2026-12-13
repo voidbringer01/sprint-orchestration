@@ -1,5 +1,5 @@
 import {
-  state, esc, chip, icon, btn, ago, get, page, tHref, pageHead, emptyCard, needsYou, sessionChip, sessionTitle, buildChip, tokChip, usageOf,
+  state, esc, chip, icon, btn, ago, get, page, tHref, pageHead, emptyCard, needsYou, sessionChip, sessionTitle, buildChip, fmtTok, usageOf,
 } from './core.js';
 import { remoteChips } from './render.js';
 
@@ -20,13 +20,15 @@ export function agentCards(sessions, tickets, day) {
   return { cards, others: others.filter(needsYou).length };
 }
 
+export const todayChip = t => (t.total ? `<span title="${esc(`output ${fmtTok(t.output)} · input ${fmtTok(t.input + t.cacheWrite)} · cache read ${fmtTok(t.cacheRead)}\nEstimated at API list prices.`)}">${chip(`${fmtTok(t.total)} tokens · ≈ $${t.usd.toFixed(2)} today`, '', 'bot')}</span>` : '');
+
 const copyBtn = (text, label) => `<button type="button" class="k-btn sm" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
 
 const card = ({ s, t, key, other, today }) => `<section class="k-card agent">
   <div class="agent-h">${sessionChip(s)}${needsYou(s) ? `<span class="muted xs">for ${ago(s.lastAt).replace(' ago', '')}</span>` : ''}
     <a class="mono" href="${tHref(key, 'sessions')}">${esc(key)}</a><b>${esc(t.title)}</b></div>
   <div class="muted small">${esc(sessionTitle(s))}</div>
-  <div class="chips">${s.gitBranch ? chip(s.gitBranch, '', 'branch') : ''}${s.lastBuild ? buildChip(s.lastBuild) : ''}${tokChip(today)}</div>
+  <div class="chips">${s.gitBranch ? chip(s.gitBranch, '', 'branch') : ''}${s.lastBuild ? buildChip(s.lastBuild) : ''}${todayChip(today)}</div>
   ${remoteChips(t.repos)}
   <div class="quote sq">${esc(s.lastText ?? s.lastPrompt ?? '')}</div>
   <div class="k-row">${s.state !== 'working' ? btn('Resume', { act: 'resume-any', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}

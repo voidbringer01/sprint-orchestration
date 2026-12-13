@@ -327,6 +327,7 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
   const agents = (await (await fetch(`${BASE}/api/sessions?sprint=57`)).json()).sessions.find(s => s.id === 's3');
   assert.equal(agents.usage[day].output, 20);
+  assert.equal(agents.usage[day].usd, usd);
   assert.ok((await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets.every(t => t.repos.every(r => Array.isArray(r.prs) && 'ci' in r)));
 
   const tl = await (await fetch(`${BASE}/api/timeline?key=4123&sprint=57`)).json();
