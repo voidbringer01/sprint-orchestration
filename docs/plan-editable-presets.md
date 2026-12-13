@@ -1,6 +1,6 @@
 # Plan: editable task presets in templates/presets/
 
-Status: in progress (2026-12): Step 1 done, Step 2 under way. Issue [#14](https://github.com/voidbringer01/sprint-orchestration/issues/14), size S. Starts from `main`. Two steps, each ends with `npm test` green and is useful without the next.
+Status: done (2026-12): Steps 1 and 2. Issue [#14](https://github.com/voidbringer01/sprint-orchestration/issues/14), size S. Starts from `main`. Two steps, each ends with `npm test` green and is useful without the next.
 
 When it is done, the text of each session task preset (implement, testplan, review, pr, fixbuild, prcomments, release, refresh) is a Markdown file with `{{placeholders}}`. The built-in version ships with the app. Your own version goes in `templates/presets/<id>.md` in the workspace, editable in Settings → Task presets. "Reset to built-in" deletes your version. Any other `<id>.md` there shows up as an extra task in the session dialog.
 
