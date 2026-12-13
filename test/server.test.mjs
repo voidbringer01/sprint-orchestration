@@ -525,7 +525,7 @@ test('MCP: initialize, tools/list and the read tools over stdio; protocol errors
     assert.equal(off.isError, true);
     assert.match(off.content[0].text, /not on this sprint board/);
 
-    assert.equal((await c.call('tools/call', { name: 'plan', arguments: {} })).error.code, -32602);
+    assert.deepEqual(await c.tool('plan', {}), { content: [{ type: 'text', text: 'key is required.' }], isError: true }, 'the model sees what to fix');
     assert.equal((await c.call('tools/call', { name: 'nope', arguments: { key: '4109' } })).error.code, -32602);
     assert.equal((await c.call('server/discover', {})).error.code, -32601, 'a 2026-07-28 client falls back to initialize');
     const parseError = c.answer(null);

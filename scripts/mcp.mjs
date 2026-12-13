@@ -64,8 +64,7 @@ async function handle(msg) {
     if (!tool) return fail(id, -32602, `Unknown tool: ${params?.name}`);
     const args = params.arguments ?? {};
     const missing = tool.inputSchema.required.find(k => typeof args[k] !== 'string' || !args[k].trim());
-    if (missing) return fail(id, -32602, `${missing} is required.`);
-    const { text, error } = await tool.call(args);
+    const { text, error } = missing ? { error: `${missing} is required.` } : await tool.call(args);
     return send({ id, result: { content: [{ type: 'text', text: error ?? text }], ...(error ? { isError: true } : {}) } });
   }
   fail(id, -32601, `Method not found: ${method}`);

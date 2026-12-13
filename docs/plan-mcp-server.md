@@ -59,7 +59,7 @@ One JSON object per line on stdin and stdout. Only protocol messages go to stdou
    HQ down / 4xx / turned off → result {"content":[{"type":"text","text":"<reason>"}],"isError":true}
 ```
 
-Errors: non-JSON line `-32700` with `id: null`; unknown method with id `-32601`; unknown tool or missing `key`/`text` `-32602`. Exit when stdin closes.
+Errors: non-JSON line `-32700` with `id: null`; unknown method with id `-32601`; unknown tool `-32602`; missing `key`/`text` is a tool result with `isError` ("key is required."), as the 2025-11-25 spec asks for input errors, so the model can retry. Exit when stdin closes.
 
 Tools: the five readers → `GET /api/mcp/read?key=<key>&part=<name>`; `ask_question` (`key`, `text`) → `POST /api/mcp/question {key, text}`.
 
