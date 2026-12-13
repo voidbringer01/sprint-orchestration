@@ -43,6 +43,9 @@ lib/                       server-side modules, plain functions; one concern per
                            (workspace/wiki-cache/), publishing release info and test plans
   services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker, wiki, polls): factories that get
                            their ports and helpers as arguments, never import an adapter or the container
+  services/hooks.mjs       live session state from Claude Code hooks: scripts/hq-hook.mjs posts each event to /api/hooks
+                           with the per-start secret in .config/hook.json; "Turn on" writes .config/claude-hooks.json,
+                           which HQ passes to the sessions it starts (--settings); never writes the user's own settings
   services/headless.mjs    background Claude runs: `claude -p` with read-only tools in a ticket worktree, time and cost limits,
                            results in workspace/runs/<id>.json; never give it a tool that writes, runs or posts
   prompts.mjs              the prompt texts for Claude sessions (pure); task presets are filled here from their .md texts

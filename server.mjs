@@ -36,6 +36,7 @@ import { createObserver } from './lib/services/observer.mjs';
 import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
 import { repoDiff } from './lib/git.mjs';
 import { notesFor } from './lib/ws/notes/routes.mjs';
@@ -131,13 +132,13 @@ async function sessionFolders(t) {
   ];
 }
 
-/** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume). */
+/** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume), plus the HQ hooks once turned on. */
 async function openTerminal(cwd, title, args) {
   const [cli, wt, pwsh] = await Promise.all([which(CLAUDE), which('wt.exe'), which('pwsh.exe')]);
   if (!cli) throw httpError(409, 'Claude Code CLI not found — install it, then try again.');
   if (!wt) throw httpError(409, 'Windows Terminal (wt.exe) not found.');
   spawn(wt, ['-w', 'new', 'new-tab', '--title', title, '-d', cwd,
-    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, '-Claude', cli],
+    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli],
   { detached: true, stdio: 'ignore', windowsHide: false }).unref();
 }
 
@@ -251,7 +252,10 @@ const timers = new Map();
 const eventStats = {};
 const watchStats = {};
 function changed(kind, ms) {
-  if (timers.has(kind)) return;
+  if (timers.has(kind)) {
+    if (ms) return;
+    clearTimeout(timers.get(kind));
+  }
   timers.set(kind, setTimeout(() => {
     timers.delete(kind);
     eventStats[kind] = Date.now();
@@ -321,6 +325,8 @@ const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, 
   limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
 
+const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError });
+
 const app = {
   CACHE_MS,
   CLAUDE,
@@ -330,6 +336,7 @@ const app = {
   addTicketPlan: (sprint, q) => addTicketPlan(sprint, q, promptContext()),
   allSessions,
   applyServices,
+  changed,
   boardView: ticketViews.boardView,
   ciDetail: remote.ciDetail,
   ciFailures,
@@ -344,6 +351,7 @@ const app = {
   fetchEvery,
   fetchJob: gitRepos.fetchJob,
   headless,
+  hooks,
   httpError,
   integrations: services,
   isDone,
@@ -499,4 +507,8 @@ http.createServer(async (req, res) => {
     if (!e.status) console.error(e);
     json(e.status ?? 500, { error: e.message });
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`Sprint HQ: http://127.0.0.1:${PORT}  (HQ = ${HQ})`));
+}).listen(PORT, '127.0.0.1', () => {
+  // Only once the port is ours: a second start that fails to bind must not replace the running server's secret.
+  if (existsSync(HQ)) hooks.writeConfig();
+  console.log(`Sprint HQ: http://127.0.0.1:${PORT}  (HQ = ${HQ})`);
+});

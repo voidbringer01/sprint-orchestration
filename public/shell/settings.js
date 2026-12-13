@@ -81,6 +81,17 @@ function jobsCard(s, repos) {
       <tbody>${repos.map(row).join('')}</tbody></table></div>` });
 }
 
+function hooksCard(s, h) {
+  if (!isOn(s, 'claude') || !h?.settings) return '';
+  const seen = h.lastAt ? `Last event ${new Date(h.lastAt).toLocaleTimeString()}, ${h.live} session${h.live === 1 ? '' : 's'} with hooks since HQ started.` : 'No hook event since HQ started.';
+  return card({ title: 'Live session state',
+    meta: 'Claude Code hooks tell HQ at once when a session starts a turn, stops or shows a permission prompt. Without them the state comes from the transcripts, and a tool call quiet for 2 minutes shows as "approval?".',
+    action: button(h.installed ? 'Write again' : 'Turn on', { act: 'hooks-install', size: 'sm', tone: h.installed ? '' : 'primary' }),
+    body: `<div class="s-row s-wrap">${chip(h.installed ? 'On for sessions HQ starts' : 'Off', h.installed ? 'green' : '')}<span class="k-meta">${esc(seen)}</span></div>
+      <p class="k-meta">Sessions HQ starts get these hooks automatically. For sessions you start yourself, add them to <code>~/.claude/settings.json</code>.</p>
+      <div class="s-row">${button('Copy', { act: 'hooks-copy', size: 'sm' })}</div><pre class="mono">${esc(JSON.stringify(h.settings, null, 2))}</pre>` });
+}
+
 function presetsCard(s, data) {
   if (!isOn(s, 'claude')) return '';
   const title = 'Task presets';
@@ -96,8 +107,10 @@ function presetsCard(s, data) {
 
 async function page(el, _params, ctx) {
   let current = ctx.settings;
-  let repos = null, polls = [], presets = null;
+  let repos = null, polls = [], hooks = null, presets = null;
   ctx.api('/api/settings/repos').then(r => { repos = r.repos; paint(); }, () => { repos = []; paint(); });
+  const loadHooks = () => ctx.api('/api/hooks').then(h => { hooks = h; paint(); }, () => {});
+  loadHooks();
   if (isOn(current, 'claude')) ctx.api('/api/settings/presets').then(r => { presets = r; paint(); }, e => toast(e.message, 'error'));
   const paint = () => {
     const s = current;
@@ -106,7 +119,7 @@ async function page(el, _params, ctx) {
       ${instanceCard(s)}${profileCard(s)}${importCard(s)}
       ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: FEATURES.filter(f => f.group === g.id).map(f => featureHtml(s, f)).join('') })).join('')}
       ${card({ title: 'Automatic checks', meta: 'What HQ asks for by itself while a page is open. After a failure it waits longer, up to an hour; saving a setting or token ends that.', flush: true, body: `<div id="set-polls">${pollTable(polls)}</div>` })}
-      ${jobsCard(s, repos)}
+      ${hooksCard(s, hooks)}${jobsCard(s, repos)}
       ${presetsCard(s, presets)}
       ${card({ title: 'Notifications', body: `<label class="s-head"><input type="checkbox" id="set-notify" ${isNotifyOn() ? 'checked' : ''}>
         <span>Desktop notifications while this tab is in the background (waiting sessions, build results, finished fetches). This browser only.</span></label>` })}
@@ -176,6 +189,14 @@ async function page(el, _params, ctx) {
       title: 'Move tokens into the encrypted file', confirmLabel: 'Move',
       body: '<p class="k-meta">Copies BITBUCKET_TOKEN and JENKINS_TOKEN into workspace\\.config\\secrets.bin (DPAPI, your Windows user), BITBUCKET_USER, JENKINS_USER and JENKINS_URL into this profile, then removes all five from your Windows user environment. Values are never shown.</p>',
       run: async () => { const r = await api('/api/settings/import', { body: {} }); current = await ctx.saveSettings({}); paint(); return r.moved.length ? `Moved ${r.moved.join(', ')}.` : 'Nothing left to move.'; },
+    });
+    if (act === 'hooks-copy') { await navigator.clipboard.writeText(JSON.stringify(hooks.settings, null, 2)); toast('Copied'); }
+    if (act === 'hooks-install') ctx.confirm({
+      title: 'Turn on live session state', confirmLabel: 'Write',
+      body: `<p class="k-meta">Writes <code>${esc(hooks.file)}</code> with this content. HQ passes it to the Claude sessions it starts and resumes (<code>--settings</code>); your own Claude settings are not touched.
+        Also writes <code>hook.json</code> next to it, with the address and a secret the hook command needs; HQ writes a new secret at every start.</p>
+        <pre class="mono">${esc(JSON.stringify(hooks.settings, null, 2))}</pre>`,
+      run: async () => { await api('/api/hooks/install', { body: {} }); await loadHooks(); return 'Live session state on for the sessions HQ starts.'; },
     });
     const preset = presets?.presets.find(p => p.id === e.target.closest('[data-preset]')?.dataset.preset);
     const file = preset && `${presets.dir}\\${preset.id}.md`;
