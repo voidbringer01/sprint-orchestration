@@ -3,7 +3,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
-import { mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -126,11 +126,56 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   assert.equal(s.prompt, s.presets[0].prompt);
   assert.match(s.presets.find(p => p.id === 'pr').prompt, /to sprint-57\/DEMO-4109-pr\.md in .*"# <repo folder>: <pull request title>"/);
   assert.match(s.presets.find(p => p.id === 'refresh').prompt, /the Jira MCP tools/);
+  assert.equal(s.context.file, 'context/DEMO-4109.md');
+  assert.match(read(s.context.file), /^Written by Sprint HQ at .*\n\n# DEMO-4109: .*\n\n## Ticket\n\nNot set up\./);
+  for (const p of s.presets.filter(x => x.id !== 'release')) assert.match(p.prompt, /Also read context\/DEMO-4109\.md in the same folder/);
+  assert.equal(git('status', '--porcelain', '--', 'context'), '', 'the context file is git-ignored');
   assert.equal((await fetch(`${BASE}/api/session?key=4109&sprint=57&repo=repo-a&pr=1&comment=1`)).status, 409); // no Bitbucket in tests
   assert.equal((await post('/api/session', { key: '4109', folder: 99, prompt: 'x' })).status, 400);
   const r = await post('/api/session', { key: '4109', folder: 0, prompt: 'DEMO-4109: go' });
   assert.equal(r.status, 409);
   assert.match((await r.json()).error, /CLI not found/);
+});
+
+test('task presets: edit one in Settings, a session uses it; bad saves are refused; reset brings the built-in back', async () => {
+  const presets = async () => (await (await fetch(BASE + '/api/settings/presets')).json());
+  const first = await presets();
+  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh'].map(id => [id, true, false]));
+  assert.ok(first.vars.some(([name]) => name === 'branches'));
+  const file = join('templates', 'presets', 'review.md');
+
+  const saved = await post('/api/settings/presets', { id: 'review', text: '---\r\nlabel: Quick review\r\nwhen: Any time.\r\n---\r\nReview {{branches}} for {{key}}.\r\n' });
+  assert.equal(saved.status, 200);
+  assert.equal(read(file), '---\nlabel: Quick review\nwhen: Any time.\n---\nReview {{branches}} for {{key}}.\n');
+  assert.deepEqual((await saved.json()).presets.filter(p => p.edited).map(p => p.id), ['review']);
+  const s = await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json();
+  const review = s.presets.find(p => p.id === 'review');
+  assert.equal(review.label, 'Quick review');
+  assert.match(review.prompt, /^DEMO-4109: .*\. Review (No repo has a branch|The ticket's branches).* for DEMO-4109\.$/);
+
+  const refused = await post('/api/settings/presets', { id: 'review', text: 'Use {{nope}} and {{key}}.' });
+  assert.equal(refused.status, 400);
+  assert.match((await refused.json()).error, /Unknown placeholder: \{\{nope\}\}\. Known: key, /);
+  assert.equal((await post('/api/settings/presets', { id: '../x', text: 'x' })).status, 400);
+  assert.equal((await post('/api/settings/presets', { id: 'review', text: '---\nlabel: x\n---\n  ' })).status, 400);
+  assert.equal((await post('/api/settings/presets', { id: 'review', text: 'x'.repeat(8001) })).status, 400);
+  assert.equal(read(file), '---\nlabel: Quick review\nwhen: Any time.\n---\nReview {{branches}} for {{key}}.\n', 'a refused save writes nothing');
+
+  assert.equal((await post('/api/settings/presets', { id: 'notes', text: 'Write notes.' })).status, 200);
+  assert.equal((await presets()).presets.at(-1).id, 'notes');
+  assert.equal((await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json()).presets.at(-1).prompt.endsWith('. Write notes.'), true);
+
+  const reset = await post('/api/settings/presets/reset', { id: 'review' });
+  assert.equal(reset.status, 200);
+  assert.equal((await reset.json()).builtin, true);
+  assert.equal(existsSync(join(dir, file)), false);
+  assert.equal((await post('/api/settings/presets/reset', { id: 'notes' })).status, 200);
+  assert.equal((await post('/api/settings/presets/reset', { id: 'notes' })).status, 200, 'a missing file is fine');
+  assert.equal((await post('/api/settings/presets/reset', { id: '../x' })).status, 400);
+  const back = await presets();
+  assert.deepEqual([back.presets.length, back.presets.find(p => p.id === 'review').label, back.presets.some(p => p.edited)], [8, 'Review the branch', false]);
+  const texts = readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l).text);
+  for (const t of ['Saved task preset review', 'Reset task preset review to built-in', 'Deleted task preset notes']) assert.ok(texts.includes(t), t);
 });
 
 test('new sprint wizard: next number and dates from the latest sprint, prompt, launch refused without CLI', async () => {
@@ -476,14 +521,43 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   const s = await r.json();
   assert.deepEqual([s.instance.projectKey, s.instance.onboarded, s.features.tracker, s.features.jenkins, s.secrets.TRACKER_TOKEN], ['DEMO', true, true, false, 'file']);
   assert.ok(s.seeded.created.includes('CLAUDE.md') && s.seeded.created.includes('templates/ticket-plan.md') && !s.seeded.created.includes('REPOS.md'));
+  assert.ok(!s.seeded.created.some(f => f.startsWith('templates/presets/')), 'built-in presets are read from the app, not copied');
   assert.equal(read('REPOS.md'), read('REPOS.md.keep'), 'an existing file is kept');
   assert.match(read('CLAUDE.md'), /git clone https:\/\/bitbucket\.org\/acme\/<repo>\.git/);
   assert.match(read('templates/ticket-plan.md'), /^# DEMO-XXXX: /);
   assert.match(read('.gitignore'), /^\.config\/$/m);
   assert.match(read('.gitignore'), /^events\/$/m);
   assert.match(read('.gitignore'), /^wiki-cache\/$/m);
+  assert.match(read('.gitignore'), /^context\/$/m);
   assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
   assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
+});
+
+test('diff: a token in the repo origin URL never reaches the page', async () => {
+  const repo = join(dir, 'leaky-service');
+  mkdirSync(repo);
+  const rgit = (...args) => execFileSync('git', ['-C', repo, ...args], { env: { ...process.env, ...gitEnv } });
+  rgit('init', '-q', '-b', 'develop');
+  rgit('commit', '-q', '--allow-empty', '-m', 'init');
+  rgit('branch', 'feature/DEMO-4033');
+  rgit('remote', 'add', 'origin', 'https://ada:secret-token@example.com/acme/leaky-service.git');
+  const plan = join(dir, 'sprint-57', 'DEMO-4033.md'), original = read('sprint-57/DEMO-4033.md');
+  writeFileSync(plan, original.replace(/(\| config-repo .*\n)/, `$1| leaky-service | \`${repo}\` | develop | Nothing |\n`));
+  try {
+    await post('/api/refresh', {});
+    const t = await (await fetch(`${BASE}/api/ticket?key=4033&sprint=57`)).json();
+    const i = t.repos.findIndex(r => r.name === 'leaky-service');
+    assert.ok(i >= 0, 'the plan lists the repo');
+    const res = await fetch(`${BASE}/api/diff?key=4033&sprint=57&repo=${i}`);
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    assert.equal(JSON.parse(text).repo, 'leaky-service');
+    assert.ok(!text.includes('secret-token'), 'the origin URL is not sent');
+  } finally {
+    writeFileSync(plan, original);
+    rmSync(repo, { recursive: true, force: true });
+    await post('/api/refresh', {});
+  }
 });
 
 test('background runs: the ticket has a list; a run needs a failed build in a worktree, and Claude turned on', async () => {
@@ -531,7 +605,7 @@ test('wiki pages: search, link and unlink on a ticket, in the links, the palette
   await new Promise(r => wiki.once('listening', r));
   try {
     const url = `http://127.0.0.1:${wiki.address().port}`;
-    assert.equal((await post('/api/settings', { workspaces: { wiki: { url, user: 'ada@acme.test', space: 'DEMO' } } })).status, 200);
+    assert.equal((await post('/api/settings', { workspaces: { wiki: { url, user: 'ada@acme.test', space: 'DEMO' }, tracker: { url } } })).status, 200); // the context file asks the tracker: here, not the setup test's host
     assert.equal((await post('/api/settings/secret', { name: 'WIKI_TOKEN', value: 'wiki-token' })).status, 200);
     const linked = { id: '100', title: 'Simulator spec', url: `${url}/wiki/spaces/DEMO/pages/100` };
     assert.deepEqual((await getJson('/api/wiki/search?q=spec')).results, [{ ...linked, space: '' }]);

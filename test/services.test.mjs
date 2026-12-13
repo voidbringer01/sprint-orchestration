@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRemote } from '../lib/services/remote.mjs';
 import { createTrackerViews } from '../lib/services/tracker.mjs';
-import { sessionPresets } from '../lib/prompts.mjs';
+import { PRESET_VARS, sessionPresets } from '../lib/prompts.mjs';
+import { createPresets } from '../lib/services/presets.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
 import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
 import { ticketUsage } from '../lib/services/sessions.mjs';
@@ -11,12 +12,17 @@ import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createLinks } from '../lib/services/links.mjs';
 import { createWikiViews } from '../lib/services/wiki.mjs';
+import { createContext } from '../lib/services/context.mjs';
+import { parsePlan } from '../lib/parse.mjs';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
+const BUILTIN_PRESETS = fileURLToPath(new URL('../workspace-template/templates/presets/', import.meta.url));
+const builtinPresets = () => createPresets({ dir: join(tmpdir(), 'hq-no-presets'), builtinDir: BUILTIN_PRESETS, httpError }).list();
 
 const host = {
   name: 'Acme Git',
@@ -55,11 +61,69 @@ test('remote service: any code host and CI behind the ports', async () => {
 
   assert.deepEqual(await remote.ciFailures(repos.slice(0, 1)), ['Acme CI api #3 failed in test']);
   assert.deepEqual(await remote.openPrComments(repos.slice(0, 1)), ['api PR #5 (https://git.example.com/pr/5), 1 open comment: [src/a.js:3] Ana: Rename this']);
+  assert.deepEqual(await remote.prCommentsOf(repos.slice(0, 1)), [{ repo: 'api', id: 5, url: 'https://git.example.com/pr/5', title: 'x',
+    comments: [{ author: 'Ana', text: 'Rename this', path: 'src/a.js', line: 3, reply: false }] }]);
   assert.deepEqual((await remote.ciDetail(repos[0])).failure.stages, ['test']);
 
   await assert.rejects(remote.runCiJob(repos[0], 'deploy'), e => e.status === 409 && /no origin base branch/.test(e.message));
   assert.deepEqual(await remote.runCiJob(repo('feature/DEMO-1', { baseRef: 'origin/main' }), 'deploy'), { queued: 'q/1', repo: 'api', branch: 'main' });
   assert.deepEqual(runs.at(-1), ['api', 'deploy', 'main']);
+});
+
+test('context file: every section from the readers; a part that fails or is not set up still gives a file', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-context-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const remote = createRemote({ codeHost: () => host, ci: () => ci, httpError });
+  let tracker = { name: 'Acme Issues', browseUrl: k => `https://issues.example.com/${k}`,
+    issue: async key => ({ key, summary: 'Export', type: 'Story', subtask: false, status: 'In Progress', category: 'inprogress', description: 'Export *all* rows' }) };
+  let trackerOn = true;
+  const context = createContext({ hq: dir, tracker: () => tracker, trackerConfigured: () => trackerOn, codeHost: () => host,
+    prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci: () => ci });
+  const md = '# DEMO-1: Export\n\n- **Status:** in progress\n- **Branch:** feature/DEMO-1\n\n## Goal\n\nExport all rows.\n\n## Open questions\n\n- [ ] Which format? Who to ask: Ada.\n- [x] Done one\n';
+  const ticket = { key: 'DEMO-1', title: 'T', planPath: 'sprint-1/DEMO-1.md', md, plan: parsePlan(md) };
+  const pages = { files: [{ title: 'Spec', file: 'wiki-cache/1.md' }], failed: [] };
+  const repos = [repo('feature/DEMO-1')];
+
+  assert.deepEqual(context.questions(ticket), [{ text: 'Which format? Who to ask: Ada.', who: 'Ada' }]);
+  assert.equal(context.plan(ticket).goal.trim(), 'Export all rows.');
+  assert.deepEqual((await context.buildLog(repos)).map(b => [b.repo, b.number, b.url]), [['api', 3, 'https://ci.example.com/3/']]);
+
+  assert.deepEqual(await context.write(ticket, repos, pages), { file: 'context/DEMO-1.md', cut: [] });
+  const file = () => readFileSync(join(dir, 'context', 'DEMO-1.md'), 'utf8');
+  assert.match(file(), /^Written by Sprint HQ at /);
+  for (const part of ['# DEMO-1: Export', 'DEMO-1: Export · In Progress · https://issues.example.com/DEMO-1', 'Export *all* rows',
+    'Export all rows.', '- Which format? Who to ask: Ada. (ask: Ada)', '### api #5: x', 'Rename this', '### api #3 failed', 'Stages: test', '- Spec: `wiki-cache/1.md`']) {
+    assert.ok(file().includes(part), part);
+  }
+  assert.doesNotMatch(file(), /Done one/);
+
+  tracker = { ...tracker, issue: async () => { throw new Error('Acme Issues 503'); } };
+  await context.write(ticket, repos, pages);
+  assert.match(file(), /## Ticket\n\nCould not be read: Acme Issues 503/);
+  trackerOn = false;
+  await context.write({ ...ticket, md: null, plan: null }, [], pages);
+  assert.match(file(), /## Ticket\n\nNot set up\./);
+  assert.match(file(), /## Plan\n\nNo plan yet\./);
+  assert.deepEqual(readdirSync(join(dir, 'context')), ['DEMO-1.md'], 'no .tmp left');
+
+  const down = { ...host, branchStatus: async () => ({ error: 'Acme Git 503' }) };
+  const ciDown = { ...ci, lastBuild: async () => ({ error: 'Acme CI unreachable' }) };
+  const downRemote = createRemote({ codeHost: () => down, ci: () => ciDown, httpError });
+  assert.deepEqual(await downRemote.openPrComments(repos), [], 'the prompt leaves an unreadable PR out');
+  const outage = createContext({ hq: dir, tracker: () => tracker, trackerConfigured: () => false, codeHost: () => down,
+    prCommentsOf: downRemote.prCommentsOf, ciDetail: downRemote.ciDetail, ci: () => ciDown });
+  await outage.write(ticket, repos, pages);
+  assert.match(file(), /## Open pull request comments\n\n### api\n\nCould not be read: Acme Git 503/);
+  assert.match(file(), /## Failing builds\n\n### api\n\nCould not be read: Acme CI unreachable/);
+  const noComments = createRemote({ codeHost: () => ({ ...host, prComments: async () => { throw new Error('Acme Git 500'); } }), ci: () => ci, httpError });
+  assert.deepEqual(await noComments.prCommentsOf(repos), [{ repo: 'api', error: 'Acme Git 500' }]);
+
+  rmSync(join(dir, 'context', 'DEMO-1.md'));
+  mkdirSync(join(dir, 'context', 'DEMO-1.md'));
+  const blocked = await context.write(ticket, repos, pages);
+  assert.equal(blocked.file, 'context/DEMO-1.md');
+  assert.ok(blocked.error, 'a file that cannot be written is an answer, not a 500');
+  assert.deepEqual(readdirSync(join(dir, 'context')), ['DEMO-1.md'], 'no .tmp left after a failed write');
 });
 
 test('tracker views: not set up comes before input errors; only offered transitions', async () => {
@@ -282,7 +346,7 @@ test('polls: pages hear only about changed answers; an error is no change and fa
 
 test('prompts name the adapters in use, never a vendor of their own', () => {
   const t = { key: 'DEMO-1', title: 'T', planPath: 'sprint-1/DEMO-1.md', prPath: 'sprint-1/DEMO-1-pr.md', releasePath: 'sprint-1/DEMO-1-release.md', testPlanPath: 'sprint-1/DEMO-1-test-plan.md', plan: null };
-  const ctx = { hq: 'C:\\hq', worktreeRoot: 'C:\\code\\_worktrees', tracker: null, ci: 'Acme CI', today: '2026-12-11' };
+  const ctx = { hq: 'C:\\hq', worktreeRoot: 'C:\\code\\_worktrees', tracker: null, ci: 'Acme CI', today: '2026-12-11', presets: builtinPresets() };
   const presets = Object.fromEntries(sessionPresets(t, [], null, ['Acme CI api #3 failed'], [], [], ctx).map(p => [p.id, p]));
   assert.match(presets.fixbuild.prompt, /Acme CI fails on this ticket's branches\. Acme CI api #3 failed\./);
   assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
@@ -300,7 +364,69 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   const withPages = Object.fromEntries(sessionPresets(t, [], null, [], [], pages, ctx).map(p => [p.id, p.prompt]));
   for (const id of ['implement', 'review', 'refresh']) assert.match(withPages[id], /in the same folder: wiki-cache\/98300\.md \(Export spec\), wiki-cache\/98301\.md \(Long title/);
   assert.match(withPages.refresh, /compare it and the linked wiki pages with the plan/);
+  for (const [id, prompt] of Object.entries(withPages)) assert.equal(prompt.includes('Also read context/DEMO-1.md in the same folder'), id !== 'release', id);
   for (const [id, prompt] of Object.entries(withPages)) assert.ok(prompt.length < 8000, `${id}: ${prompt.length} characters`);
+
+  const full = Object.fromEntries(sessionPresets(t, [], null, Array(6).fill('f'.repeat(1500)), Array(4).fill('c'.repeat(2500)), pages, ctx).map(p => [p.id, p.prompt]));
+  for (const id of ['fixbuild', 'prcomments']) {
+    assert.ok(full[id].length <= 8000, `${id}: ${full[id].length} characters`);
+    assert.match(full[id], /\(cut here: all of it is in context\/DEMO-1\.md\) /, id);
+    assert.match(full[id], /ask me first\.$|ask me before pushing\.$/, `${id} keeps its last instruction`);
+  }
+});
+
+test('presets: shipped files use known placeholders only; workspace files replace or add presets', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-presets-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const known = PRESET_VARS.map(([name]) => name);
+  for (const p of builtinPresets()) {
+    for (const [, name] of p.text.matchAll(/\{\{(\w+)\}\}/g)) assert.ok(known.includes(name), `${p.id}: {{${name}}}`);
+    assert.ok(p.builtin && !p.edited && p.when, p.id);
+  }
+  const tk = { key: 'DEMO-1', title: 'T', planPath: 'p.md', prPath: 'pr.md', releasePath: 'r.md', testPlanPath: 'tp.md', plan: null };
+  const base = { hq: 'C:\\hq', worktreeRoot: 'C:\\wt', tracker: 'Acme Tracker', ci: 'Acme CI', today: '2026-12-11' };
+  const pages = [{ file: 'wiki-cache/1.md', title: 'Spec' }];
+  for (const p of sessionPresets(tk, [repo('feature/DEMO-1')], { ok: false, command: 'npm test' }, [], ['c'], pages, { ...base, presets: builtinPresets() })) {
+    assert.doesNotMatch(p.prompt + p.label, /\{\{/, p.id);
+  }
+
+  writeFileSync(join(dir, 'review.md'), '---\nlabel: My review for {{key}}\nwhen: Any time.\n---\nLook at {{branches}}\n\nand  stop.\n');
+  writeFileSync(join(dir, 'zz-notes.md'), 'Write notes to {{hq}}. {{unknown}} stays.');
+  writeFileSync(join(dir, 'prcomments.md'), 'Ignore the thread.');
+  writeFileSync(join(dir, 'README.txt'), 'x');
+  writeFileSync(join(dir, 'Bad_Name.md'), 'x');
+  const list = createPresets({ dir, builtinDir: BUILTIN_PRESETS, httpError }).list();
+  assert.deepEqual(list.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'zz-notes']);
+  assert.deepEqual(list.filter(p => p.edited).map(p => p.id), ['review', 'prcomments']);
+  assert.deepEqual(list.at(-1), { id: 'zz-notes', label: 'zz-notes', when: '', body: 'Write notes to {{hq}}. {{unknown}} stays.', text: 'Write notes to {{hq}}. {{unknown}} stays.', edited: false, builtin: false });
+
+  const by = thread => Object.fromEntries(sessionPresets(tk, [], null, [], [], [], { ...base, presets: list }, thread).map(p => [p.id, p]));
+  const all = by(null);
+  assert.deepEqual([all.review.label, all.review.when], ['My review for DEMO-1', 'Any time.']);
+  assert.equal(all.review.prompt, 'DEMO-1: T. Look at No repo has a branch for this ticket yet. and stop.');
+  assert.equal(all['zz-notes'].prompt, 'DEMO-1: T. Write notes to C:\\hq. {{unknown}} stays.');
+  assert.equal(all.prcomments.prompt, 'DEMO-1: T. Ignore the thread.');
+  const one = by('Ana: Rename this').prcomments;
+  assert.equal(one.label, 'Address one PR comment');
+  assert.match(one.prompt, /^DEMO-1: T\. Read CLAUDE\.md.*The comment, up to the end of this prompt: Ana: Rename this$/);
+});
+
+test('presets: saving the built-in text unchanged keeps it built-in; the length limit survives a resave; every {{…}} must be known', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-presets-save-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const presets = createPresets({ dir, builtinDir: BUILTIN_PRESETS, httpError });
+  const review = () => presets.list().find(p => p.id === 'review');
+  const saved = presets.save('review', review().text.replace(/\n/g, '\r\n')).find(p => p.id === 'review');
+  assert.equal(saved.edited, false);
+  assert.equal(existsSync(join(dir, 'review.md')), false);
+
+  presets.save('max', 'x'.repeat(8000) + '\n\n');
+  assert.equal(readFileSync(join(dir, 'max.md'), 'utf8').length, 8001);
+  presets.save('max', readFileSync(join(dir, 'max.md'), 'utf8'));
+  assert.throws(() => presets.save('max', 'x'.repeat(8001)), /at most 8000 characters; this one has 8001/);
+
+  assert.throws(() => presets.save('sp', 'Use {{ key }}, {{test-plan}} and {{key}}.'), /Unknown placeholders: \{\{ key \}\}, \{\{test-plan\}\}\. Known: key, /);
+  assert.equal(existsSync(join(dir, 'sp.md')), false);
 });
 
 test('observer: the first look records nothing, later looks record what changed, a restart compares with the saved look', async t => {

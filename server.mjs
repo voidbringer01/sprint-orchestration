@@ -31,11 +31,13 @@ import { createTicketViews } from './lib/services/ticket.mjs';
 import { createPrs, REVIEW_KINDS, readJsonOr } from './lib/services/prs.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
 import { createWikiViews } from './lib/services/wiki.mjs';
+import { createContext } from './lib/services/context.mjs';
 import { createObserver } from './lib/services/observer.mjs';
 import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
 import { createHooks } from './lib/services/hooks.mjs';
+import { createPresets } from './lib/services/presets.mjs';
 import { repoDiff } from './lib/git.mjs';
 import { notesFor } from './lib/ws/notes/routes.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
@@ -68,6 +70,7 @@ const claudeOn = () => isOn(loadSettings(), 'claude');
 const gitRepos = createRepoState({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, cacheMs: CACHE_MS, changed: (kind, ms) => changed(kind, ms), httpError });
 const { repoList, scans, dirty, ticketRepos, worktreeFor, startFetch } = gitRepos;
 const remote = createRemote({ codeHost, ci, httpError });
+const presets = createPresets({ dir: join(HQ, 'templates', 'presets'), builtinDir: join(APP, 'workspace-template', 'templates', 'presets'), httpError });
 const { ciState, withRemotes, openPrComments, ciFailures } = remote;
 const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, claudeOn });
 
@@ -316,6 +319,7 @@ const scheduler = createScheduler({ open: () => listeners.size > 0, jobs: [
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
+const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
 const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
@@ -339,6 +343,7 @@ const app = {
   ciFailures,
   cleanupItems: ticketViews.cleanupItems,
   clip,
+  contextPack,
   createPr: prs.createPr,
   decide: prs.decide,
   dirty,
@@ -366,6 +371,7 @@ const app = {
   prChanges: prs.prChanges,
   prDraft: prs.prDraft,
   prList: prs.prList,
+  presets,
   readJsonOr,
   repoList,
   resetScans: gitRepos.reset,
@@ -380,7 +386,7 @@ const app = {
   scanSize: gitRepos.scanSize,
   scans,
   sessionFolders,
-  sessionPresets: (t, repos, build, failures, comments, pages, thread) => sessionPresets(t, repos, build, failures, comments, pages, promptContext(), thread),
+  sessionPresets: (t, repos, build, failures, comments, pages, thread) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list() }, thread),
   sessionsByKey,
   settingsView,
   setup,
