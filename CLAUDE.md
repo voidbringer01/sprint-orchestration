@@ -41,7 +41,7 @@ lib/                       server-side modules, plain functions; one concern per
   wiki/                    wiki port (search, read and write pages as Markdown): index.mjs, confluence.mjs (Cloud);
                            services/wiki.mjs: pages linked to a ticket, their copies for sessions
                            (workspace/wiki-cache/), publishing release info and test plans
-  services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker, wiki, polls): factories that get
+  services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker, worklog, wiki, polls): factories that get
                            their ports and helpers as arguments, never import an adapter or the container
   services/hooks.mjs       live session state from Claude Code hooks: scripts/hq-hook.mjs posts each event to /api/hooks
                            with the per-start secret in .config/hook.json; "Turn on" writes .config/claude-hooks.json,
@@ -54,6 +54,8 @@ lib/                       server-side modules, plain functions; one concern per
   prices.mjs               Claude API list prices per model, to estimate what session tokens cost (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
                            by workspace/templates/presets/<id>.md
+  worklog.mjs              pure: a day's sessions and commits → time per ticket; services/worklog.mjs reads them, and posts
+                           rows of the Log work dialog on Today to the tracker
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
                            "linked to this ticket" view instead of gathering the parts again
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
@@ -96,7 +98,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 
