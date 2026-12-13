@@ -19,7 +19,7 @@ import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { TRACKERS } from './lib/tracker/index.mjs';
 import { workspaceDir, keyNum, fullKey } from './lib/project.mjs';
-import { ensureIgnored, seedWorkspace } from './lib/setup.mjs';
+import { ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
@@ -49,16 +49,17 @@ const { secrets, codeHost, ci, tracker, trackerName, trackerConfigured } = servi
 const HQ = workspaceDir();
 const events = createEventLog({ dir: join(HQ, 'events') });
 let ROOT = HQ, WORKTREE_ROOT = HQ;
+const PORT = Number(process.env.PORT ?? 4777);
 
 /** Instance paths, then the integration clients for the active profile. */
 async function applyServices(s = loadSettings()) {
   ROOT = process.env.HQ_REPOS_ROOT ?? s.instance.reposRoot ?? join(HQ, '..');
   WORKTREE_ROOT = process.env.HQ_WORKTREES ?? s.instance.worktreesRoot ?? join(ROOT, '_worktrees');
   await services.rebuild(s);
+  try { if (existsSync(HQ)) syncMcp(HQ, isOn(s, 'mcp'), PORT); } catch (e) { console.warn(`[mcp] .mcp.json: ${e.message}`); }
   scheduler.reset();
 }
 const servicesReady = applyServices();
-const PORT = Number(process.env.PORT ?? 4777);
 const CACHE_MS = 90_000; // open pages repaint every 2 min, so each repaint sees a fresh scan; Rescan forces one
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });

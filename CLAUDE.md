@@ -24,7 +24,8 @@ npm test           # node --test, ~2 minutes; must stay green
 server.mjs                 sprint loading, watchers, Claude launching, settings; composes the services into `app`; router
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
-  routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system)
+  routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
+                           mcp: what scripts/mcp.mjs reads and the open question it adds)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE
@@ -34,7 +35,7 @@ lib/                       server-side modules, plain functions; one concern per
   project.mjs              workspace path, project key, branch prefixes (written only by the container)
   settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
-  setup.mjs                seeds a workspace from workspace-template/
+  setup.mjs                seeds a workspace from workspace-template/; syncMcp() keeps the sprint-hq entry of workspace/.mcp.json
   tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
   code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs
   ci/                      CI port (jobs per repo, builds, failures): index.mjs, jenkins.mjs
@@ -59,6 +60,8 @@ public/                    the page: no framework, no bundler; ES modules served
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
   ui/kit.js, ui/tokens.css shared components and design tokens
   ws/<id>/                 one folder per workspace: index.js (menu, pages, commands, init) + its pages
+scripts/mcp.mjs            HQ as an MCP server (stdio) for sessions started in the workspace; imports only node: built-ins
+                           and talks to HQ only over HTTP on 127.0.0.1, so it never holds a token
 workspace-template/        files a new workspace starts with ({{PROJECT}}, {{BASE}}, … are filled by setup.mjs)
 test/                      node:test files; fixtures/hq is a fake workspace; contracts/ = port conformance kits
 ```

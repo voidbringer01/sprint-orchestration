@@ -1,6 +1,6 @@
 # Plan: Sprint HQ as an MCP server for Claude sessions
 
-Status: steps 1 (read tools over stdio) and 2 (ask_question) done; step 3 to do (2026-12). Issue [#11](https://github.com/voidbringer01/sprint-orchestration/issues/11). Starts from the branch of #13 (context pack): the read tools use #13's readers. Each step ends with `npm test` green and works without the steps after it.
+Status: done (2026-12): step 1 (read tools over stdio), step 2 (`ask_question`), step 3 (registration in `.mcp.json`). Issue [#11](https://github.com/voidbringer01/sprint-orchestration/issues/11). Starts from the branch of #13 (context pack): the read tools use #13's readers. Each step ends with `npm test` green and works without the steps after it.
 
 When it is done, a Claude session started in the HQ folder has six `sprint-hq` tools. Five read: `ticket`, `plan`, `questions`, `pr_comments`, `build_log`. One writes: `ask_question` adds an open question to the ticket's plan, which then shows in HQ's inbox. The MCP process holds no token; it only calls HQ's own routes on 127.0.0.1.
 
@@ -24,6 +24,7 @@ When it is done, a Claude session started in the HQ folder has six `sprint-hq` t
 8. **Only sessions started in the HQ folder have the tools.** Worktree sessions don't load the workspace `.mcp.json`; `--mcp-config` in the launcher is not v1. Headless runs (`--strict-mcp-config`) never see it.
 9. **Tools take `key` (`DEMO-123` or `123`) and use the newest sprint** (`scope: 'ticket'` default). Not on that board → "ticket not on this sprint board".
 10. **Protocol version:** if the client's `protocolVersion` is in `['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05']`, echo it; else answer the first. Verify the current latest protocol version (claude-code-guide agent or the MCP spec) and add it to the front of the list if newer.
+   - Checked 2026-12: the newest revision, 2026-07-28, has no `initialize`; such a client first sends `server/discover` and falls back to `initialize` on any error that is not a modern one. The script answers it `-32601`, so the list stays as above: 2025-11-25 is the newest revision with `initialize`. Supporting 2026-07-28 natively is a later change.
 
 ## Using #13's readers (adapted by the orchestrator)
 

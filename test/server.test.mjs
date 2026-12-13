@@ -26,6 +26,7 @@ before(async () => {
   cpSync(join(SRC, 'sprint-57'), join(dir, 'sprint-57'), { recursive: true });
   cpSync(join(SRC, 'REPOS.md'), join(dir, 'REPOS.md'));
   mkdirSync(join(dir, 'projects'));
+  writeFileSync(join(dir, '.mcp.json'), JSON.stringify({ mcpServers: { tracker: { command: 'x' } } }));
   git('init', '-q', '-b', 'main');
   git('add', '.');
   git('commit', '-q', '-m', 'fixture');
@@ -564,4 +565,27 @@ test('MCP: ask_question adds an open question to the plan, the inbox lists it, t
     const { events } = await (await fetch(`${BASE}/api/events/recent?kinds=hq.mcp.question`)).json();
     assert.deepEqual(events.map(e => [e.key, e.text]), [['DEMO-4109', `Claude asked: ${text.slice(0, 80)}`]]);
   } finally { c.close(); }
+});
+
+test('MCP: HQ registers itself in the workspace .mcp.json next to other servers, and removes only its entry when turned off', async () => {
+  const servers = () => JSON.parse(read('.mcp.json')).mcpServers;
+  assert.deepEqual(servers().tracker, { command: 'x' });
+  const hq = servers()['sprint-hq'];
+  assert.equal(hq.command, process.execPath);
+  assert.match(hq.args[0], /scripts[\\/]mcp\.mjs$/);
+  assert.deepEqual(hq.env, { HQ_PORT: String(PORT) });
+
+  const c = mcp();
+  try {
+    assert.equal((await post('/api/settings', { features: { mcp: false } })).status, 200);
+    assert.deepEqual(servers(), { tracker: { command: 'x' } });
+    const off = await c.tool('plan', { key: '4109' });
+    assert.equal(off.isError, true);
+    assert.match(off.content[0].text, /turned off/);
+    assert.match((await c.tool('ask_question', { key: '4109', text: 'Still there?' })).content[0].text, /turned off/);
+  } finally {
+    c.close();
+    assert.equal((await post('/api/settings', { features: { mcp: true } })).status, 200);
+  }
+  assert.deepEqual(servers(), { tracker: { command: 'x' }, 'sprint-hq': hq });
 });
