@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hookState, noteHook, parseSession, sessionKeys, sessionState } from '../lib/sessions.mjs';
+import { hookState, liveState, noteHook, parseSession, sessionKeys, sessionState } from '../lib/sessions.mjs';
 
 const HQ = 'C:\\code\\hq\\workspace';
 const line = o => JSON.stringify(o);
@@ -120,6 +120,7 @@ test('noteHook: hook events → live state; other events and bad ids say nothing
   assert.equal(note({ hook_event_name: 'Notification', message: 'Claude needs your permission to use Edit' }), 'approval');
   assert.equal(note({ hook_event_name: 'Notification', notification_type: 'idle_prompt', message: 'Claude is waiting for your input' }), 'waiting');
   assert.equal(note({ hook_event_name: 'Notification', message: 'Claude is waiting for your input' }), 'waiting');
+  assert.equal(note({ hook_event_name: 'Notification', notification_type: 'elicitation_dialog', message: 'MCP server needs input' }), 'approval');
   assert.equal(note({ hook_event_name: 'Notification', notification_type: 'auth_success', message: 'x' }), null);
   assert.equal(note({ hook_event_name: 'Stop' }), 'waiting');
   assert.equal(note({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }), 'idle');
@@ -132,12 +133,40 @@ test('noteHook: hook events → live state; other events and bad ids say nothing
   assert.equal(hookState('h-2').message.length, 300);
 });
 
-test('sessionState: a hook newer than the transcript decides; with hooks a quiet tool call is working', () => {
-  const at = Date.parse('2026-12-01T10:00:00.000Z'), iso = ms => new Date(ms).toISOString();
+test('sessionState: a hook newer than the transcript decides; a turn a hook started stays working through a quiet tool call', () => {
+  const at = Date.parse('2026-12-01T10:00:00.000Z'), iso = ms => new Date(ms).toISOString(), min = 60_000;
   const tool = { id: 'x', turn: 'tool', lastAt: iso(at) };
-  assert.equal(sessionState(tool, at + 5 * 60_000, { state: 'approval', at: at + 1000 }), 'approval');
-  assert.equal(sessionState(tool, at + 5 * 60_000, { state: 'waiting', at: at - 1000 }), 'working', 'transcript newer, hooks on: a long build');
-  assert.equal(sessionState(tool, at + 5 * 60_000), 'approval', 'no hooks: silence still means approval');
-  assert.equal(sessionState({ ...tool, turn: 'ended' }, at + 1000, { state: 'working', at: at - 1000 }), 'waiting');
-  assert.equal(sessionState(tool, at + 13 * 3600_000, { state: 'working', at: at + 1000 }), 'idle', 'a hook older than 12 h is ignored');
+  const working = { state: 'working', at: at - 1000 };
+  assert.equal(sessionState(tool, at + 30_000, { state: 'approval', at: at + 1000 }), 'approval');
+  assert.equal(liveState(tool, at + 30_000, { state: 'approval', at: at + 1000 }), 'approval');
+  assert.equal(sessionState(tool, at + 20 * min, working), 'working', 'a long build');
+  assert.equal(sessionState(tool, at + 5 * min), 'approval', 'no hooks: silence still means approval');
+  assert.equal(sessionState({ ...tool, turn: 'ended' }, at + 1000, working), 'waiting');
+  assert.equal(sessionState({ ...tool, turn: 'ended' }, at + 1000, { state: 'working', at: at + 500 }), 'working', 'a prompt just submitted');
+  assert.equal(sessionState(tool, at + 13 * 3600_000, { state: 'waiting', at: at + 1000 }), 'idle', 'a hook older than 12 h is ignored');
+});
+
+test('sessionState: an answered permission prompt is not shown as certain; nothing hears it being answered', () => {
+  const at = Date.parse('2026-12-01T10:00:00.000Z'), iso = ms => new Date(ms).toISOString(), min = 60_000;
+  const tool = { id: 'x', turn: 'tool', lastAt: iso(at) };
+  const prompt = { state: 'approval', at: at + 5000 };
+  assert.equal(sessionState(tool, at + 10 * min, prompt), 'approval');
+  assert.equal(liveState(tool, at + 10 * min, prompt), null, 'after 2 min it is the transcript\'s guess again ("approval?")');
+});
+
+test('sessionState: silence means approval again when no hook said the turn is running', () => {
+  const at = Date.parse('2026-12-01T10:00:00.000Z'), iso = ms => new Date(ms).toISOString(), min = 60_000;
+  const parallel = { id: 'x', turn: 'tool', lastAt: iso(at + 10_000) };
+  assert.equal(sessionState(parallel, at + 10 * min, { state: 'approval', at }), 'approval', 'a parallel tool result came in after the prompt');
+  const resumedByHand = { id: 'x', turn: 'tool', lastAt: iso(at + 5 * min) };
+  assert.equal(sessionState(resumedByHand, at + 15 * min, { state: 'idle', at }), 'approval', 'resumed without hooks after SessionEnd');
+});
+
+test('sessionState: a session that died without SessionEnd stops being working', () => {
+  const at = Date.parse('2026-12-01T10:00:00.000Z'), iso = ms => new Date(ms).toISOString(), min = 60_000;
+  const running = { id: 'x', turn: 'running', lastAt: iso(at) };
+  assert.equal(sessionState(running, at + 4 * min, { state: 'working', at: at + 1000 }), 'working', 'still thinking');
+  assert.equal(sessionState(running, at + 6 * 60 * min, { state: 'working', at: at + 1000 }), 'idle');
+  const tool = { id: 'x', turn: 'tool', lastAt: iso(at + 5000) };
+  assert.equal(sessionState(tool, at + 6 * 60 * min, { state: 'working', at }), 'approval');
 });

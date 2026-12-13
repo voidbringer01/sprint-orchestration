@@ -24,14 +24,14 @@ When it is done, a session's state on the board, on Today and on the Sessions pa
    |---|---|
    | `SessionStart` (`startup\|resume`) | `waiting` |
    | `UserPromptSubmit` | `working` |
-   | `Notification` with `notification_type: permission_prompt`, or a message matching `/permission/i` | `approval` |
+   | `Notification` with `notification_type: permission_prompt` or `elicitation_dialog`, or a message matching `/permission/i` | `approval` |
    | `Notification` with `idle_prompt`, or a message matching `/waiting for your input/i` | `waiting` |
    | `Stop` | `waiting` |
    | `SessionEnd` | `idle` |
    | anything else | ignored |
 
    No `PreToolUse` (fires on every tool call, large/secret inputs, says nothing about approval). No `PermissionRequest` (transcript's `pendingTool` already has the tool).
-5. **Combining** (`sessionState` in `lib/sessions.mjs`): hook wins when `hook.at >= Date.parse(s.lastAt)` and it is < 12 h old (`WAITING_MS`); otherwise the transcript decides as today. After approve/deny the tool result makes the transcript newer. When a session has sent hooks, silence during a tool call means `working`, not `approval`. Hook state in memory only, `Map<sessionId, { state, at, event, message }>`, entries > 12 h dropped on insert.
+5. **Combining** (`liveState` / `sessionState` in `lib/sessions.mjs`): a `working` hook (UserPromptSubmit) keeps the session `working` while that turn is open in the transcript, through quiet tool calls, until the transcript has been quiet for 30 min (`LIVE_MS`: a long build; after that the session may have died without SessionEnd, and Resume must not stay blocked). Any other hook wins only when `hook.at >= Date.parse(s.lastAt)`: `approval` for 2 min (`QUIET_MS`), because no hook fires when the prompt is answered (Claude Code has none between PermissionRequest and PostToolUse), the rest for 12 h (`WAITING_MS`). Otherwise the transcript decides as before, including 'approval?' for a tool call quiet for 2+ min. `live` on session views means a hook decided the state. Hook state in memory only, `Map<sessionId, { state, at, event, message }>`, entries > 12 h dropped on insert.
 6. **Pushing:** the hook route calls `changed('sessions', 0)`. Today `changed()` returns early when a timer for that kind is set (transcript watcher sets 5 s timers). Fix in `server.mjs`: `ms === 0` clears the pending timer and fires now. That push also runs `observer.run()`, so approval/waiting events and desktop notifications arrive within a second.
 7. **For #9:** `hookState(id)` in `lib/sessions.mjs`; `sessionState(s)` is the combined state; session views add `live: true` when hooks are active for that session.
 8. **Request checks:** `POST /api/hooks` on the normal POST path; script sends `x-hq: 1`, `content-type: application/json`, no Origin, so `sameOrigin` passes. Secret in the body, compared with `timingSafeEqual`; wrong/missing → 403. `session_id` must match `/^[\w-]{1,64}$/`; event name a string; message cut to 300 chars. No `audit` (not user writes). Claude off → `{ configured: false }`.
@@ -61,7 +61,7 @@ Payload fields are checked against the Claude Code docs (see "Checked against th
 ### Step 1: receive, combine, push (M)
 
 - `lib/sessions.mjs`: `const hooks = new Map()`; `export function noteHook(p, at = Date.now())` (decision 4 table; returns state or `null`; drops > 12 h); `export const hookState = id => hooks.get(id)`; `sessionState(s, now = Date.now(), hook = hooks.get(s.id))` with decision 5 rules.
-- `lib/services/hooks.mjs`: `createHooks({ hq, app, port, httpError })` → `{ check(secret), command(), settings(), status(), install(), writeConfig() }`. `writeConfig()` writes `.config/hook.json` with a fresh secret (startup when `.config/` exists, and from `install()`). `status()` → `{ installed, file, settings, command, lastAt, live }`.
+- `lib/services/hooks.mjs`: `createHooks({ hq, app, port, httpError })` → `{ check(secret), command(), settings(), status(), install(), writeConfig() }`. `writeConfig()` writes `.config/hook.json` with a fresh secret (once the server has its port, when the workspace exists, and from `install()`). `status()` → `{ installed, file, settings, command, lastAt, live }`.
 - `scripts/hq-hook.mjs` as above.
 - `lib/routes/sessions.mjs`: `POST /api/hooks` (scope `none`, no audit): check secret → `noteHook(b)` → `changed('sessions', 0)` → `{ ok: true, state }`.
 - `server.mjs`: compose `hooks`; add `hooks` and `changed` to `app`; `changed()`: `if (timers.has(kind)) { if (ms) return; clearTimeout(timers.get(kind)); }`; `hooks.writeConfig()` at startup.
@@ -101,7 +101,7 @@ From the hooks, settings and CLI reference pages:
 - Which shell runs hook commands on Windows; `node "…" "…"` works there.
 - `notification_type` exists; `permission_prompt` fires when the prompt shows; `idle_prompt` after ~60 s.
 - Hooks from `--settings` run with the user's own hooks, also after `--resume`.
-- SessionEnd fires when the terminal tab is closed (if not, a closed session can look `working` up to 12 h).
+- SessionEnd fires when the terminal tab is closed (if not, a closed session can look `working` for up to 30 min).
 
 ## Risks
 

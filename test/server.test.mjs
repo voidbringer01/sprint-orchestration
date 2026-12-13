@@ -12,7 +12,7 @@ const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen c
 const APP = fileURLToPath(new URL('../server.mjs', import.meta.url));
 const PORT = 4900 + Math.floor(Math.random() * 100);
 const BASE = `http://127.0.0.1:${PORT}`;
-let dir, server;
+let dir, server, serverEnv;
 
 const gitEnv = { GIT_AUTHOR_NAME: 'hq-test', GIT_AUTHOR_EMAIL: 'hq-test@localhost', GIT_COMMITTER_NAME: 'hq-test', GIT_COMMITTER_EMAIL: 'hq-test@localhost' };
 const git = (...args) => execFileSync('git', ['-C', dir, ...args], { env: { ...process.env, ...gitEnv } }).toString();
@@ -28,7 +28,7 @@ before(async () => {
   git('init', '-q', '-b', 'main');
   git('add', '.');
   git('commit', '-q', '-m', 'fixture');
-  server = spawn(process.execPath, [APP], { env: { ...process.env, ...gitEnv, HQ_DIR: dir, PORT: String(PORT), CLAUDE_PROJECTS: join(dir, 'projects'),
+  server = spawn(process.execPath, [APP], { env: serverEnv = { ...process.env, ...gitEnv, HQ_DIR: dir, PORT: String(PORT), CLAUDE_PROJECTS: join(dir, 'projects'),
     HQ_CLAUDE: 'hq-test-no-such-claude-cli', // never launch a real terminal from tests
     HQ_LEGACY_ENV: 'off', // nor call the real Bitbucket or Jenkins with tokens from the Windows environment
     HQ_FETCH_MINUTES: '0', // nor fetch the real repos
@@ -247,6 +247,14 @@ test('hooks: a session event needs the secret from .config/hook.json, changes th
     message: { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 'u9', name: 'Bash', input: { command: 'mvn verify' } }] } }));
   assert.deepEqual([(await s1()).state, (await s1()).pendingTool], ['working', 'Bash'], 'the newer transcript decides');
   assert.equal((await hook({ secret, hook_event_name: 'Stop' })).status, 200);
+});
+
+test('hooks: a second start on the same port fails without replacing the running server\'s secret', async () => {
+  const { secret } = JSON.parse(read('.config/hook.json'));
+  const second = spawn(process.execPath, [APP], { env: serverEnv, stdio: 'ignore' });
+  assert.notEqual(await new Promise(done => second.on('exit', done)), 0);
+  assert.equal(JSON.parse(read('.config/hook.json')).secret, secret);
+  assert.equal((await post('/api/hooks', { secret, session_id: 's9', hook_event_name: 'Stop' })).status, 200);
 });
 
 test('hooks: the settings card shows the snippet without the secret; Turn on writes it to .config and logs it', async () => {
