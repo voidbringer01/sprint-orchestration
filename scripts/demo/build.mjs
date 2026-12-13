@@ -31,6 +31,7 @@ function repo(p, name, base) {
   commit(p, 'README.md', `# ${name}\n`, 'Initial import', day(-71));
   commit(p, 'pom.xml', `<project><artifactId>${name}</artifactId></project>\n`, 'Build setup', day(-23, '10:00'));
   git(p, ['config', 'remote.origin.url', `https://bitbucket.org/acme/${name}.git`]);
+  git(p, ['config', 'user.email', 'dev@example.com']);
   git(p, ['update-ref', `refs/remotes/origin/${base}`, 'HEAD']);
 }
 const push = (p, branch) => git(p, ['update-ref', `refs/remotes/origin/${branch}`, branch]);
@@ -150,6 +151,7 @@ Adds the button that downloads the export of customer-service.
 
 const slug = p => p.replace(/[^A-Za-z0-9]/g, '-');
 const say = text => ({ content: [{ type: 'text', text }], stop: 'end_turn' });
+const note = text => ({ content: [{ type: 'text', text }] });
 const tool = (id, name, input, text) => ({ content: [...(text ? [{ type: 'text', text }] : []), { type: 'tool_use', id, name, input }], stop: 'tool_use' });
 
 function transcript(dir, id, { cwd, branch, title, lines }) {
@@ -175,13 +177,19 @@ export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
     [95, 'user', 'DEMO-4122: Implement the plan in sprint-57/DEMO-4122.md. Work in the ticket worktrees; ask me before anything leaves this machine.'],
     [94, 'a', tool('t1', 'Read', { file_path: join(ws, 'sprint-57', 'DEMO-4122.md') })],
     [94, 'result', { id: 't1', text: '# DEMO-4122 …' }],
+    ...[87, 80, 73, 66].map(m => [m, 'a', note('Adding CustomerFactory to the simulators.')]),
     [60, 'a', tool('t2', 'Bash', { command: 'mvn -q verify' }, 'CustomerFactory is in; running the core module tests.')],
     [57, 'result', { id: 't2', text: '[INFO] BUILD SUCCESS' }],
+    [50, 'user', 'Use it in the scenario runner too.'],
+    ...[44, 37, 30, 23, 16, 9].map(m => [m, 'a', note('Looking at how ScenarioRunner picks its customers.')]),
     [0, 'a', tool('t3', 'Edit', { file_path: join(sc, 'core', 'src', 'ScenarioRunner.java'), old_string: 'customerId(1)', new_string: 'customers.create()' },
       'Replacing the hard-coded ids in ScenarioRunner with CustomerFactory.')],
   ] });
   transcript(claude, 'demo-4033', { cwd: web, branch: 'feature/DEMO-4033', title: 'DEMO-4033 Export button', lines: [
     [180, 'user', 'DEMO-4033: Implement the plan in sprint-57/DEMO-4033.md.'],
+    ...[172, 165, 158, 151].map(m => [m, 'a', note('Wiring the export endpoint to the button.')]),
+    [145, 'user', 'Keep the button disabled while the export runs.'],
+    ...[138, 130, 125].map(m => [m, 'a', note('The button shows a spinner while it runs.')]),
     [120, 'a', tool('u1', 'Write', { file_path: join(web, 'src', 'customer', 'ExportButton.tsx'), content: '…' })],
     [119, 'result', { id: 'u1', text: 'ok' }],
     [24, 'a', say('The endpoint in customer-service and the button are done. Before I touch config-repo I need two answers (also written to the plan as Q1 and Q2):\n\n'

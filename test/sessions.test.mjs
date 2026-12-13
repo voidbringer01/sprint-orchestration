@@ -88,3 +88,13 @@ test('token usage: per local day, one count per message id (its content blocks r
   assert.deepEqual(sumUsage([s.usage, s.usage], '2026-12-02'), { '2026-12-02': { input: 2, output: 20, cacheWrite: 20, cacheRead: 200 } });
   assert.deepEqual(usageTotal(s.usage), { input: 2, output: 15, cacheWrite: 20, cacheRead: 200, total: 237 });
 });
+
+test('parseSession: the minutes with a line, and those where you typed a prompt, whatever the order of the lines', () => {
+  const t = (type, hhmmss, content) => line({ type, timestamp: `2026-12-11T${hhmmss}.000Z`, message: { content } });
+  const s = parseSession([t('user', '09:00:05', 'DEMO-1: start'), t('assistant', '09:03:30', [{ type: 'text', text: 'ok' }]),
+    t('assistant', '09:02:10', [{ type: 'text', text: 'a late line' }]), t('user', '09:03:59', [{ type: 'tool_result', content: 'ok' }]),
+    t('user', '09:04:00', '<system-reminder>not typed</system-reminder>')].join('\n'), 'm');
+  const at = hhmm => Date.parse(`2026-12-11T${hhmm}:00Z`) / 60_000;
+  assert.deepEqual([...s.minutes].sort(), [at('09:00'), at('09:02'), at('09:03'), at('09:04')]);
+  assert.deepEqual([...s.prompts], [at('09:00')]);
+});

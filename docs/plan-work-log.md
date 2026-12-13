@@ -1,6 +1,6 @@
 # Plan: work log suggestions from sessions and commits
 
-Status: step 1 is in the code (2026-12) but not tried on a real Jira yet. Issue [#8](https://github.com/voidbringer01/sprint-orchestration/issues/8). Starts from `main`
+Status: both steps are in the code (2026-12), tried on the demo workspace but not on a real Jira or a real day yet. Issue [#8](https://github.com/voidbringer01/sprint-orchestration/issues/8). Starts from `main`
 after #34. Each step is its own pull request and ends with `npm test` green.
 
 When it is done, **Log work** on Today opens a dialog with one row per ticket you worked on that day: the time, taken from
@@ -104,25 +104,25 @@ Jira (from its published API description, not tried on a real Jira):
   the day before are left out, the exact body of the POST, and the 404 without time tracking.
 - `docs/adding-an-adapter.md` (optional methods) and the port table in `docs/architecture.md`.
 
-### Step 2: the suggestion and the dialog (M, after 1)
+### Step 2: the suggestion and the dialog (M, after 1) ✅
 
 - `lib/sessions.mjs`: `feed` collects two sets per session, `minutes` (every line with a timestamp) and `prompts` (where it
   sets `lastPrompt` today), as whole minutes since 1970. They grow with the transcript like the rest of the parse.
 - `lib/worklog.mjs`, pure, and in the `PURE` list of `boundaries.test.mjs`:
   - `workedMinutes({ minutes, prompts })`: decision 1.
   - `suggestWorklog({ from, to, sessions: [{ keys, minutes, prompts }], commits: [{ key, at, subject }], logged })` →
-    `{ rows: [{ key, from, to, seconds, summary, logged }], small: [{ key, seconds }] }`, sorted by start. `logged` is
+    `{ rows: [{ key, from, to, seconds, summary, logged }], small: [{ key, seconds, logged }] }`, sorted by start. `logged` is
     seconds per key.
 - `lib/git.mjs`: `myCommits(path, state, from, to)` → `[{ date, subject }]`, decisions 9 and 10. `[]` when git has no
   `user.email`.
-- `lib/services/worklog.mjs`: `createWorklog({ hq, claudeOn, ticketRepos, tracker, trackerName, trackerConfigured, httpError })`:
+- `lib/services/worklog.mjs`: `createWorklog({ hq, sessionsSince, ticketRepos, tracker, trackerName, trackerConfigured, httpError })`:
   - `draft(sprint, day)`: the day in local time, sessions through `listSessions` and `sessionKeys`, commits of the board's
-    tickets, then `worklogs` for the rows only. It waits for `warmSessions` first; during HQ's first seconds
+    tickets, then `worklogs` for the rows only. `sessionsSince` waits for `warmSessions` first; during HQ's first seconds
     `listSessions` leaves out what is not read yet, and the day would look too short.
   - `log(t, { started, seconds, comment })`: decision 8, then `addWorklog`. 400 unless `started` is a date that is not in
     the future, `seconds` is a whole number from 60 to 86,400 and the comment has at most 2,000 characters.
 - `lib/routes/tracker.mjs`:
-  - `GET /api/tracker/worklog?day=YYYY-MM-DD`, scope `sprint` → `{ configured, supported, name, day, rows, small, offBoard }`.
+  - `GET /api/tracker/worklog?day=YYYY-MM-DD`, scope `sprint` → `{ n, configured, supported, name, day, rows, small, offBoard }`.
     `configured: false` or `supported: false` come back before any git or transcript work.
   - `POST /api/tracker/worklog`, scope `ticket`, with `audit` ("Logged 2.5 h in Jira for 2026-12-11"). That puts it on the
     ticket's timeline and under "Last 24 hours" without more code.
@@ -137,8 +137,8 @@ Jira (from its published API description, not tried on a real Jira):
     logged time, more logged than worked.
   - `sessions.test.mjs`: lines out of order; `sessions-incremental.test.mjs`: the sets after a transcript grew.
   - `git.test.mjs`: another author, a rebased commit, a merged branch.
-  - `server.test.mjs` with a fake tracker: the draft, a row sent twice ends as one entry, a ticket that is not on the
-    board, tracker off.
+  - `services.test.mjs` with a fake tracker: the draft, a row sent twice ends as one entry, wrong input. `server.test.mjs`: a
+    ticket that is not on the board, tracker off.
 
 ## To check on a real day
 

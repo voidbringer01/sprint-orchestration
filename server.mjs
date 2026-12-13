@@ -9,7 +9,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { parsePlan, parseSprintReadme } from './lib/parse.mjs';
 import { flatPrompt } from './lib/edit.mjs';
-import { warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
+import { listSessions, warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
 import { isOn } from './public/shell/features.js';
@@ -35,6 +35,7 @@ import { createObserver } from './lib/services/observer.mjs';
 import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createWorklog } from './lib/services/worklog.mjs';
 import { repoDiff } from './lib/git.mjs';
 import { notesFor } from './lib/ws/notes/routes.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
@@ -315,6 +316,8 @@ const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFo
 const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
   limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
+const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
+  sessionsSince: async since => { if (!claudeOn()) return []; await warmSessions(since); return listSessions(since); } });
 
 const app = {
   CACHE_MS,
@@ -394,6 +397,7 @@ const app = {
   which,
   wikiViews,
   withRemotes,
+  worklog,
   worktreeFor,
 };
 const router = createRouter(ROUTE_GROUPS.flatMap(group => group(app)));
