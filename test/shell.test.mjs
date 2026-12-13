@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
+import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
@@ -252,4 +253,36 @@ test('sprint events: one summary for what happened while you were away', () => {
   assert.equal(s.title, '5 things happened while you were away');
   assert.equal(s.body, 'DEMO-1: a · DEMO-1: b · DEMO-1: c · +2 more on Today');
   assert.equal(s.tone, 'error');
+});
+
+test('agents: live sessions on open sprint tickets, needs-you oldest first, then working, then idle newest first', () => {
+  const tok = n => ({ input: 0, output: n, cacheWrite: 0, cacheRead: 0 });
+  const k = (key, onBoard = true, done = false) => ({ key, onBoard, done });
+  const s = (id, state, lastAt, keys, usage = {}) => ({ id, state, lastAt, keys, usage });
+  const tickets = [{ key: 'DEMO-1', title: 'one' }, { key: 'DEMO-2', title: 'two' }, { key: 'DEMO-3', title: 'done' }];
+  const { cards, others } = agentCards([
+    s('idle-today', 'idle', '2026-12-13T08:00', [k('DEMO-1')], { '2026-12-13': tok(5), '2026-12-12': tok(100) }),
+    s('idle-old', 'idle', '2026-12-13T09:00', [k('DEMO-1')], { '2026-12-12': tok(100) }),
+    s('working', 'working', '2026-12-13T07:00', [k('DEMO-2')]),
+    s('approval', 'approval', '2026-12-13T06:00', [k('DEMO-1')]),
+    s('wait-new', 'waiting', '2026-12-13T10:00', [k('DEMO-3', true, true), k('DEMO-2'), k('DEMO-1')]),
+    s('wait-old', 'waiting', '2026-12-13T05:00', [k('DEMO-1')]),
+    s('done-only', 'waiting', '2026-12-13T05:00', [k('DEMO-3', true, true)]),
+    s('off-board', 'approval', '2026-12-13T05:00', [k('DEMO-9', false)]),
+    s('no-key', 'working', '2026-12-13T05:00', []),
+  ], tickets, '2026-12-13');
+  assert.deepEqual(cards.map(c => c.s.id), ['wait-old', 'wait-new', 'approval', 'working', 'idle-today']);
+  assert.deepEqual([cards[1].key, cards[1].t.title, cards[1].other], ['DEMO-2', 'two', ['DEMO-1']]);
+  assert.equal(cards[4].today.total, 5);
+  assert.equal(others, 2);
+});
+
+test('agents: tokens and estimated cost today, from the per-day usage with usd', () => {
+  const { cards } = agentCards([{ id: 'a', state: 'idle', lastAt: '2026-12-13T08:00', keys: [{ key: 'DEMO-1', onBoard: true, done: false }], usage: {
+    '2026-12-13': { input: 1000, output: 181000, cacheWrite: 0, cacheRead: 0, usd: 1.2 },
+    '2026-12-12': { input: 0, output: 5000, cacheWrite: 0, cacheRead: 0, usd: 9 },
+  } }], [{ key: 'DEMO-1', title: 'one' }], '2026-12-13');
+  assert.equal(cards[0].today.usd, 1.2);
+  assert.match(todayChip(cards[0].today), /182k tokens · ≈ \$1\.20 today/);
+  assert.equal(todayChip({ total: 0, usd: 0 }), '');
 });

@@ -11,7 +11,7 @@ import { notify } from './notify.js';
 
 const WS = [today, sprint, notes];
 const BOTTOM = [
-  { id: 'claude', title: 'Claude', href: '#/sprint/sessions', icon: 'claude', needs: ['sprint', 'claude'] },
+  { id: 'claude', title: 'Claude', href: '#/sprint/agents', icon: 'claude', needs: ['sprint', 'claude'] },
   { id: 'sync', title: 'Sync', href: '#/sprint/sync', icon: 'sync', needs: ['sprint'] },
   { id: 'settings', title: 'Settings', href: '#/settings', icon: 'settings' },
 ];

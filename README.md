@@ -71,6 +71,9 @@ to the ticket. It opens in Windows Terminal, or you copy the prompt into a sessi
 you*, *approval?* (a tool call quiet for two minutes, usually a permission prompt) or *idle*. Each row shows the last
 reply, the branch, the last local build and the tokens used. **Resume** reopens the session in Windows Terminal.
 
+**Agents** is the short list: one card per live session on an open ticket of this sprint, the one waiting for you on
+top, with the ticket's pull request and CI state, the last local build, tokens today and the last reply.
+
 **Live session state** (Settings, under the Claude switch) adds Claude Code hooks: a session then tells HQ when it
 starts a turn, stops, or shows a permission prompt, and the state changes within a second — *needs approval* comes from
 the prompt itself, and a long build stays *working*. Sessions HQ starts get the hooks automatically; for sessions you
@@ -177,7 +180,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Jenkins**: per repo (Settings → Jenkins jobs per repo) a CI job (multibranch or one job), an artifact job (or "CI
   builds the artifact") and a deploy job, with parameters (`{branch}` = base branch). Branch build results, why a build
   failed, and starting the artifact or deploy job from the ticket's Repos tab.
-- **Standup**, **Sprint review**, **Questions** by person, **Repos**, **Sessions**, **Claude usage**, **Sync**.
+- **Standup**, **Sprint review**, **Questions** by person, **Repos**, **Agents**, **Sessions**, **Claude usage**, **Sync**.
 - **Notes**: lists, topics, learning and reviews, Quick add (Ctrl Shift A); ticket keys in an entry link to the ticket.
   **Vault**: DPAPI-encrypted logins and tokens with an audit log.
 - **Settings**: instance (project key, folders, branch naming), profiles with a switch per workspace and service, tokens

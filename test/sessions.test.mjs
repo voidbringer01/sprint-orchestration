@@ -120,7 +120,7 @@ test('token usage: ≈ $ per message by its model', async () => {
 test('noteHook: hook events → live state; other events and bad ids say nothing', () => {
   const at = Date.parse('2026-12-01T10:00:00.000Z');
   const note = (p, id = 'h-1') => noteHook({ session_id: id, ...p }, at);
-  assert.equal(note({ hook_event_name: 'SessionStart', source: 'startup' }), 'waiting');
+  assert.equal(note({ hook_event_name: 'SessionStart', source: 'resume' }), null, 'resuming is not Claude waiting for you');
   assert.equal(note({ hook_event_name: 'UserPromptSubmit' }), 'working');
   assert.equal(note({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }), 'approval');
   assert.deepEqual(hookState('h-1'), { state: 'approval', at, event: 'Notification', message: 'Claude needs your permission to use Bash' });

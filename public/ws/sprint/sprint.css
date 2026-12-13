@@ -114,6 +114,9 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 24px; }
 .md pre { background: var(--sunken); padding: 12px; border-radius: var(--r); overflow: auto; }
 .md li { margin: 3px 0; }
 
+.agent-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(480px, 1fr)); gap: 16px; }
+.agent { display: grid; gap: 8px; }
+.agent-h { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .sync-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
 .sync-h { display: flex; gap: 10px; align-items: center; }
 .sync-h h2 { font-size: 16px; margin: 0; }
@@ -162,7 +165,7 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
 
 @media (max-width: 1100px) { .t-plan { grid-template-columns: 1fr; } .t-aside { position: static; } }
 @media (max-width: 900px) {
-  .sync-grid, .diffwrap { grid-template-columns: 1fr; }
+  .agent-grid, .sync-grid, .diffwrap { grid-template-columns: 1fr; }
   .files { position: static; max-height: 240px; }
   .search { min-width: 0; flex: 1; }
   .dgrid.two, .dgrid.three { grid-template-columns: 1fr; }

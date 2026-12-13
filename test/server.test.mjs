@@ -280,7 +280,7 @@ test('hooks: a session event needs the secret from .config/hook.json, changes th
   while (!text.includes('"sessions"') && Date.now() < deadline) text += new TextDecoder().decode((await reader.read()).value);
   ac.abort();
   assert.match(text, /data: \{"kind":"sessions"\}/, 'pushed within a second, not after the 5 s transcript debounce');
-  assert.deepEqual([(await s1()).state, (await s1()).live], ['approval', true]);
+  assert.deepEqual([(await s1()).state, (await s1()).live, (await s1()).pendingTool], ['approval', true, 'Bash'], 'the tool the prompt names');
   const attention = await (await fetch(`${BASE}/api/attention?sprint=57`)).json();
   assert.deepEqual(attention.map(s => [s.id, s.state, s.live]), [['s1', 'approval', true]]);
   assert.deepEqual(await (await hook({ secret, hook_event_name: 'Stop' })).json(), { ok: true, state: 'waiting' });
@@ -302,14 +302,31 @@ test('hooks: a second start on the same port fails without replacing the running
   assert.equal((await post('/api/hooks', { secret, session_id: 's9', hook_event_name: 'Stop' })).status, 200);
 });
 
+test('a fresh workspace: no sessions without a sprint, and the setup wizard writes hook.json', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-fresh-')), fresh = join(root, 'workspace'), port = PORT + 100, base = `http://127.0.0.1:${port}`;
+  const second = spawn(process.execPath, [APP], { stdio: 'ignore', env: { ...serverEnv, HQ_DIR: fresh, PORT: String(port),
+    HQ_SETTINGS: join(fresh, '.config', 'settings.json'), HQ_SECRETS: join(fresh, '.config', 'secrets.bin'), HQ_NOTES_DATA: join(root, 'notes-data') } });
+  try {
+    let sessions = null;
+    for (let i = 0; i < 50 && !sessions; i++) sessions = await fetch(`${base}/api/sessions`).then(r => r.json(), () => new Promise(r => setTimeout(r, 100, null)));
+    assert.deepEqual(sessions, { sessions: [] });
+    const r = await fetch(`${base}/api/settings/setup`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' },
+      body: JSON.stringify({ instance: { projectKey: 'DEMO', reposRoot: root }, gitInit: false }) });
+    assert.equal(r.status, 200);
+    assert.equal(JSON.parse(readFileSync(join(fresh, '.config', 'hook.json'), 'utf8')).url, `${base}/api/hooks`);
+  } finally {
+    second.kill();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('hooks: the settings card shows the snippet without the secret; Turn on writes it to .config and logs it', async () => {
   const h = await (await fetch(`${BASE}/api/hooks`)).json();
   const { secret } = JSON.parse(read('.config/hook.json'));
   assert.equal(h.installed, false);
   assert.ok(!JSON.stringify(h).includes(secret), 'the secret never goes to the page');
   assert.match(h.command, /^node ".*\/scripts\/hq-hook\.mjs" ".*"$/);
-  assert.deepEqual(Object.keys(h.settings.hooks), ['SessionStart', 'UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd']);
-  assert.equal(h.settings.hooks.SessionStart[0].matcher, 'startup|resume');
+  assert.deepEqual(Object.keys(h.settings.hooks), ['UserPromptSubmit', 'Notification', 'Stop', 'SessionEnd']);
   assert.equal(h.settings.hooks.Stop[0].hooks[0].command, h.command);
 
   assert.deepEqual(await (await post('/api/hooks/install', {})).json(), { file: h.file });
@@ -378,6 +395,10 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.deepEqual(tokens, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 });
   assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
+  const agents = (await (await fetch(`${BASE}/api/sessions?sprint=57`)).json()).sessions.find(s => s.id === 's3');
+  assert.equal(agents.usage[day].output, 20);
+  assert.equal(agents.usage[day].usd, usd);
+  assert.ok((await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets.every(t => t.repos.every(r => Array.isArray(r.prs) && 'ci' in r)));
 
   const tl = await (await fetch(`${BASE}/api/timeline?key=4123&sprint=57`)).json();
   assert.ok(tl.events.some(e => e.kind === 'plan' && e.text === 'fixture'));

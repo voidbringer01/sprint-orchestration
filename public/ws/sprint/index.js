@@ -4,6 +4,7 @@ import { board } from './board.js';
 import { ticket } from './ticket.js';
 import { questionsPage, standupPage, reviewPage, sessionsPage, syncPage, reposPage, usagePage } from './pages.js';
 import { prsPage } from './prs.js';
+import { agentsPage } from './agents.js';
 import { init, fetchNow, rescanNow } from './live.js';
 import { sessionDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
 
@@ -39,14 +40,14 @@ export default {
         { label: 'Standup', href: '#/sprint/standup' },
         { label: 'Sprint review', href: '#/sprint/review' },
         { label: 'Repos', href: '#/sprint/repos' },
-        ...isOn(ctx.settings, 'claude') ? [{ label: 'Sessions', href: '#/sprint/sessions' }, { label: 'Claude usage', href: '#/sprint/usage' }] : [],
+        ...isOn(ctx.settings, 'claude') ? [{ label: 'Agents', href: '#/sprint/agents' }, { label: 'Sessions', href: '#/sprint/sessions' }, { label: 'Claude usage', href: '#/sprint/usage' }] : [],
         { label: 'Sync', href: '#/sprint/sync' },
       ] },
       { label: 'My tickets', items: palette.tickets.map(t => ({ label: `${kn(t.key)} ${t.title}`, href: `#/sprint/t/${kn(t.key)}`, count: short(t.status) })) },
     ];
   },
-  pages: { board, t: ticket, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, repos: reposPage, sessions: sessionsPage, sync: syncPage, usage: usagePage },
-  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', repos: 'Repos', sessions: 'Claude sessions', sync: 'Sync', usage: 'Claude usage' },
+  pages: { board, t: ticket, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, repos: reposPage, agents: agentsPage, sessions: sessionsPage, sync: syncPage, usage: usagePage },
+  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', repos: 'Repos', agents: 'Agents', sessions: 'Claude sessions', sync: 'Sync', usage: 'Claude usage' },
   commands(ctx) {
     const go = hash => () => ctx.go(hash);
     return [

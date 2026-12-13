@@ -216,6 +216,7 @@ async function setup(b) {
     features: { tracker: !!tr.url, jenkins: !!jk.url, bitbucket: !!bb.token },
   });
   const seeded = seedWorkspace(HQ, s.instance, { gitInit: b.gitInit !== false });
+  hooks.writeConfig();
   for (const [name, value] of [['TRACKER_TOKEN', tr.token], ['JENKINS_TOKEN', jk.token], ['BITBUCKET_TOKEN', bb.token]])
     if (value) await secrets.set(name, String(value).trim());
   await applyServices(s);

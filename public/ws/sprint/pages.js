@@ -1,6 +1,6 @@
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, tLink, searchBox, seg, pageHead, emptyCard,
-  needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, pkey,
+  needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, usageOf, pkey,
 } from './core.js';
 import { answerButton } from './ticket.js';
 import { pollTable } from '../../ui/kit.js';
@@ -247,11 +247,6 @@ export const reposPage = page('repos', async el => {
   paint();
 });
 
-const usageOf = (usage, day = '') => Object.entries(usage ?? {}).filter(([d]) => !day || d === day).reduce((a, [, u]) => {
-  for (const k of ['input', 'output', 'cacheWrite', 'cacheRead']) a[k] += u[k];
-  a.total += u.input + u.output + u.cacheWrite + u.cacheRead;
-  return a;
-}, { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0 });
 const tokCells = x => `<td class="num">${fmtTok(x.output)}</td><td class="num">${fmtTok(x.input + x.cacheWrite)}</td><td class="num">${fmtTok(x.cacheRead)}</td><td class="num"><b>${fmtTok(x.total)}</b></td>`;
 const TOK_HEAD = '<th class="num">Output</th><th class="num">Input + cache write</th><th class="num">Cache read</th><th class="num">Total</th>';
 let usageDay = '';

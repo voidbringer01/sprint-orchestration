@@ -82,6 +82,12 @@ export const buildChip = b => `<span title="${esc(b.command ?? '')}">${b.ok
   ? chip(`local build passed ${ago(b.at)}`, 'ok', 'check') : chip(`local build failed ${ago(b.at)}`, 'danger', 'warn')}</span>`;
 export const fmtTok = n => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n ?? 0));
 export const tokChip = t => (t?.total ? `<span title="${esc(`output ${fmtTok(t.output)} · input ${fmtTok(t.input + t.cacheWrite)} · cache read ${fmtTok(t.cacheRead)}`)}">${chip(`${fmtTok(t.total)} tokens`)}</span>` : '');
+export const usageOf = (usage, day = '') => Object.entries(usage ?? {}).filter(([d]) => !day || d === day).reduce((a, [, u]) => {
+  for (const k of ['input', 'output', 'cacheWrite', 'cacheRead']) a[k] += u[k];
+  a.total += u.input + u.output + u.cacheWrite + u.cacheRead;
+  a.usd += u.usd ?? 0;
+  return a;
+}, { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0, usd: 0 });
 /** A ticket's Claude usage this sprint, amber near its budget and red over it. */
 export const usageChip = u => {
   if (!u?.total && !u?.usd) return '';
