@@ -265,11 +265,13 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   mkdirSync(join(dir, 'projects', 'C--x'), { recursive: true });
   writeFileSync(join(dir, 'projects', 'C--x', 's3.jsonl'), [
     { type: 'user', message: { content: 'DEMO-4123: go' } },
-    { type: 'assistant', message: { id: 'm1', stop_reason: 'end_turn', content: [{ type: 'text', text: 'done' }],
+    { type: 'assistant', message: { id: 'm1', model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: 'done' }],
       usage: { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 30, cache_read_input_tokens: 40 } } },
   ].map(o => JSON.stringify({ timestamp: at, cwd: dir, ...o })).join('\n'));
   const u = await (await fetch(`${BASE}/api/usage?sprint=57`)).json();
-  assert.deepEqual(u.tickets.find(t => t.key === 'DEMO-4123').usage, { [day]: { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 } });
+  const { usd, ...tokens } = u.tickets.find(t => t.key === 'DEMO-4123').usage[day];
+  assert.deepEqual(tokens, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 });
+  assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
 
   const tl = await (await fetch(`${BASE}/api/timeline?key=4123&sprint=57`)).json();
@@ -625,4 +627,19 @@ test('MCP: a sprint planned ahead does not hide the running one; sprint picks th
     c.close();
     rmSync(next, { recursive: true, force: true });
   }
+});
+
+test('budget per ticket: the ticket, its board row and the session dialog say how close it is', async () => {
+  const usageOf = async () => (await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json()).usage;
+  const levels = async () => [(await usageOf()).level,
+    (await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets.find(t => t.key === 'DEMO-4123').usage.level,
+    (await (await fetch(`${BASE}/api/session?key=4123&sprint=57`)).json()).usage.level];
+  const { usd, total } = await usageOf();
+  assert.ok(usd > 0 && total > 0);
+  assert.equal((await post('/api/settings', { workspaces: { claude: { ticketUsd: usd / 2 } } })).status, 200);
+  assert.deepEqual(await levels(), ['over', 'over', 'over']);
+  assert.equal((await post('/api/settings', { workspaces: { claude: { ticketUsd: usd / 0.9 } } })).status, 200);
+  assert.deepEqual(await levels(), ['near', 'near', 'near']);
+  assert.equal((await post('/api/settings', { workspaces: { claude: { ticketUsd: null } } })).status, 200);
+  assert.deepEqual(await levels(), [null, null, null]);
 });

@@ -40,6 +40,7 @@ export const FEATURES = [
     fields: [
       { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'A run (Triage on a failed build, Suggest fix on a PR comment) stops there. Amounts are API list prices, also with a subscription.' },
       { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: '0 turns background runs off.' },
+      { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'The ticket turns amber at 80 % and red above it; sessions still start. Estimated from tokens at API list prices, background runs included.' },
     ] },
   { id: 'mcp', group: 'service', needs: 'claude', label: 'HQ tools for Claude (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json: sessions started in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, and add an open question to the plan.' },
 

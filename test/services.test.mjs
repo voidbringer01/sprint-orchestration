@@ -6,6 +6,7 @@ import { createTrackerViews } from '../lib/services/tracker.mjs';
 import { sessionPresets } from '../lib/prompts.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
 import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
+import { ticketUsage } from '../lib/services/sessions.mjs';
 import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createLinks } from '../lib/services/links.mjs';
@@ -100,6 +101,25 @@ test('context file: every section from the readers; a part that fails or is not 
   assert.match(file(), /## Ticket\n\nNot set up\./);
   assert.match(file(), /## Plan\n\nNo plan yet\./);
   assert.deepEqual(readdirSync(join(dir, 'context')), ['DEMO-1.md'], 'no .tmp left');
+
+  const down = { ...host, branchStatus: async () => ({ error: 'Acme Git 503' }) };
+  const ciDown = { ...ci, lastBuild: async () => ({ error: 'Acme CI unreachable' }) };
+  const downRemote = createRemote({ codeHost: () => down, ci: () => ciDown, httpError });
+  assert.deepEqual(await downRemote.openPrComments(repos), [], 'the prompt leaves an unreadable PR out');
+  const outage = createContext({ hq: dir, tracker: () => tracker, trackerConfigured: () => false, codeHost: () => down,
+    prCommentsOf: downRemote.prCommentsOf, ciDetail: downRemote.ciDetail, ci: () => ciDown });
+  await outage.write(ticket, repos, pages);
+  assert.match(file(), /## Open pull request comments\n\n### api\n\nCould not be read: Acme Git 503/);
+  assert.match(file(), /## Failing builds\n\n### api\n\nCould not be read: Acme CI unreachable/);
+  const noComments = createRemote({ codeHost: () => ({ ...host, prComments: async () => { throw new Error('Acme Git 500'); } }), ci: () => ci, httpError });
+  assert.deepEqual(await noComments.prCommentsOf(repos), [{ repo: 'api', error: 'Acme Git 500' }]);
+
+  rmSync(join(dir, 'context', 'DEMO-1.md'));
+  mkdirSync(join(dir, 'context', 'DEMO-1.md'));
+  const blocked = await context.write(ticket, repos, pages);
+  assert.equal(blocked.file, 'context/DEMO-1.md');
+  assert.ok(blocked.error, 'a file that cannot be written is an answer, not a 500');
+  assert.deepEqual(readdirSync(join(dir, 'context')), ['DEMO-1.md'], 'no .tmp left after a failed write');
 });
 
 test('tracker views: not set up comes before input errors; only offered transitions', async () => {
@@ -342,6 +362,13 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   assert.match(withPages.refresh, /compare it and the linked wiki pages with the plan/);
   for (const [id, prompt] of Object.entries(withPages)) assert.equal(prompt.includes('Also read context/DEMO-1.md in the same folder'), id !== 'release', id);
   for (const [id, prompt] of Object.entries(withPages)) assert.ok(prompt.length < 8000, `${id}: ${prompt.length} characters`);
+
+  const full = Object.fromEntries(sessionPresets(t, [], null, Array(6).fill('f'.repeat(1500)), Array(4).fill('c'.repeat(2500)), pages, ctx).map(p => [p.id, p.prompt]));
+  for (const id of ['fixbuild', 'prcomments']) {
+    assert.ok(full[id].length <= 8000, `${id}: ${full[id].length} characters`);
+    assert.match(full[id], /\(cut here: all of it is in context\/DEMO-1\.md\) /, id);
+    assert.match(full[id], /ask me first\.$|ask me before pushing\.$/, `${id} keeps its last instruction`);
+  }
 });
 
 test('observer: the first look records nothing, later looks record what changed, a restart compares with the saved look', async t => {
@@ -438,6 +465,28 @@ test('timeline: logged events join the rows, a logged local build replaces the s
   assert.equal(timelineRow({ kind: 'claude.run.done', text: 'x' }).kind, 'session');
   assert.equal(timelineRow({ kind: 'ci.passed', text: 'x' }), null);
   assert.equal(timelineRow({ kind: 'ticket.status', at: 'x', text: 'Jira status: A → B' }).kind, 'status');
+});
+
+test('ticket usage: sessions plus finished runs; budget levels', async () => {
+  const sessions = [{ tokens: { input: 1, output: 2, cacheWrite: 3, cacheRead: 4, total: 10, usd: 3 } }, { tokens: { input: 1, output: 0, cacheWrite: 0, cacheRead: 0, total: 1, usd: 1 } }];
+  const runs = [{ costUsd: 4 }, { startedAt: '2026-12-02T10:00:00.000Z' }];
+  assert.deepEqual(ticketUsage(sessions, runs), { input: 2, output: 2, cacheWrite: 3, cacheRead: 4, total: 11, usd: 8, runsUsd: 4, budgetUsd: 0, level: null },
+    'a run still going has no cost yet');
+  assert.equal(ticketUsage(sessions, runs, 10).level, 'near', 'exactly 80 %');
+  assert.equal(ticketUsage(sessions, runs, 10.2).level, null);
+  assert.equal(ticketUsage(sessions, runs, 8).level, 'near');
+  assert.equal(ticketUsage(sessions, runs, 7.9).level, 'over');
+  assert.equal(ticketUsage([]).usd, 0);
+
+  const session = { id: 's1', state: 'idle', lastAt: '2026-12-02T09:00:00.000Z', tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 5, usd: 1 } };
+  const sprint = { start: '2026-12-01', tickets: [{ key: 'DEMO-1', title: 'x' }] };
+  const runsOf = key => (key === 'DEMO-1' ? [{ costUsd: 2, startedAt: '2026-12-01T00:30:00' }, { costUsd: 40, startedAt: '2026-11-30T23:00:00' },
+    { costUsd: 50, startedAt: '2026-11-20T08:00:00.000Z' }] : []);
+  const views = createTicketViews({ hq: tmpdir(), root: () => tmpdir(), sprints: () => [], codeHost: () => host, ci: () => ci, ticketRepos: async () => [], withRemotes: async () => [],
+    ciState: () => null, scanAt: () => null, sessionsByKey: () => new Map([['1', [session]]]), runsOf, ticketBudget: () => 3.5 });
+  const board = await views.boardView(1, sprint);
+  assert.deepEqual([board.tickets[0].usage.usd, board.tickets[0].usage.runsUsd, board.tickets[0].usage.level], [3, 2, 'near'], 'runs from before the sprint\'s first day are left out, as session days are');
+  assert.equal((await views.ticketView(1, sprint, sprint.tickets[0])).usage.usd, 3);
 });
 
 test('links: branches, PRs, builds, deploy jobs, sessions and notes of one ticket; no outside calls when asked', async () => {

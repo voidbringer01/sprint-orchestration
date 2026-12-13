@@ -9,6 +9,7 @@ import { trackerContract } from './contracts/tracker.contract.mjs';
 let server, url, calls = [];
 const issue = (key, status, cat, subtask = false) => ({ key, fields: { summary: `S ${key}`, status: { name: status, statusCategory: { key: cat } }, issuetype: { name: subtask ? 'Sub-task' : 'Story', subtask } } });
 const note = (id, body, day) => ({ id: String(id), body, author: { displayName: 'Grace' }, created: `${day}T10:00:00.000+0000` });
+const work = (id, accountId, started, timeSpentSeconds = 3600) => ({ id: String(id), author: { accountId }, started, timeSpentSeconds, comment: 'x' });
 
 before(async () => {
   server = http.createServer(async (req, res) => {
@@ -46,6 +47,11 @@ before(async () => {
       if (summary === 'cut off') return res.writeHead(201, { 'content-type': 'application/json' }).end('{"key":');
       return summary === 'no team' ? json({ errorMessages: [], errors: { customfield_10050: 'Team is required.' } }, 400) : json({ id: '9', key: 'PROJ-10' }, 201);
     }
+    if (u.startsWith('/rest/api/2/issue/PROJ-1/worklog?')) return json({ worklogs: [
+      work(1, 'acc-1', '2026-11-30T23:59:00.000+0000'), work(2, 'acc-1', '2026-12-01T01:00:00.000+0100'), work(3, 'acc-10', '2026-12-01T09:00:00.000+0000'),
+      work(4, 'acc-1', '2026-12-01T23:30:00.000+0000', 1800), work(5, 'acc-1', '2026-12-02T00:00:00.000+0000')] });
+    if (u === '/rest/api/2/issue/PROJ-1/worklog') return json({ id: '6' }, 201);
+    if (u.startsWith('/rest/api/2/issue/PROJ-2/worklog')) return json({ errorMessages: ['Time Tracking is not enabled.'] }, 404);
     res.writeHead(404).end();
   }).listen(0, '127.0.0.1');
   await new Promise(r => server.once('listening', r));
@@ -164,6 +170,26 @@ test('markdownToWiki: an item is nested under its own list only, one level at an
     '- a\n\t- b': '* a\n** b',
   };
   for (const [md, wiki] of Object.entries(cases)) assert.equal(markdownToWiki(md), wiki);
+});
+
+test('Jira: my work log entries of a day, without those of others or of the days around it', async () => {
+  const j = createJira({ url, user: 'a@x', token: 't' });
+  assert.deepEqual(await j.worklogs('PROJ-1', '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z'), [
+    { id: '2', started: '2026-12-01T00:00:00.000Z', seconds: 3600 }, { id: '4', started: '2026-12-01T23:30:00.000Z', seconds: 1800 }]);
+  const asked = new URL(url + calls.findLast(c => c.url.includes('/worklog')).url).searchParams;
+  assert.ok(Number(asked.get('startedAfter')) < Date.parse('2026-12-01T00:00:00Z'), 'an entry at midnight is part of the day');
+  assert.equal(Number(asked.get('startedBefore')), Date.parse('2026-12-02T00:00:00Z'));
+  await assert.rejects(j.worklogs('PROJ-2', '2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z'), /Jira 404 .*Time Tracking is not enabled/);
+});
+
+test('Jira: adds a work log entry; no comment is left out', async () => {
+  const j = createJira({ url, user: 'a@x', token: 't' });
+  await j.addWorklog('PROJ-1', { started: '2026-12-01T10:10:00+01:00', seconds: 9000, comment: '- Add `x`' });
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).url], ['POST', '/rest/api/2/issue/PROJ-1/worklog']);
+  assert.deepEqual(calls.at(-1).body, { started: '2026-12-01T09:10:00.000+0000', timeSpentSeconds: 9000, comment: '* Add {{x}}' });
+  await j.addWorklog('PROJ-1', { started: '2026-12-01T09:10:00.000Z', seconds: 900, comment: '' });
+  assert.deepEqual(calls.at(-1).body, { started: '2026-12-01T09:10:00.000+0000', timeSpentSeconds: 900 });
+  await assert.rejects(j.addWorklog('PROJ-2', { started: '2026-12-01T09:10:00.000Z', seconds: 900 }), /Time Tracking is not enabled/);
 });
 
 test('markdownToWiki: headings, lists, code blocks, tables, links', () => {
