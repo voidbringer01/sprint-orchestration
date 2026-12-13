@@ -473,6 +473,15 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.deepEqual(await (await post('/api/settings/test', { feature: 'wiki' })).json(), { ok: false, text: 'No URL, email or token: enter all three and save first.' });
   const drift = await (await fetch(BASE + '/api/tracker/drift?sprint=57')).json();
   assert.deepEqual([drift.configured, drift.name], [false, 'Jira']);
+  const worklog = path => fetch(BASE + '/api/tracker/worklog?sprint=57' + path);
+  mkdirSync(join(dir, 'sprint-58'));
+  writeFileSync(join(dir, 'sprint-58', 'README.md'), '# DEMO Sprint 58 — 2099-01-04 → 2099-01-15\n');
+  try { assert.equal((await (await fetch(BASE + '/api/tracker/worklog')).json()).n, 57, 'the sprint the day is in, not the next one that is already planned'); }
+  finally { rmSync(join(dir, 'sprint-58'), { recursive: true, force: true }); }
+  assert.deepEqual(await (await worklog('')).json(), { n: 57, configured: false, supported: false, name: 'Jira', day: new Date().toLocaleDateString('sv-SE') });
+  assert.deepEqual([(await worklog('&day=2026-02-30x')).status, (await worklog('&day=2999-01-01')).status], [400, 400]);
+  assert.equal((await post('/api/tracker/worklog', { key: '4122', started: new Date().toISOString(), seconds: 900 })).status, 409);
+  assert.equal((await post('/api/tracker/worklog', { key: '9999', started: new Date().toISOString(), seconds: 900 })).status, 400, 'not on the board');
   const mentions = await (await fetch(BASE + '/api/tracker/mentions')).json();
   assert.deepEqual([mentions.configured, mentions.supported, mentions.mentions], [false, false, []]);
   assert.equal((await post('/api/settings/test', { feature: 'jenkins' })).status, 200);
