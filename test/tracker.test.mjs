@@ -42,6 +42,7 @@ before(async () => {
     if (u === '/rest/api/2/issue') {
       const { summary } = calls.at(-1).body.fields;
       if (summary === 'no answer') return req.socket.destroy();
+      if (summary === 'gateway') return res.writeHead(504).end('<html>');
       if (summary === 'cut off') return res.writeHead(201, { 'content-type': 'application/json' }).end('{"key":');
       return summary === 'no team' ? json({ errorMessages: [], errors: { customfield_10050: 'Team is required.' } }, 400) : json({ id: '9', key: 'PROJ-10' }, 201);
     }
@@ -109,7 +110,7 @@ test('Jira: a refused write says why; one without an answer says to look first a
   const j = createJira({ url, token: 't' });
   const create = summary => j.createIssue({ project: 'PROJ', type: '10001', summary });
   await assert.rejects(create('no team'), /^Error: Jira 400: Team is required\.$/);
-  for (const summary of ['no answer', 'cut off']) {
+  for (const summary of ['no answer', 'cut off', 'gateway']) {
     await j.issue('PROJ-1');
     const asked = j.stats.requests;
     await assert.rejects(create(summary), e => e.status === 502 && /may or may not have made the change/.test(e.message));
@@ -118,8 +119,51 @@ test('Jira: a refused write says why; one without an answer says to look first a
   }
 });
 
+test('Jira: a write that never reached Jira says so and why', async () => {
+  const closed = http.createServer().listen(0, '127.0.0.1');
+  await new Promise(r => closed.once('listening', r));
+  const { port } = closed.address();
+  await new Promise(r => closed.close(r));
+  for (const [to, why] of [[`http://127.0.0.1:${port}`, 'ECONNREFUSED'], ['jira.example.com', 'ERR_INVALID_URL'], ['jira.example.com:8080', 'unknown scheme']]) {
+    await assert.rejects(createJira({ url: to, token: 't' }).addComment('PROJ-1', 'x'),
+      e => e.status === 502 && e.message.startsWith(`Jira could not be reached (${why}), so nothing was changed.`));
+  }
+});
+
+test('Jira: a ticket without a project, type or summary is a 400 and no request', async () => {
+  const j = createJira({ url, token: 't' });
+  for (const gap of [{ project: '' }, { type: '' }, { summary: ' ' }]) {
+    await assert.rejects(j.createIssue({ project: 'PROJ', type: '10001', summary: 'x', ...gap }), e => e.status === 400);
+  }
+  assert.equal(j.stats.requests, 0);
+});
+
 test('markdownToWiki: numbered lists, also mixed with bullets', () => {
   assert.equal(markdownToWiki('1. a\n   - b\n   - c\n2. d\n\n- e\n  1. f'), '# a\n#* b\n#* c\n# d\n\n* e\n*# f');
+});
+
+test('markdownToWiki: numbers stay right, as Jira counts every list from 1', () => {
+  const cases = {
+    '1. a\n\n2. b\n\n   - c\n\n3. d': '# a\n# b\n#* c\n# d',
+    '1. a\n   more\n2. b': '# a\n   more\n# b',
+    '15. December release': '15. December release',
+    '3. c\n   - d\n4. e': '3. c\n* d\n\n4. e',
+    '- a\n2. b': '* a\n\n2. b',
+    '- a\n  3. b\n- c': '* a\n  3. b\n* c',
+    '1. a\n```text\nx\n```\n2. b': '# a\n{noformat}\nx\n{noformat}\n2. b',
+    '1. a\n\nText\n\n2. b': '# a\n\nText\n\n2. b',
+  };
+  for (const [md, wiki] of Object.entries(cases)) assert.equal(markdownToWiki(md), wiki);
+});
+
+test('markdownToWiki: an item is nested under its own list only, one level at any indent', () => {
+  const cases = {
+    '1. a\n\nText\n\n  - b': '# a\n\nText\n\n* b',
+    '1. a\n# T\n  - b': '# a\nh1. T\n* b',
+    '1. a\n    - b\n        - c\n    - d\n2. e': '# a\n#* b\n#** c\n#* d\n# e',
+    '- a\n\t- b': '* a\n** b',
+  };
+  for (const [md, wiki] of Object.entries(cases)) assert.equal(markdownToWiki(md), wiki);
 });
 
 test('markdownToWiki: headings, lists, code blocks, tables, links', () => {

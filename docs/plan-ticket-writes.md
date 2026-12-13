@@ -36,7 +36,8 @@ a dialog that shows what is sent.
    way, and the Product workspace (#1) creates tickets without a ticket to start from.
 8. **A timeout is not a "no".** After 15 seconds without an answer Jira may have created the ticket. Today the dialog would
    show only "aborted due to timeout". All writes, also the existing comment and status, get the text that Bitbucket's have:
-   check before you try again. They also clear the cache in that case.
+   check before you try again. They also clear the cache in that case. A 502 or 504 from a proxy counts as no answer too. When
+   the request never left (wrong URL, no connection), the error says that nothing was changed, and why.
 
 ## The port
 
@@ -68,6 +69,7 @@ Requests (Jira, REST v2, the same on Cloud and Data Center unless noted):
 
 - `lib/tracker/jira.mjs`: `issueTypes`, `createIssue`, and one `write()` for all writes (decision 8).
 - `markdownToWiki`: numbered lists (`1.` → `#`). Test steps are usually numbered, and today they arrive as plain text.
+  Jira counts every list from 1, so a list that starts at another number stays text.
 - `lib/tracker/index.mjs`: the optional methods in the comment at the top. The IssueTracker row in `docs/architecture.md`.
 - Tests: `tracker.contract.mjs` checks each capability only when it is true, and `auth` missing → 409 without a request.
   `tracker.test.mjs`: the body for a sub-task and for a bug, both answer shapes of the issue types, Jira's message
