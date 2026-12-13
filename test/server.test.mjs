@@ -511,6 +511,7 @@ test('MCP: initialize, tools/list and the read tools over stdio; protocol errors
     assert.equal((await c.call('initialize', { protocolVersion: '1999-01-01' })).result.protocolVersion, '2025-11-25');
     c.send({ method: 'notifications/initialized' });
     assert.deepEqual((await c.call('ping')).result, {});
+    assert.deepEqual((await c.call('ping', { note: 'a\u2028b\u2029c' })).result, {}, 'U+2028/U+2029 inside a string do not end the line');
     assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log', 'ask_question']);
 
     const plan = await c.tool('plan', { key: '4109' });

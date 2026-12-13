@@ -1,7 +1,5 @@
 // Sprint HQ as an MCP server (stdio) for Claude sessions started in the HQ folder. Holds no token: it only calls
 // HQ's own routes on 127.0.0.1. Registered in the workspace .mcp.json by HQ (lib/setup.mjs syncMcp).
-import { createInterface } from 'node:readline';
-
 const SUPPORTED = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const BASE = `http://127.0.0.1:${Number(process.env.HQ_PORT) || 4777}`;
 const NOT_RUNNING = `Sprint HQ is not running at ${BASE}. Start it (npm start or the Sprint HQ shortcut) and try again.`;
@@ -70,7 +68,7 @@ async function handle(msg) {
   fail(id, -32601, `Method not found: ${method}`);
 }
 
-createInterface({ input: process.stdin }).on('line', line => {
+function onLine(line) {
   if (!line.trim()) return;
   let msg;
   try { msg = JSON.parse(line); } catch { return fail(null, -32700, 'Parse error'); }
@@ -79,4 +77,12 @@ createInterface({ input: process.stdin }).on('line', line => {
     process.stderr.write(`[sprint-hq] ${e.stack}\n`);
     if (msg.id !== undefined) fail(msg.id, -32603, e.message);
   });
+}
+
+// Not node:readline: it also ends a line at U+2028 and U+2029, which JSON.stringify leaves unescaped in strings.
+let rest = '';
+process.stdin.setEncoding('utf8').on('data', chunk => {
+  const lines = (rest + chunk).split('\n');
+  rest = lines.pop();
+  lines.forEach(onLine);
 });
