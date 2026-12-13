@@ -11,7 +11,8 @@ const issue = i => typeof i.key === 'string' && typeof i.summary === 'string' &&
 /**
  * create(auth) builds the adapter against the fake server (no auth = no credentials). The fake has an active sprint of
  * `project` with issues assigned to me, the issue `key` with at least one transition and one comment,
- * a comment that mentions me after 2026-01-01 when capabilities.inbox is true, and no `missing`.
+ * a comment that mentions me after 2026-01-01 when capabilities.inbox is true, a work log entry of mine on `key` that
+ * started on 2026-12-01 (UTC) when capabilities.worklog is true, and no `missing`.
  * With capabilities.create, `project` has a sub-task type and another one, and accepts new issues.
  */
 export function trackerContract(name, { create, auth, project, key, missing }) {
@@ -63,6 +64,16 @@ export function trackerContract(name, { create, auth, project, key, missing }) {
         assert.ok(typeof made.key === 'string' && made.url === tr.browseUrl(made.key));
       }
       await assert.rejects(tr.createIssue({ project, type: types[0].id, summary: ' ' }), 'no summary');
+    }
+    if (tr.capabilities.worklog) {
+      const day = ['2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z'];
+      const entries = await tr.worklogs(key, ...day);
+      assert.ok(entries.length && entries.every(w => typeof w.id === 'string' && w.started === new Date(w.started).toISOString()
+        && w.started >= day[0] && w.started < day[1] && Number.isInteger(w.seconds)));
+      await tr.addWorklog(key, { started: '2026-12-01T09:10:00.000Z', seconds: 900, comment: '- passed' });
+      const before = tr.stats.requests;
+      await tr.worklogs(key, ...day);
+      assert.ok(tr.stats.requests > before, 'never from the cache: HQ asks again before it posts an entry');
     }
     assert.equal(typeof (await tr.check()).ok, 'boolean');
     assert.ok(tr.stats.requests > 0);
