@@ -1,14 +1,15 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, rmSync, cpSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { seedWorkspace } from '../../lib/setup.mjs';
 
 const FIXTURE = fileURLToPath(new URL('../../test/fixtures/hq/', import.meta.url));
 
 export function demoPaths(root = process.env.HQ_DEMO_ROOT ?? 'C:\\code') {
+  root = resolve(root);
   const repos = join(root, 'demo');
-  return { root, ws: join(root, 'hq'), repos, worktrees: join(repos, '_worktrees'), claude: join(root, 'claude') };
+  return { root, ws: join(root, 'hq'), repos, worktrees: join(repos, '_worktrees'), claude: join(root, 'claude'), remotes: join(repos, '_remote') };
 }
 
 export const day = (offset, hhmm = '09:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
@@ -25,21 +26,26 @@ function commit(cwd, file, text, msg, date) {
   git(cwd, ['commit', '-q', '-m', msg], date);
 }
 
-function repo(p, name, base) {
+function repo(p, name, base, remotes) {
+  const bare = join(remotes, 'acme', `${name}.git`);
+  mkdirSync(bare, { recursive: true });
+  git(bare, ['init', '-q', '--bare', '-b', base]);
   mkdirSync(p, { recursive: true });
   git(p, ['init', '-q', '-b', base]);
   commit(p, 'README.md', `# ${name}\n`, 'Initial import', day(-71));
   commit(p, 'pom.xml', `<project><artifactId>${name}</artifactId></project>\n`, 'Build setup', day(-23, '10:00'));
-  git(p, ['config', 'remote.origin.url', `https://bitbucket.org/acme/${name}.git`]);
+  git(p, ['remote', 'add', 'origin', `https://bitbucket.org/acme/${name}.git`]);
+  // HQ reads the configured URL (acme/<repo>); git fetches and pushes the bare repo (pushInsteadOf beats a global one), never bitbucket.org.
+  for (const key of ['insteadOf', 'pushInsteadOf']) git(p, ['config', `url.${join(remotes, 'acme').replace(/\\/g, '/')}/.${key}`, 'https://bitbucket.org/acme/']);
   git(p, ['config', 'user.email', 'dev@example.com']);
-  git(p, ['update-ref', `refs/remotes/origin/${base}`, 'HEAD']);
+  push(p, base);
 }
-const push = (p, branch) => git(p, ['update-ref', `refs/remotes/origin/${branch}`, branch]);
+const push = (p, branch) => git(p, ['push', '-q', 'origin', branch], git(p, ['log', '-1', '--format=%cI', branch]));
 
-function buildRepos({ ws, repos, worktrees }) {
+function buildRepos({ ws, repos, worktrees, remotes }) {
   for (const f of readdirSync(join(ws, 'sprint-57')).filter(f => /^DEMO-\d+\.md$/.test(f)))
-    for (const [, name, base] of readFileSync(join(ws, 'sprint-57', f), 'utf8').matchAll(/^\| [\w-]+[^|]*\| `C:\\code\\demo\\([\w-]+)` \| (\w+)/gm))
-      if (!existsSync(join(repos, name))) repo(join(repos, name), name, base);
+    for (const [, name, base] of readFileSync(join(ws, 'sprint-57', f), 'utf8').matchAll(/^\| [\w-]+[^|]*\| `[^`]*\\demo\\([\w-]+)` \| (\w+)/gm))
+      if (!existsSync(join(repos, name))) repo(join(repos, name), name, base, remotes);
   const at = name => join(repos, name);
 
   let p = at('orders-service');
@@ -114,6 +120,8 @@ function buildWorkspace(paths) {
   seedWorkspace(ws, s.instance, { gitInit: true });
   cpSync(join(FIXTURE, 'sprint-57'), join(ws, 'sprint-57'), { recursive: true });
   cpSync(join(FIXTURE, 'REPOS.md'), join(ws, 'REPOS.md'));
+  for (const file of [join(ws, 'REPOS.md'), ...readdirSync(join(ws, 'sprint-57')).map(f => join(ws, 'sprint-57', f))])
+    writeFileSync(file, readFileSync(file, 'utf8').replaceAll('C:\\code\\', `${paths.root}\\`));
   writeFileSync(join(ws, '.config', 'settings.json'), JSON.stringify(s, null, 2));
   for (const [kind, body] of Object.entries(REVIEW)) writeFileSync(join(ws, 'reviews', `orders-service-PR221.${kind}.json`), JSON.stringify(body, null, 2));
 

@@ -264,7 +264,8 @@ globalThis.fetch = async (input, init) => {
     : url.host === 'jenkins.example.com' ? jenkins(url)
     : url.host === 'tracker.example.com' ? jira(url, init)
     : url.host === 'wiki.example.com' ? confluence(url, init) : undefined;
-  if (res === undefined) return realFetch(input, init);
+  if (res === undefined && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return realFetch(input, init);
+  if (res === undefined) { console.log('[mock] refused', init?.method ?? 'GET', url.href); throw new TypeError('fetch failed', { cause: new Error(`the demo never calls ${url.host}`) }); }
   if (res === null) { console.log('[mock] unanswered', init?.method ?? 'GET', url.href); return new Response('', { status: 404 }); }
   return res;
 };

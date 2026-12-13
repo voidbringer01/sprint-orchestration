@@ -132,10 +132,11 @@ release notes and a per-ticket summary the same way.
 ### Try it on the demo
 
 `npm run demo` builds this demo and runs the app on it at http://127.0.0.1:4790. It creates the workspace, git repos
-with ticket branches and Claude transcripts in `C:\code\hq`, `C:\code\demo` and `C:\code\claude` (wiped and rebuilt on
-every run; `HQ_DEMO_ROOT` picks another folder than `C:\code`). Bitbucket, Jenkins and Jira answer from made-up data
-inside the server process, so nothing leaves your machine and your own tokens are not read. `npm run
-demo:screenshots` builds it, captures the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.
+with ticket branches and Claude transcripts in `%TEMP%\hq-demo-<port>` (wiped and rebuilt on every run; `HQ_DEMO_ROOT`
+picks another folder, `PORT` another port). Bitbucket, Jenkins, Jira and Confluence answer from made-up data inside the
+server process, and the demo repos push and fetch local bare repos under `remote\`, so nothing leaves your machine and
+your own tokens are not read. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures
+the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.
 
 To set up an empty workspace of your own without touching your real one, start the app with `HQ_WORKSPACE` pointing
 at an empty folder and `HQ_FETCH_MINUTES=0`; the setup wizard opens.
