@@ -412,11 +412,12 @@ test('ticket usage: sessions plus finished runs; budget levels', async () => {
 
   const session = { id: 's1', state: 'idle', lastAt: '2026-12-02T09:00:00.000Z', tokens: { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 5, usd: 1 } };
   const sprint = { start: '2026-12-01', tickets: [{ key: 'DEMO-1', title: 'x' }] };
-  const runsOf = key => (key === 'DEMO-1' ? [{ costUsd: 2, startedAt: '2026-12-01T08:00:00.000Z' }, { costUsd: 50, startedAt: '2026-11-20T08:00:00.000Z' }] : []);
+  const runsOf = key => (key === 'DEMO-1' ? [{ costUsd: 2, startedAt: '2026-12-01T00:30:00' }, { costUsd: 40, startedAt: '2026-11-30T23:00:00' },
+    { costUsd: 50, startedAt: '2026-11-20T08:00:00.000Z' }] : []);
   const views = createTicketViews({ hq: tmpdir(), root: () => tmpdir(), sprints: () => [], codeHost: () => host, ci: () => ci, ticketRepos: async () => [], withRemotes: async () => [],
     ciState: () => null, scanAt: () => null, sessionsByKey: () => new Map([['1', [session]]]), runsOf, ticketBudget: () => 3.5 });
   const board = await views.boardView(1, sprint);
-  assert.deepEqual([board.tickets[0].usage.usd, board.tickets[0].usage.runsUsd, board.tickets[0].usage.level], [3, 2, 'near'], 'a run from before the sprint is left out');
+  assert.deepEqual([board.tickets[0].usage.usd, board.tickets[0].usage.runsUsd, board.tickets[0].usage.level], [3, 2, 'near'], 'runs from before the sprint\'s first day are left out, as session days are');
   assert.equal((await views.ticketView(1, sprint, sprint.tickets[0])).usage.usd, 3);
 });
 

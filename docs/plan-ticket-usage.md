@@ -13,7 +13,7 @@ When it is done, each ticket shows on its page and on the board how many tokens 
    - No model → $0 (fixtures, `<synthetic>`).
    - Unknown model → newest Opus row. `shortcut: guess for a model newer than the table, update PRICES when one ships.`
    - Matching: `model.includes(prefix)`, longest prefix first (dated ids and `us.anthropic.` ids match).
-   - Cache writes at 1.25× input. `shortcut: 1-hour cache writes cost 2×, split by usage.cache_creation if the estimate is visibly low.`
+   - Cache writes at 1.25× input; the 1-hour ones (`usage.cache_creation.ephemeral_1h_input_tokens`, most of what Claude Code writes) at 2×.
 3. **Budget: `claude.ticketUsd` in the "Claude sessions" feature**, next to `runUsd` / `dayUsd`. Empty/0 = none. `near` at ≥ 80%, `over` above 100%. The server computes `level`.
 
 ### What the issue does not say
