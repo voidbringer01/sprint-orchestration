@@ -77,6 +77,7 @@ function liveUpdate(kind) {
   const fits = v.name === 't' ? (LIVE_TABS[kind] ?? []).includes(tab)
     : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews'
     : v.name === 'prs' ? kind === 'reviews' || kind === 'remote' : v.name === 'usage' ? kind === 'sessions'
+    : v.name === 'agents' ? ['sessions', 'git', 'remote'].includes(kind)
     : v.name === 'board' && kind !== 'reviews';
   if (!fits) return;
   if (busy()) { livePending = kind; return; }

@@ -325,6 +325,9 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.deepEqual(tokens, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 });
   assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
+  const agents = (await (await fetch(`${BASE}/api/sessions?sprint=57`)).json()).sessions.find(s => s.id === 's3');
+  assert.equal(agents.usage[day].output, 20);
+  assert.ok((await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets.every(t => t.repos.every(r => Array.isArray(r.prs) && 'ci' in r)));
 
   const tl = await (await fetch(`${BASE}/api/timeline?key=4123&sprint=57`)).json();
   assert.ok(tl.events.some(e => e.kind === 'plan' && e.text === 'fixture'));

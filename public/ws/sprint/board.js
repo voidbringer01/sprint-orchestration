@@ -18,7 +18,7 @@ function kpis(d) {
     ${k(`${started}/${pairs.length}`, 'repo tasks started')}
     ${k(`${merged}/${pairs.length}`, 'repo tasks merged')}
     ${k(active, 'sessions working now', active && 'ok')}
-    ${k(waiting, 'sessions waiting for you', waiting && 'attn', '#/sprint/sessions')}
+    ${k(waiting, 'sessions waiting for you', waiting && 'attn', '#/sprint/agents')}
     ${failed ? k(failed, `ticket${failed > 1 ? 's' : ''} with a failed local build`, 'attn') : ''}
     ${k(open, 'open questions', open && 'attn', '#/sprint/questions')}
     ${k(dirty, 'repos with uncommitted work', dirty && 'attn')}
