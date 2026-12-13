@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { readdirSync } from 'node:fs';
 import { basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { writes, unanswered, reset, state, addFault, faults } from './mock.mjs';
+import { writes, unanswered, reset, state, addFault, faults, finishBuild } from './mock.mjs';
 import { writeSessions } from './build.mjs';
 
 const HQ = `http://127.0.0.1:${process.env.PORT}`;
@@ -45,6 +45,7 @@ const ROUTES = {
   'POST /__mock/fault': (q, b) => { addFault(b); return { faults }; },
   'DELETE /__mock/fault': () => { faults.length = 0; return { faults }; },
   'POST /__mock/hook': (q, b) => hook(b),
+  'POST /__mock/build': (q, b) => finishBuild(b),
 };
 
 const send = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body, null, 2));

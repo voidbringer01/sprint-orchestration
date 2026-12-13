@@ -29,8 +29,8 @@ Call both APIs with `curl -s` from the Bash tool.
    Reset does not undo what HQ changed in the workspace (`runs/`, `context/`, presets, plan questions, the event log)
    or in the demo repos (branches, worktrees, pushes to `demo/_remote`); for that, `preview_stop` and start again.
 2. **Write down what should happen** before you click, from the diff. Example for "Jira status" on DEMO-4094 → Done:
-   one `POST /rest/api/2/issue/DEMO-4094/transitions` with body `{"transition":{"id":"31"}}`, the dialog closes, and
-   the event log has "Jira status → Done" for DEMO-4094.
+   one `POST /rest/api/2/issue/DEMO-4094/transitions` with body `{"transition":{"id":"31"}}`, the dialog closes, the
+   ticket shows "Jira: Done" once it reloads, and the event log has "Jira status → Done" for DEMO-4094.
 3. **Drive the page** with `read_page` and `find`; take a screenshot only for a visual change. Every write in HQ opens
    a dialog first: check that it shows what it will write or run, then confirm.
    - A button's label is a `<span>` inside it: `find` returns that span (`generic "Set status"`), and clicking it
@@ -40,7 +40,9 @@ Call both APIs with `curl -s` from the Bash tool.
    - Outside writes: `curl -s "$MOCK/__mock/writes?since=<last>"` lists each non-GET call the fakes got: method,
      host, path, parsed body, and the status answered (a number, the fault's answer, or "the fake threw: …" when the
      body was not what the fake expects). Compare it with step 2: the count, the paths and the bodies.
-   - Fake state, for read-after-write checks: `curl -s $MOCK/__mock/state`.
+   - Fake state, for read-after-write checks: `curl -s $MOCK/__mock/state`. Writes stick until a reset: Jira statuses,
+     comments, work logs and new issues; PR approvals, change requests, declines, merges, replies and new PRs;
+     Jenkins runs; Confluence pages (stored as the storage format HQ sent, shown as Confluence would render it).
    - HQ's event log: `curl -s "$HQ/api/events/recent?key=DEMO-4094&limit=5"`.
    - A feature that writes only local files (`context/<KEY>.md`, `templates/presets/<id>.md`, a question in a plan):
      read the file. `git -C "$ROOT/hq" status --short` shows new and changed tracked files; `context/` is git-ignored.
@@ -68,15 +70,19 @@ Call both APIs with `curl -s` from the Bash tool.
    - An MCP tool, as a Claude session calls it: `node scripts/demo/mcp-call.mjs "$ROOT/hq" ticket '{"key":"DEMO-4094"}'`
      (tools: `ticket`, `plan`, `questions`, `pr_comments`, `build_log`, `ask_question`). Exit code 0 means the tool
      answered, 1 that it or the server failed, 2 that the call was wrong.
+   - A Jenkins job HQ started stays RUNNING until you finish it:
+     `curl -s -X POST -H "x-hq: 1" -d '{"job":"job/deploy-test","result":"FAILURE"}' $MOCK/__mock/build`
+     (`result`: SUCCESS, FAILURE, UNSTABLE or ABORTED; without `job`, the newest running build).
    - Work log: the demo's sessions and work logs are dated on the day it was built; for another day pass `?day=`
      (`$HQ/api/tracker/worklog?day=YYYY-MM-DD`).
 8. **Finish.** `curl -s $MOCK/__mock/unanswered` must list nothing: a call HQ made that no fake answers means the
    feature needs its mock answer (add it to `scripts/demo/mock.mjs` in the same change). Then `preview_stop` the demo
    you started. Report each check from step 2 as passed or failed, with what you saw.
 
-## What the demo cannot show yet
+## What the demo has, and cannot show yet
 
-- Most writes do not stick: after a Jira transition, an approve or a comment, the page still shows the seed. Check the
-  write log, not the page, for those.
+- Like the real services: Jira offers only moves away from the current status; Bitbucket refuses approving or
+  requesting changes on your own PR (Sam Demo's, e.g. orders-service #219) and merging notification-service #41,
+  which has merge conflicts; Confluence refuses an update that is not the next version.
 - Claude does not run: `HQ_CLAUDE` points at a program that does not exist, so starting a session or a background run
   stops at "Claude Code CLI not found".

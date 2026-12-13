@@ -9,7 +9,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildDemo, demoPaths, liveRoot, settings } from '../scripts/demo/build.mjs';
-import { unanswered, writes, addFault, reset } from '../scripts/demo/mock.mjs';
+import { unanswered, writes, addFault, reset, finishBuild } from '../scripts/demo/mock.mjs';
 import { control } from '../scripts/demo/control.mjs';
 import { createWiki } from '../lib/wiki/index.mjs';
 import { createCodeHost } from '../lib/code-host/index.mjs';
@@ -134,6 +134,7 @@ test('demo faults answer in place of the fake, every write is logged, and reset 
     [['POST', 'tracker.example.com', 503], ['POST', 'api.bitbucket.org', 201], ['POST', 'tracker.example.com', 204]]);
   assert.deepEqual(writes.at(-1).body, { transition: { id: '31' } });
   assert.ok(!(await host.openPrs(customers, { fresh: true })).some(p => p.title === 'Kept until reset'), 'reset drops what the demo made');
+  reset();
 });
 
 test('the control port changes nothing without x-hq, serves only 127.0.0.1 and names its routes', async t => {
@@ -176,7 +177,71 @@ test('mcp-call asks the workspace sprint-hq entry for a tool, as a Claude sessio
 
 test('a write the fake cannot read is still logged', async () => {
   const before = writes.length;
-  await assert.rejects(fetch('https://wiki.example.com/wiki/api/v2/pages/98311', { method: 'PUT', body: '{"title":"no version"}' }));
+  await assert.rejects(fetch('https://wiki.example.com/wiki/api/v2/pages/98311', { method: 'PUT', body: 'not JSON' }));
   assert.match(writes.at(-1).status, /^the fake threw/);
   assert.equal(writes.length, before + 1);
+});
+
+test('demo Jira keeps a status change and a comment until reset', async () => {
+  const tr = createTracker({ url: 'https://tracker.example.com', board: 7, user: 'dev@example.com', token: 'demo' });
+  await tr.transition('DEMO-4094', '31');
+  assert.equal((await tr.issue('DEMO-4094')).status, 'Done');
+  assert.ok(!(await tr.statusChoices('DEMO-4094')).some(c => c.id === '31'), 'no move to where it already is');
+  await assert.rejects(tr.transition('DEMO-4094', '31'), /Jira 400/);
+  await tr.addComment('DEMO-4094', 'Deployed to test');
+  assert.equal((await tr.comments('DEMO-4094')).at(-1).text, 'Deployed to test');
+  reset();
+  tr.clearCache();
+  assert.equal((await tr.issue('DEMO-4094')).status, 'In Review');
+});
+
+test('demo Bitbucket keeps decisions, merges and new PRs, and has a PR with conflicts', async () => {
+  const host = createCodeHost({ token: 'demo' }), repo = name => ({ owner: 'acme', name });
+  await host.decidePr(repo('customer-service'), 133, 'approve');
+  assert.ok((await host.openPrs(repo('customer-service'), { fresh: true }))[0].reviewers.some(r => r.name === 'Sam Demo' && r.state === 'approved'));
+  assert.deepEqual((await host.prActivity(repo('customer-service'), 133)).filter(a => a.who === 'Sam Demo').map(a => a.what), ['approved']);
+  await assert.rejects(host.decidePr(repo('orders-service'), 219, 'approve'), /your own pull request/);
+  await host.decidePr(repo('inventory-service'), 64, 'decline');
+  assert.equal((await host.branchStatus(repo('inventory-service'), 'feature/DEMO-4094', null, { fresh: true })).prs[0].state, 'DECLINED');
+  const made = await host.createPr({ repo: repo('web-app'), from: 'feature/DEMO-4033', to: 'release/1.4', title: 'DEMO-4033 Export button' });
+  assert.equal((await host.openPrs(repo('web-app'), { fresh: true })).find(p => p.id === made.id).destination, 'release/1.4');
+  const notification = repo('notification-service');
+  assert.equal((await host.branchStatus(notification, 'feature/DEMO-4094', null, { fresh: true })).prs[0].conflicts, 1);
+  const m = await host.mergeState(notification, 41);
+  assert.ok(m.checks.some(c => c.text === 'Merge conflicts with the target branch' && c.blocking));
+  await assert.rejects(host.mergePr(notification, 41, m.version, {}), /resolve all merge conflicts/);
+  const orders = await host.mergeState(repo('orders-service'), 219);
+  assert.equal((await host.mergePr(repo('orders-service'), 219, orders.version, { strategy: 'squash' })).state, 'MERGED');
+  assert.ok((await host.prActivity(repo('orders-service'), 219)).some(a => a.what === 'merged' && a.who === 'Sam Demo'));
+  reset();
+  assert.equal((await host.mergeState(repo('orders-service'), 219)).state, 'OPEN');
+});
+
+test('demo Jenkins runs a job as a running build that the control port finishes', async () => {
+  const ci = createCi({ url: 'https://jenkins.example.com', repoJobs: settings(demoPaths(root)).profiles.default.workspaces.jenkins.repos, user: 'sam', token: 'demo' });
+  const deploy = ci.repoJobsOf('billing-service', 'feature/DEMO-4094').deploy;
+  const before = await ci.lastBuild(deploy, { fresh: true });
+  await ci.runJob('billing-service', 'deploy', 'feature/DEMO-4094');
+  const running = await ci.lastBuild(deploy, { fresh: true });
+  assert.deepEqual([running.number, running.state], [before.number + 1, 'RUNNING']);
+  assert.deepEqual(finishBuild({ result: 'FAILURE' }), { job: 'job/deploy-test', number: running.number, result: 'FAILURE' }, 'the newest running build');
+  assert.equal((await ci.lastBuild(deploy, { fresh: true })).state, 'FAILURE');
+  assert.throws(() => finishBuild({ job: 'job/deploy-test' }), /No build of job\/deploy-test is running/);
+  assert.throws(() => finishBuild({ result: 'GREEN' }), /result is one of/);
+  reset();
+});
+
+test('demo Confluence keeps the storage format it was sent and shows its view', async () => {
+  const wiki = createWiki({ url: 'https://wiki.example.com', user: 'dev@example.com', token: 'demo' });
+  const made = await wiki.createPage({ space: 'ACME', parent: '98311', title: 'DEMO-4033 test plan', markdown: '# Steps\n\n```sh\ncurl -s /export\n```' });
+  const stored = await (await fetch(`https://wiki.example.com/wiki/api/v2/pages/${made.id}?body-format=storage`)).json();
+  assert.match(stored.body.storage.value, /<ac:structured-macro ac:name="code">/);
+  assert.equal(stored.parentId, '98311');
+  const shown = await wiki.page(made.id, { fresh: true });
+  assert.match(shown.markdown, /curl -s \/export/);
+  assert.doesNotMatch(shown.markdown, /ac:|CDATA/);
+  await wiki.updatePage(made.id, made.version, { title: made.title, markdown: 'Only this' });
+  assert.match((await wiki.page(made.id, { fresh: true })).markdown, /^Only this/);
+  reset();
+  await assert.rejects(wiki.page(made.id, { fresh: true }), e => e.status === 502 && /404/.test(e.message));
 });
