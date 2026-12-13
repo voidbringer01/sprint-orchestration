@@ -26,8 +26,7 @@ const server = spawn(process.execPath, ['--import', new URL('control.mjs', impor
     ...process.env, PORT: String(PORT), HQ_WORKSPACE: paths.ws, HQ_REPOS_ROOT: paths.repos, HQ_WORKTREES: paths.worktrees, CLAUDE_PROJECTS: paths.claude,
     HQ_SETTINGS: join(config, 'settings.json'), HQ_SECRETS: join(config, 'secrets.bin'), HQ_VAULT: join(config, 'vault.bin'), HQ_NOTES_DATA: join(paths.ws, 'notes'),
     HQ_LEGACY_ENV: 'off', HQ_FETCH_MINUTES: '0', HQ_MOCK_PORT: String(MOCK_PORT),
-    // An existing program makes the start-session dialogs show their launch button; the screenshots never press it.
-    HQ_CLAUDE: screenshots ? join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'where.exe') : 'hq-demo-no-claude-cli',
+    HQ_CLAUDE: join(paths.root, 'fake-claude.cmd'), HQ_RUN_TIMEOUT_MS: '60000',
   },
 });
 const stop = code => { server.kill(); process.exit(code); };

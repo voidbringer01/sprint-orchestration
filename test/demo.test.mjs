@@ -1,6 +1,6 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createServer, request } from 'node:http';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
@@ -60,7 +60,20 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
     git(cs, 'log', '-1', '--format=%ct', 'feature/DEMO-4033'), 'the push is dated with the commit it pushed');
   assert.ok(existsSync(join(p.worktrees, 'DEMO-4033-web-app')));
   assert.match(git(join(p.worktrees, 'DEMO-4122-simulator-common'), 'status', '--porcelain'), /ScenarioRunner/);
-  assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, 5);
+  const ids = JSON.parse(readFileSync(join(p.ws, '.config', 'demo-sessions.json'), 'utf8'));
+  assert.deepEqual(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).map(f => String(f).split(/[\\/]/).at(-1)).sort(),
+    Object.values(ids).map(id => `${id}.jsonl`).sort(), 'one transcript per demo session, named by an id Resume accepts');
+  assert.ok(Object.values(ids).every(id => /^[0-9a-f-]{36}$/.test(id)));
+  assert.equal(git(join(p.worktrees, 'DEMO-4094-billing-service'), 'rev-parse', '--abbrev-ref', 'HEAD'), 'feature/DEMO-4094', 'triage and suggest-fix have a worktree to read in');
+  const run = await new Promise(done => {
+    const child = spawn(`"${join(p.root, 'fake-claude.cmd')}" -p --output-format json`, { shell: true, cwd: p.repos });
+    let out = '';
+    child.stdout.on('data', d => { out += d; });
+    child.on('close', () => done(JSON.parse(out.trim().split('\n').at(-1))));
+    child.stdin.end('Why did it fail? [demo:budget]');
+  });
+  assert.equal(run.subtype, 'error_max_budget_usd', 'fake-claude.cmd runs the fake from anywhere');
+  assert.equal(JSON.parse(readFileSync(join(p.root, 'calls.jsonl'), 'utf8')).outcome, 'budget');
   process.env.HQ_REPOS_ROOT = p.repos;
   t.after(() => delete process.env.HQ_REPOS_ROOT);
   const pr87 = await (await fetch('https://api.bitbucket.org/2.0/repositories/acme/billing-service/pullrequests/87')).json();

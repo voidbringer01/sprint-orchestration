@@ -61,7 +61,19 @@ Call both APIs with `curl -s` from the Bash tool.
    up (the routes answer `configured: false`), then turn it back on. The `mcp` switch also adds or removes the
    `sprint-hq` entry in `$ROOT/hq/.mcp.json`. Live session state has no switch of its own: "Turn on" writes
    `.config/claude-hooks.json`, and with the `claude` switch off `curl -s $HQ/api/hooks` answers `configured: false`.
-7. **Sessions, MCP, work log.**
+7. **Claude.** HQ starts `$ROOT/fake-claude.cmd` (`scripts/demo/fake-claude.mjs`) instead of Claude Code.
+   - Background runs: Triage of billing-service build #18 and Suggest fix on billing-service PR #87 (DEMO-4094, which
+     has a billing-service worktree). The fake answers "ok" ($0.12) unless told otherwise:
+     `curl -s -X POST -H "x-hq: 1" -d '{"headless":"crash"}' $MOCK/__mock/claude` (`ok`, `budget`, `login`, `old`,
+     `crash`, or `hang`, which the demo's 1-minute run limit ends). `curl -s $MOCK/__mock/claude` shows the outcome
+     set and the last calls (mode, args, folder, the whole prompt). Reset sets it back to `ok`.
+   - Sessions: "Start Claude session" and "Resume" open a real Windows Terminal tab on the user's screen, running the
+     fake; say so before you do it, and close the tab after. A prompt with `[demo:approval]` (or
+     `{"interactive":"approval"}` on the same route) makes it ask before a Bash call and wait for Enter. Its hooks reach
+     HQ once live session state is turned on (Settings, or `curl -s -X POST -H "x-hq: 1" -H "content-type: application/json" -d '{}' $HQ/api/hooks/install`).
+   - Costs: assistant lines are priced as claude-opus-5-5, and the demo's budget is $1 a ticket: DEMO-4122 is over
+     (red), DEMO-4033 near it (amber), DEMO-4094 below.
+8. **Sessions, MCP, work log.**
    - Live session state: `curl -s -X POST -H "x-hq: 1" -d '{"session":"demo-4094","event":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}' $MOCK/__mock/hook`
      runs the real `scripts/hq-hook.mjs` and answers the session's state; check `"state": "approval"` and
      `"live": true`, then the card on the page within 2 minutes (an approval goes quiet after that). Use `demo-4094`
@@ -75,7 +87,7 @@ Call both APIs with `curl -s` from the Bash tool.
      (`result`: SUCCESS, FAILURE, UNSTABLE or ABORTED; without `job`, the newest running build).
    - Work log: the demo's sessions and work logs are dated on the day it was built; for another day pass `?day=`
      (`$HQ/api/tracker/worklog?day=YYYY-MM-DD`).
-8. **Finish.** `curl -s $MOCK/__mock/unanswered` must list nothing: a call HQ made that no fake answers means the
+9. **Finish.** `curl -s $MOCK/__mock/unanswered` must list nothing: a call HQ made that no fake answers means the
    feature needs its mock answer (add it to the vendor's file in `scripts/demo/mock/` in the same change). Then `preview_stop` the demo
    you started. Report each check from step 2 as passed or failed, with what you saw.
 
@@ -84,5 +96,5 @@ Call both APIs with `curl -s` from the Bash tool.
 - Like the real services: Jira offers only moves away from the current status; Bitbucket refuses approving or
   requesting changes on your own PR (Sam Demo's, e.g. orders-service #219) and merging notification-service #41,
   which has merge conflicts; Confluence refuses an update that is not the next version.
-- Claude does not run: `HQ_CLAUDE` points at a program that does not exist, so starting a session or a background run
-  stops at "Claude Code CLI not found".
+- The fake Claude does nothing to the files: a run answers with what it was asked, and a session only writes its
+  transcript.

@@ -1,9 +1,9 @@
 // The demo's control port, for checking a feature against the fakes: what they were asked to write, their state,
-// faults, a reset, and Claude Code hook events. Loaded with node --import by run.mjs; it listens only when HQ_MOCK_PORT is set.
+// faults, a reset, Claude Code hook events and what the fake Claude does. Loaded with node --import by run.mjs; it listens only when HQ_MOCK_PORT is set.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { readdirSync } from 'node:fs';
-import { basename } from 'node:path';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writes, unanswered, reset, state, addFault, faults, finishBuild } from './mock.mjs';
 import { writeSessions } from './build.mjs';
@@ -11,13 +11,22 @@ import { writeSessions } from './build.mjs';
 const HQ = `http://127.0.0.1:${process.env.PORT}`;
 const HOOK = fileURLToPath(new URL('../hq-hook.mjs', import.meta.url));
 const env = process.env;
+const root = () => dirname(env.HQ_WORKSPACE);
+const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
+const sessionIds = () => readJson(join(env.HQ_WORKSPACE, '.config', 'demo-sessions.json')) ?? {};
+const OUTCOMES = { headless: ['ok', 'budget', 'login', 'old', 'crash', 'hang'], interactive: ['ok', 'approval'] };
 
-const sessionFile = name => readdirSync(env.CLAUDE_PROJECTS, { recursive: true }).map(f => basename(String(f), '.jsonl'))
-  .filter(id => id === name || id.startsWith(`${name}-`)).sort().at(-1);
+function setClaude(b) {
+  for (const [mode, how] of Object.entries(b)) if (!OUTCOMES[mode]?.includes(how)) throw new Error(`Set headless to one of ${OUTCOMES.headless.join(', ')}, or interactive to one of ${OUTCOMES.interactive.join(', ')}.`);
+  writeFileSync(join(root(), 'claude.json'), JSON.stringify(b));
+  return claudeNow();
+}
+const jsonLines = file => { try { return readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
+const claudeNow = () => ({ outcome: readJson(join(root(), 'claude.json')) ?? {}, calls: jsonLines(join(root(), 'calls.jsonl')).slice(-50) });
 
 async function hook({ session, event, notification_type, message } = {}) {
-  const id = /^[\w-]{1,64}$/.test(session ?? '') && sessionFile(session);
-  if (!id) throw new Error(`No demo session ${session}: use demo-4122, demo-4033, demo-4123, demo-4094, demo-planning or a session id.`);
+  const id = /^[0-9a-f-]{36}$/i.test(session ?? '') ? session : sessionIds()[session];
+  if (!id) throw new Error(`No demo session ${session}: use ${Object.keys(sessionIds()).join(', ')} or a session id.`);
   if (typeof event !== 'string') throw new Error('event is a Claude Code hook event, e.g. UserPromptSubmit, Notification, Stop, SessionEnd.');
   await new Promise((done, fail) => {
     const child = spawn(process.execPath, [HOOK, env.HQ_WORKSPACE], { stdio: ['pipe', 'ignore', 'inherit'] });
@@ -31,6 +40,7 @@ async function hook({ session, event, notification_type, message } = {}) {
 
 async function resetAll() {
   reset();
+  rmSync(join(root(), 'claude.json'), { force: true });
   writeSessions({ ws: env.HQ_WORKSPACE, repos: env.HQ_REPOS_ROOT, worktrees: env.HQ_WORKTREES, claude: env.CLAUDE_PROJECTS });
   const r = await fetch(`${HQ}/api/refresh`, { method: 'POST', headers: { 'x-hq': '1', 'content-type': 'application/json' }, body: '{}' });
   if (!r.ok) throw new Error(`The fakes and sessions are reset, but HQ's refresh answered ${r.status}: ${await r.text()}`);
@@ -46,6 +56,8 @@ const ROUTES = {
   'DELETE /__mock/fault': () => { faults.length = 0; return { faults }; },
   'POST /__mock/hook': (q, b) => hook(b),
   'POST /__mock/build': (q, b) => finishBuild(b),
+  'GET /__mock/claude': claudeNow,
+  'POST /__mock/claude': (q, b) => setClaude(b),
 };
 
 const send = (res, status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body, null, 2));
