@@ -35,6 +35,7 @@ import { createObserver } from './lib/services/observer.mjs';
 import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createHooks } from './lib/services/hooks.mjs';
 import { repoDiff } from './lib/git.mjs';
 import { notesFor } from './lib/ws/notes/routes.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
@@ -248,7 +249,10 @@ const timers = new Map();
 const eventStats = {};
 const watchStats = {};
 function changed(kind, ms) {
-  if (timers.has(kind)) return;
+  if (timers.has(kind)) {
+    if (ms) return;
+    clearTimeout(timers.get(kind));
+  }
   timers.set(kind, setTimeout(() => {
     timers.delete(kind);
     eventStats[kind] = Date.now();
@@ -316,6 +320,9 @@ const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, 
   limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), events, changed, httpError });
 
+const hooks = createHooks({ hq: HQ, port: PORT, claudeOn, httpError });
+if (existsSync(HQ)) hooks.writeConfig();
+
 const app = {
   CACHE_MS,
   CLAUDE,
@@ -325,6 +332,7 @@ const app = {
   addTicketPlan: (sprint, q) => addTicketPlan(sprint, q, promptContext()),
   allSessions,
   applyServices,
+  changed,
   boardView: ticketViews.boardView,
   ciDetail: remote.ciDetail,
   ciFailures,
@@ -338,6 +346,7 @@ const app = {
   fetchEvery,
   fetchJob: gitRepos.fetchJob,
   headless,
+  hooks,
   httpError,
   integrations: services,
   isDone,

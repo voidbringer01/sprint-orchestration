@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSession, sessionKeys, sessionState } from '../lib/sessions.mjs';
+import { hookState, noteHook, parseSession, sessionKeys, sessionState } from '../lib/sessions.mjs';
 
 const HQ = 'C:\\code\\hq\\workspace';
 const line = o => JSON.stringify(o);
@@ -87,4 +87,36 @@ test('token usage: per local day, one count per message id (its content blocks r
   });
   assert.deepEqual(sumUsage([s.usage, s.usage], '2026-12-02'), { '2026-12-02': { input: 2, output: 20, cacheWrite: 20, cacheRead: 200 } });
   assert.deepEqual(usageTotal(s.usage), { input: 2, output: 15, cacheWrite: 20, cacheRead: 200, total: 237 });
+});
+
+test('noteHook: hook events → live state; other events and bad ids say nothing', () => {
+  const at = Date.parse('2026-12-01T10:00:00.000Z');
+  const note = (p, id = 'h-1') => noteHook({ session_id: id, ...p }, at);
+  assert.equal(note({ hook_event_name: 'SessionStart', source: 'startup' }), 'waiting');
+  assert.equal(note({ hook_event_name: 'UserPromptSubmit' }), 'working');
+  assert.equal(note({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' }), 'approval');
+  assert.deepEqual(hookState('h-1'), { state: 'approval', at, event: 'Notification', message: 'Claude needs your permission to use Bash' });
+  assert.equal(note({ hook_event_name: 'Notification', message: 'Claude needs your permission to use Edit' }), 'approval');
+  assert.equal(note({ hook_event_name: 'Notification', notification_type: 'idle_prompt', message: 'Claude is waiting for your input' }), 'waiting');
+  assert.equal(note({ hook_event_name: 'Notification', message: 'Claude is waiting for your input' }), 'waiting');
+  assert.equal(note({ hook_event_name: 'Notification', notification_type: 'auth_success', message: 'x' }), null);
+  assert.equal(note({ hook_event_name: 'Stop' }), 'waiting');
+  assert.equal(note({ hook_event_name: 'SessionEnd', reason: 'prompt_input_exit' }), 'idle');
+  assert.equal(note({ hook_event_name: 'PreToolUse' }), null);
+  assert.equal(note({ hook_event_name: 'Stop' }, '../x'), null);
+  assert.equal(note({ hook_event_name: 'Stop' }, 'x'.repeat(65)), null);
+  assert.equal(noteHook({ session_id: 'h-1', hook_event_name: 7 }, at), null);
+  assert.equal(hookState('h-1').state, 'idle');
+  assert.equal(note({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 'p'.repeat(400) }, 'h-2'), 'approval');
+  assert.equal(hookState('h-2').message.length, 300);
+});
+
+test('sessionState: a hook newer than the transcript decides; with hooks a quiet tool call is working', () => {
+  const at = Date.parse('2026-12-01T10:00:00.000Z'), iso = ms => new Date(ms).toISOString();
+  const tool = { id: 'x', turn: 'tool', lastAt: iso(at) };
+  assert.equal(sessionState(tool, at + 5 * 60_000, { state: 'approval', at: at + 1000 }), 'approval');
+  assert.equal(sessionState(tool, at + 5 * 60_000, { state: 'waiting', at: at - 1000 }), 'working', 'transcript newer, hooks on: a long build');
+  assert.equal(sessionState(tool, at + 5 * 60_000), 'approval', 'no hooks: silence still means approval');
+  assert.equal(sessionState({ ...tool, turn: 'ended' }, at + 1000, { state: 'working', at: at - 1000 }), 'waiting');
+  assert.equal(sessionState(tool, at + 13 * 3600_000, { state: 'working', at: at + 1000 }), 'idle', 'a hook older than 12 h is ignored');
 });
