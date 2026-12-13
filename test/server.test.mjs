@@ -257,6 +257,24 @@ test('hooks: a second start on the same port fails without replacing the running
   assert.equal((await post('/api/hooks', { secret, session_id: 's9', hook_event_name: 'Stop' })).status, 200);
 });
 
+test('a fresh workspace: no sessions without a sprint, and the setup wizard writes hook.json', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-fresh-')), fresh = join(root, 'workspace'), port = PORT + 100, base = `http://127.0.0.1:${port}`;
+  const second = spawn(process.execPath, [APP], { stdio: 'ignore', env: { ...serverEnv, HQ_DIR: fresh, PORT: String(port),
+    HQ_SETTINGS: join(fresh, '.config', 'settings.json'), HQ_SECRETS: join(fresh, '.config', 'secrets.bin'), HQ_NOTES_DATA: join(root, 'notes-data') } });
+  try {
+    let sessions = null;
+    for (let i = 0; i < 50 && !sessions; i++) sessions = await fetch(`${base}/api/sessions`).then(r => r.json(), () => new Promise(r => setTimeout(r, 100, null)));
+    assert.deepEqual(sessions, { sessions: [] });
+    const r = await fetch(`${base}/api/settings/setup`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' },
+      body: JSON.stringify({ instance: { projectKey: 'DEMO', reposRoot: root }, gitInit: false }) });
+    assert.equal(r.status, 200);
+    assert.equal(JSON.parse(readFileSync(join(fresh, '.config', 'hook.json'), 'utf8')).url, `${base}/api/hooks`);
+  } finally {
+    second.kill();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test('hooks: the settings card shows the snippet without the secret; Turn on writes it to .config and logs it', async () => {
   const h = await (await fetch(`${BASE}/api/hooks`)).json();
   const { secret } = JSON.parse(read('.config/hook.json'));
