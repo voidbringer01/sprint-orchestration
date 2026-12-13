@@ -45,6 +45,6 @@ export const agentsPage = page('agents', async el => {
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Agents', `${need} need you · ${working} working`)}
     ${cards.length ? `<div class="agent-grid">${cards.map(card).join('')}</div>` : emptyCard('No Claude session on a sprint ticket is running or waiting.')}
-    ${others ? `<p class="muted small">${others} other session${others > 1 ? 's' : ''} need${others > 1 ? '' : 's'} you (not on this sprint's board) — <a href="#/sprint/sessions">Sessions page</a></p>` : ''}
+    ${others ? `<p class="muted small">${others} other session${others > 1 ? 's' : ''} need${others > 1 ? '' : 's'} you (no open ticket of this sprint) — <a href="#/sprint/sessions">Sessions page</a></p>` : ''}
   </div>`;
 });
