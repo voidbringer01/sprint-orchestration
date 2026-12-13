@@ -361,6 +361,13 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   assert.match(withPages.refresh, /compare it and the linked wiki pages with the plan/);
   for (const [id, prompt] of Object.entries(withPages)) assert.equal(prompt.includes('Also read context/DEMO-1.md in the same folder'), id !== 'release', id);
   for (const [id, prompt] of Object.entries(withPages)) assert.ok(prompt.length < 8000, `${id}: ${prompt.length} characters`);
+
+  const full = Object.fromEntries(sessionPresets(t, [], null, Array(6).fill('f'.repeat(1500)), Array(4).fill('c'.repeat(2500)), pages, ctx).map(p => [p.id, p.prompt]));
+  for (const id of ['fixbuild', 'prcomments']) {
+    assert.ok(full[id].length <= 8000, `${id}: ${full[id].length} characters`);
+    assert.match(full[id], /\(cut here: all of it is in context\/DEMO-1\.md\) /, id);
+    assert.match(full[id], /ask me first\.$|ask me before pushing\.$/, `${id} keeps its last instruction`);
+  }
 });
 
 test('observer: the first look records nothing, later looks record what changed, a restart compares with the saved look', async t => {
