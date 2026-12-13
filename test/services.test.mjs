@@ -11,8 +11,10 @@ import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createLinks } from '../lib/services/links.mjs';
 import { createWikiViews } from '../lib/services/wiki.mjs';
+import { createContext } from '../lib/services/context.mjs';
+import { parsePlan } from '../lib/parse.mjs';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -55,11 +57,69 @@ test('remote service: any code host and CI behind the ports', async () => {
 
   assert.deepEqual(await remote.ciFailures(repos.slice(0, 1)), ['Acme CI api #3 failed in test']);
   assert.deepEqual(await remote.openPrComments(repos.slice(0, 1)), ['api PR #5 (https://git.example.com/pr/5), 1 open comment: [src/a.js:3] Ana: Rename this']);
+  assert.deepEqual(await remote.prCommentsOf(repos.slice(0, 1)), [{ repo: 'api', id: 5, url: 'https://git.example.com/pr/5', title: 'x',
+    comments: [{ author: 'Ana', text: 'Rename this', path: 'src/a.js', line: 3, reply: false }] }]);
   assert.deepEqual((await remote.ciDetail(repos[0])).failure.stages, ['test']);
 
   await assert.rejects(remote.runCiJob(repos[0], 'deploy'), e => e.status === 409 && /no origin base branch/.test(e.message));
   assert.deepEqual(await remote.runCiJob(repo('feature/DEMO-1', { baseRef: 'origin/main' }), 'deploy'), { queued: 'q/1', repo: 'api', branch: 'main' });
   assert.deepEqual(runs.at(-1), ['api', 'deploy', 'main']);
+});
+
+test('context file: every section from the readers; a part that fails or is not set up still gives a file', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-context-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const remote = createRemote({ codeHost: () => host, ci: () => ci, httpError });
+  let tracker = { name: 'Acme Issues', browseUrl: k => `https://issues.example.com/${k}`,
+    issue: async key => ({ key, summary: 'Export', type: 'Story', subtask: false, status: 'In Progress', category: 'inprogress', description: 'Export *all* rows' }) };
+  let trackerOn = true;
+  const context = createContext({ hq: dir, tracker: () => tracker, trackerConfigured: () => trackerOn, codeHost: () => host,
+    prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci: () => ci });
+  const md = '# DEMO-1: Export\n\n- **Status:** in progress\n- **Branch:** feature/DEMO-1\n\n## Goal\n\nExport all rows.\n\n## Open questions\n\n- [ ] Which format? Who to ask: Ada.\n- [x] Done one\n';
+  const ticket = { key: 'DEMO-1', title: 'T', planPath: 'sprint-1/DEMO-1.md', md, plan: parsePlan(md) };
+  const pages = { files: [{ title: 'Spec', file: 'wiki-cache/1.md' }], failed: [] };
+  const repos = [repo('feature/DEMO-1')];
+
+  assert.deepEqual(context.questions(ticket), [{ text: 'Which format? Who to ask: Ada.', who: 'Ada' }]);
+  assert.equal(context.plan(ticket).goal.trim(), 'Export all rows.');
+  assert.deepEqual((await context.buildLog(repos)).map(b => [b.repo, b.number, b.url]), [['api', 3, 'https://ci.example.com/3/']]);
+
+  assert.deepEqual(await context.write(ticket, repos, pages), { file: 'context/DEMO-1.md', cut: [] });
+  const file = () => readFileSync(join(dir, 'context', 'DEMO-1.md'), 'utf8');
+  assert.match(file(), /^Written by Sprint HQ at /);
+  for (const part of ['# DEMO-1: Export', 'DEMO-1: Export · In Progress · https://issues.example.com/DEMO-1', 'Export *all* rows',
+    'Export all rows.', '- Which format? Who to ask: Ada. (ask: Ada)', '### api #5: x', 'Rename this', '### api #3 failed', 'Stages: test', '- Spec: `wiki-cache/1.md`']) {
+    assert.ok(file().includes(part), part);
+  }
+  assert.doesNotMatch(file(), /Done one/);
+
+  tracker = { ...tracker, issue: async () => { throw new Error('Acme Issues 503'); } };
+  await context.write(ticket, repos, pages);
+  assert.match(file(), /## Ticket\n\nCould not be read: Acme Issues 503/);
+  trackerOn = false;
+  await context.write({ ...ticket, md: null, plan: null }, [], pages);
+  assert.match(file(), /## Ticket\n\nNot set up\./);
+  assert.match(file(), /## Plan\n\nNo plan yet\./);
+  assert.deepEqual(readdirSync(join(dir, 'context')), ['DEMO-1.md'], 'no .tmp left');
+
+  const down = { ...host, branchStatus: async () => ({ error: 'Acme Git 503' }) };
+  const ciDown = { ...ci, lastBuild: async () => ({ error: 'Acme CI unreachable' }) };
+  const downRemote = createRemote({ codeHost: () => down, ci: () => ciDown, httpError });
+  assert.deepEqual(await downRemote.openPrComments(repos), [], 'the prompt leaves an unreadable PR out');
+  const outage = createContext({ hq: dir, tracker: () => tracker, trackerConfigured: () => false, codeHost: () => down,
+    prCommentsOf: downRemote.prCommentsOf, ciDetail: downRemote.ciDetail, ci: () => ciDown });
+  await outage.write(ticket, repos, pages);
+  assert.match(file(), /## Open pull request comments\n\n### api\n\nCould not be read: Acme Git 503/);
+  assert.match(file(), /## Failing builds\n\n### api\n\nCould not be read: Acme CI unreachable/);
+  const noComments = createRemote({ codeHost: () => ({ ...host, prComments: async () => { throw new Error('Acme Git 500'); } }), ci: () => ci, httpError });
+  assert.deepEqual(await noComments.prCommentsOf(repos), [{ repo: 'api', error: 'Acme Git 500' }]);
+
+  rmSync(join(dir, 'context', 'DEMO-1.md'));
+  mkdirSync(join(dir, 'context', 'DEMO-1.md'));
+  const blocked = await context.write(ticket, repos, pages);
+  assert.equal(blocked.file, 'context/DEMO-1.md');
+  assert.ok(blocked.error, 'a file that cannot be written is an answer, not a 500');
+  assert.deepEqual(readdirSync(join(dir, 'context')), ['DEMO-1.md'], 'no .tmp left after a failed write');
 });
 
 test('tracker views: not set up comes before input errors; only offered transitions', async () => {
@@ -300,7 +360,15 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   const withPages = Object.fromEntries(sessionPresets(t, [], null, [], [], pages, ctx).map(p => [p.id, p.prompt]));
   for (const id of ['implement', 'review', 'refresh']) assert.match(withPages[id], /in the same folder: wiki-cache\/98300\.md \(Export spec\), wiki-cache\/98301\.md \(Long title/);
   assert.match(withPages.refresh, /compare it and the linked wiki pages with the plan/);
+  for (const [id, prompt] of Object.entries(withPages)) assert.equal(prompt.includes('Also read context/DEMO-1.md in the same folder'), id !== 'release', id);
   for (const [id, prompt] of Object.entries(withPages)) assert.ok(prompt.length < 8000, `${id}: ${prompt.length} characters`);
+
+  const full = Object.fromEntries(sessionPresets(t, [], null, Array(6).fill('f'.repeat(1500)), Array(4).fill('c'.repeat(2500)), pages, ctx).map(p => [p.id, p.prompt]));
+  for (const id of ['fixbuild', 'prcomments']) {
+    assert.ok(full[id].length <= 8000, `${id}: ${full[id].length} characters`);
+    assert.match(full[id], /\(cut here: all of it is in context\/DEMO-1\.md\) /, id);
+    assert.match(full[id], /ask me first\.$|ask me before pushing\.$/, `${id} keeps its last instruction`);
+  }
 });
 
 test('observer: the first look records nothing, later looks record what changed, a restart compares with the saved look', async t => {
