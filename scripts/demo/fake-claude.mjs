@@ -26,7 +26,8 @@ function headless(prompt) {
   else if (how === 'login') say({ is_error: true, subtype: 'success', total_cost_usd: 0, result: 'Not logged in · Please run /login' }, 1);
   else if (how === 'old') { console.error("error: unknown option '--restricted'"); process.exitCode = 1; }
   else if (how === 'crash') { console.error('FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory'); process.exitCode = 3; }
-  else if (how === 'hang') setInterval(() => {}, 60_000);
+  // Ends on its own too: HQ's run limit kills it, but not if HQ stopped first, and a live process locks its worktree.
+  else if (how === 'hang') setTimeout(() => process.exit(1), 5 * 60_000);
   else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3,
     result: `Fake Claude (Sprint HQ demo) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.` });
 }
@@ -37,6 +38,7 @@ const branchOf = cwd => { try { return execFileSync('git', ['-C', cwd, 'rev-pars
 function interactive() {
   if (!PROJECTS) { console.error('CLAUDE_PROJECTS is not set.'); process.exit(1); }
   const resumed = flag('--resume'), id = resumed ?? randomUUID(), cwd = process.cwd();
+  if (!/^[0-9a-f-]{36}$/i.test(id)) { console.error(`Not a session id: ${id}`); process.exit(1); }
   const prompt = resumed ? null : args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--')).join(' ');
   const folder = join(PROJECTS, slug(cwd)), file = join(folder, `${id}.jsonl`);
   mkdirSync(folder, { recursive: true });
@@ -47,8 +49,8 @@ function interactive() {
   let n = 0;
   const line = o => appendFileSync(file, JSON.stringify({ ...base, timestamp: new Date().toISOString(), ...o }) + '\n');
   const user = text => line({ type: 'user', message: { role: 'user', content: text } });
-  const assistant = (content, stop = 'end_turn') => line({ type: 'assistant', message: { id: `msg_${id}_${++n}`, role: 'assistant', model: 'claude-opus-5-5',
-    stop_reason: stop, content, usage: { input_tokens: 1200, output_tokens: 400 * n, cache_creation_input_tokens: 3000, cache_read_input_tokens: 20000 * n } } });
+  const assistant = (content, stop = 'end_turn') => line({ type: 'assistant', message: { id: `msg_${randomUUID()}`, role: 'assistant', model: 'claude-opus-5-5',
+    stop_reason: stop, content, usage: { input_tokens: 1200, output_tokens: 400 * ++n, cache_creation_input_tokens: 3000, cache_read_input_tokens: 20000 * n } } });
   const hook = (event, extra = {}) => Promise.all((hooks[event] ?? []).flatMap(h => h.hooks ?? []).filter(h => h.type === 'command').map(h => new Promise(done => {
     const child = spawn(h.command, { shell: true, stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
     const timer = setTimeout(() => child.kill(), (h.timeout ?? 60) * 1000);
@@ -57,7 +59,11 @@ function interactive() {
   })));
   const input = createInterface({ input: process.stdin }), typed = [];
   let closed = false, waiting = null;
-  input.on('line', text => { if (waiting) { waiting(text); waiting = null; } else typed.push(text); });
+  input.on('line', text => {
+    // A Windows console hands Ctrl+Z over as a character, not as the end of input.
+    if (text === '\x1a') return input.close();
+    if (waiting) { waiting(text); waiting = null; } else typed.push(text);
+  });
   input.on('close', () => { closed = true; waiting?.(null); });
   const ask = () => typed.length ? Promise.resolve(typed.shift()) : closed ? Promise.resolve(null) : new Promise(answer => { waiting = answer; });
 
@@ -66,12 +72,14 @@ function interactive() {
     await hook('UserPromptSubmit', { prompt: text });
     console.log(`\n> ${text}\n`);
     if (outcome(text, 'interactive') === 'approval') {
-      const command = 'mvn -q verify';
-      assistant([{ type: 'text', text: 'Running the tests.' }, { type: 'tool_use', id: `tool_${n}`, name: 'Bash', input: { command } }], 'tool_use');
+      const command = 'mvn -q verify', toolId = `toolu_${randomUUID()}`;
+      assistant([{ type: 'text', text: 'Running the tests.' }, { type: 'tool_use', id: toolId, name: 'Bash', input: { command } }], 'tool_use');
       await hook('Notification', { notification_type: 'permission_prompt', message: 'Claude needs your permission to use Bash' });
       console.log(`Fake Claude wants to run: ${command}\nPress Enter to allow it.`);
-      await ask();
-      line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: `tool_${n}`, content: '[INFO] BUILD SUCCESS' }] } });
+      const allowed = await ask() !== null;
+      line({ type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolId, is_error: !allowed,
+        content: allowed ? '[INFO] BUILD SUCCESS' : 'The user doesn\'t want to proceed with this tool use. The tool use was rejected.' }] } });
+      if (!allowed) return line({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } });
     }
     const reply = `Fake Claude (Sprint HQ demo) did nothing real with: "${text.slice(0, 120)}"`;
     assistant([{ type: 'text', text: reply }]);

@@ -268,3 +268,19 @@ test('demo Confluence keeps the storage format it was sent and shows its view', 
   reset();
   await assert.rejects(wiki.page(made.id, { fresh: true }), e => e.status === 502 && /404/.test(e.message));
 });
+
+test('the control port sets the fake Claude per mode and sends hooks only for sessions that exist', async t => {
+  Object.assign(process.env, { HQ_WORKSPACE: join(root, 'hq'), CLAUDE_PROJECTS: join(root, 'claude') });
+  t.after(() => { delete process.env.HQ_WORKSPACE; delete process.env.CLAUDE_PROJECTS; rmSync(join(root, 'claude.json'), { force: true }); });
+  control.listen(0, '127.0.0.1');
+  await once(control, 'listening');
+  t.after(() => control.close());
+  const base = `http://127.0.0.1:${control.address().port}/__mock`;
+  const post = (path, body) => fetch(`${base}/${path}`, { method: 'POST', headers: { 'x-hq': '1' }, body: JSON.stringify(body) });
+  assert.equal((await post('claude', { headless: 'sometimes' })).status, 400);
+  await post('claude', { headless: 'crash' });
+  await post('claude', { interactive: 'approval' });
+  assert.deepEqual((await (await fetch(`${base}/claude`)).json()).outcome, { headless: 'crash', interactive: 'approval' }, 'one mode does not undo the other');
+  for (const session of ['constructor', '00000000-0000-0000-0000-000000000000'])
+    assert.match((await (await post('hook', { session, event: 'Stop' })).json()).error, /No demo session/);
+});

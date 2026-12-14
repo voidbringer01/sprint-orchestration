@@ -80,7 +80,9 @@ test('the time limit ends the CLI itself, not only the shell around it', async (
   const r = await setup({ timeoutMs: 3000 }).finished('[demo:hang]');
   assert.deepEqual([r.ok, r.costUsd], [false, 0.5], 'it counts with its whole limit');
   assert.match(r.error, /^Stopped after/);
-  assert.throws(() => process.kill(seen().pid, 0), { code: 'ESRCH' });
+  const s = seen();
+  assert.equal(s.outcome, 'hang', 'the call of this run, not an earlier one');
+  assert.throws(() => process.kill(s.pid, 0), { code: 'ESRCH' });
 });
 
 test('an answer that cannot be saved is still announced, listed and counted', async () => {

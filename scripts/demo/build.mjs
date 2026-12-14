@@ -189,7 +189,6 @@ function transcript(dir, { cwd, branch, title, lines }) {
   return id;
 }
 
-// The session ids by name (demo-4122 …) go to the caller and to .config/demo-sessions.json, for the control port.
 export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
   rmSync(claude, { recursive: true, force: true });
   const ids = {}, session = (name, o) => { ids[name] = transcript(claude, o); };
@@ -236,10 +235,12 @@ export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
   return ids;
 }
 
-// HQ starts this instead of Claude Code: the fake writes only under the demo folder, which it is told here.
-function fakeClaude({ root, claude }) {
-  writeFileSync(join(root, 'fake-claude.cmd'), ['@echo off', `set "HQ_FAKE_CLAUDE_DIR=${root}"`, `set "CLAUDE_PROJECTS=${claude}"`,
-    `"${process.execPath}" "${FAKE_CLAUDE}" %*`, ''].join('\r\n'));
+// HQ starts this instead of Claude Code. cmd reads a batch file in the OEM code page and expands %, so the demo's own
+// paths come from %~dp0 (the folder of the .cmd), and the fake is copied next to it.
+export function fakeClaude(root) {
+  cpSync(FAKE_CLAUDE, join(root, 'fake-claude.mjs'));
+  writeFileSync(join(root, 'fake-claude.cmd'), ['@echo off', 'chcp 65001 >nul', 'set "HQ_FAKE_CLAUDE_DIR=%~dp0"', 'set "CLAUDE_PROJECTS=%~dp0claude"',
+    `"${process.execPath.replaceAll('%', '%%')}" "%~dp0fake-claude.mjs" %*`, ''].join('\r\n'));
 }
 
 export function buildDemo(paths = demoPaths()) {
@@ -248,6 +249,6 @@ export function buildDemo(paths = demoPaths()) {
   buildWorkspace(paths);
   buildRepos(paths);
   writeSessions(paths);
-  fakeClaude(paths);
+  fakeClaude(paths.root);
   return paths;
 }

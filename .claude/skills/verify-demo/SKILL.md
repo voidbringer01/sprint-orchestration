@@ -69,7 +69,7 @@ Call both APIs with `curl -s` from the Bash tool.
      set and the last calls (mode, args, folder, the whole prompt). Reset sets it back to `ok`.
    - Sessions: "Start Claude session" and "Resume" open a real Windows Terminal tab on the user's screen, running the
      fake; say so before you do it, and close the tab after. A prompt with `[demo:approval]` (or
-     `{"interactive":"approval"}` on the same route) makes it ask before a Bash call and wait for Enter. Its hooks reach
+     `{"interactive":"approval"}` on the same route) makes it ask before a Bash call and wait for Enter (Ctrl+C there refuses it). Its hooks reach
      HQ once live session state is turned on (Settings, or `curl -s -X POST -H "x-hq: 1" -H "content-type: application/json" -d '{}' $HQ/api/hooks/install`).
    - Costs: assistant lines are priced as claude-opus-5-5, and the demo's budget is $1 a ticket: DEMO-4122 is over
      (red), DEMO-4033 near it (amber), DEMO-4094 below.

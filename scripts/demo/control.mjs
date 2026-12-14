@@ -2,7 +2,7 @@
 // faults, a reset, Claude Code hook events and what the fake Claude does. Loaded with node --import by run.mjs; it listens only when HQ_MOCK_PORT is set.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { writes, unanswered, reset, state, addFault, faults, finishBuild } from './mock.mjs';
@@ -18,14 +18,15 @@ const OUTCOMES = { headless: ['ok', 'budget', 'login', 'old', 'crash', 'hang'], 
 
 function setClaude(b) {
   for (const [mode, how] of Object.entries(b)) if (!OUTCOMES[mode]?.includes(how)) throw new Error(`Set headless to one of ${OUTCOMES.headless.join(', ')}, or interactive to one of ${OUTCOMES.interactive.join(', ')}.`);
-  writeFileSync(join(root(), 'claude.json'), JSON.stringify(b));
+  writeFileSync(join(root(), 'claude.json'), JSON.stringify({ ...readJson(join(root(), 'claude.json')), ...b }));
   return claudeNow();
 }
 const jsonLines = file => { try { return readFileSync(file, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
 const claudeNow = () => ({ outcome: readJson(join(root(), 'claude.json')) ?? {}, calls: jsonLines(join(root(), 'calls.jsonl')).slice(-50) });
 
 async function hook({ session, event, notification_type, message } = {}) {
-  const id = /^[0-9a-f-]{36}$/i.test(session ?? '') ? session : sessionIds()[session];
+  const known = id => readdirSync(env.CLAUDE_PROJECTS).some(folder => existsSync(join(env.CLAUDE_PROJECTS, folder, `${id}.jsonl`)));
+  const id = /^[0-9a-f-]{36}$/i.test(session ?? '') ? (known(session) ? session : null) : Object.hasOwn(sessionIds(), session ?? '') ? sessionIds()[session] : null;
   if (!id) throw new Error(`No demo session ${session}: use ${Object.keys(sessionIds()).join(', ')} or a session id.`);
   if (typeof event !== 'string') throw new Error('event is a Claude Code hook event, e.g. UserPromptSubmit, Notification, Stop, SessionEnd.');
   await new Promise((done, fail) => {
