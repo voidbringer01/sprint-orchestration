@@ -31,7 +31,7 @@ export const SHOTS = [
   { name: 'answer', hash: '#/sprint/t/4033', h: 1000,
     steps: [click('button', 'Answer'), fill('textarea[name=answer]', 'Reuse customer.read for now; a separate customer.export permission comes with DEMO-4150.')] },
   { name: 'ticket-repos', hash: '#/sprint/t/4094/repos', w: 1680, h: 1150 },
-  { name: 'fix-build', hash: '#/sprint/t/4094', steps: [click('button', 'Fix failing build')] },
+  { name: 'fix-build', hash: '#/sprint/t/4094', steps: [click('button', 'Fix the failing build with subagents')] },
   { name: 'prs', hash: '#/sprint/prs', h: 760 },
   { name: 'pr-review', hash: '#/sprint/prs/orders-service/221', h: 760 },
   { name: 'standup', hash: '#/sprint/standup', h: 1000 },

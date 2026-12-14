@@ -7,7 +7,7 @@ import { WORKFLOW_STEPS, evaluate, factsOf, workflowSteps } from '../lib/workflo
 import { createWorkflow } from '../lib/services/workflow.mjs';
 import { loadAdapters } from '../lib/runtime/adapters.mjs';
 
-const facts = (over = {}) => ({ key: 'DEMO-1', status: 'in progress', done: false, hasPlan: true, openQuestions: 0, testPlan: null, release: false, repos: [], ...over });
+const facts = (over = {}) => ({ key: 'DEMO-1', status: 'in progress', done: false, hasPlan: true, openQuestions: 0, testPlan: null, release: false, localBuildFailed: false, repos: [], ...over });
 const repo = (stage, pr = null, extra = {}) => ({ name: 'api', stage, dirty: 0, ci: null, pr, ...extra });
 const pr = (over = {}) => ({ state: 'OPEN', approvals: 0, changes: 0, comments: 0, conflicts: false, ...over });
 const states = w => Object.fromEntries(w.steps.map(s => [s.id, s.state]));
@@ -42,6 +42,21 @@ test('an open PR with comments and a red build: the fix loop with a subagent fix
   assert.deepEqual(fb.actions.map(a => a.session ?? a.tab), ['prcomments', 'fixbuild', 'repos']);
 });
 
+test('a failed local build: the implement step says so and offers the fix, also in the fix loop', () => {
+  const f = facts({ localBuildFailed: true, repos: [repo('commits', null, { dirty: 2 })] });
+  const impl = evaluate(steps, f).steps.find(s => s.id === 'implement');
+  assert.equal(impl.attention, 'local build failed · 1 repo with uncommitted changes');
+  assert.deepEqual(impl.actions.map(a => a.session ?? a.tab), ['implement', 'fixbuild', 'changes']);
+  const fb = evaluate(steps, { ...f, repos: [repo('pushed', pr())] }).steps.find(s => s.id === 'feedback');
+  assert.ok(fb.actions.some(a => a.session === 'fixbuild'));
+});
+
+test('release info: generate until it exists, then regenerate or open it', () => {
+  const rel = over => evaluate(steps, facts({ done: true, ...over })).steps.at(-1).actions.map(a => a.label);
+  assert.deepEqual(rel({}), ['Generate release info']);
+  assert.deepEqual(rel({ release: true }), ['Regenerate release info', 'Open the release info']);
+});
+
 test('approved and green moves on to done; done leaves the release info; skipping it finishes the machine', () => {
   const ok = facts({ repos: [repo('pushed', pr({ approvals: 1 }), { ci: 'SUCCESSFUL' })] });
   assert.equal(evaluate(steps, ok).current, 'done');
@@ -56,8 +71,8 @@ test('approved and green moves on to done; done leaves the release info; skippin
 test('facts from the ticket view: status word, test results, the first PR and CI per repo', () => {
   const t = { key: 'DEMO-1', status: 'PR', plan: { status: 'PR — api #7', questions: [{ open: true }, { open: false }] }, testPlan: '| 1 | ✅ |\n| 2 | ❌ |', release: null };
   const f = factsOf(t, [{ name: 'api', state: { stage: 'pushed', dirty: 1 } }],
-    [{ status: { prs: [{ state: 'OPEN', approvals: ['a'], changesRequested: [], comments: 3, conflicts: false }] } }], () => 'FAILED');
-  assert.deepEqual(f, { key: 'DEMO-1', status: 'pr', done: false, hasPlan: true, openQuestions: 1, testPlan: { passed: 1, failed: 1, pending: 0 }, release: false,
+    [{ status: { prs: [{ state: 'OPEN', approvals: ['a'], changesRequested: [], comments: 3, conflicts: false }] } }], () => 'FAILED', { ok: false });
+  assert.deepEqual(f, { key: 'DEMO-1', status: 'pr', done: false, hasPlan: true, openQuestions: 1, testPlan: { passed: 1, failed: 1, pending: 0 }, release: false, localBuildFailed: true,
     repos: [{ name: 'api', stage: 'pushed', dirty: 1, ci: 'FAILED', pr: { state: 'OPEN', approvals: 1, changes: 0, comments: 3, conflicts: false } }] });
 });
 

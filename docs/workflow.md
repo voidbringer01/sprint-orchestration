@@ -6,13 +6,13 @@ which steps are done, where the ticket stands now and what comes next. Pick a st
 | # | Step | Done when | Actions |
 |---|---|---|---|
 | 1 | Plan | the plan exists and the ticket moved past `planned` (or work started) | answer questions, approve (set in progress), refresh plan from the tracker |
-| 2 | Implement | a repo has commits and nothing is left uncommitted | Implement the plan, see the changes |
+| 2 | Implement | a repo has commits and nothing is left uncommitted | Implement the plan, fix a failed local build with subagents, see the changes |
 | 3 | Review | you mark it done (HQ cannot see when a review is finished) | Review the branch (the `review` preset) |
 | 4 | Test plan | the test plan exists and no case fails | Write and run the test plan |
 | 5 | Pull request | every repo with commits has an open or merged PR | Write the PR description, create the PRs |
 | 6 | Review & CI | every PR is merged, or approved with no changes requested, no conflicts and CI green | fix PR comments with subagents, fix the failing build with subagents |
 | 7 | Done | the ticket's status is done | Set status to done |
-| 8 | Release info | the release info file exists | Generate release info |
+| 8 | Release info | the release info file exists | Generate (or regenerate) release info |
 
 Steps 1 to 4 are your own loop before anyone else sees the work. Step 6 is the loop with your colleagues and CI: a
 comment, a change request or a red build shows on it, with the fix for it as the step's main action, and the ticket stays
@@ -76,7 +76,7 @@ export default {
   same one keep the order their files load in.
 - `done(facts)` decides when the step is done; leave it out for a step only you can mark. `attention(facts)` answers a
   short text when the step needs you, or null. A step that throws counts as not done.
-- `facts`: `{ key, status, done, hasPlan, openQuestions, testPlan: { passed, failed, pending } | null, release,
+- `facts`: `{ key, status, done, hasPlan, openQuestions, testPlan: { passed, failed, pending } | null, release, localBuildFailed,
   repos: [{ name, stage, dirty, ci, pr: { state, approvals, changes, comments, conflicts } | null }] }`.
 - An action has a `label`, optional `primary` and `when(facts)`, and one of:
   - `session: '<preset id>'`: opens the Start Claude session dialog with that task preset. Your own presets

@@ -22,13 +22,10 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
     questions: qs.filter(q => q.open).length, checks: t.checks.length,
     tests: (t.testPlan?.match(/\|\s*❌\s*\|/gu) ?? []).length,
   };
-  const started = t.repos.some(r => !['planned', 'error'].includes(r.state.stage));
   const active = t.sessions.filter(s => s.active).length;
   const done = /^done\b/i.test(t.plan?.status ?? '') || /^done\b/i.test(t.readmeStatus ?? '');
   const waiting = done ? 0 : t.sessions.filter(needsYou).length;
   const build = t.sessions.map(s => s.lastBuild).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
-  const jenkinsRed = t.repos.some(r => JENKINS_RED.includes(r.remote?.jenkins?.last?.state));
-  const prComments = t.repos.reduce((a, r) => (p => a + (p?.state === 'OPEN' ? p.comments ?? 0 : 0))(r.remote?.status?.prs?.[0]), 0);
   const base = [...new Set(t.repos.map(r => r.state.baseRef).filter(Boolean))].join(', ');
   const head = `
     <a class="back" href="#/sprint">${icon('back', 'sm')}Board</a>
@@ -51,10 +48,6 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
         <div id="links" class="chips" style="margin-top:8px" aria-label="Linked to this ticket"></div></div>
       <div class="t-actions">
         ${btn('Start Claude session', { act: 'session', ic: 'bot', tone: 'primary' })}
-        ${prComments && !done ? btn(`Address ${prComments} PR comment${prComments > 1 ? 's' : ''}`, { act: 'session', ic: 'message', tone: 'amber', attrs: 'data-preset="prcomments"' }) : ''}
-        ${(build && !build.ok || jenkinsRed) && !done ? btn('Fix failing build', { act: 'session', ic: 'warn', tone: 'amber', attrs: 'data-preset="fixbuild"' }) : ''}
-        ${started && !done && !t.testPlan ? btn('Write and run test plan', { act: 'session', ic: 'check', tone: 'amber', attrs: 'data-preset="testplan"' }) : ''}
-        ${done ? btn(t.release ? 'Regenerate release info' : 'Generate release info', { act: 'session', ic: 'history', tone: t.release ? '' : 'amber', attrs: 'data-preset="release"' }) : ''}
         <span id="tracker-btn" style="display:contents"></span>
         ${btn('Set status', { act: 'status', ic: 'pencil' })}
         <span id="tracker-open" style="display:contents">${t.plan?.link ? `<a class="k-btn" href="${esc(t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
