@@ -211,14 +211,14 @@ export async function addTicketDialog(keys) {
   let s;
   try { s = await get('/api/addticket'); } catch (e) { return fail(e); }
   const form = dialog({
-    title: `Add tickets to Sprint ${s.n}`, confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
+    title: s.method === 'kanban' ? 'Add tickets to the board' : `Add tickets to Sprint ${s.n}`, confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
     body: `${fld('Tickets', `<input name="keys" required placeholder="${pkey()}-123, 124 …">`)}
       ${fld('Extra instructions <span class="muted">(optional)</span>', '<input name="notes" maxlength="2000" placeholder="e.g. only the backend part, the GUI comes next sprint">')}
       <p class="hint attn-text" id="at-on" hidden></p>
       ${fld('Prompt <span class="muted">(edit freely; your edits stop the fields above from rewriting it)</span>', `<textarea name="prompt" rows="12" required maxlength="8000">${esc(s.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('at-copy')}
         ${hint(`Starts <code>claude --permission-mode plan</code> in the workspace folder: it reads the tickets from ${esc(s.tracker ?? 'the tracker')}, analyses each repo with Explore subagents,
-          and shows you the board rows, plans and sprint impact to approve before it writes <code>sprint-${s.n}/</code>. Pasting into the desktop app instead? Pick Plan mode there first.`)}</div>`,
+          and shows you the board rows, plans and ${s.method === 'kanban' ? 'board' : 'sprint'} impact to approve before it writes <code>${esc(s.dir)}/</code>. Pasting into the desktop app instead? Pick Plan mode there first.`)}</div>`,
     run: async f => {
       if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }
       await post('/api/addticket', { keys: f.get('keys'), prompt: f.get('prompt') });

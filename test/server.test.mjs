@@ -840,11 +840,16 @@ test('Kanban: one board folder, old done tickets hidden, tidied into the monthly
   cpSync(join(dir, 'sprint-57'), join(dir, 'board'), { recursive: true });
   const old = new Date(Date.now() - 30 * 864e5);
   for (const f of readdirSync(join(dir, 'board'))) utimesSync(join(dir, 'board', f), old, old);
+  const at = old.toISOString();
+  git('add', 'board');
+  execFileSync('git', ['-C', dir, 'commit', '-q', '-m', 'board', '--', 'board'], { env: { ...process.env, ...gitEnv, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } });
   const kpost = (path, body) => post(path, { sprint: 1, ...body });
   const boardNow = async () => (await fetch(`${BASE}/api/sprint?sprint=1`)).json();
   try {
     assert.equal((await post('/api/settings', { instance: { method: 'kanban', keepDoneDays: 14 } })).status, 200);
     assert.deepEqual(await (await fetch(BASE + '/api/sprints')).json(), [1]);
+    const add = await (await fetch(`${BASE}/api/addticket?sprint=1`)).json();
+    assert.deepEqual([add.dir, add.method], ['board', 'kanban'], 'the Add tickets dialog names the folder the session writes');
     const st = await kpost('/api/ticket/status', { key: '4122', status: 'done', expect: null });
     assert.equal(st.status, 200, await st.clone().text());
     let b = await boardNow();
@@ -865,7 +870,19 @@ test('Kanban: one board folder, old done tickets hidden, tidied into the monthly
     assert.match((await (await fetch(BASE + '/api/events/recent?kinds=hq.board.tidy')).json()).events[0]?.text ?? '', /Archived DEMO-4109 to board\/done-/);
   } finally {
     assert.equal((await post('/api/settings', { instance: { method: 'scrum' } })).status, 200);
+    git('reset', '-q', 'HEAD~1');
     rmSync(join(dir, 'board'), { recursive: true, force: true });
   }
   assert.deepEqual(await (await fetch(BASE + '/api/sprints')).json(), [57]);
+});
+
+test('Kanban: a file where the board folder goes does not break saving settings', async () => {
+  writeFileSync(join(dir, 'board'), '');
+  try {
+    assert.equal((await post('/api/settings', { instance: { method: 'kanban' } })).status, 200);
+    assert.equal((await fetch(BASE + '/api/sprints')).status, 200);
+  } finally {
+    assert.equal((await post('/api/settings', { instance: { method: 'scrum' } })).status, 200);
+    rmSync(join(dir, 'board'), { force: true });
+  }
 });
