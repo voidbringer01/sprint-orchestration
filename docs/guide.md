@@ -26,6 +26,13 @@ repo's stage from git (planned → branch → commits → pushed → merged), PR
 Jenkins results, Claude sessions, open questions, and plan checks such as "no executed test plan before the PR".
 **Board vs Jira** flags tickets that drifted apart or are missing from the board.
 
+**Stuck** (a filter, and a count above the board) lists only the tickets that wait on something, the longest wait
+first, each with a link to the tab that unblocks it. A ticket is stuck when it is blocked, a build is red, a PR has
+changes requested or no review after 2 working days, a question is open, it is in progress without a commit or a
+session for 3 working days, or the sprint ends in 2 working days and it has no PR. The age comes from the PR, the last
+commit or session, or HQ's event log. A reason without an age either has no time (an open question), or it started before HQ saw it.
+HQ logs only while it runs.
+
 ### 3. Plan the sprint with Claude
 
 ![Plan a new sprint](screenshots/plan-sprint.png)
@@ -158,6 +165,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 
 - **Board**: the latest `sprint-<N>/README.md`. Per ticket: stage per repo from git (planned → branch → commits →
   pushed → merged), plan checks, linked Claude sessions (working / waiting for you), last build, open questions.
+  The Stuck filter: why a ticket waits, since when, and the tab that unblocks it.
 - **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release.
 - **Write actions**, each behind a dialog: set status, answer a question, create / clean up worktrees, fetch all,
   commit plans, start or resume a Claude session with task presets (implement, test plan, review, PR description, fix

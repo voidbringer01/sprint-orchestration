@@ -1,4 +1,4 @@
-import { state, esc, chip, btn, md, get, page, searchBox, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip } from './core.js';
+import { state, esc, chip, btn, md, get, page, searchBox, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago } from './core.js';
 import { stageBar, remoteChips, legend } from './render.js';
 
 function kpis(d) {
@@ -12,11 +12,13 @@ function kpis(d) {
   const waiting = d.tickets.reduce((a, t) => a + t.sessions.waiting, 0);
   const failed = d.tickets.filter(t => !t.done && t.sessions.build?.ok === false).length;
   const checks = d.tickets.reduce((a, t) => a + t.checks.filter(c => c.level !== 'info').length, 0);
+  const stuck = d.tickets.filter(t => t.risks.length).length;
   const k = (v, l, kind, href) => `<${href ? `a href="${href}"` : 'div'} class="kpi ${kind || ''}"><div class="v">${v}</div><div class="l">${l}</div></${href ? 'a' : 'div'}>`;
   return `<div class="kpis">
     ${k(d.tickets.length, `tickets · ${sp} SP`)}
     ${k(`${started}/${pairs.length}`, 'repo tasks started')}
     ${k(`${merged}/${pairs.length}`, 'repo tasks merged')}
+    ${stuck ? `<a href="#/sprint" class="kpi attn" data-kpi="stuck" title="Why each one is stuck, the longest wait first"><div class="v">${stuck}</div><div class="l">ticket${stuck > 1 ? 's' : ''} stuck</div></a>` : ''}
     ${k(active, 'sessions working now', active && 'ok')}
     ${k(waiting, 'sessions waiting for you', waiting && 'attn', '#/sprint/agents')}
     ${failed ? k(failed, `ticket${failed > 1 ? 's' : ''} with a failed local build`, 'attn') : ''}
@@ -26,8 +28,16 @@ function kpis(d) {
   </div>`;
 }
 
-const STATUS_FILTERS = { all: 'All', open: 'Not done', 'in progress': 'In progress', pr: 'PR', planned: 'Planned', blocked: 'Blocked', done: 'Done' };
+const STATUS_FILTERS = { all: 'All', open: 'Not done', stuck: 'Stuck', 'in progress': 'In progress', pr: 'PR', planned: 'Planned', blocked: 'Blocked', done: 'Done' };
 const statusKey = t => String(t.status ?? '').toLowerCase().split(/\s+[—–-]\s+/)[0].trim();
+const inFilter = (t, k) => k === 'all' || (k === 'open' ? !t.done : k === 'stuck' ? t.risks.length > 0 : statusKey(t) === k);
+const waitedSince = t => Math.min(...t.risks.filter(r => r.since).map(r => Date.parse(r.since)));
+
+function stuckLines(t) {
+  const next = t.risks.map(r => r.next).filter((n, i, all) => all.findIndex(x => x.tab === n.tab) === i);
+  return `<div class="chips">${t.risks.map(r => chip(`${r.text}${r.since ? ` · ${ago(r.since).replace(' ago', '')}` : ''}`, 'attn', 'warn')).join('')}</div>
+    <div class="chips">${next.map(n => `<a class="k-btn sm" href="${tHref(t.key, n.tab)}">${esc(n.label)}</a>`).join('')}</div>`;
+}
 let statusFilter = localStorage.getItem('hq-board-status') ?? (localStorage.getItem('hq-hide-done') === '0' ? 'all' : 'open');
 
 let trackerStatus = new Map(), trackerName = 'Tracker';
@@ -55,8 +65,9 @@ function driftCard(g) {
 function rows(tickets) {
   const f = state.filters.board.toLowerCase();
   const shown = tickets
-    .filter(t => statusFilter === 'all' || (statusFilter === 'open' ? !t.done : statusKey(t) === statusFilter))
+    .filter(t => inFilter(t, statusFilter))
     .filter(t => !f || [t.key, t.title, t.status, t.typeSp, t.sessions.title, ...t.repos.map(r => r.name)].join(' ').toLowerCase().includes(f));
+  if (statusFilter === 'stuck') shown.sort((a, b) => (waitedSince(a) - waitedSince(b)) || 0);
   if (!shown.length) return `<tr><td colspan="5"><div class="k-empty">${f ? `No ticket matches “${esc(state.filters.board)}”.` : 'No ticket with this status.'}</div></td></tr>`;
   return shown.map(t => {
     const serious = t.checks.filter(c => c.level !== 'info');
@@ -68,7 +79,7 @@ function rows(tickets) {
     const s = t.sessions, usage = usageChip(t.usage);
     return `<tr class="row" data-href="${tHref(t.key)}">
       <td class="key"><a href="${tHref(t.key)}">${esc(t.key)}</a><div class="muted sans">${esc(t.typeSp)}</div></td>
-      <td><b>${esc(t.title)}</b><div class="muted small">${esc(t.status)}</div>${trackerChip(t.key)}${flags ? `<div class="chips clip">${flags}</div>` : ''}
+      <td><b>${esc(t.title)}</b><div class="muted small">${esc(t.status)}</div>${trackerChip(t.key)}${flags ? `<div class="chips clip">${flags}</div>` : ''}${statusFilter === 'stuck' ? stuckLines(t) : ''}
         ${t.done ? `<div class="chips">${t.release ? `<a href="${tHref(t.key, 'release')}">${chip('release info ready', 'ok', 'check')}</a>`
           : btn('Generate release info', { act: 'release', ic: 'history', tone: 'amber', sm: true, attrs: `data-key="${esc(t.key)}"` })}</div>` : ''}</td>
       <td>${stageBar(t.repos)}${remoteChips(t.repos)}</td>
@@ -93,7 +104,7 @@ export const board = page('board', async el => {
   state.board = d;
   const [name, dates] = d.title.split(/\s+—\s+/);
   const counts = Object.fromEntries(Object.keys(STATUS_FILTERS).map(k => [k,
-    k === 'all' ? d.tickets.length : k === 'open' ? d.tickets.filter(t => !t.done).length : d.tickets.filter(t => statusKey(t) === k).length]));
+    d.tickets.filter(t => inFilter(t, k)).length]));
   const filters = Object.fromEntries(Object.entries(STATUS_FILTERS).filter(([k]) => k === 'all' || k === 'open' || counts[k]).map(([k, v]) => [k, `${v} ${counts[k]}`]));
   if (!filters[statusFilter]) statusFilter = 'open';
   el.innerHTML = `<div class="k-page wide">
@@ -116,6 +127,8 @@ export const board = page('board', async el => {
     el.querySelectorAll('[data-seg="status"]').forEach(x => x.setAttribute('aria-pressed', x === b));
     el.querySelector('#rows').innerHTML = rows(d.tickets);
   });
+  const stuckKpi = el.querySelector('[data-kpi="stuck"]');
+  if (stuckKpi) stuckKpi.onclick = e => { e.preventDefault(); el.querySelector('[data-seg="status"][data-v="stuck"]').click(); };
   get('/api/tracker/drift').then(g => {
     trackerStatus = new Map((g.drift?.status ?? []).map(s => [s.key, s]));
     trackerName = g.name ?? trackerName;
