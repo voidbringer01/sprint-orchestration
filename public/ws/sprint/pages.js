@@ -79,7 +79,7 @@ const SESS_SCOPES = { sprint: 'Sprint tickets', other: 'Not on the board', all: 
 const dur = iso => ago(iso).replace(' ago', '');
 
 export const sessionsPage = page('sessions', async el => {
-  const { sessions } = await get('/api/sessions');
+  const { sessions, since } = await get('/api/sessions');
   state.sessions = sessions;
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Claude sessions', '<span id="scount"></span>')}
@@ -90,7 +90,7 @@ export const sessionsPage = page('sessions', async el => {
       <div class="k-table-box"><table class="k-table">
         <thead><tr><th>State</th><th>Session</th><th>Ticket</th><th>Last reply</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="srows"></tbody></table></div></div>
-    ${note(`Every Claude Code session ${kanban() ? 'of the last 14 days' : 'since the sprint started'} (CLI and desktop). Needs-you first, longest waiting at the top.`)}</div>`;
+    ${note(`Every Claude Code session ${kanban() && since ? `since ${esc(new Date(since).toLocaleString())}` : 'since the sprint started'} (CLI and desktop). Needs-you first, longest waiting at the top.`)}</div>`;
   const paint = () => {
     const f = sessFilter.q.toLowerCase();
     const shown = sessions.filter(s =>
@@ -263,7 +263,7 @@ export const usagePage = page('usage', async el => {
     const on = usageDay ? ` <span class="muted">on ${esc(usageDay)}</span>` : '';
     el.querySelector('#ubody').innerHTML = `
       <div class="kpis">
-        <div class="kpi"><div class="v">${fmtTok(all.total)}</div><div class="l">tokens ${usageDay ? `on ${esc(usageDay)}` : kanban() ? 'in the last 14 days' : 'this sprint'}</div></div>
+        <div class="kpi"><div class="v">${fmtTok(all.total)}</div><div class="l">tokens ${usageDay ? `on ${esc(usageDay)}` : kanban() ? `since ${esc(u.since)}` : 'this sprint'}</div></div>
         <div class="kpi"><div class="v">${fmtTok(all.output)}</div><div class="l">output tokens</div></div>
         <div class="kpi"><div class="v">${sessions.length}</div><div class="l">sessions</div></div>
       </div>

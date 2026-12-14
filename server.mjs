@@ -361,7 +361,7 @@ const app = {
   changed,
   board,
   boardView: ticketViews.boardView,
-  flowOf: ticketViews.flowOf,
+  delivered: ticketViews.delivered,
   ciDetail: remote.ciDetail,
   ciFailures,
   cleanupItems: ticketViews.cleanupItems,

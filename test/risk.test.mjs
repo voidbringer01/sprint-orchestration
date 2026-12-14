@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { agingLimit, cycleTimes, flowTimes, percentile, risksOf, workdays } from '../lib/risk.mjs';
+import { agingLimit, cycleTimes, delivered, flowTimes, percentile, risksOf, workdays } from '../lib/risk.mjs';
 
 const facts = (over = {}) => ({ key: 'DEMO-1', status: 'planned', done: false, openQuestions: 0, repos: [], ...over });
 const repo = (name, over = {}) => ({ name, stage: 'pushed', ci: null, pr: null, lastCommit: null, ...over });
@@ -104,6 +104,46 @@ test('flow: first start and last done per ticket, from the log read newest first
   const flow = flowTimes(log);
   assert.deepEqual(flow.get('DEMO-1'), { started: new Date('2026-12-07T09:00').toISOString(), done: new Date('2026-12-11T15:00').toISOString() });
   assert.deepEqual(cycleTimes(flow).map(c => [c.key, c.days]), [['DEMO-1', 4]], 'DEMO-2 is not done, DEMO-3 never started in the log');
+});
+
+const iso = at => new Date(at).toISOString();
+
+test('flow: a reopened ticket starts a new episode', () => {
+  const log = [
+    ev('DEMO-1', 'Status → in progress', '2026-12-10T09:00'),
+    ev('DEMO-1', 'Status → done', '2026-11-04T09:00'),
+    ev('DEMO-1', 'Status → in progress', '2026-11-02T09:00'),
+  ];
+  assert.deepEqual(flowTimes(log).get('DEMO-1'), { started: iso('2026-12-10T09:00'), done: null });
+  const again = flowTimes([ev('DEMO-1', 'Status → done', '2026-12-11T09:00'), ...log]);
+  assert.deepEqual(cycleTimes(again).map(c => [c.key, c.days]), [['DEMO-1', 1]]);
+});
+
+test('flow: any move into an active status starts, the tracker category decides for tracker statuses', () => {
+  const tracker = (key, text, at, category) => ({ key, kind: 'ticket.status', text, at: iso(at), data: { category } });
+  const flow = flowTimes([
+    tracker('DEMO-2', 'Jira status: In Review → Resolved', '2026-12-11T09:00', 'done'),
+    tracker('DEMO-2', 'Jira status: To Do → In Review', '2026-12-08T09:00', 'inprogress'),
+    tracker('DEMO-3', 'Jira status: Open → Backlog', '2026-12-08T09:00', 'todo'),
+    ev('DEMO-1', 'Status → done', '2026-12-11T09:00'),
+    ev('DEMO-1', 'Status → PR', '2026-12-09T09:00'),
+  ]);
+  assert.deepEqual(flow.get('DEMO-1'), { started: iso('2026-12-09T09:00'), done: iso('2026-12-11T09:00') }, 'planned → PR is a start');
+  assert.deepEqual(flow.get('DEMO-2'), { started: iso('2026-12-08T09:00'), done: iso('2026-12-11T09:00') });
+  assert.deepEqual(flow.get('DEMO-3'), { started: null, done: null });
+});
+
+test('delivered: done tickets by their logged done, else their last plan change; newest first', () => {
+  const t = (key, status) => ({ key, status });
+  const flow = new Map([
+    ['DEMO-1', { started: iso('2026-12-07T09:00'), done: iso('2026-12-09T09:00') }],
+    ['DEMO-3', { started: iso('2026-10-01T09:00'), done: iso('2026-10-05T09:00') }],
+    ['DEMO-4', { started: iso('2026-12-07T09:00'), done: null }],
+  ]);
+  const changed = { 'DEMO-2': iso('2026-12-11T09:00'), 'DEMO-3': iso('2026-12-12T09:00') };
+  const out = delivered([t('DEMO-1', 'done'), t('DEMO-2', 'done'), t('DEMO-3', 'done'), t('DEMO-4', 'in progress'), t('DEMO-5', 'done')],
+    flow, iso('2026-11-30T00:00'), x => changed[x.key] ?? null);
+  assert.deepEqual(out.map(x => [x.t.key, x.days]), [['DEMO-2', null], ['DEMO-1', 2]], 'DEMO-3 was done before the window, DEMO-4 is open, DEMO-5 has no date');
 });
 
 test('aging: the 85th percentile of cycle times, from five done tickets on', () => {
