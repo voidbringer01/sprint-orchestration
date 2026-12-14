@@ -51,7 +51,14 @@ export const chip = (text, kind = '', ic) => `<span class="k-chip ${TONE[kind] ?
 export const btn = (label, { act, ic, tone = '', sm = false, attrs = '' } = {}) =>
   `<button type="button" class="k-btn ${sm ? 'sm' : ''} ${tone}" ${act ? `data-act="${esc(act)}"` : ''} ${attrs}>${ic ? icon(ic, 'sm') : ''}<span>${esc(label)}</span></button>`;
 export const ext = (url, html) => `<a href="${esc(url)}" target="_blank" rel="noopener">${html}</a>`;
-export const md = text => marked.parse(text ?? '');
+// No "&" in a link without a scheme: the browser decodes entities, so javascript&#58;… would run.
+const SAFE_LINK = /^(https?:|mailto:|[^:&]*$)/i;
+let safeMarked; // made on first use: marked is a global of the page
+/** Markdown → HTML. The text can come from outside (tracker, PR comments, Claude), so raw HTML shows as text and other links lose their address. */
+export const md = text => (safeMarked ??= new marked.Marked({ renderer: {
+  html: ({ text: raw }) => esc(raw.replace(/<!--[\s\S]*?-->/g, '')).replace(/&lt;br\s*\/?&gt;/gi, '<br>'),
+  link({ href, tokens }) { return SAFE_LINK.test(href) ? false : this.parser.parseInline(tokens); },
+} })).parse(text ?? '');
 export const inlineMd = text => md(text).replace(/^<p>|<\/p>\s*$/g, '');
 export const ago = iso => {
   if (!iso) return '';
