@@ -1,5 +1,6 @@
 // Loaded with node --import into the demo server: Bitbucket, Jenkins, Jira and Confluence answer with made-up data, nothing leaves the machine.
 import { execFileSync } from 'node:child_process';
+import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const day = (offset, hhmm = '08:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
@@ -24,7 +25,7 @@ const pr = (id, repo, branch, title, { state = 'OPEN', author = ME, people = [],
   participants: people.map(([u, st]) => ({ user: u, role: 'REVIEWER', state: st, approved: st === 'approved' })),
   reviewers: people.map(([u]) => u),
 });
-const PRS = {
+const seedPrs = () => ({
   'orders-service': [
     pr(212, 'orders-service', 'bugfix/DEMO-4109', 'DEMO-4109 Handle a repeated payment callback', { state: 'MERGED', people: [[ALAN, 'approved'], [LINUS, 'approved']], comments: 3, created: 8 * 24 * H, mergeHash: 'm212' }),
     pr(219, 'orders-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'approved'], [GRACE, 'approved']], comments: 1, created: 50 * H }),
@@ -34,15 +35,16 @@ const PRS = {
   'inventory-service': [pr(64, 'inventory-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'approved']], created: 30 * H })],
   'notification-service': [pr(41, 'notification-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[GRACE, null], [LINUS, null]], created: 29 * H })],
   'customer-service': [pr(133, 'customer-service', 'feature/DEMO-4087', 'DEMO-4087 Address validation for EU postcodes', { author: GRACE, people: [[ME, null], [LINUS, 'approved']], comments: 6, created: 70 * H })],
-};
-const COMMENTS = {
+});
+const seedComments = () => ({
   'billing-service/87': [
     { id: 1, user: LINUS, created_on: iso(20 * H), content: { raw: 'The reconnect test still waits a fixed 5 s. Can it wait on the consumer state instead?' }, inline: { path: 'src/test/java/ReconnectIT.java', to: 42 } },
     { id: 2, user: LINUS, created_on: iso(19 * H), content: { raw: 'Please drop the explicit jackson version now that events-lib 2.4 brings it.' }, inline: { path: 'pom.xml', to: 61 } },
     { id: 3, user: ME, created_on: iso(18 * H), content: { raw: 'Agreed, it should wait on the consumer state. I will change it with the jackson cleanup.' },
       inline: { path: 'src/test/java/ReconnectIT.java', to: 42 }, parent: { id: 1 } },
   ],
-};
+});
+let PRS = seedPrs(), COMMENTS = seedComments();
 
 const SMALL_DIFF = `diff --git a/README.md b/README.md
 --- a/README.md
@@ -231,13 +233,14 @@ h3. Scope
 const jiraTime = t => new Date(t).toISOString().replace('Z', '+0000');
 const SAM = { accountId: 'me', displayName: 'Sam Demo' }, ADA_J = { accountId: 'ada', displayName: 'Ada Lovelace' };
 const LINUS_J = { accountId: 'linus', displayName: 'Linus Example' }, GRACE_J = { accountId: 'grace', displayName: 'Grace Hopper' };
-const WORKLOGS = [
+const seedWorklogs = () => [
   { key: 'DEMO-4033', id: '900', author: SAM, started: jiraTime(day(0, '00:05')), timeSpentSeconds: 1800 },
   // A teammate's time on the same ticket today: the Log work draft must not take it off mine.
   { key: 'DEMO-4033', id: '901', author: ADA_J, started: jiraTime(day(0, '07:30')), timeSpentSeconds: 3600 },
   // The day the tracker contract kit asks about.
   { key: 'DEMO-4033', id: '902', author: SAM, started: '2026-12-01T09:00:00.000+0000', timeSpentSeconds: 5400 },
 ];
+let WORKLOGS = seedWorklogs();
 const COMMENTS_J = {
   'DEMO-4033': [
     { id: '10501', author: GRACE_J, created: jiraTime(now - 26 * H), body: 'The button design is on the wiki page; the spinner is fine.' },
@@ -246,7 +249,7 @@ const COMMENTS_J = {
   'DEMO-4094': [{ id: '10480', author: LINUS_J, created: jiraTime(now - 18 * H), body: 'billing-service still fails ReconnectIT on the branch build, see build #18.' }],
 };
 const TYPES = [['10001', 'Story'], ['10002', 'Task'], ['10004', 'Bug'], ['10003', 'Sub-task', true]].map(([id, name, subtask = false]) => ({ id, name, subtask }));
-const CREATED = [];
+let CREATED = [];
 const NEXT = [
   issue('DEMO-4150', 'Show the export history on the customer page', 'Story', 'todo'),
   issue('DEMO-4151', 'Rate-limit the export endpoint', 'Task', 'todo'),
@@ -292,12 +295,13 @@ function jira(url, init) {
   return null;
 }
 
-const WIKI = [
+const seedWiki = () => [
   ['98311', 'Customer data export: specification', '<h1>Goal</h1><p>A customer can ask for <strong>all data</strong> we store about them and gets it as one ZIP file within 24 hours.</p><h2>Contents</h2><table><tbody><tr><th>File</th><th>Source</th></tr><tr><td>profile.json</td><td>customer-service</td></tr><tr><td>orders.json</td><td>orders-service</td></tr></tbody></table>'],
   ['98342', 'Decision: exports are built in the background', '<p>The request returns at once; a job builds the file and sends a mail.</p>'],
   ['98377', 'Payment callbacks: sequence and retries', '<ul><li>The provider may send the same callback twice.</li><li>The second one is answered with 200 and ignored.</li></ul>'],
   ['98390', 'Public holidays: where the data comes from', '<p>Imported once a year, edited by hand afterwards.</p>'],
 ].map(x => wikiPage(...x));
+let WIKI = seedWiki();
 function wikiPage(id, title, html, number = 4, createdAt = iso(200 * H)) {
   return { id, title, space: { key: 'ACME', name: 'Acme Shop' }, version: { number, createdAt }, body: { view: { value: html } },
     _links: { base: 'https://wiki.example.com/wiki', webui: `/spaces/ACME/pages/${id}` } };
@@ -327,15 +331,51 @@ function confluence(url, init) {
   return json(WIKI[at]);
 }
 
-export const unanswered = [];
+const FAKED = { 'api.bitbucket.org': bitbucket, 'jenkins.example.com': jenkins, 'tracker.example.com': jira, 'wiki.example.com': confluence };
+const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]'];
+export const unanswered = [], writes = [], faults = [];
+
+export function reset() {
+  PRS = seedPrs(); COMMENTS = seedComments(); WORKLOGS = seedWorklogs(); CREATED = []; WIKI = seedWiki();
+  faults.length = 0; unanswered.length = 0;
+}
+
+export const state = () => ({ bitbucket: { prs: PRS, comments: COMMENTS }, jira: { worklogs: WORKLOGS, created: CREATED, comments: COMMENTS_J }, confluence: { pages: WIKI }, faults });
+
+export function addFault({ host, method = null, path = null, answer } = {}) {
+  if (!FAKED[host]) throw new Error(`host is one of ${Object.keys(FAKED).join(', ')}`);
+  if (!(Number.isInteger(answer) && answer >= 400 && answer < 600) && !['down', 'timeout', 'html'].includes(answer)) throw new Error("answer is an HTTP error status, 'down', 'timeout' or 'html'");
+  if (path && !path.startsWith('/')) throw new Error('path is the start of a pathname, e.g. /rest/api/2/issue');
+  faults.push({ host, method: method?.toUpperCase() ?? null, path, answer });
+}
+
+function faulted(answer, signal = AbortSignal.timeout(60_000)) {
+  if (answer === 'down') throw new TypeError('fetch failed', { cause: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) });
+  if (answer === 'html') return new Response('<!DOCTYPE html><html><body><h1>Sign in</h1></body></html>', { headers: { 'content-type': 'text/html' } });
+  if (answer === 'timeout') return new Promise((_, fail) => signal.aborted ? fail(signal.reason) : signal.addEventListener('abort', () => fail(signal.reason), { once: true }));
+  return json({ message: `Demo fault: HTTP ${answer}`, errorMessages: [`Demo fault: HTTP ${answer}`] }, answer);
+}
+
+const asJson = text => { try { return JSON.parse(text); } catch { return text; } };
+function logWrite(url, method, body, status) {
+  writes.push({ seq: writes.length + 1, at: new Date().toISOString(), method, host: url.host, path: url.pathname + url.search, body: body == null ? null : asJson(String(body)), status });
+  // Only the demo server keeps a file: a test run may have HQ_WORKSPACE pointing at someone's real workspace.
+  if (!process.env.HQ_MOCK_PORT) return;
+  try { appendFileSync(join(process.env.HQ_WORKSPACE, '.config', 'mock-writes.jsonl'), JSON.stringify(writes.at(-1)) + '\n'); }
+  catch (e) { console.log('[mock] could not keep the write log:', e.message); }
+}
+
 globalThis.fetch = async (input, init) => {
-  const url = new URL(typeof input === 'string' ? input : input.url);
-  const res = url.host === 'api.bitbucket.org' ? bitbucket(url, init)
-    : url.host === 'jenkins.example.com' ? jenkins(url)
-    : url.host === 'tracker.example.com' ? jira(url, init)
-    : url.host === 'wiki.example.com' ? confluence(url, init) : undefined;
-  if (res === undefined && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return realFetch(input, init);
-  if (res === undefined) { console.log('[mock] refused', init?.method ?? 'GET', url.href); throw new TypeError('fetch failed', { cause: new Error(`the demo never calls ${url.host}`) }); }
-  if (res === null) { unanswered.push(`${init?.method ?? 'GET'} ${url.href}`); console.log('[mock] unanswered', unanswered.at(-1)); return new Response('', { status: 404 }); }
+  const url = new URL(typeof input === 'string' ? input : input.url), method = (init?.method ?? 'GET').toUpperCase();
+  const fake = FAKED[url.host];
+  if (!fake && LOOPBACK.includes(url.hostname)) return realFetch(input, init);
+  if (!fake) { console.log('[mock] refused', method, url.href); throw new TypeError('fetch failed', { cause: new Error(`the demo never calls ${url.host}`) }); }
+  const fault = faults.find(f => f.host === url.host && (!f.method || f.method === method) && (!f.path || url.pathname.startsWith(f.path)));
+  let res = null;
+  try { res = fault ? null : fake(url, init); }
+  catch (e) { if (method !== 'GET') logWrite(url, method, init?.body, `the fake threw: ${e.message}`); throw e; }
+  if (method !== 'GET') logWrite(url, method, init?.body, fault ? fault.answer : res?.status ?? 404);
+  if (fault) return faulted(fault.answer, init?.signal);
+  if (res === null) { unanswered.push(`${method} ${url.href}`); console.log('[mock] unanswered', unanswered.at(-1)); return new Response('', { status: 404 }); }
   return res;
 };
