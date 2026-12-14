@@ -132,6 +132,13 @@ test('a dialog write goes into the event log once, and open pages get it; a refu
   const today = await (await fetch(BASE + '/api/today')).json();
   assert.ok(today.recent.some(e => e.kind === 'hq.ticket.status'), 'Today gets the last day of events');
   assert.equal(today.polls.length, 4);
+
+  const board = await (await fetch(BASE + '/api/sprint')).json();
+  const risks = key => board.tickets.find(t => t.key === key).risks;
+  assert.deepEqual(risks('DEMO-4123').find(r => r.reason === 'blocked'),
+    { reason: 'blocked', text: 'Blocked', since: all.at(-1).at, next: { label: 'Answer the questions', tab: 'questions' } }, 'blocked since HQ set it; its questions are open');
+  assert.ok(risks('DEMO-4061').some(r => r.reason === 'question'));
+  assert.ok(board.tickets.filter(t => t.done).every(t => !t.risks.length));
 });
 
 test('start session: preview offers HQ folder + prompt with the ticket key; launch refused without CLI', async () => {

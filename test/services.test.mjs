@@ -636,10 +636,28 @@ test('ticket usage: sessions plus finished runs; budget levels', async () => {
   const runsOf = key => (key === 'DEMO-1' ? [{ costUsd: 2, startedAt: '2026-12-01T00:30:00' }, { costUsd: 40, startedAt: '2026-11-30T23:00:00' },
     { costUsd: 50, startedAt: '2026-11-20T08:00:00.000Z' }] : []);
   const views = createTicketViews({ hq: tmpdir(), root: () => tmpdir(), sprints: () => [], codeHost: () => host, ci: () => ci, ticketRepos: async () => [], withRemotes: async () => [],
-    ciState: () => null, scanAt: () => null, sessionsByKey: () => new Map([['1', [session]]]), runsOf, ticketBudget: () => 3.5 });
+    ciState: () => null, scanAt: () => null, sessionsByKey: () => new Map([['1', [session]]]), runsOf, ticketBudget: () => 3.5, events: { read: async () => [] } });
   const board = await views.boardView(1, sprint);
   assert.deepEqual([board.tickets[0].usage.usd, board.tickets[0].usage.runsUsd, board.tickets[0].usage.level], [3, 2, 'near'], 'runs from before the sprint\'s first day are left out, as session days are');
   assert.equal((await views.ticketView(1, sprint, sprint.tickets[0])).usage.usd, 3);
+});
+
+test('board: why each ticket is stuck, from its facts and one read of the event log for the sprint', async () => {
+  const reads = [];
+  const log = [{ at: '2026-12-02T12:00:00.000Z', kind: 'hq.ticket.status', key: 'DEMO-1', text: 'Status → blocked' }];
+  const sprint = { start: '2026-12-01', end: '2099-12-31', tickets: [{ key: 'DEMO-1', title: 'a', status: 'blocked' }, { key: 'DEMO-2', title: 'b', status: 'PR' }, { key: 'DEMO-3', title: 'c', status: 'done' }] };
+  const repo = { name: 'api', state: { stage: 'pushed', lastCommit: { date: '2026-12-01T10:00:00.000Z' } } };
+  const views = createTicketViews({ hq: tmpdir(), root: () => tmpdir(), sprints: () => [], codeHost: () => host, ci: () => ci,
+    ticketRepos: async t => (t.key === 'DEMO-2' ? [repo] : []),
+    withRemotes: async repos => repos.map(() => ({ status: { prs: [{ state: 'OPEN', approvals: [], changesRequested: [], comments: 0, created: '2026-12-01T10:00:00.000Z' }] } })),
+    ciState: () => 'FAILED', scanAt: () => null, sessionsByKey: () => new Map(), events: { read: async q => { reads.push(q); return log; } } });
+  const board = await views.boardView(1, sprint);
+  assert.deepEqual(reads.map(q => [q.since, q.kinds.includes('ci.failed')]), [['2026-12-01', true]], 'one read for the whole board, from the sprint start');
+  assert.deepEqual(board.tickets.map(t => t.risks.map(r => [r.reason, r.since])), [
+    [['blocked', '2026-12-02T12:00:00.000Z']],
+    [['ci', null], ['review', '2026-12-01T10:00:00.000Z']],
+    [],
+  ]);
 });
 
 test('links: branches, PRs, builds, deploy jobs, sessions and notes of one ticket; no outside calls when asked', async () => {
