@@ -23,11 +23,11 @@ export const FEATURES = [
   { id: 'tracker', group: 'service', label: 'Issue tracker', text: 'Ticket status, board vs tracker sprint, posting release info and test results, next sprint\'s tickets.',
     fields: [
       { path: 'tracker.type', type: 'select', label: 'Tracker', options: [['jira', 'Jira (Cloud or Data Center)']], more: 'trackers' },
-      { path: 'tracker.url', type: 'text', label: 'URL', placeholder: 'https://your-company.atlassian.net' },
-      { path: 'tracker.user', type: 'text', label: 'Account email', placeholder: 'leave empty for a Data Center personal access token' },
-      { path: 'tracker.board', type: 'number', label: 'Board id', placeholder: 'empty: the project\'s first scrum board', help: 'The number in the board URL (…/boards/42).' },
+      { path: 'tracker.url', type: 'text', label: 'URL', placeholder: 'https://tracker.example.com' },
+      { path: 'tracker.user', type: 'text', label: 'Account email', placeholder: 'leave empty for a tracker that needs only a token', help: 'Jira Cloud: the email of your Atlassian account. Jira Data Center: empty for a personal access token.' },
+      { path: 'tracker.board', type: 'number', label: 'Board id', placeholder: 'empty: the project\'s first scrum board', help: 'Jira: the number in the board URL (…/boards/42).' },
     ],
-    secret: { name: 'TRACKER_TOKEN', label: 'API token', help: 'Jira Cloud: id.atlassian.com → Security → API tokens. Data Center: Profile → Personal Access Tokens.' } },
+    secret: { name: 'TRACKER_TOKEN', label: 'API token', help: 'Jira Cloud: id.atlassian.com → Security → API tokens. Jira Data Center: Profile → Personal Access Tokens.' } },
   { id: 'wiki', group: 'service', label: 'Wiki', text: 'Wiki pages linked to tickets; release info and test plans published as pages.',
     fields: [
       { path: 'wiki.type', type: 'select', label: 'Wiki', options: [['confluence', 'Confluence Cloud']], more: 'wikis' },
