@@ -284,7 +284,7 @@ export function reviewPrDialog(p) {
   dialog({
     title: `Review with Claude · ${p.repo} #${p.id}`, confirm: 'Start 2 sessions',
     body: `<p><b>${esc(p.title)}</b><br><span class="muted">${esc(p.author.name)} · <span class="mono">${esc(p.source)} → ${esc(p.destination)}</span></span></p>
-      <p>Fetches both branches, checks the PR head out in <code>_worktrees\\review-${esc(p.name)}</code> and opens two Claude sessions there
+      <p>Fetches both branches, checks the PR head out in <code>${esc(state.prs?.worktrees ?? 'the worktrees folder')}\\review-${esc(p.name)}</code> and opens two Claude sessions there
         in Windows Terminal: <b>ponytail-review</b> and <b>code-review</b>, both on <code>origin/${esc(p.destination)}...HEAD</code>.
         Talk the findings through in each session. Nothing is posted to Bitbucket.</p>`,
     run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
