@@ -249,6 +249,43 @@ test('create PR: the draft from the file and the suggested reviewers; what the d
   await assert.rejects(prs.createPr(ticket, ask), status(409));
 });
 
+test('post review: the summary and the findings as one comment, and only the text the dialog showed', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-post-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const sent = [], world = { open: true, refuse: false, on: true };
+  const gitHost = { ...host, configured: () => world.on, openPrs: async () => (world.open ? [{ id: 5, url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', commit: 'abc' }] : []),
+    addComment: async (ref, id, text) => { if (world.refuse) throw new Error('Acme Git 403: no scope'); sent.push([ref, id, text]); } };
+  const prs = createPrs({ hq: dir, codeHost: () => gitHost, gitWorkspace: () => '', httpError,
+    scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const status = n => e => e.status === n;
+  assert.equal(prs.reviewComment('api-PR5'), null);
+  await assert.rejects(prs.postReview('api', 5, 'x'), status(409));
+  mkdirSync(join(dir, 'reviews'));
+  writeFileSync(join(dir, 'reviews', 'api-PR5.meta.json'), JSON.stringify({ repo: 'api', id: 5, commit: '3f9c2a71d0be55' }));
+  writeFileSync(join(dir, 'reviews', 'api-PR5.code-review.json'), JSON.stringify({ summary: 'One test gap.', findings: [
+    { file: 'src/a.js', line: null, severity: 'minor', category: 'tests', issue: 'No test\nfor the last try.', suggested_fix: 'Add one.' },
+    { file: 'src/b.js', line: 57, severity: 'blocker', category: 'bug', issue: 'Retries a POST.', suggested_fix: '' }] }));
+  const text = prs.reviewComment('api-PR5');
+  assert.equal(text, ['**Review by Claude** of 3f9c2a71d0be, read-only', '', '**code-review:** One test gap.', '',
+    '1. **blocker** · code-review · bug · `src/b.js:57`: Retries a POST.',
+    '2. **minor** · code-review · tests · `src/a.js`: No test for the last try.', '   Fix: Add one.'].join('\n'), 'worst first, each on its own lines');
+
+  await assert.rejects(prs.postReview('api', 5, `${text} edited`), e => e.status === 409 && /changed/.test(e.message));
+  await assert.rejects(prs.postReview('../x', 5, text), status(400));
+  world.refuse = true;
+  await assert.rejects(prs.postReview('api', 5, text), e => e.status === 502 && /no scope/.test(e.message));
+  world.refuse = false;
+  world.open = false;
+  await assert.rejects(prs.postReview('api', 5, text), e => e.status === 409 && /not open/.test(e.message));
+  world.open = true;
+  world.on = false;
+  await assert.rejects(prs.postReview('api', 5, text), status(409));
+  world.on = true;
+  assert.deepEqual(sent, []);
+  assert.deepEqual(await prs.postReview('api', 5, text), { ok: true, url: 'https://git.example.com/pr/5' });
+  assert.deepEqual(sent, [[{ owner: 'acme', name: 'api' }, 5, text]]);
+});
+
 test('merge: only what the dialog showed, and never past a check that blocks', async () => {
   const ok = { text: 'No merge conflicts', state: 'passed', blocking: false }, warns = { text: 'Minimum approvals: needs 2, has 1', state: 'failed', blocking: false };
   const pr = { version: 'abc main', state: 'OPEN', title: 'x', url: 'u', source: 'feature/DEMO-1', destination: 'main', commit: 'abc', strategies: [{ id: 'squash', label: 'Squash' }], checks: [ok, warns] };

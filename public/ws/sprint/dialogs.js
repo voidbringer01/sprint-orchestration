@@ -407,10 +407,10 @@ export function decidePrDialog(p, decision) {
 export function postReviewDialog(rv) {
   dialog({
     title: `Post review · ${rv.repo} #${rv.id}`, confirm: 'Post comment',
-    body: `<p>Posts the summary and the ${rv.findings} finding${rv.findings === 1 ? '' : 's'} on this page as <b>one comment</b> on the pull request,
-        under your Bitbucket account (<code>BITBUCKET_USER</code>).</p>
-      ${hint(`Needs the <code>write:pullrequest:bitbucket</code> scope on the token. Remove findings you disagree with first by editing <code>reviews\\${esc(rv.name)}.json</code>, or post nothing and write your own comment.`)}`,
-    run: async () => { const r = await post('/api/prs/post', { repo: rv.repo, id: rv.id }); if (r.url) open(r.url, '_blank', 'noopener'); return 'Review posted to Bitbucket'; },
+    body: `<p>Posts this as <b>one comment</b> on the pull request, as you, for everyone who can see it:</p>
+      <div class="quote mono" style="max-height:40vh;white-space:pre-wrap" tabindex="0">${esc(rv.comment)}</div>
+      ${hint(`Needs the <code>write:pullrequest:bitbucket</code> scope on the token. Remove findings you disagree with first by editing <code>reviews\\${esc(rv.name)}.*.json</code>, or post nothing and write your own comment.`)}`,
+    run: async () => { const r = await post('/api/prs/post', { repo: rv.repo, id: rv.id, text: rv.comment }); if (r.url) open(r.url, '_blank', 'noopener'); return 'Review posted to Bitbucket'; },
   });
 }
 

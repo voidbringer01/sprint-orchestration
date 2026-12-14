@@ -168,6 +168,16 @@ test('prDiff: follows the redirect with the token, is cached, and says when the 
   await assert.rejects(bb.prDiff(repo, 45), /too large/, 'Bitbucket gave up');
 });
 
+test('addComment: one comment on the pull request, not an answer to another', async () => {
+  const bb = client({ token: 'tok' }), repo = { owner: 'acme', name: 'billing' };
+  await bb.addComment(repo, 42, '**Review**\n\n1. x');
+  assert.deepEqual([calls.at(-1).method, calls.at(-1).url, calls.at(-1).body],
+    ['POST', '/repositories/acme/billing/pullrequests/42/comments', { content: { raw: '**Review**\n\n1. x' } }]);
+  const n = calls.length;
+  await assert.rejects(bb.addComment(repo, 42, ' \n'), /needs a text/);
+  assert.equal(calls.length, n, 'nothing is sent without a text');
+});
+
 test('replyComment: answers the comment, and asks for the comments again afterwards', async () => {
   const bb = client({ token: 'tok' }), repo = { owner: 'acme', name: 'billing' };
   await bb.prComments(repo, 42);
