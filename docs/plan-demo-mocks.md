@@ -110,13 +110,13 @@ It runs only when asked or listed as a step of a feature plan.
 ## Steps (one PR each, based on `main`)
 
 1. **Offline and safe** (~½ day). Done in `feature/demo-offline`.
-   - The fetch guard: only HQ's own loopback port passes; unknown hosts are refused.
+   - The fetch guard: only loopback passes; unknown hosts are refused.
    - Bare remotes + `insteadOf` + real pushes.
    - `run.mjs`: the root defaults to `%TEMP%\hq-demo\<port>` (screenshots keep `C:\code`, the paths the pictures
      show); the copied plans list the demo's own repo paths; it checks the port is free before the build and again before
      spawning, so the demo tokens never go to another instance.
-   - The launch prompt file goes under the workspace, not `os.tmpdir()`; `.mcp.json` joins `IGNORED` in `lib/setup.mjs`
-     (it holds machine paths).
+   - The launch prompt file goes under the workspace, not `os.tmpdir()`; `ensureIgnored` in `lib/setup.mjs` also
+     ignores a `.mcp.json` that has only HQ's entry (it holds machine paths).
    - `container.mjs:40` removes only names the legacy env actually holds.
    - Tests: the remote resolves locally, fetch works offline, the prompt file lands in the workspace, the import guard.
 2. **Drift guard and seed** (~½ day). Done in `feature/demo-seed`.

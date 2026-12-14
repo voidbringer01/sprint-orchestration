@@ -97,6 +97,8 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   plus a test against a fake server (see `test/tracker.test.mjs`) that runs that kind's conformance kit in
   `test/contracts/`. The steps, and how to add a new kind: `docs/adding-an-adapter.md`. Only the folder's `index.mjs` imports an adapter, only
   `lib/runtime/container.mjs` creates one, and nothing else may know which vendor is in use.
+- **The demo answers everything.** A feature that calls an outside system or starts a process brings its mock answer (and
+  seed data for a new state) in `scripts/demo/mock/<vendor>.mjs` in the same PR; `[mock] unanswered` in the demo is a bug.
 - **Routes** live in `lib/routes/<group>.mjs`: `export default app => [{ method, path, scope, handler }]`. `scope` is
   `none`, `sprint` (handler gets `{ q | b, n, sprint }`) or `ticket` (also `t`, and for POST `readmePath`, `planPath`).
   Without `sprint` in the query or body it is the newest sprint; a ticket route with `anySprint: true` takes the newest

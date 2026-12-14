@@ -43,6 +43,8 @@ Example: GitLab as a code host.
    manifests, replaces this with settings declared by the adapter itself.)
 5. **Token.** A new secret name goes into `SECRET_NAMES` in `lib/secrets.mjs` and into the feature's `secret` entry in
    `features.js`; the container reads it from the token file and hands it to `create…()`. Nothing else reads it.
+6. **The demo.** A vendor the demo should show gets a fake in `scripts/demo/mock/<vendor>.mjs`, registered in `mock.mjs`, and its
+   kit in `test/demo.test.mjs`. A new call in an adapter the demo already uses needs its mock answer in the same PR.
 
 `npm test` must pass: your adapter's test, the kit, and the boundary test.
 
@@ -63,6 +65,8 @@ The wiki is the newest kind and the example to copy; [plan-wiki.md](plan-wiki.md
 5. **Use it.** Through a service in `lib/services/` that gets the port as a getter.
 6. **Writes behind a dialog.** The dialog shows what is written first, and the route has `audit: ctx => text` so it lands
    in the event log.
+
+7. **The demo.** A fake in `scripts/demo/mock/` that answers every call, as in step 6 above.
 
 Chat and calendar follow the same recipe when their first adapter is wanted. Do not add a port without an adapter, and
 do not share one "generic registry" helper between the kinds: each `index.mjs` is a few lines and reads better alone.
