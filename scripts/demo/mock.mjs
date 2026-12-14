@@ -1,4 +1,7 @@
 // Loaded with node --import into the demo server: Bitbucket, Jenkins, Jira and Confluence answer with made-up data, nothing leaves the machine.
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+
 const day = (offset, hhmm = '08:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
 const realFetch = globalThis.fetch;
 const H = 3600_000, now = Date.now();
@@ -8,10 +11,15 @@ const user = (name, uuid = `{${name}}`) => ({ display_name: name, uuid, nickname
 const ME = user('Sam Demo', '{me}');
 const ADA = user('Ada Lovelace'), GRACE = user('Grace Hopper'), ALAN = user('Alan Turing'), LINUS = user('Linus Example');
 
-const pr = (id, repo, branch, title, { state = 'OPEN', author = ME, people = [], comments = 0, tasks = 0, created = 30 * H, mergeHash } = {}) => ({
+// The branch as the demo's bare repo has it, so a PR's head is a commit the ticket worktree knows; a push moves it.
+const pushed = (repo, branch) => {
+  try { return execFileSync('git', ['--git-dir', join(process.env.HQ_REPOS_ROOT, '_remote', 'acme', `${repo}.git`), 'rev-parse', '--verify', '-q', '--short=12', `refs/heads/${branch}`], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null; }
+  catch { return null; }
+};
+const pr = (id, repo, branch, title, { state = 'OPEN', author = ME, people = [], comments = 0, tasks = 0, created = 30 * H, mergeHash, head = `abc${id}def` } = {}) => ({
   id, title, state, created_on: iso(created), updated_on: iso(created / 3), comment_count: comments, task_count: tasks, author,
   links: { html: { href: `https://bitbucket.org/acme/${repo}/pull-requests/${id}` } },
-  source: { branch: { name: branch }, commit: { hash: `abc${id}def` } }, destination: { branch: { name: 'develop' } },
+  source: { branch: { name: branch }, commit: { get hash() { return pushed(repo, branch) ?? head; } } }, destination: { branch: { name: 'develop' } },
   merge_commit: mergeHash ? { hash: mergeHash } : null,
   participants: people.map(([u, st]) => ({ user: u, role: 'REVIEWER', state: st, approved: st === 'approved' })),
   reviewers: people.map(([u]) => u),
@@ -20,9 +28,9 @@ const PRS = {
   'orders-service': [
     pr(212, 'orders-service', 'bugfix/DEMO-4109', 'DEMO-4109 Handle a repeated payment callback', { state: 'MERGED', people: [[ALAN, 'approved'], [LINUS, 'approved']], comments: 3, created: 8 * 24 * H, mergeHash: 'm212' }),
     pr(219, 'orders-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'approved'], [GRACE, 'approved']], comments: 1, created: 50 * H }),
-    pr(221, 'orders-service', 'feature/DEMO-4140', 'DEMO-4140 Retry policy for the payment client', { author: LINUS, people: [[ME, null], [ALAN, null]], comments: 4, created: 20 * H }),
+    pr(221, 'orders-service', 'feature/DEMO-4140', 'DEMO-4140 Retry policy for the payment client', { author: LINUS, people: [[ME, null], [ALAN, null]], comments: 4, created: 20 * H, head: '3f9c2a71d0be' }),
   ],
-  'billing-service': [pr(87, 'billing-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'changes_requested'], [GRACE, null]], comments: 2, tasks: 1, created: 48 * H })],
+  'billing-service': [pr(87, 'billing-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'changes_requested'], [GRACE, null]], comments: 3, tasks: 1, created: 48 * H })],
   'inventory-service': [pr(64, 'inventory-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'approved']], created: 30 * H })],
   'notification-service': [pr(41, 'notification-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[GRACE, null], [LINUS, null]], created: 29 * H })],
   'customer-service': [pr(133, 'customer-service', 'feature/DEMO-4087', 'DEMO-4087 Address validation for EU postcodes', { author: GRACE, people: [[ME, null], [LINUS, 'approved']], comments: 6, created: 70 * H })],
@@ -31,6 +39,8 @@ const COMMENTS = {
   'billing-service/87': [
     { id: 1, user: LINUS, created_on: iso(20 * H), content: { raw: 'The reconnect test still waits a fixed 5 s. Can it wait on the consumer state instead?' }, inline: { path: 'src/test/java/ReconnectIT.java', to: 42 } },
     { id: 2, user: LINUS, created_on: iso(19 * H), content: { raw: 'Please drop the explicit jackson version now that events-lib 2.4 brings it.' }, inline: { path: 'pom.xml', to: 61 } },
+    { id: 3, user: ME, created_on: iso(18 * H), content: { raw: 'Agreed, it should wait on the consumer state. I will change it with the jackson cleanup.' },
+      inline: { path: 'src/test/java/ReconnectIT.java', to: 42 }, parent: { id: 1 } },
   ],
 };
 
@@ -179,17 +189,64 @@ function jenkins(url) {
 }
 
 const ST = { todo: ['To Do', 'new'], prog: ['In Progress', 'indeterminate'], review: ['In Review', 'indeterminate'], done: ['Done', 'done'] };
-const issue = (key, summary, type, st) => ({ key, fields: { summary, issuetype: { name: type, subtask: false }, status: { name: ST[st][0], statusCategory: { key: ST[st][1] } } } });
+const issue = (key, summary, type, st, description = null) => ({ key, fields: { summary, issuetype: { name: type, subtask: false }, status: { name: ST[st][0], statusCategory: { key: ST[st][1] } }, description } });
+// Long enough to pass the context file's 6000 characters, so sessions see the cut note.
+const EXPORT_SPEC = `h2. Goal
+A customer can ask for *all data* we keep about them (GDPR art. 15) and gets one ZIP within 24 hours.
+
+h2. Acceptance criteria
+# {{GET /customers/{id}/export}} answers 202 and starts a background job.
+# The job collects profile, addresses, consents and orders, and mails a download link that expires after 7 days.
+# The export is in the audit log: who asked, when, which files.
+# A second request while one runs answers 409.
+
+h2. Field mapping
+||File||Field||Source||Notes||
+${Array.from({ length: 120 }, (_, i) => `|${['profile', 'addresses', 'consents', 'orders', 'payments'][i % 5]}.json|field_${String(i + 1).padStart(2, '0')}|${['customer-service', 'orders-service', 'billing-service'][i % 3]}|${i % 7 ? 'as stored' : 'masked: only the last four digits'}|`).join('\n')}
+
+h2. Out of scope
+* Deleting the data (DEMO-4061 follows up).
+* Exports for other people than the customer.
+
+{panel:title=Open}Which permission guards the export? See the wiki page "Customer data export: specification".{panel}`;
 const ACTIVE = [
   issue('DEMO-4109', 'Order stuck after a second payment callback', 'Bug', 'done'),
-  issue('DEMO-4094', 'Event consumers → events-lib 2.4', 'Task', 'review'),
-  issue('DEMO-4033', 'Export a customer\'s data on request', 'Story', 'prog'),
+  issue('DEMO-4094', 'Event consumers → events-lib 2.4', 'Task', 'review', `h3. Why
+events-lib 2.4 fixes the consumer that stops after a broker restart ({{EventConsumer#reconnect}}).
+
+h3. Scope
+* orders-service
+* billing-service
+* inventory-service
+* notification-service
+
+{code:xml}<artifactId>events-lib</artifactId>
+<version>2.4.0</version>{code}`),
+  issue('DEMO-4033', 'Export a customer\'s data on request', 'Story', 'prog', EXPORT_SPEC),
   issue('DEMO-4122', 'Test simulators create their own customers', 'Story', 'prog'),
   issue('DEMO-4123', 'Edit and delete public holidays', 'Story', 'todo'),
   issue('DEMO-4061', 'Distributed tracing for all services', 'Story', 'todo'),
   issue('DEMO-4131', 'Holiday import fails for leap years', 'Bug', 'todo'),
 ];
-const WORKLOGS = [{ key: 'DEMO-4033', id: '900', author: { accountId: 'me', displayName: 'Sam Demo' }, started: `${day(0, '00:05')}.000+0000`, timeSpentSeconds: 1800 }];
+const jiraTime = t => new Date(t).toISOString().replace('Z', '+0000');
+const SAM = { accountId: 'me', displayName: 'Sam Demo' }, ADA_J = { accountId: 'ada', displayName: 'Ada Lovelace' };
+const LINUS_J = { accountId: 'linus', displayName: 'Linus Example' }, GRACE_J = { accountId: 'grace', displayName: 'Grace Hopper' };
+const WORKLOGS = [
+  { key: 'DEMO-4033', id: '900', author: SAM, started: jiraTime(day(0, '00:05')), timeSpentSeconds: 1800 },
+  // A teammate's time on the same ticket today: the Log work draft must not take it off mine.
+  { key: 'DEMO-4033', id: '901', author: ADA_J, started: jiraTime(day(0, '07:30')), timeSpentSeconds: 3600 },
+  // The day the tracker contract kit asks about.
+  { key: 'DEMO-4033', id: '902', author: SAM, started: '2026-12-01T09:00:00.000+0000', timeSpentSeconds: 5400 },
+];
+const COMMENTS_J = {
+  'DEMO-4033': [
+    { id: '10501', author: GRACE_J, created: jiraTime(now - 26 * H), body: 'The button design is on the wiki page; the spinner is fine.' },
+    { id: '10502', author: ADA_J, created: jiraTime(now - 3 * H), body: '[~accountid:me] legal wants consents in the export as well. Can you confirm the ZIP layout with them before the review?' },
+  ],
+  'DEMO-4094': [{ id: '10480', author: LINUS_J, created: jiraTime(now - 18 * H), body: 'billing-service still fails ReconnectIT on the branch build, see build #18.' }],
+};
+const TYPES = [['10001', 'Story'], ['10002', 'Task'], ['10004', 'Bug'], ['10003', 'Sub-task', true]].map(([id, name, subtask = false]) => ({ id, name, subtask }));
+const CREATED = [];
 const NEXT = [
   issue('DEMO-4150', 'Show the export history on the customer page', 'Story', 'todo'),
   issue('DEMO-4151', 'Rate-limit the export endpoint', 'Task', 'todo'),
@@ -202,11 +259,23 @@ function jira(url, init) {
   if (p === '/rest/agile/1.0/board/7/sprint') return json({ values: [
     { id: 57, name: 'DEMO Sprint 57', state: 'active', startDate: day(-11), endDate: day(3, '16:00') },
     { id: 58, name: 'DEMO Sprint 58', state: 'future', startDate: day(3), endDate: day(17, '16:00') }] });
+  if (p === '/rest/agile/1.0/board/7/issue') return json({ issues: [...ACTIVE, ...NEXT].map(i => {
+    const comments = COMMENTS_J[i.key] ?? [];
+    return { ...i, fields: { ...i.fields, comment: { total: comments.length, comments } } };
+  }) });
+  if (p === '/rest/api/2/issue/createmeta/DEMO/issuetypes') return json({ issueTypes: TYPES });
+  if (p === '/rest/api/2/issue' && init?.method === 'POST') {
+    const { fields } = JSON.parse(init.body), type = TYPES.find(t => t.id === fields.issuetype?.id);
+    if (!fields.summary?.trim() || !type) return json({ errorMessages: [], errors: fields.summary?.trim() ? { issuetype: 'Specify a valid issue type' } : { summary: 'You must specify a summary of the issue.' } }, 400);
+    const key = `DEMO-${4200 + CREATED.length}`;
+    CREATED.push({ key, fields: { summary: fields.summary, issuetype: { name: type.name, subtask: type.subtask }, status: { name: ST.todo[0], statusCategory: { key: ST.todo[1] } }, description: fields.description ?? null } });
+    return json({ id: String(20000 + CREATED.length), key, self: `https://tracker.example.com/rest/api/2/issue/${key}` }, 201);
+  }
   let m = /^\/rest\/agile\/1\.0\/sprint\/(\d+)\/issue$/.exec(p);
   if (m) return json({ issues: m[1] === '57' ? ACTIVE : NEXT });
   m = /^\/rest\/api\/2\/issue\/([\w-]+)(\/\w+)?$/.exec(p);
   if (m) {
-    const i = [...ACTIVE, ...NEXT].find(x => x.key === m[1]);
+    const i = [...ACTIVE, ...NEXT, ...CREATED].find(x => x.key === m[1]);
     if (!m[2]) return i ? json(i) : json({ errorMessages: ['Issue does not exist'] }, 404);
     if (m[2] === '/transitions') return init?.method === 'POST' ? new Response(null, { status: 204 }) : json({ transitions: [
       { id: '11', name: 'Start progress', to: { name: 'In Progress', statusCategory: { key: 'indeterminate' } } },
@@ -215,10 +284,10 @@ function jira(url, init) {
     if (m[2] === '/worklog') {
       if (!init?.method || init.method === 'GET') return json({ worklogs: WORKLOGS.filter(w => w.key === m[1]) });
       const sent = JSON.parse(init.body);
-      WORKLOGS.push({ key: m[1], id: String(900 + WORKLOGS.length), author: { accountId: 'me', displayName: 'Sam Demo' }, ...sent });
+      WORKLOGS.push({ key: m[1], id: String(900 + WORKLOGS.length), author: SAM, ...sent });
       return json(WORKLOGS.at(-1), 201);
     }
-    if (m[2] === '/comment') return init?.method === 'POST' ? json({}, 201) : json({ comments: [] });
+    if (m[2] === '/comment') return init?.method === 'POST' ? json({}, 201) : json({ comments: COMMENTS_J[m[1]] ?? [] });
   }
   return null;
 }
@@ -258,6 +327,7 @@ function confluence(url, init) {
   return json(WIKI[at]);
 }
 
+export const unanswered = [];
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === 'string' ? input : input.url);
   const res = url.host === 'api.bitbucket.org' ? bitbucket(url, init)
@@ -266,6 +336,6 @@ globalThis.fetch = async (input, init) => {
     : url.host === 'wiki.example.com' ? confluence(url, init) : undefined;
   if (res === undefined && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)) return realFetch(input, init);
   if (res === undefined) { console.log('[mock] refused', init?.method ?? 'GET', url.href); throw new TypeError('fetch failed', { cause: new Error(`the demo never calls ${url.host}`) }); }
-  if (res === null) { console.log('[mock] unanswered', init?.method ?? 'GET', url.href); return new Response('', { status: 404 }); }
+  if (res === null) { unanswered.push(`${init?.method ?? 'GET'} ${url.href}`); console.log('[mock] unanswered', unanswered.at(-1)); return new Response('', { status: 404 }); }
   return res;
 };

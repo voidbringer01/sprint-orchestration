@@ -4,19 +4,37 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDemo, demoPaths, liveRoot } from '../scripts/demo/build.mjs';
-import '../scripts/demo/mock.mjs';
+import { buildDemo, demoPaths, liveRoot, settings } from '../scripts/demo/build.mjs';
+import { unanswered } from '../scripts/demo/mock.mjs';
 import { createWiki } from '../lib/wiki/index.mjs';
 import { createCodeHost } from '../lib/code-host/index.mjs';
 import { parsePatch, placeThreads } from '../lib/patch.mjs';
+import { createTracker } from '../lib/tracker/index.mjs';
+import { createCi } from '../lib/ci/index.mjs';
+import { trackerContract } from './contracts/tracker.contract.mjs';
+import { codeHostContract } from './contracts/code-host.contract.mjs';
+import { ciContract } from './contracts/ci.contract.mjs';
+import { wikiContract } from './contracts/wiki.contract.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'hq-demo-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args]).toString().trim();
 
-test('the demo builds a workspace, ticket branches in every stage and Claude transcripts', t => {
-  // A global pushInsteadOf (fetch over https, push over ssh) must not send the demo's pushes anywhere.
-  writeFileSync(join(root, 'global.gitconfig'), '[url "ssh://git@127.0.0.1:1/"]\n\tpushInsteadOf = https://bitbucket.org/\n');
+// Before the build: the mock dates its work logs when it loads, and the build takes long enough to cross midnight.
+test('the demo tracker has what Today, the inbox and the context file read', async () => {
+  const tr = createTracker({ url: 'https://tracker.example.com', board: 7, user: 'dev@example.com', token: 'demo' });
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  const mine = await tr.worklogs('DEMO-4033', start.toISOString(), new Date(start.getTime() + 864e5).toISOString());
+  assert.deepEqual(mine.map(w => [w.id, w.started]), [['900', new Date(start.getTime() + 5 * 60_000).toISOString()]],
+    'my entry from 00:05 local time, not the teammate\'s');
+  assert.ok((await tr.issue('DEMO-4033')).description.length > 6000, 'long enough for the context file\'s cut note');
+  assert.deepEqual((await tr.mentions('DEMO')).map(m => m.key), ['DEMO-4033']);
+});
+
+test('the demo builds a workspace, ticket branches in every stage and Claude transcripts', async t => {
+  // A global pushInsteadOf (fetch over https, push over ssh) must not send the demo's pushes anywhere; reftable leaves no ref files to read.
+  writeFileSync(join(root, 'global.gitconfig'), '[url "ssh://git@127.0.0.1:1/"]\n\tpushInsteadOf = https://bitbucket.org/\n[init]\n\tdefaultRefFormat = reftable\n');
   process.env.GIT_CONFIG_GLOBAL = join(root, 'global.gitconfig');
   t.after(() => delete process.env.GIT_CONFIG_GLOBAL);
   const p = buildDemo(demoPaths(root));
@@ -38,6 +56,10 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   assert.ok(existsSync(join(p.worktrees, 'DEMO-4033-web-app')));
   assert.match(git(join(p.worktrees, 'DEMO-4122-simulator-common'), 'status', '--porcelain'), /ScenarioRunner/);
   assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, 5);
+  process.env.HQ_REPOS_ROOT = p.repos;
+  t.after(() => delete process.env.HQ_REPOS_ROOT);
+  const pr87 = await (await fetch('https://api.bitbucket.org/2.0/repositories/acme/billing-service/pullrequests/87')).json();
+  assert.equal(pr87.source.commit.hash, git(join(p.repos, 'billing-service'), 'rev-parse', '--short=12', 'feature/DEMO-4094'), 'a PR head is the commit the branch has');
 });
 
 test('the demo mock refuses every outside host it does not fake', async () => {
@@ -73,3 +95,14 @@ test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the 
 test('a live demo folder has no ticket key in its path', () => {
   assert.doesNotMatch(liveRoot(4790), /demo-\d/i, 'every session and commit under it would count for that ticket');
 });
+
+const demo = settings(demoPaths(root)).profiles.default.workspaces;
+const auth = { user: 'dev@example.com', token: 'demo' };
+trackerContract('demo Jira', { create: (a = {}) => createTracker({ url: demo.tracker.url, board: demo.tracker.board, ...a }), auth, project: 'DEMO', key: 'DEMO-4033', missing: 'DEMO-1' });
+codeHostContract('demo Bitbucket', { create: (a = {}) => createCodeHost(a), auth, remoteUrl: 'https://bitbucket.org/acme/billing-service.git',
+  foreignUrl: 'https://example.com/acme/billing-service.git', branch: 'feature/DEMO-4094', sha: 'abc87def' });
+ciContract('demo Jenkins', { create: (a = {}) => createCi({ url: demo.jenkins.url, repoJobs: demo.jenkins.repos, ...a }), auth, repo: 'billing-service', branch: 'feature/DEMO-4094' });
+wikiContract('demo Confluence', { create: (a = {}) => createWiki({ url: demo.wiki.url, ...a }), auth, text: 'customer export', id: '98311',
+  pageUrl: 'https://wiki.example.com/wiki/spaces/ACME/pages/98311/Customer+data+export', missing: '404', space: 'ACME' });
+
+test('the demo mock answered every call the kits made', () => assert.deepEqual(unanswered, []));

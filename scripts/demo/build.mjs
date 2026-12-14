@@ -104,7 +104,7 @@ const REVIEW = {
       detected_pattern: 'missing-failure-test' }] },
 };
 
-function settings({ repos, worktrees }) {
+export function settings({ repos, worktrees }) {
   const instance = { name: 'Demo', projectKey: 'DEMO', baseBranch: 'develop', featurePrefix: 'feature/', bugPrefix: 'bugfix/',
     reposRoot: repos, worktreesRoot: worktrees, gitWorkspace: 'acme', onboarded: true };
   const jobs = Object.fromEntries(['orders-service', 'billing-service', 'inventory-service', 'notification-service', 'customer-service', 'web-app', 'simulator-common']
