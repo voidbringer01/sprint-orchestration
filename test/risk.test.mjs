@@ -21,9 +21,11 @@ test('a done ticket is never stuck', () => {
 });
 
 test('blocked: since the newest status change; the next step is the questions when some are open', () => {
-  const events = [{ kind: 'hq.ticket.status', at: '2026-12-10T08:00:00.000Z' }, { kind: 'ticket.status', at: '2026-12-01T08:00:00.000Z' }];
+  const events = [{ kind: 'hq.ticket.status', text: 'Status → blocked', at: '2026-12-10T08:00:00.000Z' },
+    { kind: 'hq.ticket.status', text: 'Status → in progress', at: '2026-12-01T08:00:00.000Z' }];
   const [b] = risksOf(facts({ status: 'blocked' }), { now: MON, events });
   assert.deepEqual(b, { reason: 'blocked', text: 'Blocked', since: '2026-12-10T08:00:00.000Z', next: { label: 'Open the plan', tab: 'plan' } });
+  assert.equal(risksOf(facts({ status: 'blocked' }), { now: MON, events: events.slice(1) })[0].since, null, 'the newest status change was to another status: no time');
   assert.equal(risksOf(facts({ status: 'blocked', openQuestions: 1 }), { now: MON })[0].next.tab, 'questions');
   assert.equal(risksOf(facts({ status: 'blocked' }), { now: MON })[0].since, null, 'no status change in the log: no time');
 });
@@ -40,8 +42,15 @@ test('a red build and requested changes, per repo, since the event of that repo'
   assert.deepEqual(reasons(facts({ repos: [repo('api', { pr: pr({ state: 'MERGED', changes: 1 }) })] }), { now: MON }), [], 'only open PRs');
 });
 
+test('a red build or requested changes after a logged pass or approval has no time', () => {
+  const events = [{ kind: 'ci.passed', repo: 'api', at: '2026-12-11T08:00:00.000Z' }, { kind: 'pr.approved', repo: 'api', at: '2026-12-11T07:00:00.000Z' },
+    { kind: 'ci.failed', repo: 'api', at: '2026-12-09T08:00:00.000Z' }, { kind: 'pr.changes', repo: 'api', at: '2026-12-08T08:00:00.000Z' }];
+  const r = risksOf(facts({ repos: [repo('api', { ci: 'FAILED', pr: pr({ changes: 1 }) })] }), { now: MON, events });
+  assert.deepEqual(r.map(x => [x.reason, x.since]), [['ci', null], ['changes', null]]);
+});
+
 test('a PR with no review after two working days, since it was opened', () => {
-  const thu = '2026-12-10T10:00:00.000Z';
+  const thu = '2026-12-10T10:00';
   const f = p => facts({ repos: [repo('api', { pr: pr({ created: thu, ...p }) })] });
   assert.deepEqual(reasons(f(), { now: FRI }), [], 'one working day');
   const [r] = risksOf(f(), { now: MON });
@@ -57,21 +66,26 @@ test('open questions have no time', () => {
 });
 
 test('in progress with no commit or session for three working days, since the newest of them', () => {
-  const f = facts({ status: 'in progress', repos: [repo('api', { lastCommit: '2026-12-10T12:00:00+01:00' }), repo('web', { lastCommit: '2026-12-08T10:00:00+01:00' })] });
+  const iso = t => new Date(t).toISOString(), fri = '2026-12-11T15:00';
+  const f = facts({ status: 'in progress', repos: [repo('api', { lastCommit: '2026-12-10T12:00' }), repo('web', { lastCommit: '2026-12-08T10:00' })] });
   const tue = new Date('2026-12-15T09:00'), wed = new Date('2026-12-16T09:00');
   assert.deepEqual(reasons(f, { now: MON }), [], 'Thu → Mon is 2 working days');
-  assert.deepEqual(risksOf(f, { now: tue }).map(x => [x.reason, x.since]), [['idle', '2026-12-10T11:00:00.000Z']]);
-  assert.deepEqual(reasons(f, { now: tue, sessionsLastAt: '2026-12-11T15:00:00.000Z' }), [], 'a session on Friday counts');
-  const [r] = risksOf(f, { now: wed, sessionsLastAt: '2026-12-11T15:00:00.000Z' });
-  assert.deepEqual([r.reason, r.text, r.since], ['idle', 'No commit or session lately', '2026-12-11T15:00:00.000Z']);
+  assert.deepEqual(risksOf(f, { now: tue }).map(x => [x.reason, x.since]), [['idle', iso('2026-12-10T12:00')]]);
+  assert.deepEqual(reasons(f, { now: tue, sessionsLastAt: fri }), [], 'a session on Friday counts');
+  const [r] = risksOf(f, { now: wed, sessionsLastAt: fri });
+  assert.deepEqual([r.reason, r.text, r.since], ['idle', 'No commit or session lately', iso(fri)]);
   assert.deepEqual(risksOf(facts({ status: 'in progress' }), { now: MON }).map(x => [x.reason, x.since]), [['idle', null]]);
   assert.deepEqual(reasons(facts({ status: 'planned' }), { now: MON }), []);
 });
 
 test('the sprint ends in two working days and no PR is open or merged', () => {
   const now = new Date('2026-12-10T12:00');
-  assert.deepEqual(reasons(facts(), { now, sprintEnd: '2026-12-14' }), ['sprintEnd']);
-  assert.deepEqual(reasons(facts(), { now, sprintEnd: '2026-12-15' }), [], 'three working days left');
+  const coded = facts({ repos: [repo('api')] });
+  assert.deepEqual(reasons(coded, { now, sprintEnd: '2026-12-14' }), ['sprintEnd']);
+  assert.deepEqual(reasons(coded, { now: new Date('2026-12-14T17:00'), sprintEnd: '2026-12-14' }), ['sprintEnd'], 'the last day');
+  assert.deepEqual(reasons(coded, { now, sprintEnd: '2026-12-15' }), [], 'three working days left');
+  assert.deepEqual(reasons(coded, { now, sprintEnd: '2026-12-09' }), [], 'the sprint has ended');
+  assert.deepEqual(reasons(facts(), { now, sprintEnd: '2026-12-14' }), [], 'no repo, no pull request expected');
   assert.deepEqual(reasons(facts({ repos: [repo('api', { pr: pr({ state: 'MERGED' }) })] }), { now, sprintEnd: '2026-12-14' }), []);
-  assert.deepEqual(reasons(facts(), { now }), [], 'no end date known');
+  assert.deepEqual(reasons(coded, { now }), [], 'no end date known');
 });

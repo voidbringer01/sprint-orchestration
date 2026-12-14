@@ -75,6 +75,8 @@ test('facts from the ticket view: status word, test results, the first PR and CI
   assert.deepEqual(f, { key: 'DEMO-1', status: 'pr', done: false, hasPlan: true, openQuestions: 1, testPlan: { passed: 1, failed: 1, pending: 0 }, release: false, localBuildFailed: true,
     repos: [{ name: 'api', stage: 'pushed', dirty: 1, ci: 'FAILED', lastCommit: '2026-12-02T09:00:00+01:00',
       pr: { state: 'OPEN', approvals: 1, changes: 0, comments: 3, conflicts: false, created: '2026-12-01T10:00:00.000Z' } }] });
+  const fresh = factsOf(t, [{ name: 'api', state: { stage: 'branch', lastCommit: { date: '2026-11-01T09:00:00Z', subject: 'base' } } }], [{}], () => null);
+  assert.equal(fresh.repos[0].lastCommit, null, 'a branch with no commits of its own has the base branch\'s last commit');
 });
 
 test('a step from a script goes after the step it names, after others placed there; a broken one is left out', () => {
