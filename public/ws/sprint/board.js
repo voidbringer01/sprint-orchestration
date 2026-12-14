@@ -48,16 +48,17 @@ const trackerChip = key => {
 
 function driftCard(g) {
   const n = esc(g?.name ?? 'the issue tracker');
-  if (!g || g.configured === false) return `<div class="k-card toolbar-card"><span class="muted">No issue tracker connected: set it up in <a href="#/settings">Settings → Services → Issue tracker</a>. The board then checks itself against your active sprint.</span></div>`;
+  if (!g || g.configured === false) return `<div class="k-card toolbar-card"><span class="muted">No issue tracker connected: set it up in <a href="#/settings">Settings → Services → Issue tracker</a>. The board then checks itself against your active sprint, or your Kanban board.</span></div>`;
   if (g.error) return `<div class="k-card toolbar-card">${chip(g.name, 'attn', 'warn')}<span class="muted">${esc(g.error)}</span></div>`;
   const { missing, extra, status } = g.drift;
+  const where = g.kanban ? 'board' : 'sprint', place = (g.board ?? g.sprint)?.name;
   const off = status.filter(s => s.hint);
-  if (!missing.length && !extra.length && !off.length) return `<div class="k-card toolbar-card">${chip(`in sync with ${g.name}`, 'ok', 'check')}<span class="muted small">${esc(g.sprint?.name ?? '')}: same tickets, statuses agree</span></div>`;
-  return `<div class="k-card"><div class="k-card-head"><h2>Board vs ${n}</h2><span class="k-meta">${esc(g.sprint?.name ?? 'no active sprint')}</span></div>
-    ${missing.length ? `<div class="toolbar-card" style="padding:0 0 10px"><span>${missing.length} of your ${n} sprint ticket${missing.length > 1 ? 's are' : ' is'} not on the board:
+  if (!missing.length && !extra.length && !off.length) return `<div class="k-card toolbar-card">${chip(`in sync with ${g.name}`, 'ok', 'check')}<span class="muted small">${esc(place ?? '')}: same tickets, statuses agree</span></div>`;
+  return `<div class="k-card"><div class="k-card-head"><h2>Board vs ${n}</h2><span class="k-meta">${esc(place ?? 'no active sprint')}</span></div>
+    ${missing.length ? `<div class="toolbar-card" style="padding:0 0 10px"><span>${missing.length} of your ${n} ${where} ticket${missing.length > 1 ? 's are' : ' is'} not on the board:
       ${missing.map(i => `<a href="${esc(g.browse + i.key)}" target="_blank" rel="noopener" title="${esc(i.summary)}">${esc(i.key)}</a> <span class="muted small">${esc(i.status)}</span>`).join(', ')}</span>
       <span class="spacer"></span>${btn('Add to board', { act: 'addticket', ic: 'pencil', sm: true, attrs: `data-keys="${esc(missing.map(i => i.key).join(', '))}"` })}</div>` : ''}
-    ${extra.length ? `<p class="muted small" style="margin:0 0 8px">On the board but not in your ${n} sprint: ${extra.map(x => esc(x.key)).join(', ')}</p>` : ''}
+    ${extra.length ? `<p class="muted small" style="margin:0 0 8px">On the board but not ${g.kanban ? 'on' : 'in'} your ${n} ${where}: ${extra.map(x => esc(x.key)).join(', ')}</p>` : ''}
     ${off.map(s => `<p class="small" style="margin:0 0 4px"><a href="${tHref(s.key)}">${esc(s.key)}</a>: board <b>${esc(s.board)}</b>, ${n} <b>${esc(s.tracker)}</b> ${chip(s.hint, 'attn', 'warn')}</p>`).join('')}
   </div>`;
 }

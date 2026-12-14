@@ -129,6 +129,24 @@ test('context file: every section from the readers; a part that fails or is not 
   assert.deepEqual(readdirSync(join(dir, 'context')), ['DEMO-1.md'], 'no .tmp left after a failed write');
 });
 
+test('tracker views: with the Kanban method the board is compared with the tracker\'s Kanban board', async () => {
+  const asked = [];
+  let tracker = { name: 'Acme Issues', capabilities: {}, browseUrl: k => `https://issues.example.com/${k}`,
+    activeSprint: async () => ({ sprint: { name: 'S1' }, issues: [] }) };
+  const views = createTrackerViews({ tracker: () => tracker, trackerName: () => tracker.name, trackerConfigured: () => true, httpError });
+  const sprint = { tickets: [{ key: 'DEMO-1', title: 't', status: 'done' }, { key: 'DEMO-2', title: 'u', status: 'in progress' }] };
+  assert.equal((await views.drift(sprint)).sprint.name, 'S1');
+  setInstance({ projectKey: 'DEMO', method: 'kanban', keepDoneDays: 7 });
+  try {
+    assert.match((await views.drift(sprint)).error, /Acme Issues cannot read a Kanban board/);
+    tracker = { ...tracker, capabilities: { kanban: true }, kanban: async (project, o) => { asked.push([project, o]); return { board: { id: 3, name: 'Team board' }, issues: [{ key: 'DEMO-2', status: 'Done', category: 'done' }] }; } };
+    const d = await views.drift(sprint, { fresh: true });
+    assert.deepEqual([d.kanban, d.board.name, d.drift.extra], [true, 'Team board', []]);
+    assert.deepEqual(d.drift.status.map(x => x.hint), ['done in Acme Issues, not on the board'], 'done long ago in the tracker, still open here');
+    assert.deepEqual(asked, [['DEMO', { doneDays: 7, keys: ['DEMO-2'], fresh: true }]]);
+  } finally { setInstance({ projectKey: 'DEMO' }); }
+});
+
 test('tracker views: not set up comes before input errors; only offered transitions', async () => {
   let tracker = null;
   const views = createTrackerViews({ tracker: () => tracker, trackerName: () => tracker?.name ?? 'the issue tracker', trackerConfigured: () => !!tracker, httpError });

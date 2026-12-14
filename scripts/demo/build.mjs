@@ -116,7 +116,7 @@ export function settings({ repos, worktrees }) {
   return { instance, profile: 'default', profiles: { default: { name: 'Default', features: {}, workspaces: {
     bitbucket: { user: 'dev@example.com' },
     jenkins: { url: 'https://jenkins.example.com', user: 'sam', repos: jobs },
-    tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com', board: 7 },
+    tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com' },
     wiki: { url: 'https://wiki.example.com', user: 'dev@example.com', space: 'ACME' },
     gitfetch: { minutes: 0 },
     claude: { ticketUsd: 1 },

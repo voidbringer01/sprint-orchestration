@@ -21,7 +21,7 @@ const STEPS = [
     ['tracker.url', 'URL', 'https://tracker.example.com'],
     ['tracker.user', 'Account email', 'you@example.com', 'Jira Cloud: your Atlassian account. Empty for a Jira Data Center personal access token or a tracker that needs only a token.'],
     ['tracker.token', 'API token', '', 'Jira Cloud: id.atlassian.com → Security → API tokens.', false, 'password'],
-    ['tracker.board', 'Board id', 'empty: the project\'s first scrum board', 'Jira: the number in the board URL (…/boards/42).'],
+    ['tracker.board', 'Board id', 'empty: the project\'s first scrum or Kanban board', 'Jira: the number in the board URL (…/boards/42).'],
   ] },
   { title: 'Jenkins', text: 'Build results and jobs. Optional: leave the URL empty to skip. The jobs of each repo are set later in Settings.', fields: [
     ['jenkins.url', 'URL', 'https://jenkins.example.com'],
