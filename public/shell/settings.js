@@ -21,8 +21,10 @@ const JOB_FIELDS = [
 ];
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
+const optionsOf = (s, x) => [...x.options, ...(s[x.more] ?? []).filter(o => !x.options.some(([v]) => v === o.id)).map(o => [o.id, o.label])];
+
 function fieldHtml(s, f) {
-  return f.fields?.map(x => field(x.label, x.type === 'select' ? `<select data-path="${esc(x.path)}" data-type="select">${x.options.map(([v, l]) =>
+  return f.fields?.map(x => field(x.label, x.type === 'select' ? `<select data-path="${esc(x.path)}" data-type="select">${optionsOf(s, x).map(([v, l]) =>
     `<option value="${esc(v)}" ${(valueAt(s.workspaces, x.path) ?? x.options[0][0]) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : `<input data-path="${esc(x.path)}" data-type="${x.type}" value="${esc(showField(x.type, valueAt(s.workspaces, x.path)))}"
     placeholder="${esc(x.placeholder ?? '')}" ${x.type === 'number' ? 'inputmode="numeric"' : ''} autocomplete="off">${x.help ? `<span class="s-help">${esc(x.help)}</span>` : ''}`)).join('') ?? '';
 }

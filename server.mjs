@@ -17,6 +17,7 @@ import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { TRACKERS } from './lib/tracker/index.mjs';
+import { WIKIS } from './lib/wiki/index.mjs';
 import { workspaceDir, keyNum, fullKey } from './lib/project.mjs';
 import { ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
@@ -199,7 +200,7 @@ setInterval(() => {
 }, 60_000).unref();
 
 const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(), workspace: HQ,
-  trackers: Object.entries(TRACKERS).map(([id, t]) => ({ id, label: t.label })) });
+  trackers: Object.entries(TRACKERS).map(([id, t]) => ({ id, label: t.label })), wikis: Object.entries(WIKIS).map(([id, w]) => ({ id, label: w.label })) });
 
 async function testService(feature) {
   await servicesReady;

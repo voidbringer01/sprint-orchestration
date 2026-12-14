@@ -28,6 +28,8 @@ lib/                       server-side modules, plain functions; one concern per
                            mcp: what scripts/mcp.mjs reads and the open question it adds)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
+  runtime/adapters.mjs     loads trackers and wikis kept outside the app (workspace/adapters/<kind>/<id>.mjs) into the
+                           registries at start; for vendors that cannot be published (docs/adding-an-adapter.md)
   runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE
   observe.mjs              pure diff of two snapshots → events; services/observer.mjs takes the snapshots (events/state.json)
   scheduler.mjs            runs the jobs that poll while a page is open: interval, jitter, backoff, one per service. The jobs:

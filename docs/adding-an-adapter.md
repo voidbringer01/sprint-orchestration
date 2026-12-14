@@ -48,6 +48,26 @@ Example: GitLab as a code host.
 
 `npm test` must pass: your adapter's test, the kit, and the boundary test.
 
+## An adapter kept outside the app
+
+For a vendor that cannot be published with the app (an in-house tracker or wiki), keep the adapter in its own repo and
+put it, or a link to it, in the workspace: `workspace/adapters/tracker/<id>.mjs` or `workspace/adapters/wiki/<id>.mjs`.
+`workspace/` is git-ignored, so it never lands in this repo.
+
+```js
+// workspace/adapters/tracker/acme.mjs
+export default { label: 'Acme', create: config => ({ /* every method in TRACKER_PORT */ }) };
+```
+
+- At start `lib/runtime/adapters.mjs` imports each file and adds it to `TRACKERS` / `WIKIS` under the file name. It then
+  shows in Settings → Issue tracker → Tracker (or Wiki → Wiki); choose it there. A file that fails to load, or uses a
+  built-in id, is skipped with an `[adapters]` warning in the server log. Restart HQ after adding or changing one.
+- `create` gets the same config as the built-in adapter (`url`, `user`, `token`, and `board` for a tracker), with the
+  token read from the token file by the container. The rules in step 1 above apply unchanged.
+- Test it in its own repo with the kit from an HQ checkout, against a fake server as in step 3:
+  `import { trackerContract } from '<hq>/test/contracts/tracker.contract.mjs'`, then `node --test`.
+- It runs inside HQ with HQ's rights: put only adapters you trust there. The demo does not know about it.
+
 ## A new kind of service
 
 The wiki is the newest kind and the example to copy; [plan-wiki.md](plan-wiki.md) says why it looks the way it does.
