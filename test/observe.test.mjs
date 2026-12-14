@@ -40,6 +40,7 @@ test('branches: CI result, PR opened, comments, changes requested, approved, mer
 test('tracker status, new sprint board, finished fetch', () => {
   const ev = diff(snap(), snap({ tracker: { 'DEMO-1': 'In Review', 'DEMO-2': 'To Do' } }));
   assert.deepEqual(ev.map(e => [e.kind, e.key, e.text]), [['ticket.status', 'DEMO-1', 'Jira status: In Progress → In Review']]);
+  assert.deepEqual(diff(snap(), snap({ tracker: { 'DEMO-1': 'Resolved' }, trackerCategory: { 'DEMO-1': 'done' } }))[0].data, { category: 'done' });
   assert.deepEqual(kinds(snap(), snap({ sprints: [58, 57] })), ['sprint.ready']);
   const fetch = (o = {}) => snap({ fetch: { finishedAt: 2, total: 3, failed: [], auto: false, ...o } });
   assert.deepEqual(diff(snap(), fetch()).map(e => e.text), ['Fetched 3/3 repos']);

@@ -162,7 +162,7 @@ export async function init(ctx) {
   const ns = await fetch('/api/sprints').then(r => r.json()).catch(() => []);
   state.n ??= ns[0] ?? null;
   fillSprints(ns);
-  $('#sprint').hidden = ctx.settings?.instance?.method === 'kanban';
+  for (const el of [$('#sprint'), ...$('#sprint').labels]) el.hidden = ctx.settings?.instance?.method === 'kanban';
   $('#sprint').onchange = e => {
     state.n = Number(e.target.value);
     ctx.refreshMenu?.();

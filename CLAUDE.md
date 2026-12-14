@@ -58,7 +58,8 @@ lib/                       server-side modules, plain functions; one concern per
   workflow.mjs             the ticket workflow as a state machine: steps plan → release info, facts → state (pure);
                            services/workflow.mjs: marks and moves in workspace/workflows/<KEY>.json; steps kept
                            outside the app load from workspace/adapters/workflow/<id>.mjs (docs/workflow.md)
-  risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab (pure)
+  risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
+                           Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
                            by workspace/templates/presets/<id>.md
   worklog.mjs              pure: a day's sessions and commits → time per ticket; services/worklog.mjs reads them, and posts

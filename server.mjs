@@ -109,7 +109,8 @@ function readSprint(n) {
       prPath: relative(HQ, join(dir, `${t.key}-pr.md`)).replace(/\\/g, '/'),
       testPlanPath: relative(HQ, testFile).replace(/\\/g, '/'), testPlan: existsSync(testFile) ? read(testFile) : null };
   });
-  const [start, end] = board.title.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+  // A Kanban board has no sprint dates: windows such as usage and sessions roll over the last 14 days instead.
+  const [start, end] = isKanban() ? [] : board.title.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
   return { n, readme, title: board.title, tickets, start, end };
 }
 
@@ -360,6 +361,7 @@ const app = {
   changed,
   board,
   boardView: ticketViews.boardView,
+  delivered: ticketViews.delivered,
   ciDetail: remote.ciDetail,
   ciFailures,
   cleanupItems: ticketViews.cleanupItems,

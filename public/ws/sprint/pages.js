@@ -1,6 +1,6 @@
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, tLink, searchBox, seg, pageHead, emptyCard,
-  needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, usageOf, pkey,
+  needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, usageOf, pkey, kanban,
 } from './core.js';
 import { answerButton } from './ticket.js';
 import { pollTable } from '../../ui/kit.js';
@@ -47,7 +47,7 @@ function personMessage(g) {
 }
 
 let standupSince = '';
-const reportTabs = active => `<nav class="k-tabs" role="tablist">${[['standup', 'Standup'], ['review', 'Sprint review']].map(([k, v]) =>
+const reportTabs = active => `<nav class="k-tabs" role="tablist">${[['standup', 'Standup'], ['review', kanban() ? 'Delivered' : 'Sprint review']].map(([k, v]) =>
   `<a role="tab" href="#/sprint/${k}" aria-selected="${k === active}">${v}</a>`).join('')}</nav>`;
 
 export const standupPage = page('standup', async el => {
@@ -67,8 +67,8 @@ export const reviewPage = page('review', async el => {
   el.innerHTML = `<div class="k-page">${reportTabs('review')}<p class="muted" role="status">Collecting PRs, Jenkins runs and commits for every ticket…</p></div>`;
   const r = await get('/api/review');
   el.innerHTML = `<div class="k-page">${reportTabs('review')}
-    ${pageHead('Sprint review', 'release notes for done tickets, then every ticket by status')}
-    <div class="k-card toolbar-card"><span class="muted small">Goal from each plan · PRs and Jenkins from Bitbucket/Jenkins · commits from the ticket branches</span>
+    ${r.kanban ? pageHead('Delivered', `tickets done in the last ${r.days} days, with how long each took`) : pageHead('Sprint review', 'release notes for done tickets, then every ticket by status')}
+    <div class="k-card toolbar-card"><span class="muted small">${r.kanban ? 'Goal from each plan · done and started from the status changes HQ logged' : 'Goal from each plan · PRs and Jenkins from Bitbucket/Jenkins · commits from the ticket branches'}</span>
       <span class="spacer"></span>${copyBtn(r.markdown, 'Copy as Markdown', 'primary')}</div>
     <div class="k-card"><div class="md">${md(r.markdown)}</div></div></div>`;
 });
@@ -79,7 +79,7 @@ const SESS_SCOPES = { sprint: 'Sprint tickets', other: 'Not on the board', all: 
 const dur = iso => ago(iso).replace(' ago', '');
 
 export const sessionsPage = page('sessions', async el => {
-  const { sessions } = await get('/api/sessions');
+  const { sessions, since } = await get('/api/sessions');
   state.sessions = sessions;
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Claude sessions', '<span id="scount"></span>')}
@@ -90,7 +90,7 @@ export const sessionsPage = page('sessions', async el => {
       <div class="k-table-box"><table class="k-table">
         <thead><tr><th>State</th><th>Session</th><th>Ticket</th><th>Last reply</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="srows"></tbody></table></div></div>
-    ${note('Every Claude Code session since the sprint started (CLI and desktop). Needs-you first, longest waiting at the top.')}</div>`;
+    ${note(`Every Claude Code session ${kanban() && since ? `since ${esc(new Date(since).toLocaleString())}` : 'since the sprint started'} (CLI and desktop). Needs-you first, longest waiting at the top.`)}</div>`;
   const paint = () => {
     const f = sessFilter.q.toLowerCase();
     const shown = sessions.filter(s =>
@@ -263,7 +263,7 @@ export const usagePage = page('usage', async el => {
     const on = usageDay ? ` <span class="muted">on ${esc(usageDay)}</span>` : '';
     el.querySelector('#ubody').innerHTML = `
       <div class="kpis">
-        <div class="kpi"><div class="v">${fmtTok(all.total)}</div><div class="l">tokens ${usageDay ? `on ${esc(usageDay)}` : 'this sprint'}</div></div>
+        <div class="kpi"><div class="v">${fmtTok(all.total)}</div><div class="l">tokens ${usageDay ? `on ${esc(usageDay)}` : kanban() ? `since ${esc(u.since)}` : 'this sprint'}</div></div>
         <div class="kpi"><div class="v">${fmtTok(all.output)}</div><div class="l">output tokens</div></div>
         <div class="kpi"><div class="v">${sessions.length}</div><div class="l">sessions</div></div>
       </div>

@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
-import { existsSync, mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { workdays } from '../lib/risk.mjs';
 
 const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
 const APP = fileURLToPath(new URL('../server.mjs', import.meta.url));
@@ -845,15 +846,26 @@ test('Kanban: one board folder, old done tickets hidden, tidied into the monthly
   execFileSync('git', ['-C', dir, 'commit', '-q', '-m', 'board', '--', 'board'], { env: { ...process.env, ...gitEnv, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at } });
   const kpost = (path, body) => post(path, { sprint: 1, ...body });
   const boardNow = async () => (await fetch(`${BASE}/api/sprint?sprint=1`)).json();
+  const longAgo = new Date(Date.now() - 200 * 864e5).toISOString();
+  appendFileSync(join(dir, 'events', `${longAgo.slice(0, 7)}.jsonl`), JSON.stringify({ at: longAgo, kind: 'hq.ticket.status', key: 'DEMO-4122', text: 'Status → in progress' }) + '\n');
   try {
     assert.equal((await post('/api/settings', { instance: { method: 'kanban', keepDoneDays: 14 } })).status, 200);
     assert.deepEqual(await (await fetch(BASE + '/api/sprints')).json(), [1]);
     const add = await (await fetch(`${BASE}/api/addticket?sprint=1`)).json();
     assert.deepEqual([add.dir, add.method], ['board', 'kanban'], 'the Add tickets dialog names the folder the session writes');
+    assert.equal((await kpost('/api/ticket/status', { key: '4122', status: 'in progress', expect: null })).status, 200);
     const st = await kpost('/api/ticket/status', { key: '4122', status: 'done', expect: null });
     assert.equal(st.status, 200, await st.clone().text());
     let b = await boardNow();
     assert.equal(b.method, 'kanban');
+    assert.equal(b.wipLimit, 3);
+    assert.equal(b.cycle.limit, null, 'too few done tickets to tell what is usual');
+    assert.ok(b.cycle.samples >= 1, 'DEMO-4122 went from in progress to done');
+    const review = await (await fetch(`${BASE}/api/review?sprint=1`)).json();
+    assert.equal(review.kanban, true);
+    assert.match(review.markdown, /^# Delivered/);
+    assert.match(review.markdown, new RegExp(`\\*\\*DEMO-4122\\*\\* [^\\n]* · ${workdays(longAgo, new Date())} workdays`), 'started 200 days ago, still in the flow window');
+    assert.doesNotMatch(review.markdown, /DEMO-4109/, 'done long ago, no done logged in the window');
     assert.deepEqual(b.hidden.map(h => h.key), ['DEMO-4109'], 'done a month ago; DEMO-4122 was done just now');
     assert.ok(!b.tickets.some(t => t.key === 'DEMO-4109') && b.tickets.some(t => t.key === 'DEMO-4122'));
     assert.equal((await (await fetch(`${BASE}/api/ticket?key=4109&sprint=1`)).json()).dir, 'board', 'a hidden ticket keeps its page');

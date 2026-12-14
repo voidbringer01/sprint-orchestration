@@ -8,6 +8,7 @@ export const INSTANCE = [
   { key: 'name', label: 'Your name', placeholder: 'shown as initials in the top bar' },
   { key: 'method', label: 'How you work', options: [['scrum', 'Scrum: one folder per sprint'], ['kanban', 'Kanban: one continuous board']], help: 'Kanban keeps every ticket on board/README.md; saving creates it.' },
   { key: 'keepDoneDays', label: 'Kanban: keep done tickets for (days)', placeholder: '14', help: 'Older done tickets are hidden from the board and offered for the monthly archive. 0 keeps them all.' },
+  { key: 'wipLimit', label: 'Kanban: work in progress limit', placeholder: '3', help: 'The board warns when more of your tickets than this are in progress or in review. 0 turns it off.' },
   { key: 'projectKey', label: 'Project key', placeholder: 'PROJ', help: 'The prefix of your tickets (PROJ-123). Plans, branches and sessions are matched by it.' },
   { key: 'baseBranch', label: 'Base branch', placeholder: 'develop' },
   { key: 'featurePrefix', label: 'Feature branch prefix', placeholder: 'feature/' },

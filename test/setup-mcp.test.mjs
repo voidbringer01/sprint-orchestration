@@ -69,4 +69,6 @@ test('method and keepDoneDays: defaults and limits', () => {
   assert.deepEqual(mergeInstance({}, { method: 'kanban', keepDoneDays: '0' }), { method: 'kanban', keepDoneDays: 0 });
   assert.throws(() => mergeInstance({}, { method: 'waterfall' }), e => e.status === 400);
   for (const d of ['-1', '1.5', '366', 'two']) assert.throws(() => mergeInstance({}, { keepDoneDays: d }), e => e.status === 400, d);
+  assert.deepEqual(mergeInstance({}, { wipLimit: '' }), { wipLimit: 3 });
+  for (const d of ['-1', '51', '2.5']) assert.throws(() => mergeInstance({}, { wipLimit: d }), e => e.status === 400, d);
 });

@@ -13,9 +13,12 @@ function kpis(d) {
   const failed = d.tickets.filter(t => !t.done && t.sessions.build?.ok === false).length;
   const checks = d.tickets.reduce((a, t) => a + t.checks.filter(c => c.level !== 'info').length, 0);
   const stuck = d.tickets.filter(t => t.risks.length).length;
+  const wip = d.tickets.filter(t => !t.done && /^(in progress|pr)\b/.test(statusKey({ status: t.planStatus ?? t.status }))).length, over = d.wipLimit > 0 && wip > d.wipLimit;
   const k = (v, l, kind, href) => `<${href ? `a href="${href}"` : 'div'} class="kpi ${kind || ''}"><div class="v">${v}</div><div class="l">${l}</div></${href ? 'a' : 'div'}>`;
   return `<div class="kpis">
     ${k(d.tickets.length, `tickets · ${sp} SP`)}
+    ${d.method === 'kanban' ? k(d.wipLimit ? `${wip}/${d.wipLimit}` : wip, over ? 'in progress: over your limit, finish before you start' : 'in progress or in review', over && 'attn') : ''}
+    ${d.cycle?.limit ? k(`≤ ${d.cycle.limit}`, `workdays for 85% of done tickets (${d.cycle.samples})`) : ''}
     ${k(`${started}/${pairs.length}`, 'repo tasks started')}
     ${k(`${merged}/${pairs.length}`, 'repo tasks merged')}
     ${stuck ? `<a href="#/sprint" class="kpi attn" data-kpi="stuck" title="Why each one is stuck, the longest wait first"><div class="v">${stuck}</div><div class="l">ticket${stuck > 1 ? 's' : ''} stuck</div></a>` : ''}
