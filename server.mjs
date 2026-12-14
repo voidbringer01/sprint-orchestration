@@ -27,7 +27,7 @@ import { createRemote } from './lib/services/remote.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
 import { isDone } from './lib/checks.mjs';
 import { createTicketViews } from './lib/services/ticket.mjs';
-import { createPrs, REVIEW_KINDS, readJsonOr } from './lib/services/prs.mjs';
+import { createPrs, readJsonOr } from './lib/services/prs.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
 import { createWikiViews } from './lib/services/wiki.mjs';
 import { createContext } from './lib/services/context.mjs';
@@ -344,7 +344,6 @@ const app = {
   CLAUDE,
   HQ,
   REVIEWS: prs.REVIEWS,
-  REVIEW_KINDS,
   addTicketPlan: (sprint, q) => addTicketPlan(sprint, q, promptContext()),
   allSessions,
   applyServices,
@@ -380,6 +379,7 @@ const app = {
   openPrComments,
   openTerminal,
   polls: scheduler.status,
+  postReview: prs.postReview,
   prChanges: prs.prChanges,
   prDraft: prs.prDraft,
   prList: prs.prList,
@@ -388,12 +388,10 @@ const app = {
   repoList,
   resetScans: gitRepos.reset,
   replyTo: prs.replyTo,
-  reviewFile: prs.reviewFile,
-  reviewJobs: prs.reviewJobs,
+  reviewComment: prs.reviewComment,
   reviewName: prs.reviewName,
   root: () => ROOT,
   runCiJob: remote.runCiJob,
-  runReviewScript: prs.runReviewScript,
   scanAt: gitRepos.scanAt,
   scanSize: gitRepos.scanSize,
   scans,

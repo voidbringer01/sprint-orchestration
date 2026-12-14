@@ -150,8 +150,8 @@ After steps 2 and 5 the seed changes: re-shoot `docs/screenshots`, and add an `a
 Not planned:
 - Real HTTP fake servers per vendor. Only needed if a child process must reach a fake over HTTP; the
   `handle(url, init)` shape keeps that move mechanical.
-- Review and post a PR (`review-pr.ps1`). It is a separate pwsh process the fetch patch cannot reach, and the demo
-  workspace has no such script, so Review answers 409 there. It stays covered by unit tests.
+- Review a PR with Claude: it opens two Claude sessions in Windows Terminal, which the demo leaves to you. Posting a saved
+  review goes through the code host port, so the fake Bitbucket records it.
 - Pokes for "a teammate pushed / approved", notes seeding, pagination and 302 edge cases (adapter unit tests).
 
 Watch: keep `npm test` near two minutes.

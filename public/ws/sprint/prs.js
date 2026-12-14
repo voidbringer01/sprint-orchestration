@@ -27,7 +27,6 @@ async function list(el) {
     const shown = d.prs.filter(p => (prFilter.who === 'all' || p[prFilter.who])
       && (!f || [p.repo, p.title, p.author.name, p.source, p.destination, `#${p.id}`].join(' ').toLowerCase().includes(f)));
     el.querySelector('#prrows').innerHTML = shown.map(p => {
-      const running = p.job && !p.job.finishedAt, failed = p.job?.finishedAt && !p.job.ok;
       return `<tr>
         <td><b>${esc(p.repo)}</b> ${ext(p.url, `#${p.id} ${icon('ext', 'sm')}`)}<div><a href="${changesHref(p.repo, p.id)}">${esc(p.title)}</a></div>
           <div class="muted mono xs">${esc(p.source)} → ${esc(p.destination)}</div>
@@ -35,11 +34,9 @@ async function list(el) {
         <td style="white-space:nowrap">${esc(p.author.name)}${p.mine ? ` ${chip('you')}` : ''}<div class="muted small">updated ${ago(p.updated)}</div></td>
         <td><div class="chips">${p.reviewers.map(r => chip(`${r.name}${REVIEWER_STATE[r.state] ? ` · ${REVIEWER_STATE[r.state][0]}` : ''}`, REVIEWER_STATE[r.state]?.[1] ?? (d.me && r.uuid === d.me.uuid ? 'attn' : ''))).join('') || '<span class="muted">—</span>'}</div>
           ${p.comments ? `<a class="small" href="${changesHref(p.repo, p.id)}">${p.comments} comment${p.comments > 1 ? 's' : ''}</a>` : ''}</td>
-        <td>${running ? chip(`reviewing… ${ago(new Date(p.job.startedAt).toISOString()).replace(' ago', '')}`, 'attn', 'bot')
-          : failed ? `<span title="${esc(p.job.output.slice(-600))}">${chip('review failed', 'danger', 'warn')}</span>` : ''}
-          ${p.review ? `<a href="${reviewHref(p.repo, p.id)}"><div class="chips">${findingChips(p.review)}</div></a>
+        <td>${p.review ? `<a href="${reviewHref(p.repo, p.id)}"><div class="chips">${findingChips(p.review)}</div></a>
             <div class="muted small">reviewed ${ago(p.review.reviewedAt)}${p.review.stale ? ' · <b class="attn-text">new commits since</b>' : ''}</div>` : ''}</td>
-        <td class="acts">${running ? '' : btn(p.review ? 'Review again' : 'Review with Claude', { act: 'review-pr', ic: 'bot', sm: true, tone: p.review && !p.review.stale ? '' : 'amber', attrs: `data-name="${esc(p.name)}"` })}
+        <td class="acts">${btn(p.review ? 'Review again' : 'Review with Claude', { act: 'review-pr', ic: 'bot', sm: true, tone: p.review && !p.review.stale ? '' : 'amber', attrs: `data-name="${esc(p.name)}"` })}
           <div class="chips" style="margin-top:6px">${decisionButtons(p.name)}${p.mine ? btn('Merge', { act: 'pr-merge', ic: 'branch', sm: true, attrs: `data-repo="${esc(p.repo)}" data-id="${p.id}"` }) : ''}</div></td>
       </tr>`;
     }).join('') || `<tr><td colspan="5"><div class="k-empty">${prFilter.who === 'reviewer' ? 'No open PR waits for your review.' : 'No open PR matches.'}</div></td></tr>`;
@@ -78,7 +75,7 @@ async function review(el, repo, id) {
   const r = await get(`/api/prs/review?repo=${repo}&id=${id}`);
   const m = r.meta ?? {}, f = [...(r.review?.findings ?? [])].sort((a, b) => Object.keys(SEV).indexOf(a.severity) - Object.keys(SEV).indexOf(b.severity));
   const tok = m.usage ? (m.usage.input_tokens ?? 0) + (m.usage.output_tokens ?? 0) + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0) : 0;
-  state.current.review = { repo: m.repo ?? decodeURIComponent(repo), id: Number(id), name: `${m.repo}-PR${id}`, findings: f.length, title: m.title,
+  state.current.review = { repo: m.repo ?? decodeURIComponent(repo), id: Number(id), name: `${m.repo}-PR${id}`, findings: f.length, comment: r.comment, title: m.title,
     author: { name: m.author ?? '' }, source: m.source, destination: m.destination };
   el.innerHTML = `<div class="k-page wide">
     <a class="back" href="#/sprint/prs">${icon('back', 'sm')}Pull requests</a>
