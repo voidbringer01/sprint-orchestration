@@ -1,37 +1,26 @@
-// Headless runs against a fake CLI: a real .cmd in a folder with a space, as npm installs claude on Windows.
+// Headless runs against the demo's fake CLI behind a real .cmd in a folder with a space, as npm installs claude on Windows.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHeadless } from '../lib/services/headless.mjs';
 import { suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const t = { key: 'DEMO-1', title: 'Export', plan: null };
-const FAKE = `
-import { readFileSync, writeFileSync } from 'node:fs';
-const prompt = readFileSync(0, 'utf8'), dir = import.meta.dirname;
-writeFileSync(dir + '/seen.json', JSON.stringify({ args: process.argv.slice(2), prompt, cwd: process.cwd(), pid: process.pid }));
-const say = (o, code = 0) => { console.log(JSON.stringify({ type: 'result', ...o })); process.exitCode = code; };
-if (prompt.includes('BUDGET')) say({ is_error: true, subtype: 'error_max_budget_usd', total_cost_usd: 0.52, errors: ['Reached maximum budget ($0.5)'] }, 1);
-else if (prompt.includes('LOGIN')) say({ is_error: true, subtype: 'success', total_cost_usd: 0, result: 'Not logged in' }, 1);
-else if (prompt.includes('OLD')) { console.error("error: unknown option '--restricted'"); process.exitCode = 1; }
-else if (prompt.includes('CRASH')) { console.error('out of memory'); process.exitCode = 3; }
-else if (prompt.includes('SLOW')) setTimeout(() => say({ is_error: false, result: 'too late' }), 30_000);
-else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, result: 'Cause: č → <b>x</b>' });
-`;
+const FAKE = fileURLToPath(new URL('../scripts/demo/fake-claude.mjs', import.meta.url));
 
 let root, cli;
 before(() => {
   root = mkdtempSync(join(tmpdir(), 'hq headless '));
   cli = join(root, 'claude.cmd');
-  writeFileSync(join(root, 'fake.mjs'), FAKE);
-  writeFileSync(cli, `@"${process.execPath}" "%~dp0fake.mjs" %*\r\n`);
+  writeFileSync(cli, `@set "HQ_FAKE_CLAUDE_DIR=${root}"\r\n@"${process.execPath}" "${FAKE}" %*\r\n`);
   mkdirSync(join(root, 'worktree'));
 });
 after(() => rmSync(root, { recursive: true, force: true }));
-const seen = () => JSON.parse(readFileSync(join(root, 'seen.json'), 'utf8'));
+const seen = () => JSON.parse(readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').at(-1));
 
 let dirs = 0;
 function setup(over = {}) {
@@ -59,9 +48,10 @@ test('a run: the prompt on stdin as it is, only read tools, the worktree as fold
   const { dir, runs, log, finished } = setup();
   const d = await runs.draft(t, { kind: 'triage', repo: '0' });
   assert.deepEqual([d.configured, d.cli, d.about, d.url, d.spentToday, d.minutes], [true, true, 'Triage of api Acme CI #42', 'https://ci.example.com/42/', 0, 5]);
-  const prompt = 'Why "this" & that?\n  %PATH% ^ | č → ✅\n$(x) `y`';
+  const prompt = 'Why č → ✅ "this" & that?\n  %PATH% ^ |\n$(x) `y`';
+  const answer = 'Fake Claude (Sprint HQ demo) read the prompt in worktree. It starts: "Why č → ✅ "this" & that?"\n\nA real run would answer here.';
   const r = await finished(prompt);
-  assert.deepEqual([r.ok, r.result, r.error, r.costUsd, r.commit, r.about], [true, 'Cause: č → <b>x</b>', null, 0.12, 'abc123', 'Triage of api Acme CI #42']);
+  assert.deepEqual([r.ok, r.result, r.error, r.costUsd, r.commit, r.about], [true, answer, null, 0.12, 'abc123', 'Triage of api Acme CI #42']);
   assert.equal('prompt' in r, false, 'the list stays small');
   const s = seen();
   assert.equal(s.prompt, prompt);
@@ -79,26 +69,27 @@ test('a run: the prompt on stdin as it is, only read tools, the worktree as fold
 test('a run that gives no answer says why', async () => {
   const { log, finished } = setup();
   const error = async prompt => (r => [r.ok, r.error, r.costUsd])(await finished(prompt));
-  assert.deepEqual(await error('BUDGET'), [false, 'Stopped at the limit of $0.50 per run without an answer.', 0.52]);
-  assert.deepEqual(await error('LOGIN'), [false, 'Not logged in', 0]);
-  assert.deepEqual(await error('OLD'), [false, "error: unknown option '--restricted'", 0], 'an old CLI never runs with fewer limits');
-  assert.deepEqual(await error('CRASH'), [false, 'out of memory', 0.5], 'what a crashed run cost is not known: its whole limit');
+  assert.deepEqual(await error('[demo:budget]'), [false, 'Stopped at the limit of $0.50 per run without an answer.', 0.52]);
+  assert.deepEqual(await error('[demo:login]'), [false, 'Not logged in · Please run /login', 0]);
+  assert.deepEqual(await error('[demo:old]'), [false, "error: unknown option '--restricted'", 0], 'an old CLI never runs with fewer limits');
+  assert.deepEqual(await error('[demo:crash]'), [false, 'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory', 0.5], 'what a crashed run cost is not known: its whole limit');
   assert.deepEqual([log[2].kind, log[2].text], ['claude.run.failed', "Triage of api Acme CI #42 failed: error: unknown option '--restricted'"]);
 });
 
 test('the time limit ends the CLI itself, not only the shell around it', async () => {
-  rmSync(join(root, 'seen.json'), { force: true });
-  const r = await setup({ timeoutMs: 3000 }).finished('SLOW');
+  const r = await setup({ timeoutMs: 3000 }).finished('[demo:hang]');
   assert.deepEqual([r.ok, r.costUsd], [false, 0.5], 'it counts with its whole limit');
   assert.match(r.error, /^Stopped after/);
-  assert.throws(() => process.kill(seen().pid, 0), { code: 'ESRCH' });
+  const s = seen();
+  assert.equal(s.outcome, 'hang', 'the call of this run, not an earlier one');
+  assert.throws(() => process.kill(s.pid, 0), { code: 'ESRCH' });
 });
 
 test('an answer that cannot be saved is still announced, listed and counted', async () => {
   const { dir, runs, log, finished } = setup();
   writeFileSync(dir, 'a file where the folder should be');
   const r = await finished('x');
-  assert.deepEqual([r.ok, r.result], [true, 'Cause: č → <b>x</b>']);
+  assert.deepEqual([r.ok, r.result.split('\n')[0]], [true, 'Fake Claude (Sprint HQ demo) read the prompt in worktree. It starts: "x"']);
   assert.match(log[0].text, /^Triage of api Acme CI #42 is ready \(not saved, so it is gone when HQ stops: /);
   assert.equal((await runs.draft(t, { kind: 'triage', repo: 0 })).spentToday, 0.12);
 });
@@ -130,12 +121,12 @@ test('what a run needs before it starts', async () => {
   await refused(runs.draft(t, { kind: 'triage', repo: 1 }), 409, /web has no worktree.*Repos tab/);
   await refused(start('x', { url: 'https://ci.example.com/41/' }), 409, /would now be "Triage of api Acme CI #42"/);
 
-  await start('SLOW 1');
+  await start('[demo:hang] 1');
   assert.equal(runs.list('DEMO-1')[0].finishedAt, null, 'a running one is in the list');
-  await refused(start('SLOW 1'), 409, /Triage of api Acme CI #42 is already running/);
+  await refused(start('[demo:hang] 1'), 409, /Triage of api Acme CI #42 is already running/);
   const first = build.last;
   build.last = { ...first, number: 43, url: 'https://ci.example.com/43/' };
-  await start('SLOW 2', { url: build.last.url });
+  await start('[demo:hang] 2', { url: build.last.url });
   build.last = { ...first, number: 44, url: 'https://ci.example.com/44/' };
   await refused(start('x', { url: build.last.url }), 409, /Two runs are going/);
 

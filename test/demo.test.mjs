@@ -1,15 +1,15 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createServer, request } from 'node:http';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, existsSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDemo, demoPaths, liveRoot, settings } from '../scripts/demo/build.mjs';
-import { unanswered, writes, addFault, reset, finishBuild } from '../scripts/demo/mock.mjs';
+import { buildDemo, demoPaths, liveRoot, settings, writeSessions } from '../scripts/demo/build.mjs';
+import { unanswered, writes, addFault, reset, finishBuild, state } from '../scripts/demo/mock.mjs';
 import { control } from '../scripts/demo/control.mjs';
 import { createWiki } from '../lib/wiki/index.mjs';
 import { createCodeHost } from '../lib/code-host/index.mjs';
@@ -60,11 +60,31 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
     git(cs, 'log', '-1', '--format=%ct', 'feature/DEMO-4033'), 'the push is dated with the commit it pushed');
   assert.ok(existsSync(join(p.worktrees, 'DEMO-4033-web-app')));
   assert.match(git(join(p.worktrees, 'DEMO-4122-simulator-common'), 'status', '--porcelain'), /ScenarioRunner/);
-  assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, 5);
+  const ids = JSON.parse(readFileSync(join(p.ws, '.config', 'demo-sessions.json'), 'utf8'));
+  assert.deepEqual(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).map(f => String(f).split(/[\\/]/).at(-1)).sort(),
+    Object.values(ids).map(id => `${id}.jsonl`).sort(), 'one transcript per demo session, named by an id Resume accepts');
+  assert.ok(Object.values(ids).every(id => /^[0-9a-f-]{36}$/.test(id)));
+  assert.equal(git(join(p.worktrees, 'DEMO-4094-billing-service'), 'rev-parse', '--abbrev-ref', 'HEAD'), 'feature/DEMO-4094', 'triage and suggest-fix have a worktree to read in');
+  const run = await new Promise(done => {
+    const child = spawn(`"${join(p.root, 'fake-claude.cmd')}" -p --output-format json`, { shell: true, cwd: p.repos });
+    let out = '';
+    child.stdout.on('data', d => { out += d; });
+    child.on('close', () => done(JSON.parse(out.trim().split('\n').at(-1))));
+    child.stdin.end('Why did it fail? [demo:budget]');
+  });
+  assert.equal(run.subtype, 'error_max_budget_usd', 'fake-claude.cmd runs the fake from anywhere');
+  assert.equal(JSON.parse(readFileSync(join(p.root, 'calls.jsonl'), 'utf8')).outcome, 'budget');
   process.env.HQ_REPOS_ROOT = p.repos;
   t.after(() => delete process.env.HQ_REPOS_ROOT);
   const pr87 = await (await fetch('https://api.bitbucket.org/2.0/repositories/acme/billing-service/pullrequests/87')).json();
   assert.equal(pr87.source.commit.hash, git(join(p.repos, 'billing-service'), 'rev-parse', '--short=12', 'feature/DEMO-4094'), 'a PR head is the commit the branch has');
+  git(join(p.repos, 'billing-service'), 'push', '-q', '-f', 'origin', 'develop:feature/DEMO-4094');
+  assert.equal((await state()).bitbucket.prs['billing-service'][0].source.commit.hash, git(join(p.repos, 'billing-service'), 'rev-parse', '--short=12', 'develop'), 'a push moves it');
+
+  const folder = statSync(p.claude, { bigint: true }).ino;
+  const again = writeSessions(p);
+  assert.equal(statSync(p.claude, { bigint: true }).ino, folder, 'the folder HQ watches is never replaced');
+  assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, Object.keys(again).length, 'the old transcripts are gone');
 });
 
 test('the demo mock refuses every outside host it does not fake', async () => {
@@ -97,7 +117,8 @@ test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the 
   assert.equal((await wiki.updatePage(page.id, page.version, { title: page.title, markdown: 'again' })).version, 2);
 });
 
-test('a live demo folder has no ticket key in its path', () => {
+test('a live demo folder has no ticket key in its path and is the long path git reports', () => {
+  assert.ok(liveRoot(4790).startsWith(realpathSync.native(tmpdir())));
   assert.doesNotMatch(liveRoot(4790), /demo-\d/i, 'every session and commit under it would count for that ticket');
 });
 
@@ -234,6 +255,11 @@ test('demo Jenkins runs a job as a running build that the control port finishes'
   assert.equal((await ci.lastBuild(deploy, { fresh: true })).state, 'FAILURE');
   assert.throws(() => finishBuild({ job: 'job/deploy-test' }), /No build of job\/deploy-test is running/);
   assert.throws(() => finishBuild({ result: 'GREEN' }), /result is one of/);
+  const past = await ci.jobBuilds(deploy);
+  await ci.runJob('billing-service', 'deploy', 'feature/DEMO-4094');
+  const [latest, ...rest] = await ci.jobBuilds(deploy);
+  assert.deepEqual([past[0].state, latest.number, latest.state], ['FAILURE', running.number + 1, 'RUNNING']);
+  assert.deepEqual(rest, past, 'another run leaves the builds before it as they were');
 });
 
 test('demo Confluence keeps the storage format it was sent and shows its view', async t => {
@@ -254,4 +280,21 @@ test('demo Confluence keeps the storage format it was sent and shows its view', 
   assert.match((await wiki.page(made.id, { fresh: true })).markdown, /^Only this/);
   reset();
   await assert.rejects(wiki.page(made.id, { fresh: true }), e => e.status === 502 && /404/.test(e.message));
+  assert.notEqual((await wiki.createPage({ space: 'ACME', title: 'After the reset', markdown: 'x' })).id, made.id, 'a ticket still linked to the old page must not get this one');
+});
+
+test('the control port sets the fake Claude per mode and sends hooks only for sessions that exist', async t => {
+  Object.assign(process.env, { HQ_WORKSPACE: join(root, 'hq'), CLAUDE_PROJECTS: join(root, 'claude') });
+  t.after(() => { delete process.env.HQ_WORKSPACE; delete process.env.CLAUDE_PROJECTS; rmSync(join(root, 'claude.json'), { force: true }); });
+  control.listen(0, '127.0.0.1');
+  await once(control, 'listening');
+  t.after(() => control.close());
+  const base = `http://127.0.0.1:${control.address().port}/__mock`;
+  const post = (path, body) => fetch(`${base}/${path}`, { method: 'POST', headers: { 'x-hq': '1' }, body: JSON.stringify(body) });
+  assert.equal((await post('claude', { headless: 'sometimes' })).status, 400);
+  await post('claude', { headless: 'crash' });
+  await post('claude', { interactive: 'approval' });
+  assert.deepEqual((await (await fetch(`${base}/claude`)).json()).outcome, { headless: 'crash', interactive: 'approval' }, 'one mode does not undo the other');
+  for (const session of ['constructor', '00000000-0000-0000-0000-000000000000'])
+    assert.match((await (await post('hook', { session, event: 'Stop' })).json()).error, /No demo session/);
 });

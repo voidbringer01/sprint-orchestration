@@ -1,14 +1,16 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, cpSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { mkdirSync, rmSync, cpSync, readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { seedWorkspace } from '../../lib/setup.mjs';
 
 const FIXTURE = fileURLToPath(new URL('../../test/fixtures/hq/', import.meta.url));
+const FAKE_CLAUDE = fileURLToPath(new URL('fake-claude.mjs', import.meta.url));
 
 // The port is a folder of its own: `hq-demo-4790` reads as ticket DEMO-4790, and every session in it would count for that ticket.
-export const liveRoot = port => join(tmpdir(), 'hq-demo', String(port));
+export const liveRoot = port => join(realpathSync.native(tmpdir()), 'hq-demo', String(port)); // git reports long paths, not 8.3 names
 
 export function demoPaths(root = process.env.HQ_DEMO_ROOT ?? 'C:\\code') {
   root = resolve(root);
@@ -81,6 +83,8 @@ function buildRepos({ ws, repos, worktrees, remotes }) {
   git(at('web-app'), ['worktree', 'add', '-q', '-b', 'feature/DEMO-4033', web, 'develop']);
   commit(web, 'src/customer/ExportButton.tsx', 'export const ExportButton = () => null;\n', 'DEMO-4033 Export button on the customer page', day(-1, '16:00'));
 
+  git(at('billing-service'), ['worktree', 'add', '-q', join(worktrees, 'DEMO-4094-billing-service'), 'feature/DEMO-4094']);
+
   for (const name of ['simulator-common', 'payment-simulator'])
     git(at(name), ['worktree', 'add', '-q', '-b', 'feature/DEMO-4122', join(worktrees, `DEMO-4122-${name}`), 'develop']);
   const sc = join(worktrees, 'DEMO-4122-simulator-common');
@@ -115,6 +119,7 @@ export function settings({ repos, worktrees }) {
     tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com', board: 7 },
     wiki: { url: 'https://wiki.example.com', user: 'dev@example.com', space: 'ACME' },
     gitfetch: { minutes: 0 },
+    claude: { ticketUsd: 1 },
   } } } };
 }
 
@@ -122,6 +127,7 @@ function buildWorkspace(paths) {
   const { ws } = paths;
   const s = settings(paths);
   seedWorkspace(ws, s.instance, { gitInit: true });
+  appendFileSync(join(ws, '.gitignore'), '.mcp.json\n'); // HQ adds it at its start, after the commits below
   cpSync(join(FIXTURE, 'sprint-57'), join(ws, 'sprint-57'), { recursive: true });
   cpSync(join(FIXTURE, 'REPOS.md'), join(ws, 'REPOS.md'));
   for (const file of [join(ws, 'REPOS.md'), ...readdirSync(join(ws, 'sprint-57')).map(f => join(ws, 'sprint-57', f))])
@@ -166,7 +172,8 @@ const say = text => ({ content: [{ type: 'text', text }], stop: 'end_turn' });
 const note = text => ({ content: [{ type: 'text', text }] });
 const tool = (id, name, input, text) => ({ content: [...(text ? [{ type: 'text', text }] : []), { type: 'tool_use', id, name, input }], stop: 'tool_use' });
 
-function transcript(dir, id, { cwd, branch, title, lines }) {
+function transcript(dir, { cwd, branch, title, lines }) {
+  const id = randomUUID();
   const folder = join(dir, slug(cwd));
   mkdirSync(folder, { recursive: true });
   const base = { cwd, gitBranch: branch, sessionId: id, entrypoint: 'cli', version: '2.1.0' };
@@ -175,17 +182,21 @@ function transcript(dir, id, { cwd, branch, title, lines }) {
     const timestamp = new Date(Date.now() - minutesAgo * 60_000).toISOString();
     if (kind === 'user') out.push({ ...base, type: 'user', timestamp, message: { role: 'user', content: body } });
     else if (kind === 'result') out.push({ ...base, type: 'user', timestamp, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: body.id, content: body.text }] } });
-    else out.push({ ...base, type: 'assistant', timestamp, message: { id: `msg_${id}_${i}`, role: 'assistant', stop_reason: body.stop, content: body.content,
+    else out.push({ ...base, type: 'assistant', timestamp, message: { id: `msg_${id}_${i}`, role: 'assistant', model: 'claude-opus-5-5', stop_reason: body.stop, content: body.content,
       usage: { input_tokens: 900 + i * 310, output_tokens: 600 + i * 420, cache_creation_input_tokens: 4200, cache_read_input_tokens: 38000 + i * 5100 } } });
   }
-  // The server reads a known transcript only past its last offset, so a re-stamp has to be a new file.
-  writeFileSync(join(folder, `${id}-${Date.now()}.jsonl`), out.map(o => JSON.stringify(o)).join('\n') + '\n');
+  // The server reads a known transcript only past its last offset, so a re-stamp is a new session in a new file.
+  writeFileSync(join(folder, `${id}.jsonl`), out.map(o => JSON.stringify(o)).join('\n') + '\n');
+  return id;
 }
 
 export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
-  rmSync(claude, { recursive: true, force: true });
+  // The running server watches this folder, and a watcher does not survive its folder being deleted.
+  mkdirSync(claude, { recursive: true });
+  for (const f of readdirSync(claude)) rmSync(join(claude, f), { recursive: true, force: true });
+  const ids = {}, session = (name, o) => { ids[name] = transcript(claude, o); };
   const sc = join(worktrees, 'DEMO-4122-simulator-common'), web = join(worktrees, 'DEMO-4033-web-app');
-  transcript(claude, 'demo-4122', { cwd: sc, branch: 'feature/DEMO-4122', title: 'DEMO-4122 CustomerFactory', lines: [
+  session('demo-4122', { cwd: sc, branch: 'feature/DEMO-4122', title: 'DEMO-4122 CustomerFactory', lines: [
     [95, 'user', 'DEMO-4122: Implement the plan in sprint-57/DEMO-4122.md. Work in the ticket worktrees; ask me before anything leaves this machine.'],
     [94, 'a', tool('t1', 'Read', { file_path: join(ws, 'sprint-57', 'DEMO-4122.md') })],
     [94, 'result', { id: 't1', text: '# DEMO-4122 …' }],
@@ -197,7 +208,7 @@ export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
     [0, 'a', tool('t3', 'Edit', { file_path: join(sc, 'core', 'src', 'ScenarioRunner.java'), old_string: 'customerId(1)', new_string: 'customers.create()' },
       'Replacing the hard-coded ids in ScenarioRunner with CustomerFactory.')],
   ] });
-  transcript(claude, 'demo-4033', { cwd: web, branch: 'feature/DEMO-4033', title: 'DEMO-4033 Export button', lines: [
+  session('demo-4033', { cwd: web, branch: 'feature/DEMO-4033', title: 'DEMO-4033 Export button', lines: [
     [180, 'user', 'DEMO-4033: Implement the plan in sprint-57/DEMO-4033.md.'],
     ...[172, 165, 158, 151].map(m => [m, 'a', note('Wiring the export endpoint to the button.')]),
     [145, 'user', 'Keep the button disabled while the export runs.'],
@@ -208,28 +219,38 @@ export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
       + '1. Which permission guards the export: a new `customer.export`, or the existing `customer.read`?\n2. Do order lines go into the export, or only the customer record?\n\n'
       + 'Answer them on the ticket page and tell me to continue.')],
   ] });
-  transcript(claude, 'demo-4123', { cwd: join(repos, 'calendar-service'), branch: 'develop', title: 'DEMO-4123 holidays', lines: [
+  session('demo-4123', { cwd: join(repos, 'calendar-service'), branch: 'develop', title: 'DEMO-4123 holidays', lines: [
     [40, 'user', 'DEMO-4123: Implement the plan in sprint-57/DEMO-4123.md.'],
     [7, 'a', tool('v1', 'Bash', { command: `git -C ${join(repos, 'calendar-service')} worktree add ${join(worktrees, 'DEMO-4123-calendar-service')} -b feature/DEMO-4123 origin/develop` },
       'Creating the ticket worktree.')],
   ] });
-  transcript(claude, 'demo-4094', { cwd: join(repos, 'orders-service'), branch: 'feature/DEMO-4094', title: 'DEMO-4094 events-lib 2.4', lines: [
+  session('demo-4094', { cwd: join(repos, 'orders-service'), branch: 'feature/DEMO-4094', title: 'DEMO-4094 events-lib 2.4', lines: [
     [26 * 60, 'user', 'DEMO-4094: Implement the plan in sprint-57/DEMO-4094.md.'],
     [25 * 60, 'a', tool('w1', 'Bash', { command: 'mvn -q verify' })],
     [25 * 60 - 4, 'result', { id: 'w1', text: '[INFO] BUILD SUCCESS' }],
     [24 * 60, 'a', say('All four services are on events-lib 2.4 and pushed. PR descriptions are in sprint-57.')],
   ] });
-  transcript(claude, 'demo-planning', { cwd: ws, branch: 'main', title: 'Sprint 57 planning', lines: [
+  session('demo-planning', { cwd: ws, branch: 'main', title: 'Sprint 57 planning', lines: [
     [3 * 24 * 60, 'user', 'Plan sprint 57: DEMO-4033, DEMO-4061, DEMO-4094, DEMO-4109, DEMO-4122, DEMO-4123.'],
     [3 * 24 * 60 - 30, 'a', say('Plans are written; the board is in sprint-57/README.md.')],
   ] });
+  writeFileSync(join(ws, '.config', 'demo-sessions.json'), JSON.stringify(ids, null, 2));
+  return ids;
+}
+
+// The demo's paths come from %~dp0: cmd reads a batch file in the OEM code page and expands %, so a path written into it could break.
+export function fakeClaude(root) {
+  cpSync(FAKE_CLAUDE, join(root, 'fake-claude.mjs'));
+  writeFileSync(join(root, 'fake-claude.cmd'), ['@echo off', 'chcp 65001 >nul', 'set "HQ_FAKE_CLAUDE_DIR=%~dp0"', 'set "CLAUDE_PROJECTS=%~dp0claude"',
+    `"${process.execPath.replaceAll('%', '%%')}" "%~dp0fake-claude.mjs" %*`, ''].join('\r\n'));
 }
 
 export function buildDemo(paths = demoPaths()) {
-  for (const d of [paths.ws, paths.repos, paths.claude]) rmSync(d, { recursive: true, force: true });
+  for (const d of [paths.ws, paths.repos, paths.claude, join(paths.root, 'calls.jsonl'), join(paths.root, 'claude.json')]) rmSync(d, { recursive: true, force: true });
   mkdirSync(paths.worktrees, { recursive: true });
   buildWorkspace(paths);
   buildRepos(paths);
   writeSessions(paths);
+  fakeClaude(paths.root);
   return paths;
 }

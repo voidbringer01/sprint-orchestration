@@ -11,18 +11,10 @@ Checked against main at `ceaef4f` (#60).
 `scripts/demo/mock.mjs` is loaded with `node --import` and patches `globalThis.fetch` for four made-up hosts. It answers
 most reads well, and since #58 it answers the Jira work log and `myself.accountId`. Steps 1 and 2 made it safe (offline, its own
 folder and port, local remotes), answered the tracker calls it left open, and run the four kits against it; step 3 added
-the control port and the verify routine, step 4 made writes stick. What is missing:
+the control port and the verify routine, step 4 made writes stick, and step 5 runs a fake Claude. What is missing:
 
 - **Some error paths need a fault of their own.** The control port fakes an HTTP error, a dropped connection, a timeout
   or an HTML page, but not a "queued" (202) merge or a Confluence page created although its answer was lost.
-- **No Claude.**
-  - `HQ_CLAUDE` points at a program that does not exist, so background runs (triage, suggest a fix) and session
-    launches cannot be tried. No demo worktree exists for `feature/DEMO-4094`, so triage and suggest-fix have no target.
-  - Nothing posts Claude Code hooks (#53), so no session on the Sessions or Agents page (#56) is ever live.
-  - Demo session ids are `<name>-<timestamp>`, but Resume only accepts a UUID (`lib/routes/sessions.mjs:47`), so Resume
-    and Copy command fail.
-  - Demo transcripts have `usage` but no `message.model`, so the ticket cost (#55) is always $0 and the budget colours
-    never show.
 
 Works already and needs nothing new: the hook config and `.mcp.json` are written inside the demo workspace, the MCP
 tools (#59) answer against the demo, and `hq-hook.mjs` / `mcp.mjs` only call HQ on loopback.
@@ -66,6 +58,8 @@ and any ref format works), falling back to a made-up hash; the #60 "outdated" ch
 | `POST`/`DELETE /__mock/fault` | `{ host, method?, path?, answer: status \| 'down' \| 'timeout' \| 'html' }`; `path` is a prefix of the pathname, never the query; `timeout` honours the abort signal |
 | `POST /__mock/hook` | `{ session: 'demo-4122' \| uuid, event, notification_type?, message? }`: runs the real `node scripts/hq-hook.mjs <ws>` with the event on stdin (the per-start secret never leaves the process), answers with the session's state from `/api/sessions` |
 | `POST /__mock/build` | `{ job?, result? }`: ends a running Jenkins build (the newest when no job) with SUCCESS (the default), FAILURE, UNSTABLE or ABORTED |
+| `GET /__mock/claude` | the outcome set for the fake Claude and its last calls (mode, args, folder, prompt) |
+| `POST /__mock/claude` | `{ headless?: ok \| budget \| login \| old \| crash \| hang, interactive?: ok \| approval }`; reset sets it back |
 
 Reset covers the fakes and the sessions only. A clean workspace (`runs/`, `context/`, presets, plan questions) means
 restarting `npm run demo`. Named scenarios ("jenkins down", "wiki conflict") are saved fault lists; add them when a
@@ -116,13 +110,13 @@ It runs only when asked or listed as a step of a feature plan.
 ## Steps (one PR each, based on `main`)
 
 1. **Offline and safe** (~½ day). Done in `feature/demo-offline`.
-   - The fetch guard: only HQ's own loopback port passes; unknown hosts are refused.
+   - The fetch guard: only loopback passes; unknown hosts are refused.
    - Bare remotes + `insteadOf` + real pushes.
    - `run.mjs`: the root defaults to `%TEMP%\hq-demo\<port>` (screenshots keep `C:\code`, the paths the pictures
      show); the copied plans list the demo's own repo paths; it checks the port is free before the build and again before
      spawning, so the demo tokens never go to another instance.
-   - The launch prompt file goes under the workspace, not `os.tmpdir()`; `.mcp.json` joins `IGNORED` in `lib/setup.mjs`
-     (it holds machine paths).
+   - The launch prompt file goes under the workspace, not `os.tmpdir()`; `ensureIgnored` in `lib/setup.mjs` also
+     ignores a `.mcp.json` that has only HQ's entry (it holds machine paths).
    - `container.mjs:40` removes only names the legacy env actually holds.
    - Tests: the remote resolves locally, fetch works offline, the prompt file lands in the workspace, the import guard.
 2. **Drift guard and seed** (~½ day). Done in `feature/demo-seed`.
@@ -140,7 +134,7 @@ It runs only when asked or listed as a step of a feature plan.
    Bitbucket approve/decline/merge change state and activity, createPr keeps the target, one PR with conflicts;
    Jenkins run job adds a running build that the control port finishes; Confluence keeps storage and view apart.
    One read-after-write test per port.
-5. **Fake Claude** (~1 day).
+5. **Fake Claude** (~1 day). Done in `feature/demo-claude`; `GET`/`POST /__mock/claude` show the calls and set the outcome.
    - `fake-claude.mjs`: the test's fake plus an output-dir env var (never write next to the script). The test keeps its
      temp `.cmd` wrapper in a folder with a space, and its keywords map to the `[demo:x]` markers.
    - Interactive mode with hooks as above; `<root>/fake-claude.cmd` from `build.mjs`.

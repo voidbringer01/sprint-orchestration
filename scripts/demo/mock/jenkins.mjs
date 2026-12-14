@@ -1,6 +1,8 @@
 import { H, now, json } from './common.mjs';
 
-const seedBuilds = () => Object.fromEntries(Object.entries({ // job path -> [number, result | null (running), hours ago]
+const history = (number, result, at) => [0, 1, 2, 3, 4].filter(i => number - i > 0)
+  .map(i => ({ number: number - i, result: i === 0 ? result : i === 2 ? 'FAILURE' : 'SUCCESS', at: at - i * 26 * H }));
+const seedBuilds = () => Object.fromEntries(Object.entries({ // job path -> its last build [number, result | null (running), hours ago]; kept as a list, newest first
   'job/orders-service/job/feature%252FDEMO-4094': [31, 'SUCCESS', 20],
   'job/billing-service/job/feature%252FDEMO-4094': [18, 'FAILURE', 19],
   'job/inventory-service/job/feature%252FDEMO-4094': [12, 'SUCCESS', 22],
@@ -10,7 +12,7 @@ const seedBuilds = () => Object.fromEntries(Object.entries({ // job path -> [num
   'job/customer-service/job/feature%252FDEMO-4033': [4, 'SUCCESS', 26],
   'job/customer-service-artifact': [77, 'SUCCESS', 25],
   'job/deploy-test': [1290, 'SUCCESS', 24],
-}).map(([job, [number, result, ago]]) => [job, { number, result, at: now - ago * H }]));
+}).map(([job, [number, result, ago]]) => [job, history(number, result, now - ago * H)]));
 const RESULTS = ['SUCCESS', 'FAILURE', 'UNSTABLE', 'ABORTED'];
 let BUILDS;
 export function reset() { BUILDS = seedBuilds(); }
@@ -19,11 +21,11 @@ export const state = () => ({ builds: BUILDS });
 
 export function finish({ job, result = 'SUCCESS' } = {}) {
   if (!RESULTS.includes(result)) throw new Error(`result is one of ${RESULTS.join(', ')}`);
-  const running = Object.keys(BUILDS).filter(k => BUILDS[k].result === null).sort((a, b) => BUILDS[b].at - BUILDS[a].at);
-  const path = job ? String(job).replace(/^\/+|\/+$/g, '') : running[0];
-  if (!running.includes(path)) throw new Error(`No build of ${path ?? 'any job'} is running. Running: ${running.join(', ') || 'none'}.`);
-  BUILDS[path].result = result;
-  return { job: path, number: BUILDS[path].number, result };
+  const running = Object.entries(BUILDS).flatMap(([path, builds]) => builds.filter(b => b.result === null).map(build => ({ path, build }))).sort((a, b) => b.build.at - a.build.at);
+  const want = job && String(job).replace(/^\/+|\/+$/g, ''), hit = running.find(r => !want || r.path === want);
+  if (!hit) throw new Error(`No build of ${want || 'any job'} is running. Running: ${running.map(r => r.path).join(', ') || 'none'}.`);
+  hit.build.result = result;
+  return { job: hit.path, number: hit.build.number, result };
 }
 const LOG = `[Pipeline] stage (Test)
 [INFO] Running com.acme.billing.ReconnectIT
@@ -37,24 +39,22 @@ Finished: FAILURE
 export function handle(url, init) {
   const p = url.pathname.replace(/^\/+|\/+$/g, '');
   const site = 'https://jenkins.example.com/';
+  const shown = (job, b) => ({ number: b.number, result: b.result, building: b.result === null, timestamp: b.at, url: `${site}${job}/${b.number}/` });
   if (p === 'me/api/json') return json({ id: 'sam' });
   let m = /^(.*)\/(build|buildWithParameters)$/.exec(p);
   if (m && init?.method === 'POST') {
-    const number = (BUILDS[m[1]]?.number ?? 0) + 1;
-    BUILDS[m[1]] = { number, result: null, at: Date.now(), params: Object.fromEntries(url.searchParams) };
+    const builds = BUILDS[m[1]] ??= [], number = (builds[0]?.number ?? 0) + 1;
+    builds.unshift({ number, result: null, at: Date.now(), params: Object.fromEntries(url.searchParams) });
     return new Response('', { status: 201, headers: { location: `${site}queue/item/${9000 + number}/` } });
   }
   m = /^(.*)\/lastBuild\/api\/json$/.exec(p);
   if (m) {
-    const b = BUILDS[m[1]];
-    if (!b) return new Response('', { status: 404 });
-    return json({ number: b.number, result: b.result, building: b.result === null, timestamp: b.at, url: `${site}${m[1]}/${b.number}/` });
+    const b = BUILDS[m[1]]?.[0];
+    return b ? json(shown(m[1], b)) : new Response('', { status: 404 });
   }
   m = /^(.*)\/api\/json$/.exec(p);
   if (m && url.searchParams.get('tree')?.startsWith('builds')) {
-    const b = BUILDS[m[1]] ?? { number: 20, result: 'SUCCESS', at: now - 30 * H };
-    return json({ builds: [0, 1, 2, 3, 4].filter(i => b.number - i > 0).map(i => ({ number: b.number - i, result: i === 0 ? b.result : i === 2 ? 'FAILURE' : 'SUCCESS',
-      building: i === 0 && b.result === null, timestamp: b.at - i * 26 * H, url: `${site}${m[1]}/${b.number - i}/` })) });
+    return json({ builds: (BUILDS[m[1]] ?? history(20, 'SUCCESS', now - 30 * H)).slice(0, 30).map(b => shown(m[1], b)) });
   }
   if (/wfapi\/describe$/.test(p)) return json({ stages: [{ name: 'Build', status: 'SUCCESS' }, { name: 'Test', status: 'FAILED' }, { name: 'Publish', status: 'NOT_EXECUTED' }] });
   if (/testReport\/api\/json$/.test(p)) return json({ failCount: 1, suites: [{ cases: [{ className: 'com.acme.billing.ReconnectIT', name: 'reconnectsAfterBrokerRestart', status: 'FAILED', errorDetails: 'expected consumer state RUNNING but was RECONNECTING' }] }] });
