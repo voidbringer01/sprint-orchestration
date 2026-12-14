@@ -62,6 +62,9 @@ function driftCard(g) {
   </div>`;
 }
 
+const hiddenCard = d => (d.hidden?.length ? `<div class="k-card toolbar-card"><span class="muted">${d.hidden.length} done ticket${d.hidden.length > 1 ? 's' : ''} older than ${d.keepDoneDays} days ${d.hidden.length > 1 ? 'are' : 'is'} hidden:
+  ${d.hidden.map(h => `<a href="${tHref(h.key)}" title="${esc(h.title)}">${esc(h.key)}</a>`).join(', ')}</span><span class="spacer"></span>${btn('Tidy board', { act: 'tidy', ic: 'history', sm: true })}</div>` : '');
+
 function rows(tickets) {
   const f = state.filters.board.toLowerCase();
   const shown = tickets
@@ -96,6 +99,11 @@ function rows(tickets) {
 
 export const board = page('board', async el => {
   const d = await get('/api/sprint');
+  if (d.noSprint && d.method === 'kanban') {
+    el.innerHTML = `<div class="k-page">${pageHead('No board yet')}<div class="k-card"><div class="k-empty">The Kanban board is <code>board/README.md</code> in <code>${esc(d.hq)}</code>.
+      Saving <a href="#/settings">Settings</a> creates it with an empty ticket table.</div></div></div>`;
+    return;
+  }
   if (d.noSprint) {
     el.innerHTML = `<div class="k-page">${pageHead('No sprint yet')}<div class="k-card"><div class="k-empty">Plans live in <code>sprint-&lt;N&gt;/</code> folders in <code>${esc(d.hq)}</code>.
       A Claude session reads your tickets from the tracker and writes the board and one plan per ticket.<div style="margin-top:12px">${btn('Plan the first sprint', { act: 'newsprint', ic: 'bot', tone: 'primary' })}</div></div></div></div>`;
@@ -109,9 +117,10 @@ export const board = page('board', async el => {
   if (!filters[statusFilter]) statusFilter = 'open';
   el.innerHTML = `<div class="k-page wide">
     ${pageHead(name, dates ? `<span class="mono">${esc(dates)}</span>` : '',
-      `${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}${btn('Plan next sprint', { act: 'newsprint', ic: 'bot', tone: 'primary' })}`)}
+      `${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}${d.method === 'kanban' ? '' : btn('Plan next sprint', { act: 'newsprint', ic: 'bot', tone: 'primary' })}`)}
     ${kpis(d)}
     <div id="tracker-drift"></div>
+    ${hiddenCard(d)}
     <div class="k-card flush">
       <div class="toolbar">${searchBox('filter', 'Filter by ticket, title, repo, session', state.filters.board)}
         ${segOf(filters)}<span class="spacer"></span>${legend()}</div>
@@ -119,7 +128,7 @@ export const board = page('board', async el => {
         <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Claude sessions</th><th>Questions</th></tr></thead>
         <tbody id="rows">${rows(d.tickets)}</tbody></table></div>
     </div>
-    <div class="k-card"><details><summary>Sprint README</summary><div class="md">${md(d.readme)}</div></details></div></div>`;
+    <div class="k-card"><details><summary>${d.method === 'kanban' ? 'Board' : 'Sprint'} README</summary><div class="md">${md(d.readme)}</div></details></div></div>`;
   el.querySelector('#filter').oninput = e => { state.filters.board = e.target.value; el.querySelector('#rows').innerHTML = rows(d.tickets); };
   el.querySelectorAll('[data-seg="status"]').forEach(b => b.onclick = () => {
     statusFilter = b.dataset.v;

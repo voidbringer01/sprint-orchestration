@@ -9,6 +9,7 @@ import { init, fetchNow, rescanNow } from './live.js';
 import { sessionDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
 
 let palette = { tickets: [], questions: [], repos: [], aliases: [] };
+const kanban = ctx => ctx.settings?.instance?.method === 'kanban';
 const short = s => String(s ?? 'planned').split(/\s+[—–-]\s+/)[0].trim();
 const fmt = iso => new Date(`${iso}T00:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
 
@@ -56,8 +57,8 @@ export default {
           ({ label: `${t.key} · ${v}`, hint: t.title, run: go(tHref(t.key, tab)) })),
         ...isOn(ctx.settings, 'claude') ? [{ label: `Start Claude session · ${t.key}`, hint: t.title, run: () => sessionDialog({ key: t.key }) }] : [],
       ]),
-      { label: 'Plan next sprint', run: () => newSprintDialog() },
-      { label: 'Add tickets to this sprint (scope change)', run: () => addTicketDialog() },
+      ...kanban(ctx) ? [{ label: 'Add tickets to the board', run: () => addTicketDialog() }]
+        : [{ label: 'Plan next sprint', run: () => newSprintDialog() }, { label: 'Add tickets to this sprint (scope change)', run: () => addTicketDialog() }],
       { label: 'Fetch all now', hint: 'git fetch, every repo', run: () => fetchNow() },
       { label: 'Rescan local git now', hint: 'also re-asks Bitbucket and Jenkins', run: () => rescanNow() },
       { label: 'Commit plans…', hint: 'changed plan files in the HQ repo', run: () => commitDialog() },

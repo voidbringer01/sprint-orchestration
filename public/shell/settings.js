@@ -6,6 +6,8 @@ const SOURCE = { file: ['Saved, encrypted', 'green'], environment: ['In the Wind
 
 export const INSTANCE = [
   { key: 'name', label: 'Your name', placeholder: 'shown as initials in the top bar' },
+  { key: 'method', label: 'How you work', options: [['scrum', 'Scrum: one folder per sprint'], ['kanban', 'Kanban: one continuous board']], help: 'Kanban keeps every ticket on board/README.md; saving creates it.' },
+  { key: 'keepDoneDays', label: 'Kanban: keep done tickets for (days)', placeholder: '14', help: 'Older done tickets are hidden from the board and offered for the monthly archive. 0 keeps them all.' },
   { key: 'projectKey', label: 'Project key', placeholder: 'PROJ', help: 'The prefix of your tickets (PROJ-123). Plans, branches and sessions are matched by it.' },
   { key: 'baseBranch', label: 'Base branch', placeholder: 'develop' },
   { key: 'featurePrefix', label: 'Feature branch prefix', placeholder: 'feature/' },
@@ -61,7 +63,9 @@ function instanceCard(s) {
   const i = s.instance ?? {};
   return card({ title: 'This instance', meta: `Workspace: ${esc(s.workspace ?? '')} — plans, notes, settings and tokens live there (git-ignored by the app).`,
     action: button('Run setup again', { href: '#/setup', size: 'sm' }),
-    body: `<div class="s-fields">${INSTANCE.map(x => field(x.label, `<input data-instance="${x.key}" value="${esc(i[x.key] ?? '')}" placeholder="${esc(x.placeholder ?? '')}" autocomplete="off">${x.help ? `<span class="s-help">${esc(x.help)}</span>` : ''}`)).join('')}</div>` });
+    body: `<div class="s-fields">${INSTANCE.map(x => field(x.label, `${x.options
+      ? `<select data-instance="${x.key}">${x.options.map(([v, l]) => `<option value="${v}" ${(i[x.key] ?? x.options[0][0]) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
+      : `<input data-instance="${x.key}" value="${esc(i[x.key] ?? '')}" placeholder="${esc(x.placeholder ?? '')}" autocomplete="off">`}${x.help ? `<span class="s-help">${esc(x.help)}</span>` : ''}`)).join('')}</div>` });
 }
 
 function jobsCard(s, repos) {
@@ -151,7 +155,7 @@ async function page(el, _params, ctx) {
 
   el.addEventListener('change', async e => {
     const t = e.target;
-    if (t.matches('[data-instance]')) { await save({ instance: { [t.dataset.instance]: t.value } }, 'Saved', t.dataset.instance === 'projectKey'); return; }
+    if (t.matches('[data-instance]')) { await save({ instance: { [t.dataset.instance]: t.value } }, 'Saved', ['projectKey', 'method'].includes(t.dataset.instance)); return; }
     if (t.matches('[data-job]')) {
       const all = structuredClone(current.workspaces.jenkins?.repos ?? {});
       const folder = t.closest('[data-repo]').dataset.repo;

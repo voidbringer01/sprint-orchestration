@@ -3,6 +3,7 @@ import { esc, card, field, button, api, toast } from '../ui/kit.js';
 const STEPS = [
   { title: 'Project', text: 'Who you are and how the project names tickets and branches.', fields: [
     ['instance.name', 'Your name', 'Ada Lovelace'],
+    ['instance.method', 'How you work', '', 'Scrum: one folder per sprint. Kanban: one continuous board, board/README.md.', false, 'select', [['scrum', 'Scrum (sprints)'], ['kanban', 'Kanban (one board)']]],
     ['instance.projectKey', 'Project key', 'PROJ', 'The prefix of your tickets: PROJ-123.', true],
     ['instance.baseBranch', 'Base branch', 'develop'],
     ['instance.featurePrefix', 'Feature branch prefix', 'feature/'],
@@ -36,7 +37,7 @@ const set = (o, path, v) => { const ks = path.split('.'); const last = ks.pop();
 function initial(s) {
   const i = s.instance ?? {}, w = s.workspaces ?? {};
   return {
-    instance: { baseBranch: 'develop', featurePrefix: 'feature/', bugPrefix: 'bugfix/', ...i },
+    instance: { method: 'scrum', baseBranch: 'develop', featurePrefix: 'feature/', bugPrefix: 'bugfix/', ...i },
     tracker: { type: 'jira', ...w.tracker }, jenkins: { ...w.jenkins }, bitbucket: { ...w.bitbucket },
     gitInit: true,
   };
@@ -47,10 +48,10 @@ async function page(el, _params, ctx) {
   const data = initial(s);
   let step = 0;
 
-  const input = ([path, label, ph, help, required, type]) => {
+  const input = ([path, label, ph, help, required, type, options]) => {
     const v = get(data, path) ?? '';
     const control = type === 'select'
-      ? `<select data-p="${path}">${(s.trackers ?? [{ id: 'jira', label: 'Jira' }]).map(t => `<option value="${esc(t.id)}" ${t.id === v ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`
+      ? `<select data-p="${path}">${(options?.map(([id, l]) => ({ id, label: l })) ?? s.trackers ?? [{ id: 'jira', label: 'Jira' }]).map(t => `<option value="${esc(t.id)}" ${t.id === v ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`
       : `<input data-p="${path}" type="${type === 'password' ? 'password' : 'text'}" value="${esc(v)}" placeholder="${esc(ph ?? '')}" ${required ? 'required' : ''} autocomplete="${type === 'password' ? 'new-password' : 'off'}">`;
     return field(`${label}${required ? ' *' : ''}`, `${control}${help ? `<span class="s-help">${esc(help)}</span>` : ''}`);
   };
@@ -58,7 +59,7 @@ async function page(el, _params, ctx) {
   const summary = () => `<p class="k-meta">Folder: <code>${esc(s.workspace ?? 'workspace')}</code></p>
     <ul class="k-meta">
       <li><code>CLAUDE.md</code>, <code>REPOS.md</code> and <code>templates/</code> for ${esc(data.instance.projectKey || 'your project')} (existing files are kept)</li>
-      <li><code>sprint-&lt;N&gt;/</code> plans, <code>notes/</code>, <code>reviews/</code></li>
+      <li><code>${data.instance.method === 'kanban' ? 'board/' : 'sprint-&lt;N&gt;/'}</code> plans, <code>notes/</code>, <code>reviews/</code></li>
       <li><code>.config/</code>: settings and DPAPI-encrypted tokens, git-ignored inside the workspace too</li></ul>
     <label class="s-head"><input type="checkbox" data-p="gitInit" ${data.gitInit ? 'checked' : ''}>
       <span><strong>Track the workspace with git</strong><span class="k-meta">Plan history, standup "then → now" and Commit plans need it. Local only: nothing is pushed.</span></span></label>`;

@@ -3,10 +3,12 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRemote } from '../lib/services/remote.mjs';
 import { createTrackerViews } from '../lib/services/tracker.mjs';
-import { PRESET_VARS, sessionPresets } from '../lib/prompts.mjs';
+import { PRESET_VARS, addTicketPlan, sessionPresets } from '../lib/prompts.mjs';
+import { setInstance } from '../lib/project.mjs';
 import { createPresets } from '../lib/services/presets.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
-import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
+import { BOARD_EVENT_DAYS, createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
+import { createBoard } from '../lib/services/board.mjs';
 import { ticketUsage } from '../lib/services/sessions.mjs';
 import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
@@ -16,7 +18,7 @@ import { createContext } from '../lib/services/context.mjs';
 import { parsePlan } from '../lib/parse.mjs';
 import { createWorklog } from '../lib/services/worklog.mjs';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -979,4 +981,88 @@ test('work log service: a commit on two stacked ticket branches counts for the l
     const d = await w.draft({ tickets: [{ key: 'DEMO-2', title: 'b' }, { key: 'DEMO-1', title: 'a' }] }, day);
     assert.deepEqual(d.rows.map(r => [r.key, r.seconds / 60, r.summary]), [['DEMO-1', 30, '- DEMO-1 work'], ['DEMO-2', 30, '- DEMO-2 work']]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('addTicketPlan: a scope change of the sprint, or a row on the Kanban board', () => {
+  const ctx = { hq: 'C:\\hq', today: '2026-12-14', tracker: 'Jira' };
+  const sprint = { n: 57, tickets: [] };
+  const scrum = addTicketPlan(sprint, { keys: 'DEMO-7' }, ctx).prompt;
+  assert.match(scrum, /add to Sprint 57 \(scope change, 2026-12-14\)/);
+  assert.match(scrum, /Only write files inside sprint-57\//);
+  setInstance({ projectKey: 'DEMO', method: 'kanban' });
+  try {
+    const kanban = addTicketPlan({ n: 1, tickets: [] }, { keys: 'DEMO-7' }, ctx).prompt;
+    assert.match(kanban, /DEMO-7: add to the board\./);
+    assert.match(kanban, /add the row to board\/README\.md\. Change no other row/);
+    assert.match(kanban, /Only write files inside board\//);
+    assert.doesNotMatch(kanban, /sprint-1|scope change|Sprint impact/);
+  } finally { setInstance({ projectKey: 'DEMO' }); }
+});
+
+test('board: a done ticket stays while its README row, a move to done or its plan changed lately; nothing hides when the log cannot be read', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-board-'));
+  const old = '2020-01-01T09:00:00';
+  const env = { ...process.env, GIT_AUTHOR_NAME: 'Ada', GIT_AUTHOR_EMAIL: 'ada@example.com', GIT_COMMITTER_NAME: 'Ada', GIT_COMMITTER_EMAIL: 'ada@example.com', GIT_AUTHOR_DATE: old, GIT_COMMITTER_DATE: old };
+  const g = (...args) => execFileSync('git', ['-C', dir, ...args], { env, stdio: 'pipe' });
+  const readme = join(dir, 'board', 'README.md');
+  const board = (...statuses) => ['| Ticket | Status |', '|---|---|', ...statuses.map((s, i) => `| DEMO-${i + 1} | ${s} |`), ''].join('\n');
+  const tickets = [1, 2, 3, 4].map(i => ({ key: `DEMO-${i}`, status: 'done', md: i === 1 ? '# a' : null, planPath: `board/DEMO-${i}.md` }));
+  const sprint = { n: 1, tickets };
+  const log = [{ key: 'DEMO-4', kind: 'hq.ticket.status', text: 'Status → done' }];
+  setInstance({ projectKey: 'DEMO', method: 'kanban', keepDoneDays: 14 });
+  try {
+    mkdirSync(join(dir, 'board'));
+    writeFileSync(readme, board('done', 'done', 'PR', 'done'));
+    writeFileSync(join(dir, 'board', 'DEMO-1.md'), '# a');
+    utimesSync(join(dir, 'board', 'DEMO-1.md'), new Date(old), new Date(old));
+    g('init', '-q', '-b', 'main');
+    g('add', '.');
+    g('commit', '-q', '-m', 'board');
+    writeFileSync(readme, board('done', 'done', 'done', 'done'));
+    const views = createBoard({ hq: dir, events: { read: async () => log }, httpError });
+    assert.deepEqual((await views.staleDone(sprint)).map(t => t.key), ['DEMO-1', 'DEMO-2'], 'DEMO-3 was set to done by hand just now, DEMO-4 through HQ');
+    const unreadable = createBoard({ hq: dir, events: { read: async () => { throw new Error('locked'); } }, httpError });
+    assert.deepEqual(await unreadable.staleDone(sprint), []);
+    rmSync(join(dir, '.git'), { recursive: true, force: true });
+    assert.deepEqual(await views.staleDone(sprint), [], 'without git history, a README changed lately keeps them all');
+    utimesSync(readme, new Date(old), new Date(old));
+    assert.deepEqual((await views.staleDone(sprint)).map(t => t.key), ['DEMO-1', 'DEMO-2', 'DEMO-3']);
+  } finally {
+    setInstance({ projectKey: 'DEMO' });
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('board tidy: when the README cannot be written, the archive is left as it was', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-tidy-'));
+  const old = new Date('2020-01-01T09:00:00');
+  const readme = join(dir, 'board', 'README.md'), archive = join(dir, 'board', 'done-2026-12.md');
+  const text = '| Ticket | Status |\n|---|---|\n| DEMO-1 | done |\n';
+  const sprint = { n: 1, readme: text, tickets: [{ key: 'DEMO-1', status: 'done', md: null, planPath: 'board/DEMO-1.md' }] };
+  setInstance({ projectKey: 'DEMO', method: 'kanban', keepDoneDays: 14 });
+  try {
+    mkdirSync(join(dir, 'board'));
+    writeFileSync(readme, text);
+    utimesSync(readme, old, old);
+    chmodSync(readme, 0o444);
+    const views = createBoard({ hq: dir, events: { read: async () => [] }, httpError });
+    await assert.rejects(views.tidy(1, sprint, ['DEMO-1'], '2026-12-14'));
+    assert.ok(!existsSync(archive), 'a new archive is removed again');
+    writeFileSync(archive, '# old\n');
+    await assert.rejects(views.tidy(1, sprint, ['DEMO-1'], '2026-12-14'));
+    assert.equal(readFileSync(archive, 'utf8'), '# old\n');
+  } finally {
+    setInstance({ projectKey: 'DEMO' });
+    chmodSync(readme, 0o666);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('board: a board without a start date reads a year of the event log', async () => {
+  const reads = [];
+  const views = createTicketViews({ hq: tmpdir(), root: () => tmpdir(), sprints: () => [], codeHost: () => host, ci: () => ci, ticketRepos: async () => [], withRemotes: async () => [],
+    ciState: () => null, scanAt: () => null, sessionsByKey: () => new Map(), events: { read: async q => { reads.push(q); return []; } } });
+  await views.boardView(1, { tickets: [] });
+  const days = (Date.now() - Date.parse(reads[0].since)) / 864e5;
+  assert.ok(Math.abs(days - BOARD_EVENT_DAYS) < 1, reads[0].since);
 });
