@@ -505,7 +505,7 @@ export async function wikiPublishDialog(t, kind) {
       ${page?.edited ? `<p class="hint attn-text" role="alert">Someone edited this page in ${esc(name)} after HQ published it. Replacing it removes those edits from the page; they stay in its version history.</p>` : ''}
       ${fld('Page title', `<input name="title" required maxlength="255" value="${esc(page?.title ?? `${t.key} ${what}: ${t.title}`.slice(0, 255))}">`)}
       ${page ? '' : `<div class="dgrid two">${fld('Space key', `<input name="space" required value="${esc(s.space)}" placeholder="e.g. TEAM">`)}
-        ${fld('Parent page <span class="muted">(address or id)</span>', `<input name="parent" value="${esc(s.parent)}" placeholder="empty: home page of the space">`)}</div>`}
+        ${fld('Parent page <span class="muted">(address or id)</span>', `<input name="parent" value="${esc(s.parent)}" placeholder="empty: no parent page">`)}</div>`}
       <div class="md quote" tabindex="0" aria-label="Page content">${publishedHtml(text)}</div>
       ${hint(`Published as you, for everyone who can see ${page ? 'that page' : 'that space'}. Never put a secret value in it. Links to files of this workspace become plain text.`)}`,
     run: async f => {

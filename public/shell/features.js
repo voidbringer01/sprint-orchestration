@@ -34,7 +34,7 @@ export const FEATURES = [
       { path: 'wiki.url', type: 'text', label: 'URL', placeholder: 'https://wiki.example.com' },
       { path: 'wiki.user', type: 'text', label: 'Account email', placeholder: 'leave empty for a wiki that needs only a token', help: 'Confluence Cloud: the email of your Atlassian account.' },
       { path: 'wiki.space', type: 'text', label: 'Space key for new pages', placeholder: 'e.g. TEAM', help: 'The part after /spaces/ in a page address. The publish dialog starts with it.' },
-      { path: 'wiki.parent', type: 'text', label: 'Parent page for new pages', placeholder: 'page address; empty: the home page of the space' },
+      { path: 'wiki.parent', type: 'text', label: 'Parent page for new pages', placeholder: 'page address; empty: no parent page', help: 'Confluence Cloud: empty puts new pages under the home page of the space.' },
     ],
     secret: { name: 'WIKI_TOKEN', label: 'API token', help: 'Confluence Cloud: id.atlassian.com → Security → API tokens, without scopes. The Jira Cloud token of the same account works here too.' } },
   { id: 'claude', group: 'service', label: 'Claude sessions', text: 'Reads Claude Code transcripts (sessions, usage) and starts sessions from HQ.',
