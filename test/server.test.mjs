@@ -845,10 +845,18 @@ test('Kanban: one board folder, old done tickets hidden, tidied into the monthly
   try {
     assert.equal((await post('/api/settings', { instance: { method: 'kanban', keepDoneDays: 14 } })).status, 200);
     assert.deepEqual(await (await fetch(BASE + '/api/sprints')).json(), [1]);
+    assert.equal((await kpost('/api/ticket/status', { key: '4122', status: 'in progress', expect: null })).status, 200);
     const st = await kpost('/api/ticket/status', { key: '4122', status: 'done', expect: null });
     assert.equal(st.status, 200, await st.clone().text());
     let b = await boardNow();
     assert.equal(b.method, 'kanban');
+    assert.equal(b.wipLimit, 3);
+    assert.deepEqual(b.cycle, { limit: null, samples: 1 }, 'one ticket went from in progress to done');
+    const review = await (await fetch(`${BASE}/api/review?sprint=1`)).json();
+    assert.equal(review.kanban, true);
+    assert.match(review.markdown, /^# Delivered/);
+    assert.match(review.markdown, /\*\*DEMO-4122\*\* [^\n]* · 0 workdays/);
+    assert.doesNotMatch(review.markdown, /DEMO-4109/, 'done long ago, no done logged in the window');
     assert.deepEqual(b.hidden.map(h => h.key), ['DEMO-4109'], 'done a month ago; DEMO-4122 was done just now');
     assert.ok(!b.tickets.some(t => t.key === 'DEMO-4109') && b.tickets.some(t => t.key === 'DEMO-4122'));
     assert.equal((await (await fetch(`${BASE}/api/ticket?key=4109&sprint=1`)).json()).dir, 'board', 'a hidden ticket keeps its page');

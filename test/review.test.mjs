@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reviewMarkdown } from '../lib/review.mjs';
+import { deliveredMarkdown, reviewMarkdown } from '../lib/review.mjs';
 
 test('reviewMarkdown: summary, release notes for done tickets, groups by status, PR/Jenkins per repo', () => {
   const md = reviewMarkdown({
@@ -23,4 +23,16 @@ test('reviewMarkdown: summary, release notes for done tickets, groups by status,
   assert.doesNotMatch(md, /untouched/);
   assert.match(md, /## Not started\n\n### DEMO-3 — Later/);
   assert.ok(md.indexOf('## Done') < md.indexOf('## In progress'));
+});
+
+test('deliveredMarkdown: how many, cycle times, one line per ticket', () => {
+  const now = new Date('2026-12-14T12:00');
+  const md = deliveredMarkdown({ board: 'DEMO board', since: '2026-11-30', now, tickets: [
+    { key: 'DEMO-1', title: 'Export', goal: 'Customers get their data. Then more.', days: 3 },
+    { key: 'DEMO-2', title: 'Fix', goal: '', days: 1 },
+    { key: 'DEMO-3', title: 'Old', goal: '', days: null }] });
+  assert.match(md, /^# Delivered — DEMO board\n/);
+  assert.match(md, /3 tickets done since 2026-11-30 · cycle time: median 1, 85% within 3 workdays · as of 2026-12-14/);
+  assert.match(md, /- \*\*DEMO-1\*\* Export — Customers get their data\. · 3 workdays\n- \*\*DEMO-2\*\* Fix · 1 workday\n- \*\*DEMO-3\*\* Old\n/);
+  assert.match(deliveredMarkdown({ board: 'B', since: '2026-11-30', now, tickets: [] }), /0 tickets done since 2026-11-30 · cycle time unknown[\s\S]*Nothing done in this window/);
 });

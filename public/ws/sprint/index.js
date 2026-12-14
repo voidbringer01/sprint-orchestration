@@ -1,4 +1,4 @@
-import { state, tHref, kn } from './core.js';
+import { state, tHref, kn, kanban as kanbanNow } from './core.js';
 import { isOn } from '../../shell/features.js';
 import { board } from './board.js';
 import { ticket } from './ticket.js';
@@ -14,6 +14,7 @@ const short = s => String(s ?? 'planned').split(/\s+[—–-]\s+/)[0].trim();
 const fmt = iso => new Date(`${iso}T00:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
 
 function context() {
+  if (kanbanNow()) return state.n ? 'Kanban board' : 'No board';
   const dates = String(palette.title ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? [];
   const parts = [state.n ? `Sprint ${state.n}` : 'No sprint'];
   if (dates.length >= 2) {
@@ -39,7 +40,7 @@ export default {
         { label: 'Questions', href: '#/sprint/questions', count: open || null, warn: open > 0 },
         { label: 'Pull requests', href: '#/sprint/prs' },
         { label: 'Standup', href: '#/sprint/standup' },
-        { label: 'Sprint review', href: '#/sprint/review' },
+        { label: kanban(ctx) ? 'Delivered' : 'Sprint review', href: '#/sprint/review' },
         { label: 'Repos', href: '#/sprint/repos' },
         ...isOn(ctx.settings, 'claude') ? [{ label: 'Agents', href: '#/sprint/agents' }, { label: 'Sessions', href: '#/sprint/sessions' }, { label: 'Claude usage', href: '#/sprint/usage' }] : [],
         { label: 'Sync', href: '#/sprint/sync' },
