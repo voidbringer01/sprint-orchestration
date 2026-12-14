@@ -104,7 +104,7 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
   assert.ok(kinds.includes('question'));
   assert.equal(kinds.filter(k => k === 'build').length, 2);
   assert.deepEqual(out.waiting.filter(x => x.kind === 'review').map(x => x.title), ['repo-a #8: Needs review']);
-  assert.ok(out.waiting.some(x => x.kind === 'build' && x.title === 'repo-a #9: My change'));
+  assert.ok(out.waiting.some(x => x.kind === 'build' && x.title === 'repo-a #9: My change' && x.meta === 'Your branch build failed'));
   assert.ok(kinds.includes('mention'));
   assert.ok(out.waiting.every(x => typeof x.blocksOthers === 'boolean' && typeof x.link === 'string' && x.href === x.link));
 });

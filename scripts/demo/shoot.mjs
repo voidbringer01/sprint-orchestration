@@ -23,6 +23,8 @@ const loaded = until(`() => { const m = document.querySelector('main');
 
 export const SHOTS = [
   { name: 'sessions', hash: '#/sprint/sessions', steps: [click('button, a', 'All')] },
+  { name: 'agents', hash: '#/sprint/agents' },
+  { name: 'usage', hash: '#/sprint/usage', h: 1000 },
   { name: 'board', hash: '#/sprint', w: 1680, h: 1250 },
   { name: 'today', hash: '#/today' },
   { name: 'ticket', hash: '#/sprint/t/4033', h: 1000 },
@@ -65,7 +67,9 @@ async function devtools(browser, port, profile) {
   };
   await send('Page.enable');
   const open = async url => { const load = next('Page.loadEventFired'); await send('Page.navigate', { url }); await load; };
-  return { send, run, open, close: () => { ws.close(); proc.kill(); } };
+  // Edge's first process hands over to others and exits, so killing it leaves them holding the profile: ask the browser to close.
+  const close = async () => { await Promise.race([send('Browser.close').catch(() => {}), sleep(5000)]); ws.close(); proc.kill(); };
+  return { send, run, open, close };
 }
 
 export async function shoot(base, outDir, only = []) {
@@ -97,7 +101,7 @@ export async function shoot(base, outDir, only = []) {
       console.log(`saved ${s.name}.png`);
     }
   } finally {
-    page.close();
+    await page.close();
     await sleep(500);
     rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
