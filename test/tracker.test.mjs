@@ -24,6 +24,8 @@ before(async () => {
     if (u.startsWith('/rest/agile/1.0/board/42/sprint?state=active,future')) return json({ values: [
       { id: 7, name: 'Sprint 7', state: 'active', startDate: '2026-12-01T09:00:00.000Z', endDate: '2026-12-15T09:00:00.000Z' },
       { id: 8, name: 'Sprint 8', state: 'future' }] });
+    if (u === '/rest/agile/1.0/board/42') return json({ id: 42, name: 'PROJ board', type: 'kanban' });
+    if (u.startsWith('/rest/agile/1.0/board/42/issue?jql=assignee')) return json({ issues: [issue('PROJ-1', 'Done', 'done'), issue('PROJ-5', 'In Progress', 'indeterminate')] });
     if (u.startsWith('/rest/agile/1.0/board/42/issue?jql=updated')) return json({ issues: [
       { key: 'PROJ-1', fields: { summary: 'S PROJ-1', comment: { total: 3, comments: [
         note(1, 'cc [~accountid:acc-1]', '2026-12-01'), note(2, 'Ada, no mention', '2026-12-02'), note(3, '[~accountid:acc-10] someone else', '2026-12-03')] } } },
@@ -211,4 +213,30 @@ test('driftOf: missing, extra, and statuses worth fixing', () => {
   assert.deepEqual(d.missing.map(i => i.key), ['P-3']);
   assert.deepEqual(d.extra, [{ key: 'P-9', title: 'x' }]);
   assert.deepEqual(d.status.map(s => s.hint), ['done in Jira, not on the board', 'work started, Jira still to do']);
+});
+
+test('Jira kanban: the project\'s Kanban board, my issues, done ones only when recent', async () => {
+  const j = createJira({ url, user: 'a@x', token: 't' });
+  calls = [];
+  const k = await j.kanban('PROJ', { doneDays: 7 });
+  assert.deepEqual(k.board, { id: 42, name: 'PROJ board' });
+  assert.deepEqual(k.issues.map(i => [i.key, i.category]), [['PROJ-1', 'done'], ['PROJ-5', 'inprogress']]);
+  assert.match(calls.find(c => c.url.startsWith('/rest/agile/1.0/board?')).url, /type=kanban/);
+  assert.equal(decodeURIComponent(calls.find(c => c.url.includes('/issue?jql=')).url.split('jql=')[1].split('&')[0]),
+    'assignee = currentUser() AND (statusCategory != Done OR updated >= -7d)');
+  calls = [];
+  await j.kanban('PROJ', { doneDays: 0 });
+  assert.equal(decodeURIComponent(calls.find(c => c.url.includes('/issue?jql=')).url.split('jql=')[1].split('&')[0]), 'assignee = currentUser()', '0 keeps every done issue');
+  await assert.rejects(j.kanban('NONE'), e => e.status === 409 && /no kanban board/.test(e.message));
+});
+
+test('driftOf on a Kanban board: a done ticket on one side only has aged out, not drifted', () => {
+  const board = { issues: [{ key: 'P-1', status: 'Done', category: 'done' }, { key: 'P-2', status: 'Done', category: 'done' }, { key: 'P-3', status: 'To Do', category: 'todo' }] };
+  const tickets = [{ key: 'P-1', status: 'in progress' }, { key: 'P-8', title: 'old', status: 'done — shipped' }, { key: 'P-9', title: 'x', status: 'planned' }];
+  const d = driftOf(tickets, board, 'Jira', { kanban: true });
+  assert.deepEqual(d.missing.map(i => i.key), ['P-3']);
+  assert.deepEqual(d.extra, [{ key: 'P-9', title: 'x' }]);
+  assert.deepEqual(d.status.map(s => s.hint), ['done in Jira, not on the board']);
+  const scrum = driftOf(tickets, board, 'Jira');
+  assert.deepEqual([scrum.missing.map(i => i.key), scrum.extra.map(x => x.key)], [['P-2', 'P-3'], ['P-8', 'P-9']]);
 });
