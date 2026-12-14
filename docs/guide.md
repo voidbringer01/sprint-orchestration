@@ -65,8 +65,9 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 
 ![Claude usage per day, ticket and session](screenshots/usage.png)
 
-**Claude usage** adds up the tokens per day, ticket and session, priced at the API list prices. With a budget per ticket
-(Settings → Services → Claude sessions) a ticket turns amber at 80 % of it and red above it; sessions still start.
+**Claude usage** adds up the tokens per day, ticket and session. The board row and the ticket page show a ticket's tokens
+with their cost at the API list prices; with a budget per ticket (Settings → Services → Claude sessions) that chip turns
+amber at 80 % of it and red above it, and sessions still start.
 
 ### 6. Answer Claude's questions
 
@@ -123,7 +124,8 @@ picks another folder, `PORT` another port). Bitbucket, Jenkins, Jira and Conflue
 server process, and the demo repos push and fetch local bare repos under `demo\_remote\`, so nothing leaves your machine and
 your own tokens are not read. A control port at PORT+1 (http://127.0.0.1:4791/__mock/writes) lists what HQ asked the
 fakes to write and can reset them or make them fail. Claude is a fake too (`scripts/demo/fake-claude.mjs`): background
-runs answer from it, and a session opens in Windows Terminal, writes a transcript and sends the hooks a real one would.
+runs answer from it, and a session opens in Windows Terminal, writes a transcript and, once **Live session state** is on, sends the hooks a
+real one would.
 The `verify-demo` skill (`.claude/skills/`) walks a change through all of it; [plan-demo-mocks.md](plan-demo-mocks.md)
 has the design. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures
 the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.

@@ -49,7 +49,9 @@ It runs on 127.0.0.1, on Windows (Windows Terminal, PowerShell 7, DPAPI for toke
 | [Node.js](https://nodejs.org) 22 or newer | the app |
 | Git | the state of your repos |
 | [Claude Code](https://claude.com/claude-code) | the sessions HQ starts and reads |
-| Windows Terminal and PowerShell 7 | opening sessions in a new tab |
+| Windows Terminal and PowerShell 7 | opening each session in a new Windows Terminal window |
+| A tracker MCP server in Claude Code (optional) | **Plan next sprint**, which reads the tickets through it |
+| The ponytail plugin for Claude Code (optional) | one of the two sessions of **Review with Claude** (`/ponytail-review`) |
 
 ### Run it
 
@@ -59,8 +61,8 @@ npm start
 ```
 
 Open http://127.0.0.1:4777. The first start opens a setup wizard: your project key, branch naming, the folder your
-repos are cloned into, and the services you use. Everything HQ writes goes into `workspace/`, or the folder
-`HQ_WORKSPACE` points at.
+repos are cloned into, and the services you use. HQ keeps its data in `workspace/`, or the folder `HQ_WORKSPACE`
+points at; ticket and review worktrees go into `<repos folder>\_worktrees` unless you pick another folder.
 
 For a desktop shortcut named "Sprint HQ":
 
@@ -86,8 +88,8 @@ Each one is optional and has its own switch in **Settings → Services**; withou
 npm run demo
 ```
 
-This builds a made-up `DEMO` project in `%TEMP%\hq-demo\4790` (repos, ticket branches, Claude transcripts) and opens
-HQ on it at http://127.0.0.1:4790. Jira, Bitbucket, Jenkins, Confluence and Claude are fakes inside the demo, so
+This builds a made-up `DEMO` project in `%TEMP%\hq-demo\4790` (repos, ticket branches, Claude transcripts) and starts
+HQ on it: open http://127.0.0.1:4790. Jira, Bitbucket, Jenkins, Confluence and Claude are fakes inside the demo, so
 nothing leaves your machine and your own tokens are not read. A control port next to it shows what HQ asked them to
 do. More in the [guide](./docs/guide.md#try-it-on-the-demo).
 
