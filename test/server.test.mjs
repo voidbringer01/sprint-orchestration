@@ -137,6 +137,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   const r = await post('/api/session', { key: '4109', folder: 0, prompt: 'DEMO-4109: go' });
   assert.equal(r.status, 409);
   assert.match((await r.json()).error, /CLI not found/);
+  assert.deepEqual(readdirSync(join(dir, '.config')).filter(f => f.startsWith('hq-claude-')), [], 'a refused launch leaves no prompt file behind');
 });
 
 test('task presets: edit one in Settings, a session uses it; bad saves are refused; reset brings the built-in back', async () => {

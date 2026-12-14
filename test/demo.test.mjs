@@ -1,10 +1,10 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, existsSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDemo, demoPaths } from '../scripts/demo/build.mjs';
+import { buildDemo, demoPaths, liveRoot } from '../scripts/demo/build.mjs';
 import '../scripts/demo/mock.mjs';
 import { createWiki } from '../lib/wiki/index.mjs';
 import { createCodeHost } from '../lib/code-host/index.mjs';
@@ -14,16 +14,35 @@ const root = mkdtempSync(join(tmpdir(), 'hq-demo-'));
 after(() => rmSync(root, { recursive: true, force: true }));
 const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args]).toString().trim();
 
-test('the demo builds a workspace, ticket branches in every stage and Claude transcripts', () => {
+test('the demo builds a workspace, ticket branches in every stage and Claude transcripts', t => {
+  // A global pushInsteadOf (fetch over https, push over ssh) must not send the demo's pushes anywhere.
+  writeFileSync(join(root, 'global.gitconfig'), '[url "ssh://git@127.0.0.1:1/"]\n\tpushInsteadOf = https://bitbucket.org/\n');
+  process.env.GIT_CONFIG_GLOBAL = join(root, 'global.gitconfig');
+  t.after(() => delete process.env.GIT_CONFIG_GLOBAL);
   const p = buildDemo(demoPaths(root));
   assert.equal(JSON.parse(readFileSync(join(p.ws, '.config', 'settings.json'), 'utf8')).instance.projectKey, 'DEMO');
   assert.match(readFileSync(join(p.ws, 'sprint-57', 'README.md'), 'utf8'), /\| DEMO-4122 \|.*\| in progress \|/);
   const orders = join(p.repos, 'orders-service');
   git(orders, 'merge-base', '--is-ancestor', 'bugfix/DEMO-4109', 'origin/develop');
   assert.equal(git(orders, 'rev-parse', 'feature/DEMO-4094'), git(orders, 'rev-parse', 'origin/feature/DEMO-4094'));
+  assert.equal(git(orders, 'config', '--get', 'remote.origin.url'), 'https://bitbucket.org/acme/orders-service.git', 'HQ still sees acme/orders-service');
+  assert.equal(git(orders, 'remote', 'get-url', 'origin'), join(p.remotes, 'acme', 'orders-service.git').replace(/\\/g, '/'), 'git itself only reaches the local bare repo');
+  assert.equal(git(orders, 'remote', 'get-url', '--push', 'origin'), git(orders, 'remote', 'get-url', 'origin'), 'pushes too');
+  assert.ok(readFileSync(join(p.ws, 'REPOS.md'), 'utf8').includes(`| orders-service | \`${join(p.repos, 'orders-service')}\` |`), 'plans list the demo\'s own repo paths');
+  git(orders, 'fetch', '-q', '--all', '--prune');
+  git(orders, 'push', '-q', 'origin', 'develop:refs/heads/DEMO-probe');
+  assert.equal(git(join(p.remotes, 'acme', 'orders-service.git'), 'rev-parse', 'DEMO-probe'), git(orders, 'rev-parse', 'develop'));
+  const cs = join(p.repos, 'customer-service');
+  assert.equal(/@\{(\d+)\}/.exec(git(cs, 'log', '-g', '-1', '--date=unix', '--format=%gd', 'refs/remotes/origin/feature/DEMO-4033'))[1],
+    git(cs, 'log', '-1', '--format=%ct', 'feature/DEMO-4033'), 'the push is dated with the commit it pushed');
   assert.ok(existsSync(join(p.worktrees, 'DEMO-4033-web-app')));
   assert.match(git(join(p.worktrees, 'DEMO-4122-simulator-common'), 'status', '--porcelain'), /ScenarioRunner/);
   assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, 5);
+});
+
+test('the demo mock refuses every outside host it does not fake', async () => {
+  await assert.rejects(fetch('https://example.org/'), TypeError);
+  await assert.rejects(fetch('https://api.bitbucket.org.example.net/2.0/user'), TypeError);
 });
 
 test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the network', async () => {
@@ -49,4 +68,8 @@ test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the 
   assert.match((await wiki.page(spec.id)).markdown, /\| profile\.json \| customer-service \|/);
   const page = await wiki.createPage({ space: 'ACME', title: 'DEMO-4109 release info', markdown: 'RELEASE INFO' });
   assert.equal((await wiki.updatePage(page.id, page.version, { title: page.title, markdown: 'again' })).version, 2);
+});
+
+test('a live demo folder has no ticket key in its path', () => {
+  assert.doesNotMatch(liveRoot(4790), /demo-\d/i, 'every session and commit under it would count for that ticket');
 });

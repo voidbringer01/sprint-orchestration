@@ -1,6 +1,9 @@
 // Composition root: which clients the active profile and tokens produce.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createContainer } from '../lib/runtime/container.mjs';
 import { projectKey, branchConfig } from '../lib/project.mjs';
 
@@ -43,4 +46,19 @@ test('rebuild: the legacy Windows environment fills in what the profile and toke
   assert.equal(c.codeHost().configured(), true);
   assert.equal(c.ci().url, 'https://old-ci.example.com');
   assert.equal(c.ci().configured(), true);
+});
+
+test('import removes only the Windows variables it found there', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-container-'));
+  process.env.HQ_SETTINGS = join(dir, 'settings.json');
+  try {
+    const removed = [];
+    const c = createContainer({ legacyEnv: { JENKINS_URL: 'https://old-ci.example.com' }, removeEnv: n => removed.push(n),
+      secrets: { ...secrets({}), importFromEnvironment: async () => [] } });
+    await c.importFromEnvironment();
+    assert.deepEqual(removed, ['JENKINS_URL']);
+  } finally {
+    delete process.env.HQ_SETTINGS;
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

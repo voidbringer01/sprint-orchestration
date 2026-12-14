@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rel = p => relative(ROOT, p).replace(/\\/g, '/');
-const SKIP = new Set(['node_modules', '.git', 'workspace', 'test', 'workspace-template']);
+const SKIP = new Set(['node_modules', '.git', 'workspace', 'test', 'workspace-template', '.claude']);
 
 const sourceFiles = dir => readdirSync(dir).flatMap(f => {
   const p = join(dir, f);
