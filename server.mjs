@@ -28,6 +28,7 @@ import { createRemote } from './lib/services/remote.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
 import { isDone } from './lib/checks.mjs';
 import { createTicketViews } from './lib/services/ticket.mjs';
+import { createWorkflow } from './lib/services/workflow.mjs';
 import { createPrs, readJsonOr } from './lib/services/prs.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
 import { createWikiViews } from './lib/services/wiki.mjs';
@@ -312,9 +313,10 @@ function assetFile(pathname) {
 }
 
 // --- routes ----------------------------------------------------------------
+const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError });
 const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
-  ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0) });
+  ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
   which, claude: CLAUDE, launchClaude, changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.state === 'working').map(s => s.cwd) });
 const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigured, httpError });
@@ -415,6 +417,8 @@ const app = {
   ticketUsageOf: ticketViews.usageOf,
   ticketView: ticketViews.ticketView,
   timeline: ticketViews.timeline,
+  workflow,
+  workflowFacts: ticketViews.workflowFacts,
   today,
   trackerName,
   trackerSprints: trackerViews.sprints,

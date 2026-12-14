@@ -86,6 +86,25 @@ test('answer a question', async () => {
   assert.match(after.md, /ANSWERED \(\d{4}-\d{2}-\d{2}\): Keep settings\.global\.manage\./);
 });
 
+test('workflow: the ticket says where it stands; skipping a step moves it on, is kept and logged; undo brings it back', async () => {
+  const ticket = async () => (await (await fetch(`${BASE}/api/ticket?key=4122&sprint=57`)).json()).workflow;
+  const w = await ticket();
+  assert.equal(w.steps[0].id, 'plan');
+  const at = w.steps.findIndex(s => s.id === w.current);
+  assert.ok(at >= 0);
+  const r = await post('/api/workflow/mark', { key: '4122', step: w.current, state: 'skipped' });
+  assert.equal(r.status, 200);
+  const moved = await r.json();
+  assert.equal(moved.steps[at].state, 'skipped');
+  assert.notEqual(moved.current, w.current);
+  assert.equal(JSON.parse(read('workflows/DEMO-4122.json')).marks[w.current].state, 'skipped');
+  assert.equal((await ticket()).current, moved.current);
+  assert.equal((await post('/api/workflow/mark', { key: '4122', step: 'nope', state: 'done' })).status, 400);
+  assert.equal((await (await post('/api/workflow/mark', { key: '4122', step: w.current, state: null })).json()).current, w.current);
+  const kinds = (await (await fetch(`${BASE}/api/events/recent?key=4122&kinds=hq.workflow.mark,workflow.step`)).json()).events.map(e => e.kind);
+  assert.deepEqual(kinds, ['hq.workflow.mark', 'workflow.step', 'hq.workflow.mark', 'workflow.step']);
+});
+
 test('a dialog write goes into the event log once, and open pages get it; a refused write does not', async () => {
   const stream = await fetch(BASE + '/api/events');
   const reader = stream.body.getReader();

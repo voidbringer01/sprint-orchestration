@@ -67,6 +67,7 @@ export default { label: 'Acme', create: config => ({ /* every method in TRACKER_
 - Test it in its own repo with the kit from an HQ checkout, against a fake server as in step 3:
   `import { trackerContract } from '<hq>/test/contracts/tracker.contract.mjs'`, then `node --test`.
 - It runs inside HQ with HQ's rights: put only adapters you trust there. The demo does not know about it.
+- Steps of the ticket workflow load the same way, from `workspace/adapters/workflow/<id>.mjs`: see [workflow.md](workflow.md).
 
 ## A new kind of service
 

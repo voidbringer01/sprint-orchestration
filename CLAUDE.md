@@ -25,7 +25,7 @@ server.mjs                 sprint loading, watchers, Claude launching, settings;
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
-                           mcp: what scripts/mcp.mjs reads and the open question it adds)
+                           mcp: what scripts/mcp.mjs reads and the open question it adds, workflow: marks and step scripts)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/adapters.mjs     loads trackers and wikis kept outside the app (workspace/adapters/<kind>/<id>.mjs) into the
@@ -55,6 +55,9 @@ lib/                       server-side modules, plain functions; one concern per
   context.mjs              the context file per ticket for sessions, context/<KEY>.md: limits, clipping, Markdown (pure);
                            services/context.mjs: its readers (plain data, one per section) and writing it
   prices.mjs               Claude API list prices per model, to estimate what session tokens cost (pure)
+  workflow.mjs             the ticket workflow as a state machine: steps plan → release info, facts → state (pure);
+                           services/workflow.mjs: marks and moves in workspace/workflows/<KEY>.json; steps kept
+                           outside the app load from workspace/adapters/workflow/<id>.mjs (docs/workflow.md)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
                            by workspace/templates/presets/<id>.md
   worklog.mjs              pure: a day's sessions and commits → time per ticket; services/worklog.mjs reads them, and posts
@@ -109,7 +112,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 
