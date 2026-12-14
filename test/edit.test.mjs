@@ -79,3 +79,18 @@ test('archiveRows moves done rows to a new archive, then appends to it; the rest
   assert.throws(() => archiveRows(first.readme, '', [keys[0]], 'x'), e => e.status === 409, 'a row no longer on the board');
   assert.throws(() => archiveRows('# x\n', '', [keys[0]], 'x'), e => e.status === 400);
 });
+
+test('archiveRows matches a row by the key in its Ticket cell; a duplicated row goes too', () => {
+  const head = '| Ticket | Status |\n|---|---|\n';
+  const md = `${head}| DEMO-9 | done |\n| DEMO-12 (from DEMO-9) | PR |\n| DEMO-9 | done |\n`;
+  const out = archiveRows(md, '', ['DEMO-9'], 'DEMO done in 2026-12');
+  assert.equal(out.readme, `${head}| DEMO-12 (from DEMO-9) | PR |\n`);
+  assert.deepEqual(parseSprintReadme(out.archive).tickets.map(t => t.key), ['DEMO-9', 'DEMO-9']);
+  assert.throws(() => archiveRows(md, '', ['DEMO-9', 'DEMO-1'], 'x'), e => e.status === 409);
+});
+
+test('archiveRows keeps the archive\'s line endings', () => {
+  const md = '| Ticket | Status |\n|---|---|\n| DEMO-9 | done |\n';
+  const out = archiveRows(md, '# Done\r\n\r\nNotes\r\n', ['DEMO-9'], 'x');
+  assert.equal(out.archive, '# Done\r\n\r\nNotes\r\n\r\n| Ticket | Status |\r\n|---|---|\r\n| DEMO-9 | done |\r\n');
+});

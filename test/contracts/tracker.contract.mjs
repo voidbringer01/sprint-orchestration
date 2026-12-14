@@ -12,8 +12,8 @@ const issue = i => typeof i.key === 'string' && typeof i.summary === 'string' &&
  * create(auth) builds the adapter against the fake server (no auth = no credentials). The fake has an active sprint of
  * `project` with issues assigned to me, the issue `key` with at least one transition and one comment,
  * a comment that mentions me after 2026-01-01 when capabilities.inbox is true, a work log entry of mine on `key` that
- * started on 2026-12-01 (UTC) when capabilities.worklog is true, a Kanban board of `project` with issues assigned to me when
- * capabilities.kanban is true, and no `missing`.
+ * started on 2026-12-01 (UTC) when capabilities.worklog is true, a Kanban board of `project` with issues assigned to me, `key`
+ * among them, when capabilities.kanban is true, and no `missing`.
  * With capabilities.create, `project` has a sub-task type and another one, and accepts new issues.
  */
 export function trackerContract(name, { create, auth, project, key, missing }) {
@@ -75,6 +75,7 @@ export function trackerContract(name, { create, auth, project, key, missing }) {
       await tr.kanban(project, { doneDays: 14 });
       assert.equal(tr.stats.requests, asked, 'asked again at once: from the cache');
       assert.deepEqual(await tr.kanban(project, { doneDays: 14, fresh: true }), k);
+      assert.ok((await tr.kanban(project, { doneDays: 14, keys: [key, missing] })).issues.some(i => i.key === key), 'keys of the local board, one the tracker does not have');
     }
     if (tr.capabilities.worklog) {
       const day = ['2026-12-01T00:00:00.000Z', '2026-12-02T00:00:00.000Z'];

@@ -124,7 +124,7 @@ test('a live demo folder has no ticket key in its path and is the long path git 
 
 const demo = settings(demoPaths(root)).profiles.default.workspaces;
 const auth = { user: 'dev@example.com', token: 'demo' };
-trackerContract('demo Jira', { create: (a = {}) => createTracker({ url: demo.tracker.url, board: demo.tracker.board, ...a }), auth, project: 'DEMO', key: 'DEMO-4033', missing: 'DEMO-1' });
+trackerContract('demo Jira', { create: (a = {}) => createTracker({ url: demo.tracker.url, ...a }), auth, project: 'DEMO', key: 'DEMO-4033', missing: 'DEMO-1' });
 codeHostContract('demo Bitbucket', { create: (a = {}) => createCodeHost(a), auth, remoteUrl: 'https://bitbucket.org/acme/billing-service.git',
   foreignUrl: 'https://example.com/acme/billing-service.git', branch: 'feature/DEMO-4094', sha: 'abc87def' });
 ciContract('demo Jenkins', { create: (a = {}) => createCi({ url: demo.jenkins.url, repoJobs: demo.jenkins.repos, ...a }), auth, repo: 'billing-service', branch: 'feature/DEMO-4094' });
