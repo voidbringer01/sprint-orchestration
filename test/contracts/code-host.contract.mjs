@@ -31,6 +31,7 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
     assert.equal(await host.prComments(ref, 1), null);
     assert.equal(await host.prDiff(ref, 1), null);
     await assert.rejects(host.replyComment(ref, 1, 1, 'x'));
+    await assert.rejects(host.addComment(ref, 1, 'x'));
     assert.deepEqual(await host.prActivity(ref, 1), []);
     assert.equal(await host.me(), null);
     await assert.rejects(host.decidePr(ref, 1, 'approve'));
@@ -78,6 +79,8 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
     await host.replyComment(ref, id, comments[0].id, 'Done');
     await assert.rejects(host.replyComment(ref, id, comments[0].id, ' '), 'empty text');
     await assert.rejects(host.replyComment(ref, id, undefined, 'Done'), 'no comment to answer');
+    await host.addComment(ref, id, 'A review');
+    await assert.rejects(host.addComment(ref, id, ' '), 'empty text');
     const open = await host.openPrs(ref);
     assert.ok(open.length);
     for (const p of open) {

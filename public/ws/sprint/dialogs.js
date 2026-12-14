@@ -1,4 +1,4 @@
-import { state, esc, icon, chip, btn, ext, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, STATUSES, STALE, rerender, kn, pkey } from './core.js';
+import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, STATUSES, STALE, rerender, kn, pkey } from './core.js';
 
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
 const hint = html => `<p class="hint muted">${html}</p>`;
@@ -407,10 +407,10 @@ export function decidePrDialog(p, decision) {
 export function postReviewDialog(rv) {
   dialog({
     title: `Post review · ${rv.repo} #${rv.id}`, confirm: 'Post comment',
-    body: `<p>Posts the summary and the ${rv.findings} finding${rv.findings === 1 ? '' : 's'} on this page as <b>one comment</b> on the pull request,
-        under your Bitbucket account (<code>BITBUCKET_USER</code>).</p>
-      ${hint(`Needs the <code>write:pullrequest:bitbucket</code> scope on the token. Remove findings you disagree with first by editing <code>reviews\\${esc(rv.name)}.json</code>, or post nothing and write your own comment.`)}`,
-    run: async () => { const r = await post('/api/prs/post', { repo: rv.repo, id: rv.id }); if (r.url) open(r.url, '_blank', 'noopener'); return 'Review posted to Bitbucket'; },
+    body: `<p>Posts this as <b>one comment</b> on the pull request, as you, for everyone who can see it:</p>
+      <div class="quote mono" style="max-height:40vh;white-space:pre-wrap" tabindex="0">${esc(rv.comment)}</div>
+      ${hint(`Needs the <code>write:pullrequest:bitbucket</code> scope on the token. Remove findings you disagree with first by editing <code>reviews\\${esc(rv.name)}.*.json</code>, or post nothing and write your own comment.`)}`,
+    run: async () => { const r = await post('/api/prs/post', { repo: rv.repo, id: rv.id, text: rv.comment }); if (r.url) open(r.url, '_blank', 'noopener'); return 'Review posted to Bitbucket'; },
   });
 }
 
@@ -488,11 +488,6 @@ export function wikiLinkDialog(t) {
   input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); search(); } };
 }
 
-/** Raw HTML as the page will show it (as text), so the preview hides nothing that is published. */
-const publishedHtml = md => new marked.Marked({ renderer: {
-  html: ({ text }) => esc(text.replace(/<!--[\s\S]*?-->/g, '')).replace(/&lt;br\s*\/?&gt;/gi, '<br>'),
-} }).parse(md);
-
 export async function wikiPublishDialog(t, kind) {
   const what = kind === 'release' ? 'release info' : 'test plan';
   const text = kind === 'release' ? t.release : t.testPlan;
@@ -506,7 +501,7 @@ export async function wikiPublishDialog(t, kind) {
       ${fld('Page title', `<input name="title" required maxlength="255" value="${esc(page?.title ?? `${t.key} ${what}: ${t.title}`.slice(0, 255))}">`)}
       ${page ? '' : `<div class="dgrid two">${fld('Space key', `<input name="space" required value="${esc(s.space)}" placeholder="e.g. TEAM">`)}
         ${fld('Parent page <span class="muted">(address or id)</span>', `<input name="parent" value="${esc(s.parent)}" placeholder="empty: no parent page">`)}</div>`}
-      <div class="md quote" tabindex="0" aria-label="Page content">${publishedHtml(text)}</div>
+      <div class="md quote" tabindex="0" aria-label="Page content">${md(text)}</div>
       ${hint(`Published as you, for everyone who can see ${page ? 'that page' : 'that space'}. Never put a secret value in it. Links to files of this workspace become plain text.`)}`,
     run: async f => {
       const r = await post('/api/wiki/publish', { key: kn(t.key), kind, id: page?.id ?? null, version: page?.version, title: f.get('title'), markdown: text, space: f.get('space'), parent: f.get('parent') });
