@@ -1,6 +1,7 @@
-import { state, toast, icon, notify, currentPage, rerender, inSprint, tHref, post } from './core.js';
+import { state, toast, icon, notify, currentPage, rerender, inSprint, tHref, post, kn } from './core.js';
 import * as d from './dialogs.js';
 import { notification, awaySummary, NOTIFY_KINDS } from './events.js';
+import { pickStep, workflowCard } from './workflow.js';
 
 const $ = s => document.querySelector(s);
 let lastJobEnd, jobTimer = null;
@@ -133,6 +134,9 @@ function onClick(e) {
       'sync-fetch': async () => { act.disabled = true; await fetchNow(); rerender(); },
       'sync-rescan': async () => { act.disabled = true; await rescanNow(); },
       'sync-commit': () => d.commitDialog(),
+      'wf-pick': () => { pickStep(t.key, a.step); document.querySelector('#wf').outerHTML = workflowCard(t, kn(t.key)); },
+      'wf-mark': () => d.workflowMarkDialog(t, a.step, a.state || null),
+      'wf-run': () => d.workflowRunDialog(t, a.step, Number(a.action)),
     }[a.act];
     run?.();
     return;

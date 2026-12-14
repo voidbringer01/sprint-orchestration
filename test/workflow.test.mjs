@@ -1,0 +1,123 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { WORKFLOW_STEPS, evaluate, factsOf, workflowSteps } from '../lib/workflow.mjs';
+import { createWorkflow } from '../lib/services/workflow.mjs';
+import { loadAdapters } from '../lib/runtime/adapters.mjs';
+
+const facts = (over = {}) => ({ key: 'DEMO-1', status: 'in progress', done: false, hasPlan: true, openQuestions: 0, testPlan: null, release: false, repos: [], ...over });
+const repo = (stage, pr = null, extra = {}) => ({ name: 'api', stage, dirty: 0, ci: null, pr, ...extra });
+const pr = (over = {}) => ({ state: 'OPEN', approvals: 0, changes: 0, comments: 0, conflicts: false, ...over });
+const states = w => Object.fromEntries(w.steps.map(s => [s.id, s.state]));
+const steps = workflowSteps();
+
+test('the built-in steps run from plan to release info', () => {
+  assert.deepEqual(steps.map(s => s.id), ['plan', 'implement', 'review', 'testplan', 'pr', 'feedback', 'done', 'release']);
+});
+
+test('a planned ticket stands at the plan, with its open questions to answer', () => {
+  const w = evaluate(steps, facts({ status: 'planned', openQuestions: 2 }));
+  assert.equal(w.current, 'plan');
+  const plan = w.steps[0];
+  assert.equal(plan.attention, '2 open questions');
+  assert.deepEqual(plan.actions.map(a => a.tab ?? a.act ?? a.session), ['questions', 'status', 'refresh']);
+});
+
+test('review has nothing to see: it is next after the commits until marked, then the test plan is', () => {
+  const f = facts({ repos: [repo('commits')] });
+  assert.equal(evaluate(steps, f).current, 'review');
+  const w = evaluate(steps, f, { review: { state: 'done' } });
+  assert.equal(w.current, 'testplan');
+  assert.equal(w.steps.find(s => s.id === 'review').marked, 'done');
+});
+
+test('an open PR with comments and a red build: the fix loop with a subagent fix for each, earlier steps passed', () => {
+  const w = evaluate(steps, facts({ testPlan: { passed: 3, failed: 0, pending: 0 }, repos: [repo('pushed', pr({ comments: 2 }), { ci: 'FAILED' })] }));
+  assert.deepEqual(states(w), { plan: 'done', implement: 'done', review: 'passed', testplan: 'done', pr: 'done', feedback: 'current', done: 'todo', release: 'todo' });
+  const fb = w.steps.find(s => s.id === 'feedback');
+  assert.equal(fb.attention, 'CI failed · 2 PR comments');
+  assert.equal(fb.loop, 'fix loop');
+  assert.deepEqual(fb.actions.map(a => a.session ?? a.tab), ['prcomments', 'fixbuild', 'repos']);
+});
+
+test('approved and green moves on to done; done leaves the release info; skipping it finishes the machine', () => {
+  const ok = facts({ repos: [repo('pushed', pr({ approvals: 1 }), { ci: 'SUCCESSFUL' })] });
+  assert.equal(evaluate(steps, ok).current, 'done');
+  assert.equal(evaluate(steps, { ...ok, repos: [repo('pushed', pr({ approvals: 1 }), { ci: 'INPROGRESS' })] }).current, 'feedback');
+  const done = { ...ok, done: true, repos: [repo('merged', pr({ state: 'MERGED' }))] };
+  assert.equal(evaluate(steps, done).current, 'release');
+  const w = evaluate(steps, done, { release: { state: 'skipped' } });
+  assert.equal(w.current, null);
+  assert.equal(w.steps.at(-1).state, 'skipped');
+});
+
+test('facts from the ticket view: status word, test results, the first PR and CI per repo', () => {
+  const t = { key: 'DEMO-1', status: 'PR', plan: { status: 'PR — api #7', questions: [{ open: true }, { open: false }] }, testPlan: '| 1 | ✅ |\n| 2 | ❌ |', release: null };
+  const f = factsOf(t, [{ name: 'api', state: { stage: 'pushed', dirty: 1 } }],
+    [{ status: { prs: [{ state: 'OPEN', approvals: ['a'], changesRequested: [], comments: 3, conflicts: false }] } }], () => 'FAILED');
+  assert.deepEqual(f, { key: 'DEMO-1', status: 'pr', done: false, hasPlan: true, openQuestions: 1, testPlan: { passed: 1, failed: 1, pending: 0 }, release: false,
+    repos: [{ name: 'api', stage: 'pushed', dirty: 1, ci: 'FAILED', pr: { state: 'OPEN', approvals: 1, changes: 0, comments: 3, conflicts: false } }] });
+});
+
+test('a step from a script goes after the step it names, after others placed there; a broken one is left out', () => {
+  const registry = {
+    ...WORKFLOW_STEPS,
+    e2e: { label: 'E2E', create: () => ({ after: 'testplan', done: f => f.e2e }) },
+    perf: { label: 'Perf', create: () => ({ after: 'testplan', done: () => false }) },
+    broken: { label: 'Broken', create: () => { throw new Error('no'); } },
+    last: { label: 'Last', create: () => ({ done: () => { throw new Error('bad facts'); } }) },
+  };
+  const list = workflowSteps(registry);
+  assert.deepEqual(list.map(s => s.id), ['plan', 'implement', 'review', 'testplan', 'e2e', 'perf', 'pr', 'feedback', 'done', 'release', 'last']);
+  const w = evaluate(list, facts({ done: true, release: true }));
+  assert.equal(w.current, 'last');
+});
+
+test('a step file in the workspace loads into the workflow registry like an adapter, never over a built-in', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-wf-'));
+  try {
+    mkdirSync(join(dir, 'workflow'));
+    writeFileSync(join(dir, 'workflow', 'e2e.mjs'), "export default { label: 'E2E', create: () => ({ after: 'testplan', done: () => false, actions: [] }) };");
+    writeFileSync(join(dir, 'workflow', 'review.mjs'), "export default { label: 'Mine', create: () => ({}) };");
+    const registry = { ...WORKFLOW_STEPS };
+    const r = await loadAdapters(dir, { workflow: registry });
+    assert.deepEqual(r.loaded, [{ kind: 'workflow', id: 'e2e', label: 'E2E' }]);
+    assert.match(r.failed[0].error, /built in/);
+    assert.equal(workflowSteps(registry)[4].id, 'e2e');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('service: keeps the current step and its moves, logs a move but not the first look; marks; runs a script action', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-wf-'));
+  const logged = [];
+  const httpError = (status, msg) => Object.assign(new Error(msg), { status });
+  const registry = {
+    ...WORKFLOW_STEPS,
+    e2e: { label: 'E2E', create: () => ({ after: 'testplan', done: () => false, actions: [
+      { label: 'Run e2e', run: async ctx => ({ text: `ran for ${ctx.key}` }), shows: 'npm run e2e' },
+      { label: 'Fails', run: async () => { throw new Error('boom'); } },
+    ] }) },
+  };
+  try {
+    const wf = createWorkflow({ dir, httpError, registry, events: { append: async e => logged.push(e) } });
+    const f = facts({ repos: [repo('commits')] });
+    assert.equal(wf.view(f).current, 'review');
+    assert.equal(logged.length, 0);
+    const w = wf.mark(f, 'review', 'done');
+    assert.equal(w.current, 'testplan');
+    assert.deepEqual(logged.map(e => [e.kind, e.text]), [['workflow.step', 'Workflow: Test plan is next']]);
+    const saved = JSON.parse(readFileSync(join(dir, 'DEMO-1.json'), 'utf8'));
+    assert.equal(saved.marks.review.state, 'done');
+    assert.deepEqual(saved.history.map(h => h.to), ['testplan', 'review']);
+    wf.view(f);
+    assert.equal(logged.length, 1, 'no move, nothing logged');
+    assert.equal(wf.mark(f, 'review', null).current, 'review');
+    assert.throws(() => wf.mark(f, 'nope', 'done'), { status: 400 });
+    assert.throws(() => wf.mark(f, 'review', 'later'), { status: 400 });
+    assert.deepEqual(await wf.run(f, 'e2e', 0, { key: 'DEMO-1' }), { label: 'Run e2e', text: 'ran for DEMO-1' });
+    await assert.rejects(wf.run(f, 'e2e', 1, {}), { status: 502, message: 'Fails: boom' });
+    await assert.rejects(wf.run(f, 'review', 0, {}), { status: 400 });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});

@@ -4,6 +4,7 @@ import {
 } from './core.js';
 import { isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
+import { workflowCard } from './workflow.js';
 
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', checks: 'Checks', history: 'History', release: 'Release' };
 
@@ -59,6 +60,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
         <span id="tracker-open" style="display:contents">${t.plan?.link ? `<a class="k-btn" href="${esc(t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
       </div>
     </div></div>
+    ${workflowCard(t, key)}
     <nav class="k-tabs" role="tablist">${Object.entries(TABS).filter(([k]) => k !== 'release' || done || t.release).map(([k, v]) =>
       `<a role="tab" href="${tHref(key, k)}" aria-selected="${k === tab}">${v}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`).join('')}</nav>`;
 

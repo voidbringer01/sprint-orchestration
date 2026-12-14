@@ -23,6 +23,27 @@ export function statusDialog(t, preset) {
   });
 }
 
+export function workflowMarkDialog(t, id, mark) {
+  const s = t.workflow.steps.find(x => x.id === id);
+  dialog({
+    title: `${mark ? (mark === 'done' ? 'Mark done' : 'Skip') : 'Undo'} · ${s.label} · ${t.key}`, confirm: mark === 'skipped' ? 'Skip step' : mark ? 'Mark done' : 'Undo',
+    body: `<p>${mark === 'done' ? `The workflow of ${esc(t.key)} counts <b>${esc(s.label)}</b> as done.`
+      : mark ? `The workflow of ${esc(t.key)} skips <b>${esc(s.label)}</b>.` : `<b>${esc(s.label)}</b> counts as done again only when HQ sees it done.`}</p>
+      ${hint(`Writes <code>workflows/${esc(t.key)}.json</code> in the HQ folder. Nothing else changes.`)}`,
+    run: async () => { await post('/api/workflow/mark', { key: kn(t.key), step: id, state: mark }); return `${s.label}: ${mark ?? 'mark taken away'}`; },
+  });
+}
+
+export function workflowRunDialog(t, id, index) {
+  const s = t.workflow.steps.find(x => x.id === id), a = s.actions.find(x => x.index === index);
+  dialog({
+    title: `${a.label} · ${t.key}`, confirm: 'Run',
+    body: `<p>${esc(a.shows || 'The step script does not say what it does.')}</p>
+      ${hint(`A script of the <b>${esc(s.label)}</b> step, from <code>adapters/workflow/${esc(id)}.mjs</code> in the HQ folder. It runs inside HQ with HQ's rights.`)}`,
+    run: async () => { const r = await post('/api/workflow/run', { key: kn(t.key), step: id, action: index }); return r.text; },
+  });
+}
+
 export function answerDialog(key, q) {
   dialog({
     title: `Answer · ${key}`, confirm: 'Save answer',
