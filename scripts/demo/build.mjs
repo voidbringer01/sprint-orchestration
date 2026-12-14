@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, rmSync, cpSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdirSync, rmSync, cpSync, readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, realpathSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -10,7 +10,7 @@ const FIXTURE = fileURLToPath(new URL('../../test/fixtures/hq/', import.meta.url
 const FAKE_CLAUDE = fileURLToPath(new URL('fake-claude.mjs', import.meta.url));
 
 // The port is a folder of its own: `hq-demo-4790` reads as ticket DEMO-4790, and every session in it would count for that ticket.
-export const liveRoot = port => join(tmpdir(), 'hq-demo', String(port));
+export const liveRoot = port => join(realpathSync.native(tmpdir()), 'hq-demo', String(port)); // git reports long paths, not 8.3 names
 
 export function demoPaths(root = process.env.HQ_DEMO_ROOT ?? 'C:\\code') {
   root = resolve(root);
@@ -127,6 +127,7 @@ function buildWorkspace(paths) {
   const { ws } = paths;
   const s = settings(paths);
   seedWorkspace(ws, s.instance, { gitInit: true });
+  appendFileSync(join(ws, '.gitignore'), '.mcp.json\n'); // HQ adds it at its start, after the commits below
   cpSync(join(FIXTURE, 'sprint-57'), join(ws, 'sprint-57'), { recursive: true });
   cpSync(join(FIXTURE, 'REPOS.md'), join(ws, 'REPOS.md'));
   for (const file of [join(ws, 'REPOS.md'), ...readdirSync(join(ws, 'sprint-57')).map(f => join(ws, 'sprint-57', f))])
@@ -190,7 +191,9 @@ function transcript(dir, { cwd, branch, title, lines }) {
 }
 
 export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
-  rmSync(claude, { recursive: true, force: true });
+  // The running server watches this folder, and a watcher does not survive its folder being deleted.
+  mkdirSync(claude, { recursive: true });
+  for (const f of readdirSync(claude)) rmSync(join(claude, f), { recursive: true, force: true });
   const ids = {}, session = (name, o) => { ids[name] = transcript(claude, o); };
   const sc = join(worktrees, 'DEMO-4122-simulator-common'), web = join(worktrees, 'DEMO-4033-web-app');
   session('demo-4122', { cwd: sc, branch: 'feature/DEMO-4122', title: 'DEMO-4122 CustomerFactory', lines: [
@@ -235,8 +238,7 @@ export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
   return ids;
 }
 
-// HQ starts this instead of Claude Code. cmd reads a batch file in the OEM code page and expands %, so the demo's own
-// paths come from %~dp0 (the folder of the .cmd), and the fake is copied next to it.
+// The demo's paths come from %~dp0: cmd reads a batch file in the OEM code page and expands %, so a path written into it could break.
 export function fakeClaude(root) {
   cpSync(FAKE_CLAUDE, join(root, 'fake-claude.mjs'));
   writeFileSync(join(root, 'fake-claude.cmd'), ['@echo off', 'chcp 65001 >nul', 'set "HQ_FAKE_CLAUDE_DIR=%~dp0"', 'set "CLAUDE_PROJECTS=%~dp0claude"',

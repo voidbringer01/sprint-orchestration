@@ -1,6 +1,4 @@
-// Calls one tool of HQ's MCP server the way a Claude session in the workspace would: it starts the sprint-hq entry of
-// <workspace>/.mcp.json and speaks MCP over stdio. Usage: node scripts/demo/mcp-call.mjs <workspace> <tool> [json arguments]
-// Exit codes: 0 the tool answered, 1 the tool or the server failed, 2 the call itself is wrong.
+// Calls one tool of HQ's MCP server over stdio, the way a Claude session in the workspace would.
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';

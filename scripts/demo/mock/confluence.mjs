@@ -10,7 +10,7 @@ const seedPages = () => [
   page('98377', 'Payment callbacks: sequence and retries', '<ul><li>The provider may send the same callback twice.</li><li>The second one is answered with 200 and ignored.</li></ul>'),
   page('98390', 'Public holidays: where the data comes from', '<p>Imported once a year, edited by hand afterwards.</p>'),
 ];
-let PAGES;
+let PAGES, nextId = 98500; // goes on after a reset: HQ keeps the ids of published pages
 export function reset() { PAGES = seedPages(); }
 reset();
 export const state = () => ({ pages: PAGES });
@@ -48,7 +48,7 @@ export function handle(url, init) {
     if (PAGES.some(x => x.title === sent.title)) return fail(400, 'A page with this title already exists in this space');
     if (sent.parentId && !PAGES.some(x => x.id === String(sent.parentId))) return fail(404, 'Parent page not found');
     if (sent.body?.representation !== 'storage') return fail(400, 'Body representation must be storage');
-    PAGES.push(page(String(98500 + PAGES.length), sent.title, sent.body.value, { number: 1, createdAt: new Date().toISOString(), parentId: sent.parentId ?? null }));
+    PAGES.push(page(String(nextId++), sent.title, sent.body.value, { number: 1, createdAt: new Date().toISOString(), parentId: sent.parentId ?? null }));
     return json(answer(PAGES.at(-1), 'storage'));
   }
   if (p === '/wiki/api/v2/pages') {

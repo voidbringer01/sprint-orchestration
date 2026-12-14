@@ -1,5 +1,4 @@
-// The demo's control port, for checking a feature against the fakes: what they were asked to write, their state,
-// faults, a reset, Claude Code hook events and what the fake Claude does. Loaded with node --import by run.mjs; it listens only when HQ_MOCK_PORT is set.
+// The demo's control port, loaded into the server with node --import by run.mjs; it listens only when HQ_MOCK_PORT is set.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';

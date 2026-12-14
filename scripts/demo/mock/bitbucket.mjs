@@ -1,20 +1,23 @@
-import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import { execFileOff } from '../../../lib/offthread.mjs';
 import { H, iso, json } from './common.mjs';
 
 const user = (name, uuid = `{${name}}`) => ({ display_name: name, uuid, nickname: name.split(' ')[0].toLowerCase() });
 const ME = user('Sam Demo', '{me}');
 const ADA = user('Ada Lovelace'), GRACE = user('Grace Hopper'), ALAN = user('Alan Turing'), LINUS = user('Linus Example');
 
-// The branch as the demo's bare repo has it, so a PR's head is a commit the ticket worktree knows; a push moves it.
-const pushed = (repo, branch) => {
-  try { return execFileSync('git', ['--git-dir', join(process.env.HQ_REPOS_ROOT, '_remote', 'acme', `${repo}.git`), 'rev-parse', '--verify', '-q', '--short=12', `refs/heads/${branch}`], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() || null; }
-  catch { return null; }
-};
+// The branches as the demo's bare repo has them, so a PR's head is a commit the ticket worktree knows; a push moves it.
+async function readHeads(repo) {
+  if (!process.env.HQ_REPOS_ROOT) return;
+  const { stdout } = await execFileOff('git', ['--git-dir', join(process.env.HQ_REPOS_ROOT, '_remote', 'acme', `${repo}.git`), 'for-each-ref', '--format=%(refname:lstrip=2) %(objectname:short=12)', 'refs/heads'],
+    { windowsHide: true }).catch(() => ({ stdout: '' }));
+  const heads = new Map(stdout.split('\n').filter(Boolean).map(l => l.split(' ')));
+  for (const { source } of PRS[repo] ?? []) source.commit.hash = heads.get(source.branch.name) ?? source.commit.hash;
+}
 const pr = (id, repo, branch, title, { state = 'OPEN', author = ME, people = [], comments = 0, tasks = 0, created = 30 * H, mergeHash, head = `abc${id}def`, to = 'develop', conflicts = false } = {}) => ({
   id, title, state, created_on: iso(created), updated_on: iso(created / 3), comment_count: comments, task_count: tasks, author,
   links: { html: { href: `https://bitbucket.org/acme/${repo}/pull-requests/${id}` } },
-  source: { branch: { name: branch }, commit: { get hash() { return pushed(repo, branch) ?? head; } } }, destination: { branch: { name: to } },
+  source: { branch: { name: branch }, commit: { hash: head } }, destination: { branch: { name: to } },
   merge_commit: mergeHash ? { hash: mergeHash } : null, conflicts,
   participants: people.map(([u, st], i) => ({ user: u, role: 'REVIEWER', state: st, approved: st === 'approved',
     participated_on: st ? iso((st === 'approved' ? 10 - i : 19) * H) : null })),
@@ -42,7 +45,10 @@ const seedComments = () => ({
 let PRS, COMMENTS, nextId = 300;
 export function reset() { [PRS, COMMENTS] = [seedPrs(), seedComments()]; }
 reset();
-export const state = () => ({ prs: PRS, comments: COMMENTS });
+export async function state() {
+  await Promise.all(Object.keys(PRS).map(readHeads));
+  return { prs: PRS, comments: COMMENTS };
+}
 const refuse = message => json({ type: 'error', error: { message } }, 400);
 const touch = p => Object.assign(p, { updated_on: new Date().toISOString() });
 
@@ -103,11 +109,12 @@ ${Array.from({ length: 46 }, (_, i) => `+${{ 0: 'class ReconnectIT {', 38: '  @T
 `,
 };
 
-export function handle(url, init) {
+export async function handle(url, init) {
   const m = /\/repositories\/acme\/([\w-]+)\/(.*)$/.exec(url.pathname);
   if (url.pathname === '/2.0/user') return json(ME);
   if (!m) return null;
   const [, repo, rest] = m;
+  if (/^pullrequests(\/\d+)?$/.test(rest) && init?.method !== 'POST') await readHeads(repo);
   const all = PRS[repo] ?? [];
   if (rest === 'effective-default-reviewers') return json({ values: [ADA, GRACE, ME].map(u => ({ user: u, reviewer_type: 'repository' })) });
   if (rest === 'pullrequests' && init?.method === 'POST') {
@@ -118,6 +125,7 @@ export function handle(url, init) {
     const made = touch(pr(nextId++, repo, from, sent.title, { people: people.map(u => [u, null]), to }));
     made.created_on = made.updated_on;
     (PRS[repo] ??= []).unshift(made);
+    await readHeads(repo);
     return json(made, 201);
   }
   if (rest === 'pullrequests') {

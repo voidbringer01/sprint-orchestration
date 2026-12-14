@@ -18,7 +18,7 @@ export function reset() {
   faults.length = 0; unanswered.length = 0;
 }
 
-export const state = () => ({ bitbucket: bitbucket.state(), jira: jira.state(), jenkins: jenkins.state(), confluence: confluence.state(), faults });
+export const state = async () => ({ bitbucket: await bitbucket.state(), jira: jira.state(), jenkins: jenkins.state(), confluence: confluence.state(), faults });
 export const finishBuild = jenkins.finish;
 
 export function addFault({ host, method = null, path = null, answer } = {}) {
@@ -51,7 +51,7 @@ globalThis.fetch = async (input, init) => {
   if (!fake) { console.log('[mock] refused', method, url.href); throw new TypeError('fetch failed', { cause: new Error(`the demo never calls ${url.host}`) }); }
   const fault = faults.find(f => f.host === url.host && (!f.method || f.method === method) && (!f.path || url.pathname.startsWith(f.path)));
   let res = null;
-  try { res = fault ? null : fake.handle(url, init); }
+  try { res = fault ? null : await fake.handle(url, init); }
   catch (e) { if (method !== 'GET') logWrite(url, method, init?.body, `the fake threw: ${e.message}`); throw e; }
   if (method !== 'GET') logWrite(url, method, init?.body, fault ? fault.answer : res?.status ?? 404);
   if (fault) return faulted(fault.answer, init?.signal);

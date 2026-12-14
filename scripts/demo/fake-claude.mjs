@@ -1,5 +1,4 @@
-// The demo's stand-in for the Claude Code CLI, started through <root>/fake-claude.cmd: `-p` answers like a headless run,
-// anything else is a console session with transcript lines and the hooks of --settings. It writes only under its folders.
+// The demo's stand-in for the Claude Code CLI, started through <root>/fake-claude.cmd; it writes only under the demo's folders.
 import { execFileSync, spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync } from 'node:fs';
