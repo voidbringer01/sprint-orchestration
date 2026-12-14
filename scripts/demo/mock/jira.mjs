@@ -76,7 +76,10 @@ export const state = () => ({ issues: [...ACTIVE, ...NEXT, ...CREATED].map(i => 
 export function handle(url, init) {
   const p = url.pathname;
   if (p === '/rest/api/2/myself') return json({ displayName: 'Sam Demo', accountId: 'me' });
+  if (p === '/rest/agile/1.0/board') return json({ values: url.searchParams.get('type') === 'kanban' ? [{ id: 8, name: 'DEMO Kanban', type: 'kanban' }] : [{ id: 7, name: 'DEMO board', type: 'scrum' }] });
   if (p === '/rest/agile/1.0/board/7') return json({ id: 7, name: 'DEMO board', type: 'scrum' });
+  if (p === '/rest/agile/1.0/board/8') return json({ id: 8, name: 'DEMO Kanban', type: 'kanban' });
+  if (p === '/rest/agile/1.0/board/8/issue') return json({ issues: [...ACTIVE, ...NEXT, ...CREATED] });
   if (p === '/rest/agile/1.0/board/7/sprint') return json({ values: [
     { id: 57, name: 'DEMO Sprint 57', state: 'active', startDate: day(-11), endDate: day(3, '16:00') },
     { id: 58, name: 'DEMO Sprint 58', state: 'future', startDate: day(3), endDate: day(17, '16:00') }] });

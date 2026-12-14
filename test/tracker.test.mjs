@@ -9,6 +9,7 @@ import { trackerContract } from './contracts/tracker.contract.mjs';
 let server, url, calls = [];
 const issue = (key, status, cat, subtask = false) => ({ key, fields: { summary: `S ${key}`, status: { name: status, statusCategory: { key: cat } }, issuetype: { name: subtask ? 'Sub-task' : 'Story', subtask } } });
 const note = (id, body, day) => ({ id: String(id), body, author: { displayName: 'Grace' }, created: `${day}T10:00:00.000+0000` });
+const busy = () => [...Array.from({ length: 300 }, (_, n) => issue(`PROJ-${1000 + n}`, 'Done', 'done')), issue('PROJ-7', 'In Progress', 'indeterminate')];
 const work = (id, accountId, started, timeSpentSeconds = 3600) => ({ id: String(id), author: { accountId }, started, timeSpentSeconds, comment: 'x' });
 
 before(async () => {
@@ -25,6 +26,13 @@ before(async () => {
       { id: 7, name: 'Sprint 7', state: 'active', startDate: '2026-12-01T09:00:00.000Z', endDate: '2026-12-15T09:00:00.000Z' },
       { id: 8, name: 'Sprint 8', state: 'future' }] });
     if (u === '/rest/agile/1.0/board/42') return json({ id: 42, name: 'PROJ board', type: 'kanban' });
+    if (u === '/rest/agile/1.0/board/43') return json({ id: 43, name: 'Busy board', type: 'kanban' });
+    if (u.startsWith('/rest/agile/1.0/board/43/issue?')) {
+      const q = new URL(u, url).searchParams, at = Number(q.get('startAt') ?? 0), all = busy();
+      return json({ startAt: at, total: all.length, issues: all.slice(at, at + Math.min(Number(q.get('maxResults')), 50)) });
+    }
+    if (u === '/rest/agile/1.0/board/44') return json({ id: 44, name: 'Team scrum', type: 'scrum' });
+    if (u.startsWith('/rest/agile/1.0/board/44/issue?')) return json({ issues: [issue('PROJ-9', 'To Do', 'new')] });
     if (u.startsWith('/rest/agile/1.0/board/42/issue?jql=assignee')) return json({ issues: [issue('PROJ-1', 'Done', 'done'), issue('PROJ-5', 'In Progress', 'indeterminate')] });
     if (u.startsWith('/rest/agile/1.0/board/42/issue?jql=updated')) return json({ issues: [
       { key: 'PROJ-1', fields: { summary: 'S PROJ-1', comment: { total: 3, comments: [
@@ -223,11 +231,30 @@ test('Jira kanban: the project\'s Kanban board, my issues, done ones only when r
   assert.deepEqual(k.issues.map(i => [i.key, i.category]), [['PROJ-1', 'done'], ['PROJ-5', 'inprogress']]);
   assert.match(calls.find(c => c.url.startsWith('/rest/agile/1.0/board?')).url, /type=kanban/);
   assert.equal(decodeURIComponent(calls.find(c => c.url.includes('/issue?jql=')).url.split('jql=')[1].split('&')[0]),
-    'assignee = currentUser() AND (statusCategory != Done OR updated >= -7d)');
+    'assignee = currentUser() AND (statusCategory != Done OR updated >= -7d) ORDER BY updated DESC');
   calls = [];
   await j.kanban('PROJ', { doneDays: 0 });
-  assert.equal(decodeURIComponent(calls.find(c => c.url.includes('/issue?jql=')).url.split('jql=')[1].split('&')[0]), 'assignee = currentUser()', '0 keeps every done issue');
+  assert.equal(decodeURIComponent(calls.find(c => c.url.includes('/issue?jql=')).url.split('jql=')[1].split('&')[0]), 'assignee = currentUser() ORDER BY updated DESC', '0 keeps every done issue');
   await assert.rejects(j.kanban('NONE'), e => e.status === 409 && /no kanban board/.test(e.message));
+});
+
+test('Jira kanban: reads past the first page, so open work behind many done issues is not lost', async () => {
+  const k = await createJira({ url, user: 'a@x', token: 't', board: 43 }).kanban('PROJ', { doneDays: 0 });
+  assert.equal(k.issues.length, 301);
+  assert.ok(k.issues.some(i => i.key === 'PROJ-7'));
+});
+
+test('Jira kanban: a board id that names a scrum board is an error the card shows, not its backlog', async () => {
+  await assert.rejects(createJira({ url, user: 'a@x', token: 't', board: 44 }).kanban('PROJ'),
+    e => e.status === 409 && /board 44 \(Team scrum\) is a scrum board/.test(e.message));
+});
+
+test('Jira kanban: the local board\'s open tickets are asked for by key, also when done long ago', async () => {
+  calls = [];
+  await createJira({ url, user: 'a@x', token: 't' }).kanban('PROJ', { doneDays: 7, keys: ['PROJ-3', 'PROJ-4'] });
+  assert.equal(decodeURIComponent(calls.find(c => c.url.includes('/issue?jql=')).url.split('jql=')[1].split('&')[0]),
+    'assignee = currentUser() AND (statusCategory != Done OR updated >= -7d OR key in ("PROJ-3", "PROJ-4")) ORDER BY updated DESC');
+  assert.match(calls.find(c => c.url.includes('/issue?jql=')).url, /validateQuery=false/, 'a key Jira no longer has must not fail the query');
 });
 
 test('driftOf on a Kanban board: a done ticket on one side only has aged out, not drifted', () => {
