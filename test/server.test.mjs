@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
-import { existsSync, mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, cpSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -834,4 +834,38 @@ test('budget per ticket: the ticket, its board row and the session dialog say ho
   assert.deepEqual(await levels(), ['near', 'near', 'near']);
   assert.equal((await post('/api/settings', { workspaces: { claude: { ticketUsd: null } } })).status, 200);
   assert.deepEqual(await levels(), [null, null, null]);
+});
+
+test('Kanban: one board folder, old done tickets hidden, tidied into the monthly archive', async () => {
+  cpSync(join(dir, 'sprint-57'), join(dir, 'board'), { recursive: true });
+  const old = new Date(Date.now() - 30 * 864e5);
+  for (const f of readdirSync(join(dir, 'board'))) utimesSync(join(dir, 'board', f), old, old);
+  const kpost = (path, body) => post(path, { sprint: 1, ...body });
+  const boardNow = async () => (await fetch(`${BASE}/api/sprint?sprint=1`)).json();
+  try {
+    assert.equal((await post('/api/settings', { instance: { method: 'kanban', keepDoneDays: 14 } })).status, 200);
+    assert.deepEqual(await (await fetch(BASE + '/api/sprints')).json(), [1]);
+    const st = await kpost('/api/ticket/status', { key: '4122', status: 'done', expect: null });
+    assert.equal(st.status, 200, await st.clone().text());
+    let b = await boardNow();
+    assert.equal(b.method, 'kanban');
+    assert.deepEqual(b.hidden.map(h => h.key), ['DEMO-4109'], 'done a month ago; DEMO-4122 was done just now');
+    assert.ok(!b.tickets.some(t => t.key === 'DEMO-4109') && b.tickets.some(t => t.key === 'DEMO-4122'));
+    assert.equal((await (await fetch(`${BASE}/api/ticket?key=4109&sprint=1`)).json()).dir, 'board', 'a hidden ticket keeps its page');
+
+    assert.equal((await kpost('/api/board/tidy', { keys: ['DEMO-4122'] })).status, 409, 'only hidden tickets are archived');
+    const r = await (await kpost('/api/board/tidy', { keys: ['DEMO-4109'] })).json();
+    assert.match(r.file, /^board\/done-\d{4}-\d{2}\.md$/);
+    assert.match(read(r.file), /\| DEMO-4109 \|/);
+    assert.doesNotMatch(read('board/README.md'), /DEMO-4109/);
+    assert.ok(existsSync(join(dir, 'board', 'DEMO-4109.md')), 'the plan stays');
+    b = await boardNow();
+    assert.deepEqual(b.hidden, []);
+    assert.ok(!b.tickets.some(t => t.key === 'DEMO-4109'));
+    assert.match((await (await fetch(BASE + '/api/events/recent?kinds=hq.board.tidy')).json()).events[0]?.text ?? '', /Archived DEMO-4109 to board\/done-/);
+  } finally {
+    assert.equal((await post('/api/settings', { instance: { method: 'scrum' } })).status, 200);
+    rmSync(join(dir, 'board'), { recursive: true, force: true });
+  }
+  assert.deepEqual(await (await fetch(BASE + '/api/sprints')).json(), [57]);
 });

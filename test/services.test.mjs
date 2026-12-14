@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRemote } from '../lib/services/remote.mjs';
 import { createTrackerViews } from '../lib/services/tracker.mjs';
-import { PRESET_VARS, sessionPresets } from '../lib/prompts.mjs';
+import { PRESET_VARS, addTicketPlan, sessionPresets } from '../lib/prompts.mjs';
+import { setInstance } from '../lib/project.mjs';
 import { createPresets } from '../lib/services/presets.mjs';
 import { createObserver } from '../lib/services/observer.mjs';
 import { createTicketViews, timelineRow } from '../lib/services/ticket.mjs';
@@ -979,4 +980,20 @@ test('work log service: a commit on two stacked ticket branches counts for the l
     const d = await w.draft({ tickets: [{ key: 'DEMO-2', title: 'b' }, { key: 'DEMO-1', title: 'a' }] }, day);
     assert.deepEqual(d.rows.map(r => [r.key, r.seconds / 60, r.summary]), [['DEMO-1', 30, '- DEMO-1 work'], ['DEMO-2', 30, '- DEMO-2 work']]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('addTicketPlan: a scope change of the sprint, or a row on the Kanban board', () => {
+  const ctx = { hq: 'C:\\hq', today: '2026-12-14', tracker: 'Jira' };
+  const sprint = { n: 57, tickets: [] };
+  const scrum = addTicketPlan(sprint, { keys: 'DEMO-7' }, ctx).prompt;
+  assert.match(scrum, /add to Sprint 57 \(scope change, 2026-12-14\)/);
+  assert.match(scrum, /Only write files inside sprint-57\//);
+  setInstance({ projectKey: 'DEMO', method: 'kanban' });
+  try {
+    const kanban = addTicketPlan({ n: 1, tickets: [] }, { keys: 'DEMO-7' }, ctx).prompt;
+    assert.match(kanban, /DEMO-7: add to the board\./);
+    assert.match(kanban, /add the row to board\/README\.md\. Change no other row/);
+    assert.match(kanban, /Only write files inside board\//);
+    assert.doesNotMatch(kanban, /sprint-1|scope change|Sprint impact/);
+  } finally { setInstance({ projectKey: 'DEMO' }); }
 });

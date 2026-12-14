@@ -103,6 +103,7 @@ function onClick(e) {
       'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),
       newsprint: () => d.newSprintDialog(),
       addticket: () => d.addTicketDialog(a.keys),
+      tidy: () => d.tidyDialog(state.board),
       'tracker-post': () => d.trackerPostDialog(t, a.kind),
       'tracker-status': () => d.trackerStatusDialog(t),
       'wiki-publish': () => d.wikiPublishDialog(t, a.kind),
@@ -161,6 +162,7 @@ export async function init(ctx) {
   const ns = await fetch('/api/sprints').then(r => r.json()).catch(() => []);
   state.n ??= ns[0] ?? null;
   fillSprints(ns);
+  $('#sprint').hidden = ctx.settings?.instance?.method === 'kanban';
   $('#sprint').onchange = e => {
     state.n = Number(e.target.value);
     ctx.refreshMenu?.();

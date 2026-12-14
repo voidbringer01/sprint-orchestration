@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { setPlanStatus, setReadmeStatus, answerQuestion, addQuestion, readmeNote, flatPrompt } from '../lib/edit.mjs';
+import { archiveRows, setPlanStatus, setReadmeStatus, answerQuestion, addQuestion, readmeNote, flatPrompt } from '../lib/edit.mjs';
 import { parsePlan, parseSprintReadme } from '../lib/parse.mjs';
 
 const hq = p => readFileSync(new URL(`fixtures/hq/${p}`, import.meta.url), 'utf8');
@@ -62,4 +62,20 @@ test('addQuestion: appends to the open questions with a marker in front; adds th
   assert.equal(addQuestion('# DEMO-2: t\n\n## Goal\ng\n\n', 'Why?', '2026-12-13'), '# DEMO-2: t\n\n## Goal\ng\n\n## Open questions\n- [ ] (Claude, 2026-12-13) Why?\n');
   assert.throws(() => addQuestion(md, ' \n ', 'd'), e => e.status === 400);
   assert.throws(() => addQuestion(md, 'x'.repeat(1001), 'd'), e => e.status === 400);
+});
+
+test('archiveRows moves done rows to a new archive, then appends to it; the rest of the board stays', () => {
+  const md = hq('sprint-57/README.md');
+  const keys = parseSprintReadme(md).tickets.map(t => t.key);
+  const first = archiveRows(md, '', [keys[0]], 'DEMO done in 2026-12');
+  assert.deepEqual(parseSprintReadme(first.readme).tickets.map(t => t.key), keys.slice(1));
+  assert.equal(first.readme.split('\n').length, md.split('\n').length - 1, 'only the row goes');
+  assert.match(first.archive, /^# DEMO done in 2026-12\n/);
+  assert.deepEqual(parseSprintReadme(first.archive).tickets.map(t => t.key), [keys[0]]);
+  const second = archiveRows(first.readme, first.archive + '\nNotes kept below.\n', [keys[2], keys[1]], 'unused');
+  assert.deepEqual(parseSprintReadme(second.archive).tickets.map(t => t.key), keys.slice(0, 3), 'rows keep their board order');
+  assert.match(second.archive, /Notes kept below\./);
+  assert.deepEqual(parseSprintReadme(second.readme).tickets.map(t => t.key), keys.slice(3));
+  assert.throws(() => archiveRows(first.readme, '', [keys[0]], 'x'), e => e.status === 409, 'a row no longer on the board');
+  assert.throws(() => archiveRows('# x\n', '', [keys[0]], 'x'), e => e.status === 400);
 });

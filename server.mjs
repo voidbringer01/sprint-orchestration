@@ -18,8 +18,8 @@ import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { TRACKERS } from './lib/tracker/index.mjs';
 import { WIKIS } from './lib/wiki/index.mjs';
-import { workspaceDir, keyNum, fullKey } from './lib/project.mjs';
-import { ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
+import { workspaceDir, keyNum, fullKey, isKanban, sprintDir } from './lib/project.mjs';
+import { ensureBoard, ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
@@ -28,6 +28,7 @@ import { createRemote } from './lib/services/remote.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
 import { isDone } from './lib/checks.mjs';
 import { createTicketViews } from './lib/services/ticket.mjs';
+import { createBoard } from './lib/services/board.mjs';
 import { createWorkflow } from './lib/services/workflow.mjs';
 import { createPrs, readJsonOr } from './lib/services/prs.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
@@ -61,6 +62,8 @@ async function applyServices(s = loadSettings()) {
   WORKTREE_ROOT = process.env.HQ_WORKTREES ?? s.instance.worktreesRoot ?? join(ROOT, '_worktrees');
   await services.rebuild(s);
   try { if (existsSync(HQ)) syncMcp(HQ, isOn(s, 'mcp'), PORT); } catch (e) { console.warn(`[mcp] .mcp.json: ${e.message}`); }
+  if (existsSync(HQ)) ensureBoard(HQ, s.instance);
+  sprintCache.clear();
   scheduler.reset();
 }
 const servicesReady = applyServices();
@@ -78,7 +81,9 @@ const { ciState, withRemotes, openPrComments, ciFailures } = remote;
 const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, claudeOn });
 
 const read = p => readFileSync(p, 'utf8');
-const sprints = () => (existsSync(HQ) ? readdirSync(HQ) : []).map(d => /^sprint-(\d+)$/.exec(d)?.[1]).filter(Boolean).map(Number).sort((a, b) => b - a);
+// The Kanban board is one folder; the routes still address it as sprint 1.
+const sprints = () => (isKanban() ? (existsSync(join(HQ, 'board')) ? [1] : [])
+  : (existsSync(HQ) ? readdirSync(HQ) : []).map(d => /^sprint-(\d+)$/.exec(d)?.[1]).filter(Boolean).map(Number).sort((a, b) => b - a));
 const num = keyNum;
 
 const sprintCache = new Map(); // n -> parsed sprint; emptied by the plans watcher and before every write
@@ -89,7 +94,7 @@ function loadSprint(n) {
 }
 
 function readSprint(n) {
-  const dir = join(HQ, `sprint-${n}`);
+  const dir = join(HQ, sprintDir(n));
   const readme = existsSync(join(dir, 'README.md')) ? read(join(dir, 'README.md')) : '';
   const board = parseSprintReadme(readme);
   const tickets = board.tickets.map(t => {
@@ -287,7 +292,7 @@ function watchDir(dir, match, kind, ms, onMatch) {
     console.warn(`Not watching ${dir} (${e.message}) — use Rescan.`);
   }
 }
-const watchPlans = () => watchDir(HQ, f => /^(sprint-\d+|ref|templates)[\\/]|^(REPOS|CLAUDE)\.md$/.test(f), 'plans', 500, () => sprintCache.clear());
+const watchPlans = () => watchDir(HQ, f => /^(sprint-\d+|board|ref|templates)[\\/]|^(REPOS|CLAUDE)\.md$/.test(f), 'plans', 500, () => sprintCache.clear());
 if (existsSync(HQ)) watchPlans();
 if (existsSync(join(HQ, '.git'))) ensureIgnored(HQ); // workspaces set up before one of these folders existed
 watchDir(SESSIONS_ROOT, f => f.endsWith('.jsonl'), 'sessions', 5000);
@@ -342,6 +347,8 @@ const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, track
 
 const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError });
 
+const board = createBoard({ hq: HQ, events, httpError });
+
 const app = {
   CACHE_MS,
   CLAUDE,
@@ -351,6 +358,7 @@ const app = {
   allSessions,
   applyServices,
   changed,
+  board,
   boardView: ticketViews.boardView,
   ciDetail: remote.ciDetail,
   ciFailures,
@@ -453,7 +461,7 @@ async function resolveRoute(route, input, method) {
     if (get) return { error: 'ticket not on this sprint board' };
     throw httpError(400, 'Ticket not on this sprint board.');
   }
-  return audited(route, { ...base, n, sprint, t, readmePath: join(HQ, `sprint-${n}`, 'README.md'), planPath: join(HQ, t.planPath) });
+  return audited(route, { ...base, n, sprint, t, readmePath: join(HQ, sprintDir(n), 'README.md'), planPath: join(HQ, t.planPath) });
 }
 
 /** Runs the handler; a write whose route has `audit` goes into the event log once it has succeeded. */

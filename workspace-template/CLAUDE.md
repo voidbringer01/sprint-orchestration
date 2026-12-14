@@ -18,6 +18,9 @@ notes/                       Sprint HQ notes data
 REPOS.md                     where every repo lives locally + what it is
 ```
 
+With the Kanban method (Sprint HQ Settings → How you work) there are no sprint folders: the one board is `board/`,
+with the same files, and Sprint HQ moves the rows of old done tickets to `board/done-YYYY-MM.md` when you tidy the board.
+
 ## Working rules
 
 - **One repo root: `{{REPOS_ROOT}}`.** Every repo is `{{REPOS_ROOT}}\<repo>`; worktrees are

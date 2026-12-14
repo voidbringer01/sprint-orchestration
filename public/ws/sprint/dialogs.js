@@ -497,9 +497,22 @@ export function trackerStatusDialog(t) {
   });
 }
 
+export function tidyDialog(b) {
+  dialog({
+    title: 'Tidy the board', confirm: `Archive ${b.hidden.length} ticket${b.hidden.length > 1 ? 's' : ''}`,
+    body: `<p>Moves the rows of the done tickets hidden from the board to <code>${esc(b.archiveFile)}</code>. Their plan files stay where they are.</p>
+      <ul class="muted">${b.hidden.map(h => `<li><b>${esc(h.key)}</b> ${esc(h.title)}</li>`).join('')}</ul>
+      ${hint(`Hidden: done, and neither set to done nor a plan change in the last ${b.keepDoneDays} days (Settings → This instance). Nothing is committed: Commit plans does that.`)}`,
+    run: async () => {
+      const r = await post('/api/board/tidy', { keys: b.hidden.map(h => h.key) });
+      return `Archived ${r.keys.length} ticket${r.keys.length > 1 ? 's' : ''} to ${r.file}`;
+    },
+  });
+}
+
 export function wikiLinkDialog(t) {
   const { name, pages } = state.current.wiki;
-  const file = `sprint-${t.n}/${t.key}-pages.json`;
+  const file = `${t.dir}/${t.key}-pages.json`;
   const form = dialog({
     title: `Link a ${name} page · ${t.key}`, confirm: 'Link page',
     body: `${fld(`Search ${esc(name)} <span class="muted">(words, or paste the address of a page)</span>`, '<input name="q" type="search" autocomplete="off" maxlength="500">')}
@@ -555,7 +568,7 @@ export function wikiUnlinkDialog(t, id) {
   const page = state.current.wiki.pages.find(p => p.id === id);
   dialog({
     title: `Unlink page · ${t.key}`, confirm: 'Unlink',
-    body: `<p>Removes <b>${esc(page.title)}</b> from this ticket (<code>sprint-${t.n}/${esc(t.key)}-pages.json</code>). The page itself stays in ${esc(state.current.wiki.name)}.${page.kind ? ' Publishing again then makes a new page, which needs another title while this one exists.' : ''}</p>`,
+    body: `<p>Removes <b>${esc(page.title)}</b> from this ticket (<code>${esc(t.dir)}/${esc(t.key)}-pages.json</code>). The page itself stays in ${esc(state.current.wiki.name)}.${page.kind ? ' Publishing again then makes a new page, which needs another title while this one exists.' : ''}</p>`,
     run: async () => { await post('/api/wiki/unlink', { key: kn(t.key), id }); return `Unlinked ${page.title}`; },
   });
 }

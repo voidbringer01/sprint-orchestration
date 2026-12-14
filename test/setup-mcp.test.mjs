@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ensureIgnored, syncMcp } from '../lib/setup.mjs';
+import { ensureBoard, ensureIgnored, syncMcp } from '../lib/setup.mjs';
+import { parseSprintReadme } from '../lib/parse.mjs';
+import { mergeInstance } from '../lib/settings.mjs';
 
 test('syncMcp: writes only when something changes, keeps other keys, reads a BOM, says so and leaves a broken file alone', () => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-mcp-'));
@@ -46,4 +48,25 @@ test('.mcp.json is git-ignored when it has only the entry HQ wrote, never with s
     assert.equal(ignored(), true);
     assert.equal(ensureIgnored(dir), false, 'only once');
   } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('ensureBoard: a Kanban workspace gets an empty board once; a Scrum one none', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-board-'));
+  try {
+    assert.equal(ensureBoard(dir, { method: 'scrum', projectKey: 'DEMO' }), false);
+    assert.equal(existsSync(join(dir, 'board')), false);
+    assert.equal(ensureBoard(dir, { method: 'kanban', projectKey: 'DEMO' }), true);
+    const board = parseSprintReadme(readFileSync(join(dir, 'board', 'README.md'), 'utf8'));
+    assert.deepEqual(board, { title: 'DEMO board', tickets: [] });
+    writeFileSync(join(dir, 'board', 'README.md'), 'mine');
+    assert.equal(ensureBoard(dir, { method: 'kanban', projectKey: 'DEMO' }), false);
+    assert.equal(readFileSync(join(dir, 'board', 'README.md'), 'utf8'), 'mine', 'never overwritten');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('method and keepDoneDays: defaults and limits', () => {
+  assert.deepEqual(mergeInstance({}, { method: '', keepDoneDays: '' }), { method: 'scrum', keepDoneDays: 14 });
+  assert.deepEqual(mergeInstance({}, { method: 'kanban', keepDoneDays: '0' }), { method: 'kanban', keepDoneDays: 0 });
+  assert.throws(() => mergeInstance({}, { method: 'waterfall' }), e => e.status === 400);
+  for (const d of ['-1', '1.5', '366', 'two']) assert.throws(() => mergeInstance({}, { keepDoneDays: d }), e => e.status === 400, d);
 });
