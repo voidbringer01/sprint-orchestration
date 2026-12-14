@@ -7,6 +7,7 @@ import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
 import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
+import { inlineMd, md } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
@@ -285,4 +286,24 @@ test('agents: tokens and estimated cost today, from the per-day usage with usd',
   assert.equal(cards[0].today.usd, 1.2);
   assert.match(todayChip(cards[0].today), /182k tokens · ≈ \$1\.20 today/);
   assert.equal(todayChip({ total: 0, usd: 0 }), '');
+});
+
+test('Markdown from plans, sessions and reviews cannot run scripts: raw HTML is text, only harmless links stay links', async () => {
+  globalThis.marked = await import('marked');
+  try {
+    assert.equal(inlineMd('Which? <img src=x onerror="alert(1)">'), 'Which? &lt;img src=x onerror=&quot;alert(1)&quot;&gt;');
+    assert.doesNotMatch(md('<script>alert(1)</script>\n\n<div onclick="alert(1)">x</div>'), /<(script|div)/);
+    assert.doesNotMatch(md('<!-- a --><<!-- b -->img src=x onerror=alert(1)>'), /<img/);
+    for (const href of ['javascript:alert(1)', 'JaVaScript&#58;alert(1)', 'javascript&colon;alert(1)', 'java&Tab;script:alert(1)', 'data:text/html,x', 'vbscript:x'])
+      assert.equal(inlineMd(`[**go**](${href})`), '<strong>go</strong>', href);
+    assert.doesNotMatch(md('<javascript:alert(1)>'), /href/);
+    assert.doesNotMatch(md('[go][1]\n\n[1]: javascript:alert(1)'), /href/);
+
+    assert.equal(inlineMd('a<br>b<br/>c'), 'a<br>b<br>c');
+    assert.equal(md('<!-- the last two steps of every plan: -->').trim(), '');
+    assert.equal(inlineMd('List<String>'), 'List&lt;String&gt;');
+    assert.match(md('- [ ] step'), /<input disabled="" type="checkbox">/);
+    for (const href of ['https://example.com/a?b=1&c=2', 'mailto:dev@example.com', '#/sprint/t/4118', 'DEMO-4118-release.md'])
+      assert.match(md(`[go](${href})`), /<a href="[^"]+">go<\/a>/, href);
+  } finally { delete globalThis.marked; }
 });
