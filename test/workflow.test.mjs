@@ -68,12 +68,13 @@ test('approved and green moves on to done; done leaves the release info; skippin
   assert.equal(w.steps.at(-1).state, 'skipped');
 });
 
-test('facts from the ticket view: status word, test results, the first PR and CI per repo', () => {
+test('facts from the ticket view: status word, test results, the first PR and CI per repo, last commit and PR opened', () => {
   const t = { key: 'DEMO-1', status: 'PR', plan: { status: 'PR — api #7', questions: [{ open: true }, { open: false }] }, testPlan: '| 1 | ✅ |\n| 2 | ❌ |', release: null };
-  const f = factsOf(t, [{ name: 'api', state: { stage: 'pushed', dirty: 1 } }],
-    [{ status: { prs: [{ state: 'OPEN', approvals: ['a'], changesRequested: [], comments: 3, conflicts: false }] } }], () => 'FAILED', { ok: false });
+  const f = factsOf(t, [{ name: 'api', state: { stage: 'pushed', dirty: 1, lastCommit: { date: '2026-12-02T09:00:00+01:00', subject: 'x' } } }],
+    [{ status: { prs: [{ state: 'OPEN', approvals: ['a'], changesRequested: [], comments: 3, conflicts: false, created: '2026-12-01T10:00:00.000Z' }] } }], () => 'FAILED', { ok: false });
   assert.deepEqual(f, { key: 'DEMO-1', status: 'pr', done: false, hasPlan: true, openQuestions: 1, testPlan: { passed: 1, failed: 1, pending: 0 }, release: false, localBuildFailed: true,
-    repos: [{ name: 'api', stage: 'pushed', dirty: 1, ci: 'FAILED', pr: { state: 'OPEN', approvals: 1, changes: 0, comments: 3, conflicts: false } }] });
+    repos: [{ name: 'api', stage: 'pushed', dirty: 1, ci: 'FAILED', lastCommit: '2026-12-02T09:00:00+01:00',
+      pr: { state: 'OPEN', approvals: 1, changes: 0, comments: 3, conflicts: false, created: '2026-12-01T10:00:00.000Z' } }] });
 });
 
 test('a step from a script goes after the step it names, after others placed there; a broken one is left out', () => {

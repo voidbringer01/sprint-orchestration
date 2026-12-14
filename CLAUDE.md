@@ -58,6 +58,7 @@ lib/                       server-side modules, plain functions; one concern per
   workflow.mjs             the ticket workflow as a state machine: steps plan → release info, facts → state (pure);
                            services/workflow.mjs: marks and moves in workspace/workflows/<KEY>.json; steps kept
                            outside the app load from workspace/adapters/workflow/<id>.mjs (docs/workflow.md)
+  risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
                            by workspace/templates/presets/<id>.md
   worklog.mjs              pure: a day's sessions and commits → time per ticket; services/worklog.mjs reads them, and posts
@@ -112,7 +113,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

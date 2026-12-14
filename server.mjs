@@ -104,8 +104,8 @@ function readSprint(n) {
       prPath: relative(HQ, join(dir, `${t.key}-pr.md`)).replace(/\\/g, '/'),
       testPlanPath: relative(HQ, testFile).replace(/\\/g, '/'), testPlan: existsSync(testFile) ? read(testFile) : null };
   });
-  const start = /\d{4}-\d{2}-\d{2}/.exec(board.title)?.[0];
-  return { n, readme, title: board.title, tickets, start };
+  const [start, end] = board.title.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
+  return { n, readme, title: board.title, tickets, start, end };
 }
 
 // --- start Claude Code sessions --------------------------------------------
