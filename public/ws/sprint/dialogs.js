@@ -249,6 +249,26 @@ function resumeBody(s, extra) {
     <pre class="cmd mono">claude --resume ${esc(s.id)}</pre>${hint(extra)}`;
 }
 
+export function reviewCleanupDialog(items) {
+  const ok = items.filter(i => i.ok), skipped = items.filter(i => !i.ok);
+  if (!items.length) { toast('Nothing to clean up'); return; }
+  dialog({
+    title: 'Clean up review worktrees', confirm: ok.length ? `Remove ${ok.length} worktree${ok.length > 1 ? 's' : ''}` : 'Close',
+    body: `${ok.length ? `<p>Their pull requests are closed. Runs (local only; the saved reviews stay):</p>
+      <pre class="cmd mono" style="max-height:240px;overflow:auto">${esc(ok.map(i => i.command).join('\n'))}</pre>
+      ${hint('HQ asks the code host again first and leaves out a pull request that is open again. <code>git worktree remove</code> itself refuses a worktree with uncommitted files.')}` : ''}
+      ${skipped.length ? `<p><b>Not cleaned up</b></p><ul class="flist">${skipped.map(i => `<li>${esc(i.name)} — ${esc(i.reason)}</li>`).join('')}</ul>` : ''}`,
+    run: async () => {
+      if (!ok.length) return true;
+      const { results } = await post('/api/prs/cleanup', { names: ok.map(i => i.name) });
+      const failed = results.filter(r => !r.ok);
+      rerender();
+      if (failed.length) throw new Error(`Removed ${results.length - failed.length}; not removed: ${failed.map(f => `${f.name} (${f.error})`).join('; ')}`);
+      return `Removed ${results.length} review worktree${results.length > 1 ? 's' : ''}`;
+    },
+  });
+}
+
 export function resumeDialog(t, s) {
   if (!s) return;
   dialog({
@@ -284,7 +304,7 @@ export function reviewPrDialog(p) {
   dialog({
     title: `Review with Claude · ${p.repo} #${p.id}`, confirm: 'Start 2 sessions',
     body: `<p><b>${esc(p.title)}</b><br><span class="muted">${esc(p.author.name)} · <span class="mono">${esc(p.source)} → ${esc(p.destination)}</span></span></p>
-      <p>Fetches both branches, checks the PR head out in <code>_worktrees\\review-${esc(p.name)}</code> and opens two Claude sessions there
+      <p>Fetches both branches, checks the PR head out in <code>${esc(state.prs?.worktrees ?? 'the worktrees folder')}\\review-${esc(p.name)}</code> and opens two Claude sessions there
         in Windows Terminal: <b>ponytail-review</b> and <b>code-review</b>, both on <code>origin/${esc(p.destination)}...HEAD</code>.
         Talk the findings through in each session. Nothing is posted to Bitbucket.</p>`,
     run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
