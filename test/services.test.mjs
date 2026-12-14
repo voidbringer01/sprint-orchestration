@@ -158,7 +158,7 @@ test('fresh reaches the ports from every service that polls', async t => {
   const obs = createObserver({ events: { append: async () => {} }, dir, sprints: () => [57], loadSprint: () => sprint, sessionsByKey: () => new Map(),
     ticketRepos: async () => [repo('feature/DEMO-1')], withRemotes: remote.withRemotes, ciState: remote.ciState, trackerDrift: views.drift, fetchJob: () => null });
   const clone = { path: 'C:\\code\\api' };
-  const prs = createPrs({ hq: dir, root: () => dir, gitWorkspace: () => '', codeHost: () => gitHost, ci: () => build, which: async () => null, httpError,
+  const prs = createPrs({ hq: dir, root: () => dir, worktreeRoot: () => dir, gitWorkspace: () => '', codeHost: () => gitHost, ci: () => build, which: async () => null, httpError,
     scans: async () => ({ known: [clone], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
   for (const fresh of [true, false]) {
     asked.length = 0;
@@ -284,6 +284,29 @@ test('post review: the summary and the findings as one comment, and only the tex
   assert.deepEqual(sent, []);
   assert.deepEqual(await prs.postReview('api', 5, text), { ok: true, url: 'https://git.example.com/pr/5' });
   assert.deepEqual(sent, [[{ owner: 'acme', name: 'api' }, 5, text]]);
+});
+
+test('review with Claude: the PR head is checked out in the worktrees folder of the settings, and both sessions start there', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-review-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const repos = join(dir, 'repos'), path = join(repos, 'api'), worktrees = join(dir, 'elsewhere', 'wt');
+  ownedClone(path);
+  execFileSync('git', ['-C', path, 'remote', 'add', 'origin', path]);
+  execFileSync('git', ['-C', path, 'branch', 'feature/DEMO-1', 'refs/remotes/origin/feature/DEMO-1']);
+  mkdirSync(join(dir, 'reviews'));
+  const started = [];
+  const gitHost = { ...host, openPrs: async () => [{ id: 5, title: 'Retry', url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', destination: 'main', author: { name: 'Ana' }, reviewers: [] }], me: async () => null };
+  const prs = createPrs({ hq: dir, root: () => repos, worktreeRoot: () => worktrees, gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    ci: () => ({ ...ci, configured: () => false }), which: async () => null,
+    launchClaude: async (cwd, prompt, title) => started.push([cwd, title]),
+    scans: async () => ({ known: [{ path }], map: new Map([[path.replace(/\\/g, '/').toLowerCase(), { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const wt = join(worktrees, 'review-api-PR5');
+  assert.deepEqual(await prs.startReview('api', 5), { ok: true, folder: wt });
+  assert.ok(existsSync(join(wt, 'src', 'a.js')), 'the PR head is checked out there');
+  assert.ok(!existsSync(join(repos, '_worktrees')), 'nothing under the repos folder');
+  assert.deepEqual(started, [[wt, 'api-PR5 ponytail-review'], [wt, 'api-PR5 code-review']]);
+  assert.equal((await prs.prList({ tickets: [] })).worktrees, worktrees, 'the PR page names the folder');
+  assert.deepEqual(await prs.startReview('api', 5), { ok: true, folder: wt }, 'again: the same worktree, checked out anew');
 });
 
 test('merge: only what the dialog showed, and never past a check that blocks', async () => {
