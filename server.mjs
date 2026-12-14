@@ -62,7 +62,7 @@ async function applyServices(s = loadSettings()) {
   WORKTREE_ROOT = process.env.HQ_WORKTREES ?? s.instance.worktreesRoot ?? join(ROOT, '_worktrees');
   await services.rebuild(s);
   try { if (existsSync(HQ)) syncMcp(HQ, isOn(s, 'mcp'), PORT); } catch (e) { console.warn(`[mcp] .mcp.json: ${e.message}`); }
-  if (existsSync(HQ)) ensureBoard(HQ, s.instance);
+  try { if (existsSync(HQ)) ensureBoard(HQ, s.instance); } catch (e) { console.warn(`[board] board/README.md: ${e.message}`); }
   sprintCache.clear();
   scheduler.reset();
 }
