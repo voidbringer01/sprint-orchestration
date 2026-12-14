@@ -10,12 +10,11 @@ Checked against main at `ceaef4f` (#60).
 
 `scripts/demo/mock.mjs` is loaded with `node --import` and patches `globalThis.fetch` for four made-up hosts. It answers
 most reads well, and since #58 it answers the Jira work log and `myself.accountId`. Steps 1 and 2 made it safe (offline, its own
-folder and port, local remotes), answered the tracker calls it left open, and run the four kits against it. What is missing:
+folder and port, local remotes), answered the tracker calls it left open, and run the four kits against it; step 3 added
+the control port and the verify routine, step 4 made writes stick. What is missing:
 
-- **Writes do not stick and are not recorded.** Approve, decline, Jira transitions and comments return 200 and change
-  nothing. Jenkins "run job" queues nothing. Wiki pages keep no storage body apart from the view. Nothing can assert
-  "exactly one POST /transitions with id 31".
-- **No error paths.** 401, 5xx, timeouts, version conflicts and "queued" merges cannot be triggered.
+- **Some error paths need a fault of their own.** The control port fakes an HTTP error, a dropped connection, a timeout
+  or an HTML page, but not a "queued" (202) merge or a Confluence page created although its answer was lost.
 - **No Claude.**
   - `HQ_CLAUDE` points at a program that does not exist, so background runs (triage, suggest a fix) and session
     launches cannot be tried. No demo worktree exists for `feature/DEMO-4094`, so triage and suggest-fix have no target.
@@ -37,8 +36,8 @@ complete, stateful and observable, and add a control port.
 scripts/demo/
   mock.mjs            fetch patch, fault table, write log, reset
   control.mjs         --import entry of the demo server: mock.mjs plus the control port (listens only with HQ_MOCK_PORT)
-  mock/<port>.mjs     one stateful fake per vendor: create(seed) -> { handle(url, init), state, reset() }
-                      (split out only once mock.mjs grows past ~400 lines)
+  mock/<vendor>.mjs   one stateful fake per vendor (bitbucket, jenkins, jira, confluence): handle(url, init), reset(),
+                      state(); common.mjs has the shared helpers
   fake-claude.mjs     based on the fake in test/headless.test.mjs, shared by the test and the demo
   mcp-call.mjs        ~30 lines: spawns the sprint-hq entry from .mcp.json and calls one tool over stdio
 .claude/launch.json   "demo" -> node scripts/demo/run.mjs, port 4790 (so preview_start works)
@@ -66,6 +65,7 @@ and any ref format works), falling back to a made-up hash; the #60 "outdated" ch
 | `POST /__mock/reset` | fakes back to the seed, `writeSessions()` again (fresh session ids, so old hook state matches nothing), then HQ `POST /api/refresh` |
 | `POST`/`DELETE /__mock/fault` | `{ host, method?, path?, answer: status \| 'down' \| 'timeout' \| 'html' }`; `path` is a prefix of the pathname, never the query; `timeout` honours the abort signal |
 | `POST /__mock/hook` | `{ session: 'demo-4122' \| uuid, event, notification_type?, message? }`: runs the real `node scripts/hq-hook.mjs <ws>` with the event on stdin (the per-start secret never leaves the process), answers with the session's state from `/api/sessions` |
+| `POST /__mock/build` | `{ job?, result? }`: ends a running Jenkins build (the newest when no job) with SUCCESS (the default), FAILURE, UNSTABLE or ABORTED |
 
 Reset covers the fakes and the sessions only. A clean workspace (`runs/`, `context/`, presets, plan questions) means
 restarting `npm run demo`. Named scenarios ("jenkins down", "wiki conflict") are saved fault lists; add them when a
@@ -135,7 +135,8 @@ It runs only when asked or listed as a step of a feature plan.
    - Run the four kits in `demo.test.mjs`; unanswered must be 0.
 3. **Verify loop** (~1 day). Done in `feature/demo-verify`. Write log, state, reset, fault and hook on the control port; `mcp-call.mjs`;
    `.claude/launch.json`; the `verify-demo` skill. Dry run it on "Set status".
-4. **Stateful fakes** (~1 day, one port at a time, as features need them). Jira transitions and comments stick;
+4. **Stateful fakes** (~1 day, one port at a time, as features need them). Done in `feature/demo-stateful`; one file per
+   vendor under `scripts/demo/mock/`, and `POST /__mock/build { job?, result? }` finishes a running build. Jira transitions and comments stick;
    Bitbucket approve/decline/merge change state and activity, createPr keeps the target, one PR with conflicts;
    Jenkins run job adds a running build that the control port finishes; Confluence keeps storage and view apart.
    One read-after-write test per port.
