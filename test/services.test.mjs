@@ -297,7 +297,7 @@ test('review with Claude: the PR head is checked out in the worktrees folder of 
   const started = [];
   const gitHost = { ...host, openPrs: async () => [{ id: 5, title: 'Retry', url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', destination: 'main', author: { name: 'Ana' }, reviewers: [] }], me: async () => null };
   const prs = createPrs({ hq: dir, root: () => repos, worktreeRoot: () => worktrees, gitWorkspace: () => '', codeHost: () => gitHost, httpError,
-    ci: () => ({ ...ci, configured: () => false }), which: async () => null,
+    ci: () => ({ ...ci, configured: () => false }), which: async () => null, workingIn: () => [],
     launchClaude: async (cwd, prompt, title) => started.push([cwd, title]),
     scans: async () => ({ known: [{ path }], map: new Map([[path.replace(/\\/g, '/').toLowerCase(), { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
   const wt = join(worktrees, 'review-api-PR5');
@@ -307,6 +307,40 @@ test('review with Claude: the PR head is checked out in the worktrees folder of 
   assert.deepEqual(started, [[wt, 'api-PR5 ponytail-review'], [wt, 'api-PR5 code-review']]);
   assert.equal((await prs.prList({ tickets: [] })).worktrees, worktrees, 'the PR page names the folder');
   assert.deepEqual(await prs.startReview('api', 5), { ok: true, folder: wt }, 'again: the same worktree, checked out anew');
+});
+
+test('review worktrees: those of PRs no longer open can go, unless they have changes or a session works in them', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-leftover-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const repos = join(dir, 'repos'), path = join(repos, 'api'), worktrees = join(dir, 'wt');
+  ownedClone(path);
+  const wt = id => join(worktrees, `review-api-PR${id}`);
+  for (const id of [5, 6, 7, 8]) execFileSync('git', ['-C', path, 'worktree', 'add', '--quiet', '--detach', wt(id), 'main']);
+  writeFileSync(join(wt(7), 'notes.txt'), 'kept');
+  mkdirSync(join(worktrees, 'DEMO-1-api'));
+  const world = { open: [6], down: false, working: [wt(8)] };
+  const gitHost = { ...host, openPrs: async () => { if (world.down) throw new Error('Acme Git 503'); return world.open.map(id => ({ id })); } };
+  const prs = createPrs({ hq: dir, root: () => repos, worktreeRoot: () => worktrees, gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    workingIn: () => world.working,
+    scans: async () => ({ known: [{ path }], map: new Map([[path.replace(/\\/g, '/').toLowerCase(), { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const sprint = { tickets: [] };
+  const left = await prs.reviewLeftovers(sprint);
+  assert.deepEqual(left.map(l => [l.name, l.ok, l.reason]), [['api-PR5', true, null], ['api-PR7', false, '1 uncommitted change'], ['api-PR8', false, 'a Claude session is working in it']],
+    'the open PR, ticket worktrees and other folders stay out');
+  assert.equal(left[0].command, `git -C "${path}" worktree remove "${wt(5)}"`);
+
+  world.open = [6, 5];
+  assert.deepEqual(await prs.removeReviews(sprint, ['api-PR5', 'api-PR6', 'api-PR7', 'api-PR8', 'nope']), { results: [
+    { name: 'api-PR5', ok: false, error: 'its pull request is open, or it is gone' }, { name: 'api-PR6', ok: false, error: 'its pull request is open, or it is gone' },
+    { name: 'api-PR7', ok: false, error: '1 uncommitted change' }, { name: 'api-PR8', ok: false, error: 'a Claude session is working in it' },
+    { name: 'nope', ok: false, error: 'its pull request is open, or it is gone' }] }, 'asks the code host again before removing');
+  world.open = [6];
+  assert.deepEqual((await prs.removeReviews(sprint, ['api-PR5'])).results, [{ name: 'api-PR5', ok: true }]);
+  assert.deepEqual([5, 6, 7, 8].map(id => existsSync(wt(id))), [false, true, true, true]);
+  assert.ok(!execFileSync('git', ['-C', path, 'worktree', 'list']).toString().includes('review-api-PR5'), 'git forgets it too');
+
+  world.down = true;
+  assert.deepEqual(await prs.reviewLeftovers(sprint), [], 'when the open PRs cannot be read, nothing counts as left over');
 });
 
 test('merge: only what the dialog showed, and never past a check that blocks', async () => {

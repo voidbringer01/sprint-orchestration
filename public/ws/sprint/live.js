@@ -117,6 +117,7 @@ function onClick(e) {
       'review-pr': () => d.reviewPrDialog(state.prs?.prs.find(p => p.name === a.name)),
       'review-again': () => d.reviewPrDialog(state.current.review),
       'post-review': () => d.postReviewDialog(state.current.review),
+      'review-cleanup': () => d.reviewCleanupDialog(state.prs?.leftovers ?? []),
       'pr-create': () => d.createPrDialog(t, Number(a.repo)),
       'pr-merge': () => d.mergePrDialog(a.repo, Number(a.id)),
       'pr-reply': () => d.replyDialog(state.current.changes, Number(a.id)),
