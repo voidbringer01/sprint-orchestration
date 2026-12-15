@@ -8,7 +8,7 @@ import { shoot } from './shoot.mjs';
 const APP = fileURLToPath(new URL('../../', import.meta.url));
 const PORT = Number(process.argv.find(a => a.startsWith('--port='))?.slice(7) ?? process.env.PORT ?? 4790);
 const BASE = `http://127.0.0.1:${PORT}/`, MOCK_PORT = PORT + 1;
-const screenshots = process.argv.includes('--screenshots');
+const screenshots = process.argv.includes('--screenshots'), kanban = process.argv.includes('--kanban');
 
 // A taken port would get the demo tokens posted into whatever HQ already runs there, and its demo folder wiped.
 const portFree = port => new Promise(ok => { const s = createServer().once('error', () => ok(false)).listen(port, '127.0.0.1', () => s.close(() => ok(true))); });
@@ -17,7 +17,7 @@ const needPort = async () => {
 };
 await needPort();
 // Screenshots keep C:\code, the paths the fixture plans show; a live demo gets a folder per port, so two runs never wipe each other.
-const paths = buildDemo(screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? liveRoot(PORT)));
+const paths = buildDemo(screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? liveRoot(PORT)), { kanban: kanban && !screenshots });
 const config = join(paths.ws, '.config');
 await needPort();
 const server = spawn(process.execPath, ['--import', new URL('control.mjs', import.meta.url).href, join(APP, 'server.mjs')], {

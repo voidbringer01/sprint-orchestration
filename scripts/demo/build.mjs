@@ -215,6 +215,29 @@ Result legend: ✅ pass · ❌ fail · ⏳ not run yet · ➖ n/a
   setStatus('DEMO-4122', 'in progress');
   git(ws, ['add', '-A'], hoursAgo(5));
   git(ws, ['commit', '-q', '-m', 'Start DEMO-4033 and DEMO-4122'], hoursAgo(5));
+  writeEvents(ws);
+}
+
+// What HQ would have logged before the demo starts: earlier tickets' status moves give the Kanban flow its cycle times,
+// and the sprint's CI and PR history gives the risk radar its "since".
+function writeEvents(ws) {
+  const status = (daysAgo, key, to) => ({ at: hoursAgo(daysAgo * 24), kind: 'hq.ticket.status', key, text: `Status → ${to}` });
+  const pr = (hours, kind, key, repo, id, text) => ({ at: hoursAgo(hours), kind, key, repo, ref: String(id), url: `https://bitbucket.org/acme/${repo}/pull-requests/${id}`, text: `${repo} PR #${id}${text}` });
+  const past = [[4001, 60, 55], [4004, 52, 50], [4008, 45, 38], [4012, 40, 36], [4017, 33, 31], [4020, 28, 21], [4026, 24, 22], [4031, 20, 17]]
+    .flatMap(([n, from, to]) => [status(from, `DEMO-${n}`, 'in progress'), status(to, `DEMO-${n}`, 'done')]);
+  const events = [...past,
+    status(10, 'DEMO-4109', 'in progress'), status(7, 'DEMO-4109', 'done'),
+    status(9, 'DEMO-4094', 'in progress'), status(3, 'DEMO-4094', 'PR'),
+    status(5 / 24, 'DEMO-4033', 'in progress'), status(5 / 24, 'DEMO-4122', 'in progress'),
+    pr(4 * 24, 'pr.opened', 'DEMO-4094', 'notification-service', 41, ' opened'),
+    pr(50, 'pr.opened', 'DEMO-4094', 'orders-service', 219, ' opened'),
+    pr(48, 'pr.opened', 'DEMO-4094', 'billing-service', 87, ' opened'),
+    { at: hoursAgo(19), kind: 'ci.failed', key: 'DEMO-4094', repo: 'billing-service', url: 'https://jenkins.example.com/job/billing-service/job/feature%252FDEMO-4094/18/', text: 'CI failed on billing-service' },
+    pr(19, 'pr.changes', 'DEMO-4094', 'billing-service', 87, ': changes requested'),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  mkdirSync(join(ws, 'events'), { recursive: true });
+  for (const [month, list] of Map.groupBy(events, e => e.at.slice(0, 7)))
+    writeFileSync(join(ws, 'events', `${month}.jsonl`), list.map(e => JSON.stringify(e)).join('\n') + '\n');
 }
 
 const slug = p => p.replace(/[^A-Za-z0-9]/g, '-');
@@ -295,10 +318,23 @@ export function fakeClaude(root) {
     `"${process.execPath.replaceAll('%', '%%')}" "%~dp0fake-claude.mjs" %*`, ''].join('\r\n'));
 }
 
-export function buildDemo(paths = demoPaths()) {
+// The sprint's plans become the one Kanban board; a row done a month ago is ready to archive.
+function toKanban(ws) {
+  const file = join(ws, '.config', 'settings.json'), s = JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify({ ...s, instance: { ...s.instance, method: 'kanban' } }, null, 2));
+  git(ws, ['mv', 'sprint-57', 'board']);
+  const readme = join(ws, 'board', 'README.md'), edit = fn => writeFileSync(readme, fn(readFileSync(readme, 'utf8')));
+  edit(t => t.replace(/^# .*$/m, '# DEMO board'));
+  git(ws, ['commit', '-q', '-am', 'Move to one Kanban board'], hoursAgo(4));
+  edit(t => t.replace(/^(\| DEMO-4061 \|.*\n)/m, '$1| DEMO-4012 | Show the order number in the payment mail | story / 1 | notification-service | done |  |\n'));
+  git(ws, ['commit', '-q', '-am', 'DEMO-4012 done'], day(-30));
+}
+
+export function buildDemo(paths = demoPaths(), { kanban = false } = {}) {
   for (const d of [paths.ws, paths.repos, paths.claude, join(paths.root, 'calls.jsonl'), join(paths.root, 'claude.json')]) rmSync(d, { recursive: true, force: true });
   mkdirSync(paths.worktrees, { recursive: true });
   buildWorkspace(paths);
+  if (kanban) toKanban(paths.ws);
   writeSessions(paths);
   fakeClaude(paths.root);
   return paths;

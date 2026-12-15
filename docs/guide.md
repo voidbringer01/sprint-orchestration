@@ -152,7 +152,8 @@ server process, and the demo repos push and fetch local bare repos under `demo\_
 your own tokens are not read. A control port at PORT+1 (http://127.0.0.1:4791/__mock/writes) lists what HQ asked the
 fakes to write and can reset them or make them fail. Claude is a fake too (`scripts/demo/fake-claude.mjs`): background
 runs answer from it, and a session opens in Windows Terminal, writes a transcript and, once **Live session state** is on, sends the hooks a
-real one would.
+real one would. `npm run demo -- --kanban` builds the same tickets as one Kanban board, with the cycle times of earlier
+tickets in the event log, so aging work, Delivered and archiving old done rows have something to show.
 The `verify-demo` skill (`.claude/skills/`) walks a change through all of it; [plan-demo-mocks.md](plan-demo-mocks.md)
 has the design. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures
 the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.
