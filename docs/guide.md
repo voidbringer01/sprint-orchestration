@@ -19,6 +19,8 @@ the selected sprint's tickets and plans, Notes, recent Claude conversations and 
 checkouts. Use the arrow keys to select a result and Enter to open it. A code match shows the file and line
 and opens the filtered repo list.
 
+![Searching from Ctrl+K](screenshots/search.png)
+
 Search shows up to eight matches per category. It checks the last 65,536 characters of conversation per session
 and gives slow sources about a second to respond, so some matches may be missing.
 
@@ -59,6 +61,8 @@ task presets: implement, write and run the test plan, review, PR description, fi
 release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
 of your own there becomes an extra task. The prompt starts with the ticket key, which is how HQ links the session back
 to the ticket. It opens in Windows Terminal, or you copy the prompt into a session of your own.
+
+![A test plan with a failing case](screenshots/test-plan.png)
 
 ### 5. Keep an eye on every session
 
@@ -152,7 +156,8 @@ server process, and the demo repos push and fetch local bare repos under `demo\_
 your own tokens are not read. A control port at PORT+1 (http://127.0.0.1:4791/__mock/writes) lists what HQ asked the
 fakes to write and can reset them or make them fail. Claude is a fake too (`scripts/demo/fake-claude.mjs`): background
 runs answer from it, and a session opens in Windows Terminal, writes a transcript and, once **Live session state** is on, sends the hooks a
-real one would.
+real one would. `npm run demo -- --kanban` builds the same tickets as one Kanban board, with the cycle times of earlier
+tickets in the event log, so aging work, Delivered and archiving old done rows have something to show.
 The `verify-demo` skill (`.claude/skills/`) walks a change through all of it; [plan-demo-mocks.md](plan-demo-mocks.md)
 has the design. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures
 the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.

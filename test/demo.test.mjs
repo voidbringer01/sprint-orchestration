@@ -20,6 +20,7 @@ import { trackerContract } from './contracts/tracker.contract.mjs';
 import { codeHostContract } from './contracts/code-host.contract.mjs';
 import { ciContract } from './contracts/ci.contract.mjs';
 import { wikiContract } from './contracts/wiki.contract.mjs';
+import { cycleTimes, flowTimes } from '../lib/risk.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'hq-demo-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -65,6 +66,13 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
     Object.values(ids).map(id => `${id}.jsonl`).sort(), 'one transcript per demo session, named by an id Resume accepts');
   assert.ok(Object.values(ids).every(id => /^[0-9a-f-]{36}$/.test(id)));
   assert.equal(git(join(p.worktrees, 'DEMO-4094-billing-service'), 'rev-parse', '--abbrev-ref', 'HEAD'), 'feature/DEMO-4094', 'triage and suggest-fix have a worktree to read in');
+  for (const [repo, branch] of [['orders-service', 'feature/DEMO-4140'], ['customer-service', 'feature/DEMO-4087']])
+    git(join(p.remotes, 'acme', `${repo}.git`), 'rev-parse', '--verify', branch);
+  assert.equal(JSON.parse(readFileSync(join(p.ws, 'reviews', 'orders-service-PR221.meta.json'), 'utf8')).commit,
+    git(join(p.remotes, 'acme', 'orders-service.git'), 'rev-parse', 'feature/DEMO-4140'), 'the saved review is of the PR head');
+  assert.equal(git(join(p.worktrees, 'review-orders-service-PR212'), 'rev-parse', 'HEAD'), git(orders, 'rev-parse', 'bugfix/DEMO-4109'), 'a review worktree of a merged PR is left over');
+  const events = readdirSync(join(p.ws, 'events')).flatMap(f => readFileSync(join(p.ws, 'events', f), 'utf8').trim().split('\n').map(l => JSON.parse(l)));
+  assert.ok(cycleTimes(flowTimes(events.toReversed())).length >= 5, 'the Kanban flow has enough done tickets for an aging limit');
   const run = await new Promise(done => {
     const child = spawn(`"${join(p.root, 'fake-claude.cmd')}" -p --output-format json`, { shell: true, cwd: p.repos });
     let out = '';
@@ -85,6 +93,16 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   const again = writeSessions(p);
   assert.equal(statSync(p.claude, { bigint: true }).ino, folder, 'the folder HQ watches is never replaced');
   assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, Object.keys(again).length, 'the old transcripts are gone');
+});
+
+test('the Kanban demo keeps the tickets on one board, with an old done row to archive', () => {
+  const p = buildDemo(demoPaths(join(root, 'kanban')), { kanban: true });
+  assert.equal(JSON.parse(readFileSync(join(p.ws, '.config', 'settings.json'), 'utf8')).instance.method, 'kanban');
+  assert.ok(!existsSync(join(p.ws, 'sprint-57')) && existsSync(join(p.ws, 'board', 'DEMO-4094-test-plan.md')));
+  const blame = git(p.ws, 'blame', '--line-porcelain', '--', 'board/README.md').split('\n');
+  const row = blame.findIndex(l => l.startsWith('\t| DEMO-4012 |'));
+  const time = Number(blame.slice(0, row).findLast(l => l.startsWith('author-time ')).slice(12)) * 1000;
+  assert.ok(Date.now() - time > 20 * 864e5, 'the done row is older than keepDoneDays');
 });
 
 test('the demo mock refuses every outside host it does not fake', async () => {

@@ -61,6 +61,16 @@ test('a new session writes a transcript HQ reads and sends each hook after its l
   assert.deepEqual(calls.map(c => [c.mode, c.session, c.resumed]), [['interactive', id, false], ['interactive', id, true]]);
 });
 
+test('a background run names the model it was asked for', async () => {
+  const run = model => new Promise(done => {
+    const child = execFile(process.execPath, [FAKE, '-p', '--output-format', 'json', ...model], { cwd, env }, (e, out) => done(JSON.parse(out.trim()).result));
+    child.stdin.end('Triage the build');
+  });
+  assert.match(await run(['--model', 'claude-haiku-5-5']), /as claude-haiku-5-5\)/);
+  assert.match(await run([]), /as the default model\)/);
+  assert.equal(JSON.parse(readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').at(-2)).model, 'claude-haiku-5-5');
+});
+
 test('the fake runs only with its demo folder set', async () => {
   const { HQ_FAKE_CLAUDE_DIR, ...outside } = env;
   await assert.rejects(promisify(execFile)(process.execPath, [FAKE, '-p'], { env: outside }), e => e.code === 1 && /only through the demo/.test(e.stderr));

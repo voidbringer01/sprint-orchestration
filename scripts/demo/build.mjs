@@ -90,11 +90,27 @@ function buildRepos({ ws, repos, worktrees, remotes }) {
   const sc = join(worktrees, 'DEMO-4122-simulator-common');
   commit(sc, 'core/src/CustomerFactory.java', 'class CustomerFactory {}\n', 'DEMO-4122 CustomerFactory: one customer per scenario', hoursAgo(3));
   writeFileSync(join(sc, 'core/src/ScenarioRunner.java'), 'class ScenarioRunner {}\n');
+
+  // Teammates' PRs waiting for my review: Review with Claude fetches their branches.
+  p = at('orders-service');
+  git(p, ['checkout', '-q', '-b', 'feature/DEMO-4140']);
+  commit(p, 'src/main/java/com/acme/orders/payment/RetryPolicy.java', 'class RetryPolicy {}\n', 'DEMO-4140 Retry policy with exponential backoff', hoursAgo(22));
+  commit(p, 'src/main/java/com/acme/orders/payment/PaymentClient.java', 'class PaymentClient {}\n', 'DEMO-4140 Retry the payment client calls', hoursAgo(21));
+  push(p, 'feature/DEMO-4140');
+  git(p, ['checkout', '-q', 'develop']);
+  p = at('customer-service');
+  git(p, ['checkout', '-q', '-b', 'feature/DEMO-4087']);
+  commit(p, 'src/PostcodeValidator.java', 'class PostcodeValidator {}\n', 'DEMO-4087 Validate EU postcodes per country', hoursAgo(72));
+  push(p, 'feature/DEMO-4087');
+  git(p, ['checkout', '-q', 'develop']);
+  // The review worktree of a PR merged since: the PRs page offers to remove it.
+  git(at('orders-service'), ['worktree', 'add', '-q', '--detach', join(worktrees, 'review-orders-service-PR212'), 'bugfix/DEMO-4109']);
+  return { reviewed: git(at('orders-service'), ['rev-parse', 'feature/DEMO-4140']) };
 }
 
-const REVIEW = {
+const review = commit => ({
   meta: { repo: 'orders-service', id: 221, title: 'DEMO-4140 Retry policy for the payment client', url: 'https://bitbucket.org/acme/orders-service/pull-requests/221',
-    author: 'Linus Example', source: 'feature/DEMO-4140', destination: 'develop', commit: '3f9c2a71d0be55e1', rules: 'ponytail-review + code-review' },
+    author: 'Linus Example', source: 'feature/DEMO-4140', destination: 'develop', commit, rules: 'ponytail-review + code-review' },
   'ponytail-review': { summary: 'Retry policy works, but it retries non-idempotent POSTs and the backoff has no ceiling.', findings: [
     { file: 'src/main/java/com/acme/orders/payment/PaymentClient.java', line: 57, severity: 'blocker', category: 'bug',
       issue: 'POST /charges is retried on a read timeout: a slow but successful charge is charged twice.',
@@ -106,7 +122,7 @@ const REVIEW = {
     { file: 'src/test/java/com/acme/orders/payment/PaymentClientTest.java', line: null, severity: 'minor', category: 'tests',
       issue: 'No test for the give-up path after the last attempt.', suggested_fix: 'Add a test that the last failure is rethrown with the attempt count.',
       detected_pattern: 'missing-failure-test' }] },
-};
+});
 
 export function settings({ repos, worktrees }) {
   const instance = { name: 'Demo', projectKey: 'DEMO', baseBranch: 'develop', featurePrefix: 'feature/', bugPrefix: 'bugfix/',
@@ -123,6 +139,27 @@ export function settings({ repos, worktrees }) {
   } } } };
 }
 
+// A workflow step kept in the workspace (docs/workflow.md): a script action that only reads git.
+const SMOKE_STEP = `import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+export default {
+  label: 'Smoke test on test',
+  create: () => ({
+    after: 'done',
+    hint: 'Check the deployed services by hand once the ticket is done; mark the step done when they answer.',
+    actions: [{ label: 'Show the last commit per repo', shows: 'Runs git log -1 in each repo of the ticket.', primary: true,
+      run: async ({ repos }) => {
+        const lines = await Promise.all(repos.map(async r => {
+          const { stdout } = await promisify(execFile)('git', ['-C', r.worktree ?? r.path, 'log', '-1', '--format=%h %s']).catch(e => ({ stdout: e.message }));
+          return \`\${r.name}: \${stdout.trim()}\`;
+        }));
+        return lines.join('\\n') || 'The ticket has no repos.';
+      } }],
+  }),
+};
+`;
+
 function buildWorkspace(paths) {
   const { ws } = paths;
   const s = settings(paths);
@@ -133,7 +170,8 @@ function buildWorkspace(paths) {
   for (const file of [join(ws, 'REPOS.md'), ...readdirSync(join(ws, 'sprint-57')).map(f => join(ws, 'sprint-57', f))])
     writeFileSync(file, readFileSync(file, 'utf8').replaceAll('C:\\code\\', `${paths.root}\\`));
   writeFileSync(join(ws, '.config', 'settings.json'), JSON.stringify(s, null, 2));
-  for (const [kind, body] of Object.entries(REVIEW)) writeFileSync(join(ws, 'reviews', `orders-service-PR221.${kind}.json`), JSON.stringify(body, null, 2));
+  const { reviewed } = buildRepos(paths);
+  for (const [kind, body] of Object.entries(review(reviewed))) writeFileSync(join(ws, 'reviews', `orders-service-PR221.${kind}.json`), JSON.stringify(body, null, 2));
 
   const readme = join(ws, 'sprint-57', 'README.md');
   const edit = (file, fn) => writeFileSync(file, fn(readFileSync(file, 'utf8')));
@@ -154,6 +192,41 @@ Ticket: https://tracker.example.com/browse/DEMO-4033
 
 Adds the button that downloads the export of customer-service.
 `);
+  writeFileSync(join(ws, 'sprint-57', 'DEMO-4094-test-plan.md'), `# DEMO-4094 test plan: Event consumers → events-lib 2.4
+
+Plan: [DEMO-4094.md](DEMO-4094.md) · PRs: orders-service #219, billing-service #87, inventory-service #64, notification-service #41
+
+Result legend: ✅ pass · ❌ fail · ⏳ not run yet · ➖ n/a
+
+## Test cases
+
+| # | Case | Level | Steps | Expected | Result |
+|---|---|---|---|---|---|
+| T1 | Every service builds on events-lib 2.4 | L1 | \`mvn verify\` per repo | green | ✅ |
+| T2 | Consumer reads again after a broker restart | L2 | restart the local broker, send one event | the event is handled once | ❌ |
+| T3 | No duplicate invoice on a redelivered event | L2 | send InvoiceCreated twice | one invoice | ✅ |
+| T4 | Consumers on the test environment survive a broker failover | L4 | fail the broker over after deploy | no consumer stops | ⏳ |
+
+## Results log
+
+### ${day(-1).slice(0, 10)}: L1 and L2 on the ticket branches
+- T2 ❌ in billing-service: ReconnectIT waits a fixed 5 s and the consumer is still RECONNECTING (build #18).
+`);
+  writeFileSync(join(ws, 'sprint-57', 'DEMO-4109-release.md'), `RELEASE INFO:
+- Config/ENV: none
+- Secrets: none
+- DB/seed: none
+- Runtime data: none
+- Index/data formats: none
+- Order/dependencies: orders-service only
+- Manual steps + check: none; a repeated payment callback logs "callback already handled" and answers 200
+- Environments: verified on test
+- Rollback: redeploy the previous orders-service version
+`);
+  mkdirSync(join(ws, 'workflows'), { recursive: true });
+  writeFileSync(join(ws, 'workflows', 'DEMO-4109.json'), `${JSON.stringify({ marks: { testplan: { state: 'skipped', at: hoursAgo(8 * 24) } }, history: [] }, null, 2)}\n`);
+  mkdirSync(join(ws, 'adapters', 'workflow'), { recursive: true });
+  writeFileSync(join(ws, 'adapters', 'workflow', 'smoke.mjs'), SMOKE_STEP);
   git(ws, ['add', '-A'], day(-4, '08:00'));
   git(ws, ['commit', '-q', '-m', 'Sprint 57 plans'], day(-4, '08:00'));
 
@@ -165,6 +238,29 @@ Adds the button that downloads the export of customer-service.
   setStatus('DEMO-4122', 'in progress');
   git(ws, ['add', '-A'], hoursAgo(5));
   git(ws, ['commit', '-q', '-m', 'Start DEMO-4033 and DEMO-4122'], hoursAgo(5));
+  writeEvents(ws);
+}
+
+// What HQ would have logged before the demo starts: earlier tickets' status moves give the Kanban flow its cycle times,
+// and the sprint's CI and PR history gives the risk radar its "since".
+function writeEvents(ws) {
+  const status = (daysAgo, key, to) => ({ at: hoursAgo(daysAgo * 24), kind: 'hq.ticket.status', key, text: `Status → ${to}` });
+  const pr = (hours, kind, key, repo, id, text) => ({ at: hoursAgo(hours), kind, key, repo, ref: String(id), url: `https://bitbucket.org/acme/${repo}/pull-requests/${id}`, text: `${repo} PR #${id}${text}` });
+  const past = [[4001, 60, 55], [4004, 52, 50], [4008, 45, 38], [4012, 40, 36], [4017, 33, 31], [4020, 28, 21], [4026, 24, 22], [4031, 20, 17]]
+    .flatMap(([n, from, to]) => [status(from, `DEMO-${n}`, 'in progress'), status(to, `DEMO-${n}`, 'done')]);
+  const events = [...past,
+    status(10, 'DEMO-4109', 'in progress'), status(7, 'DEMO-4109', 'done'),
+    status(9, 'DEMO-4094', 'in progress'), status(3, 'DEMO-4094', 'PR'),
+    status(5 / 24, 'DEMO-4033', 'in progress'), status(5 / 24, 'DEMO-4122', 'in progress'),
+    pr(4 * 24, 'pr.opened', 'DEMO-4094', 'notification-service', 41, ' opened'),
+    pr(50, 'pr.opened', 'DEMO-4094', 'orders-service', 219, ' opened'),
+    pr(48, 'pr.opened', 'DEMO-4094', 'billing-service', 87, ' opened'),
+    { at: hoursAgo(19), kind: 'ci.failed', key: 'DEMO-4094', repo: 'billing-service', url: 'https://jenkins.example.com/job/billing-service/job/feature%252FDEMO-4094/18/', text: 'CI failed on billing-service' },
+    pr(19, 'pr.changes', 'DEMO-4094', 'billing-service', 87, ': changes requested'),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  mkdirSync(join(ws, 'events'), { recursive: true });
+  for (const [month, list] of Map.groupBy(events, e => e.at.slice(0, 7)))
+    writeFileSync(join(ws, 'events', `${month}.jsonl`), list.map(e => JSON.stringify(e)).join('\n') + '\n');
 }
 
 const slug = p => p.replace(/[^A-Za-z0-9]/g, '-');
@@ -245,11 +341,23 @@ export function fakeClaude(root) {
     `"${process.execPath.replaceAll('%', '%%')}" "%~dp0fake-claude.mjs" %*`, ''].join('\r\n'));
 }
 
-export function buildDemo(paths = demoPaths()) {
+// The sprint's plans become the one Kanban board; a row done a month ago is ready to archive.
+function toKanban(ws) {
+  const file = join(ws, '.config', 'settings.json'), s = JSON.parse(readFileSync(file, 'utf8'));
+  writeFileSync(file, JSON.stringify({ ...s, instance: { ...s.instance, method: 'kanban' } }, null, 2));
+  git(ws, ['mv', 'sprint-57', 'board']);
+  const readme = join(ws, 'board', 'README.md'), edit = fn => writeFileSync(readme, fn(readFileSync(readme, 'utf8')));
+  edit(t => t.replace(/^# .*$/m, '# DEMO board'));
+  git(ws, ['commit', '-q', '-am', 'Move to one Kanban board'], hoursAgo(4));
+  edit(t => t.replace(/^(\| DEMO-4061 \|.*\n)/m, '$1| DEMO-4012 | Show the order number in the payment mail | story / 1 | notification-service | done |  |\n'));
+  git(ws, ['commit', '-q', '-am', 'DEMO-4012 done'], day(-30));
+}
+
+export function buildDemo(paths = demoPaths(), { kanban = false } = {}) {
   for (const d of [paths.ws, paths.repos, paths.claude, join(paths.root, 'calls.jsonl'), join(paths.root, 'claude.json')]) rmSync(d, { recursive: true, force: true });
   mkdirSync(paths.worktrees, { recursive: true });
   buildWorkspace(paths);
-  buildRepos(paths);
+  if (kanban) toKanban(paths.ws);
   writeSessions(paths);
   fakeClaude(paths.root);
   return paths;
