@@ -7,18 +7,21 @@ const at = (day) => {
   const [y, m, d] = day.split('-').map(Number);
   return new Date(y, m - 1, d, 12).toISOString();
 };
-const item = (id, section, ...reviews) => ({
-  id,
-  values: section ? { section } : {},
-  ...(reviews.length ? { reviews: reviews.map(([day, rating]) => ({ at: at(day), rating })) } : {}),
-});
-const track = (newPerDay) => ({
-  fields: [
-    { id: 'title', type: 'text', primary: true },
-    { id: 'section', type: 'select', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] },
-  ],
-  ...(newPerDay === undefined ? {} : { learning: { newPerDay } }),
-});
+const item = (id, section, ...reviews) => {
+  const it = { id, values: section ? { section } : {} };
+  if (reviews.length) it.reviews = reviews.map(([day, rating]) => ({ at: at(day), rating }));
+  return it;
+};
+const track = (newPerDay) => {
+  const t = {
+    fields: [
+      { id: 'title', type: 'text', primary: true },
+      { id: 'section', type: 'select', options: [{ id: 'a', label: 'A' }, { id: 'b', label: 'B' }] },
+    ],
+  };
+  if (newPerDay !== undefined) t.learning = { newPerDay };
+  return t;
+};
 
 const TODAY = '2026-10-10';
 // List order is deliberately not plan order.

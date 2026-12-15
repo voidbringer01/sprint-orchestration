@@ -1,7 +1,7 @@
 import { H, now, json } from './common.mjs';
 
-const history = (number, result, at) => [0, 1, 2, 3, 4].filter(i => number - i > 0)
-  .map(i => ({ number: number - i, result: i === 0 ? result : i === 2 ? 'FAILURE' : 'SUCCESS', at: at - i * 26 * H }));
+const history = (number, result, at) => [0, 1, 2, 3, 4].values().filter(i => number - i > 0)
+  .map(i => ({ number: number - i, result: i === 0 ? result : i === 2 ? 'FAILURE' : 'SUCCESS', at: at - i * 26 * H })).toArray();
 const seedBuilds = () => Object.fromEntries(Object.entries({ // job path -> its last build [number, result | null (running), hours ago]; kept as a list, newest first
   'job/orders-service/job/feature%252FDEMO-4094': [31, 'SUCCESS', 20],
   'job/billing-service/job/feature%252FDEMO-4094': [18, 'FAILURE', 19],
