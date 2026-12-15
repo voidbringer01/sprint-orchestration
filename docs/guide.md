@@ -19,6 +19,8 @@ the selected sprint's tickets and plans, Notes, recent Claude conversations and 
 checkouts. Use the arrow keys to select a result and Enter to open it. A code match shows the file and line
 and opens the filtered repo list.
 
+![Searching from Ctrl+K](screenshots/search.png)
+
 Search shows up to eight matches per category. It checks the last 65,536 characters of conversation per session
 and gives slow sources about a second to respond, so some matches may be missing.
 
@@ -59,6 +61,8 @@ task presets: implement, write and run the test plan, review, PR description, fi
 release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
 of your own there becomes an extra task. The prompt starts with the ticket key, which is how HQ links the session back
 to the ticket. It opens in Windows Terminal, or you copy the prompt into a session of your own.
+
+![A test plan with a failing case](screenshots/test-plan.png)
 
 ### 5. Keep an eye on every session
 
