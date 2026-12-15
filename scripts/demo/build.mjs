@@ -171,6 +171,39 @@ Ticket: https://tracker.example.com/browse/DEMO-4033
 
 Adds the button that downloads the export of customer-service.
 `);
+  writeFileSync(join(ws, 'sprint-57', 'DEMO-4094-test-plan.md'), `# DEMO-4094 test plan: Event consumers → events-lib 2.4
+
+Plan: [DEMO-4094.md](DEMO-4094.md) · PRs: orders-service #219, billing-service #87, inventory-service #64, notification-service #41
+
+Result legend: ✅ pass · ❌ fail · ⏳ not run yet · ➖ n/a
+
+## Test cases
+
+| # | Case | Level | Steps | Expected | Result |
+|---|---|---|---|---|---|
+| T1 | Every service builds on events-lib 2.4 | L1 | \`mvn verify\` per repo | green | ✅ |
+| T2 | Consumer reads again after a broker restart | L2 | restart the local broker, send one event | the event is handled once | ❌ |
+| T3 | No duplicate invoice on a redelivered event | L2 | send InvoiceCreated twice | one invoice | ✅ |
+| T4 | Consumers on the test environment survive a broker failover | L4 | fail the broker over after deploy | no consumer stops | ⏳ |
+
+## Results log
+
+### ${day(-1).slice(0, 10)}: L1 and L2 on the ticket branches
+- T2 ❌ in billing-service: ReconnectIT waits a fixed 5 s and the consumer is still RECONNECTING (build #18).
+`);
+  writeFileSync(join(ws, 'sprint-57', 'DEMO-4109-release.md'), `RELEASE INFO:
+- Config/ENV: none
+- Secrets: none
+- DB/seed: none
+- Runtime data: none
+- Index/data formats: none
+- Order/dependencies: orders-service only
+- Manual steps + check: none; a repeated payment callback logs "callback already handled" and answers 200
+- Environments: verified on test
+- Rollback: redeploy the previous orders-service version
+`);
+  mkdirSync(join(ws, 'workflows'), { recursive: true });
+  writeFileSync(join(ws, 'workflows', 'DEMO-4109.json'), `${JSON.stringify({ marks: { testplan: { state: 'skipped', at: hoursAgo(8 * 24) } }, history: [] }, null, 2)}\n`);
   git(ws, ['add', '-A'], day(-4, '08:00'));
   git(ws, ['commit', '-q', '-m', 'Sprint 57 plans'], day(-4, '08:00'));
 
