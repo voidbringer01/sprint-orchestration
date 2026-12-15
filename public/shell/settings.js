@@ -100,31 +100,54 @@ function hooksCard(s, h) {
 }
 
 function presetsCard(s, data) {
-  if (!isOn(s, 'claude')) return '';
+  if (!isOn(s, 'claude') && !isOn(s, 'codex')) return '';
   const title = 'Task presets';
   if (!data) return card({ title, body: '<p class="k-meta">Loading presets…</p>' });
   const state = p => (!p.builtin ? chip('custom', 'blue') : p.edited ? chip('edited', 'amber') : chip('built-in'));
   const row = p => `<tr data-preset="${esc(p.id)}"><td><b>${esc(p.label)}</b><div class="k-meta">${esc(p.when)}</div></td><td>${state(p)}</td>
     <td class="s-row">${button('Edit', { act: 'preset-edit', size: 'sm' })}${p.edited || !p.builtin ? button(p.builtin ? 'Reset to built-in' : 'Delete', { act: 'preset-reset', size: 'sm' }) : ''}</td></tr>`;
   return card({ title, flush: true,
-    meta: `The tasks of <b>Start Claude session</b>. An edit is saved as <code>${esc(data.dir)}\\&lt;id&gt;.md</code>; any other &lt;id&gt;.md there is offered as an extra task.`,
+    meta: `The tasks of <b>Start session</b>. An edit is saved as <code>${esc(data.dir)}\\&lt;id&gt;.md</code>; any other &lt;id&gt;.md there is offered as an extra task.`,
     body: `<div class="k-table-box"><table class="k-table"><thead><tr><th>Task</th><th>Text</th><th></th></tr></thead>
       <tbody>${data.presets.map(row).join('')}</tbody></table></div>` });
 }
 
+function agentsCard(s, status) {
+  const agents = FEATURES.filter(f => ['claude', 'codex'].includes(f.id)).reverse();
+  const enabled = agents.filter(f => isOn(s, f.id));
+  return card({ title: 'Agents', meta: 'Choose a default for new tickets. Returning tickets remember the last agent you started.',
+    body: `${enabled.length > 1 ? field('Default agent', `<select data-path="agents.default" data-type="select">
+      <option value="claude">Claude Code</option><option value="codex" ${s.workspaces.agents?.default === 'codex' ? 'selected' : ''}>Codex</option></select>`) : ''}
+      ${agents.map(f => {
+        const a = status?.agents.find(a => a.id === f.id);
+        return featureHtml(s, f) + (isOn(s, f.id) ? `<div class="s-row"><span class="k-meta" title="${esc(a?.cli ?? '')}">${esc(a?.message ?? 'Checking CLI…')}</span>
+          ${a?.login ? button('Sign in to Codex', { act: 'agent-login', size: 'sm' }) : ''}</div>` : '');
+      }).join('')}
+      <div class="s-row">${button('Check again', { act: 'check-agents', size: 'sm' })}
+        <a href="https://developers.openai.com/codex/cli/" target="_blank" rel="noopener">Codex setup</a></div>
+      ${isOn(s, 'codex') && status?.codexHooks ? `<details><summary>Codex hooks for exact resume and live activity</summary>
+        <p class="k-meta">Merge these hooks into <code>~/.codex/hooks.json</code> and review them in Codex before starting a session. HQ records the session ID and turn times. Without hooks, use Open Codex history.</p>
+        <pre class="mono">${esc(JSON.stringify(status.codexHooks, null, 2))}</pre></details>` : ''}
+      <p class="k-meta">Planning, paired PR reviews, background runs and usage estimates require Claude Code.</p>` });
+}
+
 async function page(el, _params, ctx) {
   let current = ctx.settings;
+  let status;
+  const checkAgents = () => ctx.api('/api/agents').then(r => { status = r; paint(); }, e => toast(e.message, 'error'));
+  checkAgents();
   let repos = null, polls = [], hooks = null, presets = null;
   ctx.api('/api/settings/repos').then(r => { repos = r.repos; paint(); }, () => { repos = []; paint(); });
   const loadHooks = () => ctx.api('/api/hooks').then(h => { hooks = h; paint(); }, () => {});
   loadHooks();
-  if (isOn(current, 'claude')) ctx.api('/api/settings/presets').then(r => { presets = r; paint(); }, e => toast(e.message, 'error'));
+  if (isOn(current, 'claude') || isOn(current, 'codex')) ctx.api('/api/settings/presets').then(r => { presets = r; paint(); }, e => toast(e.message, 'error'));
   const paint = () => {
     const s = current;
     el.innerHTML = `<div class="k-page s-page">
       <div class="k-page-head"><div><h1>Settings</h1><p>Stored in workspace\\.config\\settings.json, git-ignored. Changes save at once.</p></div></div>
       ${instanceCard(s)}${profileCard(s)}${importCard(s)}
-      ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: FEATURES.filter(f => f.group === g.id).map(f => featureHtml(s, f)).join('') })).join('')}
+      ${agentsCard(s, status)}
+      ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: FEATURES.filter(f => f.group === g.id && !['claude', 'codex'].includes(f.id)).map(f => featureHtml(s, f)).join('') })).join('')}
       ${card({ title: 'Automatic checks', meta: 'What HQ asks for by itself while a page is open. After a failure it waits longer, up to an hour; saving a setting or token ends that.', flush: true, body: `<div id="set-polls">${pollTable(polls)}</div>` })}
       ${hooksCard(s, hooks)}${jobsCard(s, repos)}
       ${presetsCard(s, presets)}
@@ -170,7 +193,7 @@ async function page(el, _params, ctx) {
     if (t.id === 'set-profile') { await save({ profile: t.value }, null, true); return; }
     if (t.matches('[data-switch]')) {
       const f = byId.get(t.closest('[data-feature]').dataset.feature);
-      await save({ features: { [f.id]: t.checked } }, `${f.label} ${t.checked ? 'on' : 'off'}`, f.group === 'workspace' || f.id === 'claude');
+      await save({ features: { [f.id]: t.checked } }, `${f.label} ${t.checked ? 'on' : 'off'}`, f.group === 'workspace' || ['claude', 'codex'].includes(f.id));
       return;
     }
     if (t.matches('[data-path]')) {
@@ -185,6 +208,11 @@ async function page(el, _params, ctx) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     const s = current;
+    if (act === 'check-agents') await checkAgents();
+    if (act === 'agent-login') {
+      try { await api('/api/agents/login', { body: {} }); toast('Finish sign-in in Terminal, then check again.'); }
+      catch (e) { toast(e.message, 'error'); }
+    }
     if (act === 'new-profile') nameDialog('New profile', 'Create', '', name => save({ newProfile: name }, null, true));
     if (act === 'rename-profile') nameDialog('Rename profile', 'Rename', s.profiles.find(p => p.id === s.profile)?.name ?? '', name => save({ renameProfile: name }, 'Renamed'));
     if (act === 'delete-profile') ctx.confirm({
