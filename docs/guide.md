@@ -36,6 +36,16 @@ repo's stage from git (planned → branch → commits → pushed → merged), PR
 Jenkins results, Claude sessions, open questions, and plan checks such as "no executed test plan before the PR".
 **Board vs Jira** flags tickets that drifted apart or are missing from the board.
 
+**GitHub Issues** works with one GitHub.com repository per profile. In setup or **Settings → Services → Issue tracker**,
+choose GitHub Issues and enter a repository URL such as `https://github.com/owner/repo`. Create a fine-grained personal
+access token restricted to that repository with **Issues → Read-only**. Save it and use **Test** in Settings to check
+your account, repository and Issues access. GitHub and Jira tokens are stored separately in the encrypted file.
+Profiles share tokens for the same provider. Switching providers requires saving a token again.
+
+Open an existing local ticket such as `HQ-42` to read issue #42, including its Markdown description and comments.
+The status links to GitHub. Reads are cached for five minutes. The selected repository determines which issue
+you see. Pull requests are excluded. Sprint dates and plans stay local, and HQ makes no changes on GitHub.
+
 **Stuck** (a filter, and a count above the board) lists only the tickets that wait on something, the longest wait
 first, each with a link to the tab that unblocks it. A ticket is stuck when it is blocked, a build is red, a PR has
 changes requested or no review after 2 working days, a question is open, it is in progress without a commit or a

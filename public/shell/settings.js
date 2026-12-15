@@ -1,6 +1,6 @@
 import { esc, card, field, toast, chip, button, api, pollTable } from '../ui/kit.js';
 import { notifyOn as isNotifyOn, setNotify } from './notify.js';
-import { FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
+import { trackerTokenName, githubTokenHelp, githubUrl, FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
 
 const SOURCE = { file: ['Saved, encrypted', 'green'], environment: ['In the Windows environment', 'amber'], null: ['Not set', ''] };
 
@@ -34,13 +34,18 @@ function fieldHtml(s, f) {
 
 function secretHtml(s, f) {
   if (!f.secret) return '';
-  const [label, tone] = SOURCE[s.secrets?.[f.secret.name] ?? null];
+  const [label, tone] = f.id === 'tracker' && s.workspaces.tracker?.needsToken ? ['Save a new token for this tracker', 'amber'] : SOURCE[s.secrets?.[f.secret.name] ?? null];
   return `<div class="s-secret">${field(f.secret.label, `<span class="s-row"><input type="password" data-secret="${esc(f.secret.name)}" placeholder="Paste a new token to replace it" autocomplete="new-password">
     ${button('Save token', { act: 'secret', size: 'sm' })}${button('Test', { act: 'test', size: 'sm' })}</span>`)}
     <div class="s-row">${chip(label, tone)}<span class="s-test k-meta" data-test-result></span></div>${f.secret.help ? `<span class="s-help">${esc(f.secret.help)}</span>` : ''}</div>`;
 }
 
 function featureHtml(s, f) {
+  if (f.id === 'tracker' && s.workspaces.tracker?.type === 'github') {
+    f = { ...f, text: 'Read issue descriptions, status and comments for local tickets.',
+      fields: [f.fields[0], { path: 'tracker.url', type: 'text', label: 'Repository URL', placeholder: githubUrl }],
+      secret: { name: trackerTokenName('github'), label: 'GitHub token', help: githubTokenHelp } };
+  }
   const parentOff = f.needs && !isOn(s, f.needs);
   const on = isOn(s, f.id);
   return `<div class="s-feat" data-feature="${f.id}">

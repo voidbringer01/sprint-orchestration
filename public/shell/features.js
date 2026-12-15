@@ -1,3 +1,7 @@
+export const githubTokenHelp = 'Use a fine-grained personal access token limited to this repository with Issues read access.';
+export const trackerTokenName = type => type === 'github' ? 'GITHUB_ISSUES_TOKEN' : 'TRACKER_TOKEN';
+export const githubUrl = 'https://github.com/owner/repo';
+
 export const GROUPS = [
   { id: 'workspace', title: 'Workspaces', text: 'Off hides it everywhere (rail, Today, Ctrl K) and its server routes answer "turned off".' },
   { id: 'service', title: 'Services', text: 'Outside systems HQ calls. Off means no calls and no polling.' },

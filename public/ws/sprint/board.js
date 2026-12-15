@@ -50,6 +50,7 @@ const trackerChip = key => {
 };
 
 function driftCard(g) {
+  if (g?.supported === false) return '';
   const n = esc(g?.name ?? 'the issue tracker');
   if (!g || g.configured === false) return `<div class="k-card toolbar-card"><span class="muted">No issue tracker connected: set it up in <a href="#/settings">Settings → Services → Issue tracker</a>. The board then checks itself against your active sprint, or your Kanban board.</span></div>`;
   if (g.error) return `<div class="k-card toolbar-card">${chip(g.name, 'attn', 'warn')}<span class="muted">${esc(g.error)}</span></div>`;

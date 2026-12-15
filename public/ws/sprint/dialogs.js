@@ -188,7 +188,7 @@ export async function newSprintDialog() {
         ${fld('Start', `<input name="start" type="date" value="${s.start}" required>`)}
         ${fld('End', `<input name="end" type="date" value="${s.end}" required>`)}</div>
       ${trackerSprintField(s)}
-      ${fld(`Tickets <span class="muted">(optional — empty: every ticket assigned to you in that ${esc(s.tracker)} sprint)</span>`, `<input name="keys" placeholder="${pkey()}-123, 124 …">`)}
+      ${fld(s.remoteSprints === false ? 'Tickets for this local sprint' : `Tickets <span class="muted">(optional — empty: every ticket assigned to you in that ${esc(s.tracker)} sprint)</span>`, `<input name="keys" placeholder="${pkey()}-123, 124 …">`)}
       <input type="hidden" name="trackerSprint" value="">
       ${fld('Extra instructions <span class="muted">(optional)</span>', '<input name="notes" maxlength="2000" placeholder="e.g. skip 4061, it moves to the next sprint">')}
       <p class="hint attn-text" id="ns-exists" ${s.exists ? '' : 'hidden'}>${icon('warn', 'sm')} <code>sprint-${s.n}</code> already exists — Claude will add to it.</p>

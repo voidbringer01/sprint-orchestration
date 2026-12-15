@@ -1,5 +1,7 @@
 import { esc, card, field, button, api, toast } from '../ui/kit.js';
 
+import { githubTokenHelp, githubUrl } from './features.js';
+
 const STEPS = [
   { title: 'Project', text: 'Who you are and how the project names tickets and branches.', fields: [
     ['instance.name', 'Your name', 'Ada Lovelace'],
@@ -49,6 +51,11 @@ async function page(el, _params, ctx) {
   let step = 0;
 
   const input = ([path, label, ph, help, required, type, options]) => {
+    if (data.tracker.type === 'github') {
+      if (path === 'tracker.user' || path === 'tracker.board') return '';
+      if (path === 'tracker.url') { label = 'Repository URL'; ph = githubUrl; }
+      if (path === 'tracker.token') { label = 'GitHub token'; help = githubTokenHelp; }
+    }
     const v = get(data, path) ?? '';
     const control = type === 'select'
       ? `<select data-p="${path}">${(options?.map(([id, l]) => ({ id, label: l })) ?? s.trackers ?? [{ id: 'jira', label: 'Jira' }]).map(t => `<option value="${esc(t.id)}" ${t.id === v ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`
@@ -77,6 +84,12 @@ async function page(el, _params, ctx) {
 
   const collect = () => el.querySelectorAll('[data-p]').forEach(x => set(data, x.dataset.p, x.type === 'checkbox' ? x.checked : x.value.trim()));
   const missing = () => (STEPS[step].fields ?? []).filter(f => f[4] && !get(data, f[0])).map(f => f[1]);
+
+  el.addEventListener('change', e => {
+    if (e.target.dataset.p !== 'tracker.type') return;
+    data.tracker = { type: e.target.value };
+    paint();
+  });
 
   el.addEventListener('click', async e => {
     const to = e.target.closest('[data-step]')?.dataset.step;

@@ -53,6 +53,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
         <span id="tracker-open" style="display:contents">${t.plan?.link ? `<a class="k-btn" href="${esc(t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
       </div>
     </div></div>
+    <div id="tracker-details"></div>
     ${workflowCard(t, key)}
     <nav class="k-tabs" role="tablist">${Object.entries(TABS).filter(([k]) => k !== 'release' || done || t.release).map(([k, v]) =>
       `<a role="tab" href="${tHref(key, k)}" aria-selected="${k === tab}">${v}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`).join('')}</nav>`;
@@ -136,8 +137,16 @@ async function trackerInfo(el, key, t) {
   if (c) c.outerHTML = g.error ? `<span title="${esc(g.error)}">${chip(`${g.name} unavailable`, 'attn', 'warn')}</span>`
     : `<a href="${esc(g.url)}" target="_blank" rel="noopener" title="Status in ${esc(g.name)}">${chip(`${g.name}: ${g.status}`, g.category === 'done' ? 'ok' : 'info')}</a>`;
   if (g.error) return;
-  el.querySelector('#tracker-btn').innerHTML = btn(`${g.name} status`, { act: 'tracker-status', ic: 'pencil' });
+  if (g.comments) {
+    el.querySelector('#tracker-details').innerHTML = `<details class="k-card" style="padding:16px;max-height:50vh;overflow:auto" open>
+      <summary><strong>${esc(g.name)} · ${esc(g.summary)}</strong> · ${g.comments.length} comments</summary>
+      <div class="md">${md(g.description)}</div>
+      ${g.comments.map(x => `<hr><strong>${esc(x.by)}</strong> <span class="muted">${ago(x.createdAt)}</span><div class="md">${md(x.text)}</div>`).join('')}
+    </details>`;
+  }
   if (!t.plan?.link) el.querySelector('#tracker-open').innerHTML = `<a class="k-btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open in ${esc(g.name)} ${icon('ext', 'sm')}</a>`;
+  if (g.writable === false) return;
+  el.querySelector('#tracker-btn').innerHTML = btn(`${g.name} status`, { act: 'tracker-status', ic: 'pencil' });
   el.querySelectorAll('.tracker-only').forEach(x => { x.hidden = false; x.innerHTML = x.innerHTML.replace('to tracker', `to ${esc(g.name)}`); });
   const posted = (kind, label) => g.posted?.[kind] ? `<span class="muted small">${label} posted ${ago(g.posted[kind])}</span>` : '';
   el.querySelector('#rel-posted')?.insertAdjacentHTML('beforeend', posted('release', 'RELEASE INFO'));

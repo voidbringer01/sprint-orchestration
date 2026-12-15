@@ -12,7 +12,7 @@ const searcher = ({ notes = noNotes, sessions = [] } = {}) =>
 
 function repoWith(t, files) {
   const path = mkdtempSync(join(tmpdir(), 'hq-search-'));
-  t.after(() => rmSync(path, { recursive: true, force: true }));
+  t.after(() => rmSync(path, { recursive: true, force: true, maxRetries: 5 }));
   execFileSync('git', ['init', '-q', path]);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(path, name), text);
   execFileSync('git', ['-C', path, '-c', 'core.autocrlf=false', 'add', ...Object.keys(files).filter(f => !f.startsWith('untracked'))]);
