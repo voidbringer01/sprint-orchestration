@@ -80,7 +80,9 @@ export const skel = (n = 3) => `<div class="k-card">${Array.from({ length: n }, 
 export const LEVEL = { error: ['danger', 'warn', 'error'], warn: ['attn', 'warn', 'warning'], info: ['', 'info', 'info'] };
 export const levelChip = c => chip(LEVEL[c.level][2], LEVEL[c.level][0], LEVEL[c.level][1]);
 export const needsYou = s => s.state === 'waiting' || s.state === 'approval';
-export const agentName = s => s.agent === 'codex' ? 'Codex' : 'Claude Code';
+// The board counts waiting sessions apart (none for done tickets), so its fallback chip never says "waiting".
+export const boardChipState = s => s.active ? (s.state === 'open' || s.state === 'opening' ? s.state : 'working') : needsYou(s) ? 'idle' : s.state ?? 'idle';
+export const agentName =s => s.agent === 'codex' ? 'Codex' : 'Claude Code';
 export const canResume = s => s.state !== 'working' && !s.active && !(s.state === 'failed' && !s.nativeConfirmed);
 export const resumeLabel = s => s.agent === 'codex' && !s.native ? 'Open Codex history' : 'Resume';
 export const resumeCommand = s => s.agent === 'codex' ? 'codex resume' + (s.native ? ' ' + s.native : '') : 'claude --resume ' + s.id;

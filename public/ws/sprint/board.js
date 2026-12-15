@@ -1,4 +1,4 @@
-import { state, esc, chip, btn, md, get, page, searchBox, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago } from './core.js';
+import { state, esc, chip, btn, md, get, page, searchBox, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState } from './core.js';
 import { stageBar, remoteChips, legend } from './render.js';
 
 function kpis(d) {
@@ -92,7 +92,7 @@ function rows(tickets) {
       <td>${stageBar(t.repos)}${remoteChips(t.repos)}</td>
       <td>${s.count ? `<a href="${tHref(t.key, 'sessions')}" title="${esc(s.title ?? '')}">${s.waiting
           ? chip(`${s.waiting > 1 ? `${s.waiting} ` : ''}waiting for you`, 'attn', 'bot')
-          : sessionChip({ state: s.active ? (s.state === 'open' || s.state === 'opening' ? s.state : 'working') : s.state ?? 'idle', lastAt: s.lastAt })}</a>
+          : sessionChip({ state: boardChipState(s), lastAt: s.lastAt })}</a>
         <div class="muted small" style="margin-top:4px">${s.count} session${s.count > 1 ? 's' : ''}</div>` : ''}
         ${usage ? `<div class="chips">${usage}</div>` : ''}
         ${s.build ? `<div class="chips">${buildChip(s.build)}</div>` : ''}${!s.count && !usage ? '<span class="muted">—</span>' : ''}</td>

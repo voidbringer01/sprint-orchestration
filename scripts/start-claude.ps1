@@ -17,9 +17,9 @@ param(
     [ValidateSet('', 'plan')] [string]$PermissionMode = '',
     [string]$Settings
 )
-function Write-SessionStatus([string]$State) {
+function Write-SessionStatus([string]$State, $Code) {
     if ($StatusFile) {
-        @{ state = $State; pid = $PID; at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } |
+        @{ state = $State; code = $Code; pid = $PID; at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } |
             ConvertTo-Json -Compress | Set-Content -LiteralPath $StatusFile -Encoding utf8
     }
 }
@@ -50,7 +50,7 @@ try {
         if ($Resume) { & $Claude @set --resume $Resume }
         else { & $Claude @set $prompt }
     }
-    if ($LASTEXITCODE -eq 0) { Write-SessionStatus 'closed' } else { Write-SessionStatus 'failed' }
+    Write-SessionStatus 'closed' $LASTEXITCODE
 } catch {
     Write-SessionStatus 'failed'
     throw

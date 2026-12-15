@@ -372,6 +372,7 @@ test('a fresh workspace: no sessions without a sprint, and the setup wizard writ
       body: JSON.stringify({ instance: { projectKey: 'DEMO', reposRoot: root }, gitInit: false }) });
     assert.equal(r.status, 200);
     assert.equal(JSON.parse(readFileSync(join(fresh, '.config', 'hook.json'), 'utf8')).url, `${base}/api/hooks`);
+    assert.ok(existsSync(join(fresh, '.config', 'sessions')), 'sessions can start without a restart');
   } finally {
     second.kill();
     rmSync(root, { recursive: true, force: true });

@@ -373,9 +373,11 @@ export function resumeDialog(t, s) {
   const history = resumeLabel(s) !== 'Resume';
   dialog({
     title: resumeLabel(s) + (t ? ' · ' + t.key : ''), confirm: 'Open in Windows Terminal',
-    body: resumeBody(s, history ? 'Choose the conversation in Codex. HQ has no verified conversation ID.' : 'If this conversation is already open, continue there instead.'),
-    run: async () => {
-      const data = t ? { key: kn(t.key), id: s.id } : { id: s.id };
+    body: resumeBody(s, history ? 'Choose the conversation in Codex. HQ has no verified conversation ID.' : 'If this conversation is already open, continue there instead.')
+      + (s.state === 'unknown' ? `<label class="check attn-text"><input type="checkbox" name="unknown" value="1" required> HQ cannot tell whether this session is still open. I checked its terminal; resume anyway.</label>` : ''),
+    run: async f => {
+      const confirmUnknown = f.get('unknown') === '1';
+      const data = t ? { key: kn(t.key), id: s.id, confirmUnknown } : { id: s.id, confirmUnknown };
       await post(t ? '/api/session/resume' : '/api/sessions/resume', data);
       return history ? 'Opened Codex history' : 'Opening ' + agentName(s);
     },

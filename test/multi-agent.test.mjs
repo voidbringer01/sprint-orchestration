@@ -149,6 +149,29 @@ test('unverified Codex sessions open history, disabled agents preserve history a
   await assert.rejects(start(), /Turned off/);
 });
 
+test('a non-zero exit counts as failed only right after launch; a later one is a normal close', async t => {
+  const { start, agents, path } = setup(t);
+  const quick = await start(), later = await start({ confirmConflict: 'codex:' + quick.id });
+  const exit = (i, ms) => writeFileSync(path(i, '.status'), JSON.stringify({ state: 'closed', code: 1, at: new Date(Date.now() + ms).toISOString() }));
+  exit(0, 0);
+  exit(1, 60_000);
+  const state = id => agents.list(0).find(s => s.id === 'codex:' + id).state;
+  assert.equal(state(quick.id), 'failed');
+  assert.equal(state(later.id), 'closed');
+});
+
+test('a session whose terminal HQ cannot see resumes only after confirmation', async t => {
+  const { start, agents, calls, path } = setup(t);
+  await start();
+  writeFileSync(path(0, '.status'), JSON.stringify({ state: 'open', pid: 2 ** 31 - 2 }));
+  const s = agents.list(0)[0];
+  assert.equal(s.state, 'unknown');
+  await assert.rejects(agents.resume(s), /cannot tell/);
+  assert.equal(calls.length, 1);
+  await agents.resume(s, true);
+  assert.deepEqual(calls[1].args, ['-History']);
+});
+
 test('failed terminal launch removes temporary prompt and does not change preferred agent', async t => {
   const { start, agents, hq } = setup(t, { terminal: async () => { throw new Error('missing Terminal'); } });
   await assert.rejects(start(), /missing Terminal/);
