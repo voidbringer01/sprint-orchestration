@@ -86,4 +86,5 @@ export default {
   - `run(ctx)` with `shows`: a script. HQ shows `shows` in a dialog before it runs; `ctx` is `{ key, hq, repos: [{ name,
     path, branch, worktree }], facts }`. It answers a text (or `{ text }`) shown when it is done, is stopped after two
     minutes, and goes into the event log.
-- A step runs inside HQ with HQ's rights: put only steps you trust there. The demo does not know about them.
+- A step runs inside HQ with HQ's rights: put only steps you trust there. The demo has one,
+  `adapters/workflow/smoke.mjs` (Smoke test on test, after Done).

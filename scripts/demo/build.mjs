@@ -139,6 +139,27 @@ export function settings({ repos, worktrees }) {
   } } } };
 }
 
+// A workflow step kept in the workspace (docs/workflow.md): a script action that only reads git.
+const SMOKE_STEP = `import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+export default {
+  label: 'Smoke test on test',
+  create: () => ({
+    after: 'done',
+    hint: 'Check the deployed services by hand once the ticket is done; mark the step done when they answer.',
+    actions: [{ label: 'Show the last commit per repo', shows: 'Runs git log -1 in each repo of the ticket.', primary: true,
+      run: async ({ repos }) => {
+        const lines = await Promise.all(repos.map(async r => {
+          const { stdout } = await promisify(execFile)('git', ['-C', r.worktree ?? r.path, 'log', '-1', '--format=%h %s']).catch(e => ({ stdout: e.message }));
+          return \`\${r.name}: \${stdout.trim()}\`;
+        }));
+        return lines.join('\\n') || 'The ticket has no repos.';
+      } }],
+  }),
+};
+`;
+
 function buildWorkspace(paths) {
   const { ws } = paths;
   const s = settings(paths);
@@ -204,6 +225,8 @@ Result legend: ✅ pass · ❌ fail · ⏳ not run yet · ➖ n/a
 `);
   mkdirSync(join(ws, 'workflows'), { recursive: true });
   writeFileSync(join(ws, 'workflows', 'DEMO-4109.json'), `${JSON.stringify({ marks: { testplan: { state: 'skipped', at: hoursAgo(8 * 24) } }, history: [] }, null, 2)}\n`);
+  mkdirSync(join(ws, 'adapters', 'workflow'), { recursive: true });
+  writeFileSync(join(ws, 'adapters', 'workflow', 'smoke.mjs'), SMOKE_STEP);
   git(ws, ['add', '-A'], day(-4, '08:00'));
   git(ws, ['commit', '-q', '-m', 'Sprint 57 plans'], day(-4, '08:00'));
 
