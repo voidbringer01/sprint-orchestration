@@ -84,6 +84,9 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 with their cost at the API list prices; with a budget per ticket (Settings → Services → Claude sessions) that chip turns
 amber at 80 % of it and red above it, and sessions still start.
 
+Choose **Stop** on the Sessions tab to end a background run. HQ counts the full run limit against the daily budget
+because the CLI did not report a final cost.
+
 ### 6. Answer Claude's questions
 
 ![Answering a question](screenshots/answer.png)

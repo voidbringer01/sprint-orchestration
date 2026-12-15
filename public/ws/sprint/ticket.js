@@ -278,7 +278,8 @@ async function runsCard(el, key) {
   el.querySelector('#runs').innerHTML = runs.length ? `<div class="k-card"><h2>Background runs</h2>${runs.map(r => `<div class="aside-row"><div class="grow">
       ${!r.finishedAt ? chip('running', '', 'history') : r.ok ? chip('ready', 'ok', 'check') : chip('failed', 'danger', 'warn')} ${ext(r.url, esc(r.about))}
       <div class="muted small">${ago(r.startedAt)}${r.finishedAt ? ` · $${r.costUsd.toFixed(2)}` : ''}${r.error ? ` · ${esc(r.error)}` : ''}</div></div>
-      ${r.ok ? btn('Read answer', { act: 'run-result', sm: true, attrs: `data-id="${esc(r.id)}" aria-label="Read the answer: ${esc(r.about)}"` }) : ''}</div>`).join('')}</div>` : '';
+      ${!r.finishedAt ? btn('Stop', { act: 'run-stop', sm: true, attrs: `data-id="${esc(r.id)}" aria-label="Stop ${esc(r.about)}"` })
+        : r.ok ? btn('Read answer', { act: 'run-result', sm: true, attrs: `data-id="${esc(r.id)}" aria-label="Read the answer: ${esc(r.about)}"` }) : ''}</div>`).join('')}</div>` : '';
 }
 
 function sessionsList(sessions) {
