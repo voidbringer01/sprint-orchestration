@@ -92,7 +92,7 @@ function rows(tickets) {
       <td>${stageBar(t.repos)}${remoteChips(t.repos)}</td>
       <td>${s.count ? `<a href="${tHref(t.key, 'sessions')}" title="${esc(s.title ?? '')}">${s.waiting
           ? chip(`${s.waiting > 1 ? `${s.waiting} ` : ''}waiting for you`, 'attn', 'bot')
-          : sessionChip({ state: s.active ? 'working' : 'idle', lastAt: s.lastAt })}</a>
+          : sessionChip({ state: s.active ? (s.state === 'open' || s.state === 'opening' ? s.state : 'working') : s.state ?? 'idle', lastAt: s.lastAt })}</a>
         <div class="muted small" style="margin-top:4px">${s.count} session${s.count > 1 ? 's' : ''}</div>` : ''}
         ${usage ? `<div class="chips">${usage}</div>` : ''}
         ${s.build ? `<div class="chips">${buildChip(s.build)}</div>` : ''}${!s.count && !usage ? '<span class="muted">—</span>' : ''}</td>
@@ -129,7 +129,7 @@ export const board = page('board', async el => {
       <div class="toolbar">${searchBox('filter', 'Filter by ticket, title, repo, session', state.filters.board)}
         ${segOf(filters)}<span class="spacer"></span>${legend()}</div>
       <div class="k-table-box"><table class="k-table">
-        <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Claude sessions</th><th>Questions</th></tr></thead>
+        <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Sessions</th><th>Questions</th></tr></thead>
         <tbody id="rows">${rows(d.tickets)}</tbody></table></div>
     </div>
     <div class="k-card"><details><summary>${d.method === 'kanban' ? 'Board' : 'Sprint'} README</summary><div class="md">${md(d.readme)}</div></details></div></div>`;

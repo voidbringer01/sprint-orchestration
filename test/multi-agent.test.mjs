@@ -1,0 +1,170 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { hookConfig, recordEvent } from '../lib/agents/events.mjs';
+import { createAgents } from '../lib/agents/index.mjs';
+import { probeCodex } from '../lib/agents/codex.mjs';
+import { createSessionViews } from '../lib/services/sessions.mjs';
+import { resumeLabel, canResume } from '../public/ws/sprint/core.js';
+
+function setup(t, overrides = {}) {
+  const hq = mkdtempSync(join(tmpdir(), 'hq agents '));
+  t.after(() => rmSync(hq, { recursive: true, force: true }));
+  const calls = [];
+
+  const init = () => {
+    const agents = createAgents({ hq, enabled: () => true, defaultAgent: () => 'claude',
+      httpError: (status, message) => Object.assign(new Error(message), { status }),
+      codex: async () => ({ ready: true }), probeClaude: async () => ({ ready: true }),
+      terminal: async (cwd, title, args, a) => calls.push({ cwd, title, args, a }), ...overrides });
+
+    agents.init();
+
+    return agents;
+  };
+
+  const agents = init();
+  const start = b => agents.start({ prompt: 'No key\n"quoted" 100%', agent: 'codex', ...b }, 'DEMO-123', hq, 'Review', () => agents.list(0));
+  const path = (i, suffix) => calls[i].args[1].replace(/\.status$/, suffix);
+  const status = (i, state) => writeFileSync(path(i, '.status'), JSON.stringify({ state, pid: process.pid }));
+
+  return { hq, init, agents, start, calls, path, status };
+}
+
+test('configured hook command runs in PowerShell and records a real-format resume event', { skip: process.platform !== 'win32' }, t => {
+  const { hq } = setup(t);
+  const file = join(hq, randomUUID() + '.event');
+  const { hooks } = hookConfig(resolve('scripts/codex-hook.mjs'));
+  const id = randomUUID();
+  const input = JSON.stringify({ hook_event_name: 'SessionStart', source: 'resume', session_id: id });
+  execFileSync('pwsh.exe', ['-NoProfile', '-Command', hooks.SessionStart[0].hooks[0].command],
+    { cwd: hq, env: { ...process.env, HQ_CODEX_EVENT: file }, input, timeout: 15000 });
+  const event = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(event.id, id);
+  assert.equal(event.state, 'open');
+});
+
+test('unrelated tickets can share HQ, while a shared worktree always needs confirmation', t => {
+  const { agents, hq } = setup(t);
+  const s = { cwd: hq, keys: [{ key: 'DEMO-456' }], state: 'working' };
+  assert.equal(agents.conflict([s], hq, 'DEMO-123'), undefined);
+  assert.equal(agents.conflict([s], hq, 'DEMO-456'), s);
+  s.cwd = join(hq, 'worktree');
+  assert.equal(agents.conflict([s], s.cwd, 'DEMO-123'), s);
+});
+
+test('PowerShell keeps Claude hook settings, plan mode, session ID and exact resume', { skip: process.platform !== 'win32' }, t => {
+  const { hq } = setup(t);
+  const cli = join(hq, 'claude.ps1'), prompt = join(hq, 'draft.prompt'), id = randomUUID();
+  writeFileSync(cli, 'ConvertTo-Json -InputObject $args -Compress');
+  writeFileSync(prompt, 'DEMO-123: verify this ticket');
+
+  const run = args => JSON.parse(execFileSync('pwsh.exe', ['-NoProfile', '-File', 'scripts/start-claude.ps1',
+    '-Claude', cli, '-Settings', 'hooks.json', ...args], { timeout: 15000 }).toString());
+
+  assert.deepEqual(run(['-SessionId', id, '-PromptFile', prompt, '-PermissionMode', 'plan']),
+    ['--settings', 'hooks.json', '--session-id', id, '--permission-mode', 'plan', 'DEMO-123: verify this ticket']);
+  assert.deepEqual(run(['-Resume', id]), ['--settings', 'hooks.json', '--resume', id]);
+});
+
+test('CLI discovery skips unrelated shims and requires OpenAI version and login', async () => {
+  const exe = resolve('codex.exe'), wrong = resolve('other.exe');
+
+  const result = await probeCodex('', async (cli, args) => {
+    if (cli === 'where.exe') return { stdout: [resolve('codex.cmd'), wrong, exe].join('\r\n') };
+
+    if (cli === wrong) { assert.equal(args[0], '--version');
+
+ return { stdout: '0.2.3' }; }
+
+    assert.equal(cli, exe);
+
+    return args[0] === '--version' ? { stdout: 'codex-cli 0.178.0' } : { stderr: 'Logged in using ChatGPT' };
+  });
+
+  assert.equal(result.ready, true);
+  assert.equal(result.cli, exe);
+  assert.match(result.message, /ChatGPT/);
+  const loggedOut = await probeCodex(exe, async (_, args) => args[0] === '--version' ? { stdout: 'codex-cli 1.0' } : Promise.reject({ stderr: 'Not logged in', code: 1 }));
+  assert.equal(loggedOut.login, true);
+  assert.equal(loggedOut.ready, undefined);
+});
+
+test('request retries, shared folder confirmation, explicit links and agent identity across restarts', async t => {
+  const { agents, start, calls, path, status, init, hq } = setup(t);
+  const requestId = randomUUID();
+  await Promise.all([start({ requestId }), start({ requestId })]);
+  assert.equal(calls.length, 1);
+  assert.equal(readFileSync(path(0, '.prompt'), 'utf8'), 'No key\n"quoted" 100%');
+  assert.equal(calls[0].args.includes('-SessionId'), false);
+  await assert.rejects(start({ agent: 'claude' }), /confirm sharing/);
+  const id = 'codex:' + requestId;
+  const claude = await start({ agent: 'claude', confirmConflict: id });
+  assert.ok(calls[1].args.includes('-SessionId'));
+  status(0, 'open');
+  assert.equal((await agents.options('DEMO-123')).preferred, 'codex');
+  assert.equal((await agents.options('DEMO-456')).preferred, 'claude');
+  const hook = data => recordEvent(path(0, '.event'), calls[0].args[3], { session_id: claude.id, ...data });
+  hook({ hook_event_name: 'SessionStart', source: 'startup' });
+  hook({ hook_event_name: 'UserPromptSubmit' });
+  assert.equal(agents.activity(0)[0].prompts.length, 1);
+  hook({ hook_event_name: 'Stop' });
+  hook({ hook_event_name: 'UserPromptSubmit', agent_id: 'child' });
+  hook({ hook_event_name: 'SessionStart', source: 'fork', session_id: randomUUID() });
+  const restored = init();
+  const views = createSessionViews({ hq, claudeOn: () => true, launches: restored.list });
+  const sprint = { tickets: [{ key: 'DEMO-123' }] };
+  const rows = views.sessionsByKey(sprint).get('123');
+  assert.equal(rows.length, 2);
+  const codex = views.allSessions(sprint).find(s => s.id === id);
+  assert.equal(codex.state, 'waiting');
+  assert.equal(codex.native, claude.id);
+  assert.equal(canResume(codex), false);
+  await assert.rejects(restored.resume(codex), /already open/);
+  status(0, 'closed');
+  const closed = restored.list(0).find(s => s.id === id);
+  assert.equal(resumeLabel(closed), 'Resume');
+  await restored.resume(closed);
+  assert.equal(calls[2].a.id, 'codex');
+  assert.deepEqual(calls[2].args.slice(-2), ['-Resume', claude.id]);
+});
+
+test('unverified Codex sessions open history, disabled agents preserve history and refuse launches', async t => {
+  let enabled = true;
+  const { start, agents, calls, status } = setup(t, { enabled: id => enabled && id === 'codex' });
+  assert.equal((await agents.options()).preferred, 'codex');
+  await start();
+  status(0, 'closed');
+  const s = agents.list(0)[0];
+  assert.equal(resumeLabel(s), 'Open Codex history');
+  await agents.resume(s);
+  assert.deepEqual(calls[1].args, ['-History']);
+  enabled = false;
+  assert.equal(agents.list(0).length, 1);
+  await assert.rejects(agents.resume(s), /Turned off/);
+  await assert.rejects(start(), /Turned off/);
+});
+
+test('failed terminal launch removes temporary prompt and does not change preferred agent', async t => {
+  const { start, agents, hq } = setup(t, { terminal: async () => { throw new Error('missing Terminal'); } });
+  await assert.rejects(start(), /missing Terminal/);
+  assert.equal((await agents.options('DEMO-123')).preferred, 'claude');
+  assert.equal(readdirSync(join(hq, '.config', 'sessions')).some(f => f.endsWith('.prompt')), false);
+});
+
+test('PowerShell launches fake Codex with exact text and records exit', { skip: process.platform !== 'win32' }, t => {
+  const { hq } = setup(t);
+  const prompt = join(hq, 'draft.prompt'), status = join(hq, 'draft.status');
+  writeFileSync(prompt, 'DEMO-123: "test" 100% ; $HOME\nsecond line');
+
+  const out = execFileSync('pwsh.exe', ['-NoProfile', '-File', 'scripts/start-claude.ps1', '-Codex', process.execPath,
+    '-DemoScript', resolve('scripts/demo/fake-codex.mjs'), '-StatusFile', status, '-PromptFile', prompt],
+  { env: { ...process.env, HQ_DEMO_CODEX: '1' }, input: '/exit\n', timeout: 12000 }).toString();
+
+  assert.match(out, /"test" 100% ; \$HOME\r?\nsecond line/);
+  assert.equal(JSON.parse(readFileSync(status)).state, 'closed');
+});

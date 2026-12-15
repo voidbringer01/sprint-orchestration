@@ -1,5 +1,5 @@
 import {
-  state, esc, chip, icon, btn, ago, get, page, tHref, pageHead, emptyCard, needsYou, sessionChip, sessionTitle, buildChip, fmtTok, usageOf,
+  state, esc, chip, icon, btn, ago, get, page, tHref, pageHead, emptyCard, needsYou, sessionChip, sessionTitle, agentName, canResume, resumeLabel, copyResume, buildChip, fmtTok, usageOf,
 } from './core.js';
 import { remoteChips } from './render.js';
 
@@ -12,7 +12,7 @@ export function agentCards(sessions, tickets, day) {
   for (const s of sessions) {
     const today = usageOf(s.usage, day);
     const keys = s.keys.filter(k => k.onBoard && !k.done && byKey.has(k.key)).map(k => k.key);
-    if (keys.length && (s.state !== 'idle' || today.total)) cards.push({ s, t: byKey.get(keys[0]), key: keys[0], other: keys.slice(1), today });
+    if (keys.length && (!['idle', 'closed'].includes(s.state) || today.total)) cards.push({ s, t: byKey.get(keys[0]), key: keys[0], other: keys.slice(1), today });
     else others.push(s);
   }
   cards.sort((a, b) => rank(a.s) - rank(b.s)
@@ -27,12 +27,12 @@ const copyBtn = (text, label) => `<button type="button" class="k-btn sm" data-co
 const card = ({ s, t, key, other, today }) => `<section class="k-card agent">
   <div class="agent-h">${sessionChip(s)}${needsYou(s) ? `<span class="muted xs">for ${ago(s.lastAt).replace(' ago', '')}</span>` : ''}
     <a class="mono" href="${tHref(key, 'sessions')}">${esc(key)}</a><b>${esc(t.title)}</b></div>
-  <div class="muted small">${esc(sessionTitle(s))}</div>
+  <div class="muted small">${agentName(s)} · ${esc(sessionTitle(s))}</div>
   <div class="chips">${s.gitBranch ? chip(s.gitBranch, '', 'branch') : ''}${s.lastBuild ? buildChip(s.lastBuild) : ''}${todayChip(today)}</div>
   ${remoteChips(t.repos)}
   <div class="quote sq">${esc(s.lastText ?? s.lastPrompt ?? '')}</div>
-  <div class="k-row">${s.state !== 'working' ? btn('Resume', { act: 'resume-any', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
-    ${copyBtn(`cd "${s.cwd}"; claude --resume ${s.id}`, 'Copy command')}
+  <div class="k-row">${canResume(s) ? btn(resumeLabel(s), { act: 'resume-any', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
+    ${s.agent !== 'codex' && canResume(s) ? copyBtn(copyResume(s), 'Copy command') : ''}
     <a class="k-btn sm" href="${tHref(key, 'sessions')}"><span>Open ticket</span></a>
     ${other.length ? `<span class="muted xs">also: ${other.map(k => `<a class="mono" href="${tHref(k, 'sessions')}">${esc(k)}</a>`).join(', ')}</span>` : ''}</div>
 </section>`;
@@ -44,7 +44,7 @@ export const agentsPage = page('agents', async el => {
   const need = cards.filter(c => needsYou(c.s)).length, working = cards.filter(c => c.s.state === 'working').length;
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Agents', `${need} need you · ${working} working`)}
-    ${cards.length ? `<div class="agent-grid">${cards.map(card).join('')}</div>` : emptyCard('No Claude session on a sprint ticket is running or waiting.')}
+    ${cards.length ? `<div class="agent-grid">${cards.map(card).join('')}</div>` : emptyCard('No session on a sprint ticket is running or waiting.')}
     ${others ? `<p class="muted small">${others} other session${others > 1 ? 's' : ''} need${others > 1 ? '' : 's'} you (no open ticket of this sprint) — <a href="#/sprint/sessions">Sessions page</a></p>` : ''}
   </div>`;
 });

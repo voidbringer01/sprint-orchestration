@@ -32,7 +32,7 @@ before(async () => {
   git('add', '.');
   git('commit', '-q', '-m', 'fixture');
   server = spawn(process.execPath, [APP], { env: serverEnv = { ...process.env, ...gitEnv, HQ_DIR: dir, PORT: String(PORT), CLAUDE_PROJECTS: join(dir, 'projects'),
-    HQ_CLAUDE: 'hq-test-no-such-claude-cli', // never launch a real terminal from tests
+    HQ_CODEX: 'hq-test-no-such-codex-cli', HQ_CLAUDE: 'hq-test-no-such-claude-cli', // never launch a real terminal from tests
     HQ_LEGACY_ENV: 'off', // nor call the real Bitbucket or Jenkins with tokens from the Windows environment
     HQ_FETCH_MINUTES: '0', // nor fetch the real repos
     HQ_SETTINGS: join(dir, '.config', 'settings.json'), // nor touch the app's own workspace settings
@@ -145,6 +145,12 @@ test('a dialog write goes into the event log once, and open pages get it; a refu
 test('start session: preview offers HQ folder + prompt with the ticket key; launch refused without CLI', async () => {
   const s = await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json();
   assert.equal(s.cli, null);
+  assert.equal(s.preferred, 'claude');
+  assert.deepEqual(s.agents.map(a => [a.id, a.ready]), [['claude', false], ['codex', false]]);
+  const launch = agent => post('/api/session', { key: '4109', agent, path: dir, task: 'review', prompt: 'review' });
+  assert.equal((await launch('unknown')).status, 400);
+  assert.equal((await launch('codex')).status, 409);
+  assert.equal((await post('/api/session', { key: '4109', path: dir + '-stale', prompt: 'test' })).status, 400);
   assert.equal(s.folders[0].path, dir);
   assert.match(s.prompt, /^DEMO-4109: /);
   assert.deepEqual(s.presets.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh']);

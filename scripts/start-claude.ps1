@@ -5,14 +5,57 @@
 # -Settings <file>: HQ's hook settings (live session state), for new and resumed sessions.
 param(
     [string]$PromptFile,
-    [Parameter(Mandatory)] [string]$Claude,
+    [string]$Claude,
+    [string]$Codex,
+    [string]$DemoScript,
+    [string]$SessionId,
+    [string]$StatusFile,
+    [string]$ActivityFile,
+    [switch]$History,
+    [switch]$Login,
     [string]$Resume,
     [ValidateSet('', 'plan')] [string]$PermissionMode = '',
     [string]$Settings
 )
-$set = if ($Settings) { @('--settings', $Settings) } else { @() }
-if ($Resume) { & $Claude @set --resume $Resume; return }
-$prompt = Get-Content -Raw -LiteralPath $PromptFile
-Remove-Item -LiteralPath $PromptFile -ErrorAction SilentlyContinue
-$mode = if ($PermissionMode) { @('--permission-mode', $PermissionMode) } else { @() }
-& $Claude @set @mode $prompt
+function Write-SessionStatus([string]$State) {
+    if ($StatusFile) {
+        @{ state = $State; pid = $PID; at = [DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ss.fffZ') } |
+            ConvertTo-Json -Compress | Set-Content -LiteralPath $StatusFile -Encoding utf8
+    }
+}
+$previous = $env:HQ_CODEX_EVENT
+$previousActivity = $env:HQ_CODEX_ACTIVITY
+$ErrorActionPreference = 'Stop'
+try {
+    if ($Login) { & $Codex login; return }
+    if ($History) { & $Codex resume; return }
+    if ($PromptFile) {
+        $prompt = Get-Content -Raw -Encoding utf8 -LiteralPath $PromptFile
+        Remove-Item -LiteralPath $PromptFile
+    }
+    Write-SessionStatus 'open'
+    if ($Codex) {
+        $env:HQ_CODEX_ACTIVITY = $ActivityFile
+        $env:HQ_CODEX_EVENT = [IO.Path]::ChangeExtension($StatusFile, '.event')
+        $flags = @()
+        if ($DemoScript) { $flags += $DemoScript }
+        elseif ((& $Codex --help) -match ' --no-daemon') { $flags += '--no-daemon' }
+        if ($Resume) { & $Codex @flags resume $Resume }
+        else { & $Codex @flags -- $prompt }
+    } else {
+        $set = @()
+        if ($Settings) { $set += @('--settings', $Settings) }
+        if ($SessionId) { $set += @('--session-id', $SessionId) }
+        if ($PermissionMode) { $set += @('--permission-mode', $PermissionMode) }
+        if ($Resume) { & $Claude @set --resume $Resume }
+        else { & $Claude @set $prompt }
+    }
+    if ($LASTEXITCODE -eq 0) { Write-SessionStatus 'closed' } else { Write-SessionStatus 'failed' }
+} catch {
+    Write-SessionStatus 'failed'
+    throw
+} finally {
+    $env:HQ_CODEX_ACTIVITY = $previousActivity
+    $env:HQ_CODEX_EVENT = $previous
+    if ($PromptFile) { Remove-Item -LiteralPath $PromptFile -ErrorAction SilentlyContinue }
+}
