@@ -14,11 +14,16 @@
     "start": "node server.mjs",
     "demo": "node scripts/demo/run.mjs",
     "demo:screenshots": "node scripts/demo/run.mjs --screenshots",
+    "lint": "oxlint",
     "test": "node --import ./test/setup.mjs --test test/*.test.mjs test/*.test.cjs"
   },
   "type": "module",
   "dependencies": {
     "marked": "^16.4.2"
   },
-  "private": true
+  "private": true,
+  "devDependencies": {
+    "@oxlint/plugins": "1.98.0",
+    "oxlint": "1.98.0"
+  }
 }
