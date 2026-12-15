@@ -118,8 +118,8 @@ happens only when you confirm. Tokens are encrypted with DPAPI and never reach t
 
 Two things happen without a dialog, both inside your workspace: HQ keeps its own `sprint-hq` entry in the workspace's
 `.mcp.json`, and a Claude session may call HQ's tools, which Claude Code asks you about first; the only one that writes
-adds an open question to a plan. Background runs only read, stop after five minutes, and stay within $0.50 a run and
-$5 a day unless you change that.
+adds an open question to a plan. Background runs can only read files. They time out after five minutes, and you can
+stop them earlier from the ticket's Sessions tab. The default limits are $0.50 per run, $2 per ticket and $5 per day.
 
 ## Documentation
 

@@ -342,7 +342,11 @@ const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFo
 
 const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
   timeoutMs: Number(process.env.HQ_RUN_TIMEOUT_MS) || undefined,
-  limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
+  limits: () => {
+    const c = loadSettings().workspaces.claude ?? {};
+    return { runUsd: Number(c.runUsd ?? 0.5), dayUsd: Number(c.dayUsd ?? 5), runTicketUsd: Number(c.runTicketUsd ?? 2),
+      models: { triage: c.triageModel, suggest: c.suggestModel } };
+  },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError });
 const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
   sessionsSince: async since => { if (!claudeOn()) return []; await warmSessions(since); return listSessions(since); } });

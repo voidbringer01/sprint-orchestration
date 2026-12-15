@@ -127,13 +127,15 @@ export async function runDialog(t, what) {
       ${r.outdated ? `<p class="hint attn-text">${what.kind === 'triage' ? 'The branch on origin' : 'The pull request'} has commits that the worktree does not have. Pull them first, or Claude reads older files.</p>` : ''}
       ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
       <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal">${esc(r.command)}</pre>
-      ${hint(`Claude can only read files in that folder. It cannot change, run or post anything. It stops after ${r.minutes} minutes or at about ${usd(r.runUsd)}; ${usd(r.spentToday)} of ${usd(r.dayUsd)} for today is used. The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
+      ${hint(`Model · ${esc(r.model || 'CLI default')} · Up to ${usd(r.runUsd)} per run · ${usd(Math.max(0, r.runTicketUsd - r.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
+      ${r.blocked ? `<p class="hint attn-text">${esc(r.blocked)}</p>` : ''}
+      ${hint(`Claude can only read files in that folder. It cannot change, run or post anything. It stops after ${r.minutes} minutes or at the run limit. The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
     run: async f => {
-      await post('/api/run', { key, ...what, url: r.url, prompt: f.get('prompt') });
+      await post('/api/run', { key, ...what, url: r.url, model: r.model, runUsd: r.runUsd, prompt: f.get('prompt') });
       return `${r.about} started: HQ tells you when it is ready`;
     },
   });
-  form.querySelector('[type=submit]').disabled = !r.cli;
+  form.querySelector('[type=submit]').disabled = !r.cli || !!r.blocked;
 }
 
 export function stopRunDialog(r) {
@@ -141,7 +143,7 @@ export function stopRunDialog(r) {
   dialog({
     title: 'Stop background run?', confirm: 'Stop run', cancel: 'Keep running',
     body: `<p>${esc(r.about)}</p>
-      ${hint('HQ will mark this run as failed. Because the actual cost is unknown, the full run limit counts toward the daily limit.')}`,
+      ${hint('HQ will mark this run as failed. Because the actual cost is unknown, the full run limit counts toward your budgets.')}`,
     run: async () => {
       await post('/api/run/stop', { key: kn(r.key), id: r.id });
       return 'Background run stopped';

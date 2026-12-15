@@ -4,6 +4,8 @@ export const GROUPS = [
   { id: 'start', title: 'At start', text: 'What the Sprint HQ shortcut (scripts\\start-hq.ps1) opens besides the app.' },
 ];
 
+export const RUN_MODELS = [['', 'CLI default'], ['haiku', 'Haiku'], ['sonnet', 'Sonnet'], ['opus', 'Opus']];
+
 export const FEATURES = [
   { id: 'sprint', group: 'workspace', label: 'Sprint', text: 'Sprint board, tickets, plans, PRs, standup and review from the workspace folder.' },
   { id: 'notes', group: 'workspace', label: 'Notes', text: 'Lists, topics, learning tracks and Quick add (workspace\\notes).' },
@@ -40,7 +42,10 @@ export const FEATURES = [
   { id: 'claude', group: 'service', label: 'Claude sessions', text: 'Reads Claude Code transcripts (sessions, usage) and starts sessions from HQ.',
     fields: [
       { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'A run (Triage on a failed build, Suggest fix on a PR comment) stops there. Amounts are API list prices, also with a subscription.' },
-      { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: '0 turns background runs off.' },
+      { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Counts saved runs across all days. Deleting run history resets the total.' },
+      { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: 'Setting any run limit to 0 turns background runs off.' },
+      { path: 'claude.triageModel', type: 'select', label: 'Model for Triage', options: RUN_MODELS },
+      { path: 'claude.suggestModel', type: 'select', label: 'Model for Suggest fix', options: RUN_MODELS },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'The ticket turns amber at 80 % and red above it; sessions still start. Estimated from tokens at API list prices, background runs included.' },
     ] },
   { id: 'mcp', group: 'service', needs: 'claude', label: 'HQ tools for Claude (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json: sessions started in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, and add an open question to the plan.' },
