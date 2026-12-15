@@ -17,7 +17,6 @@ export const H = (path = '') => `#/sprint${path}`;
 export const kn = key => String(key ?? '').replace(/^[A-Z][A-Z0-9_]*-/, '');
 export const kanban = () => state.ctx?.settings?.instance?.method === 'kanban';
 export const pkey = () => state.ctx?.settings?.instance?.projectKey ?? 'PROJ';
-export const trackerLabel = () => (state.ctx?.settings?.features?.tracker === false ? 'the tracker' : 'Jira');
 export const tHref = (key, tab = 'plan') => H(`/t/${kn(key)}/${tab}`);
 
 export const STAGES = ['planned', 'branch', 'commits', 'pushed', 'merged'];

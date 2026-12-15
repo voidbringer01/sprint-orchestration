@@ -40,6 +40,11 @@ Jenkins results, Claude sessions, open questions, and plan checks such as "no ex
 choose GitHub Issues and enter a repository URL such as `https://github.com/owner/repo`. Create a fine-grained personal
 access token restricted to that repository with **Issues → Read-only**. Save it and use **Test** in Settings to check
 your account, repository and Issues access. GitHub and Jira tokens are stored separately in the encrypted file.
+For sprint planning with Claude, sign in to the GitHub CLI separately. The prompt uses `gh issue view` with the
+selected repository and the numeric part of each ticket key. HQ keeps the saved token out of prompts.
+In the demo, select GitHub Issues, enter `https://github.com/demo/shop` and save a dummy token such as `demo`.
+Open DEMO-4033 to see the sample description and comment.
+
 Profiles share tokens for the same provider. Switching providers requires saving a token again.
 
 Open an existing local ticket such as `HQ-42` to read issue #42, including its Markdown description and comments.

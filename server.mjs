@@ -11,12 +11,12 @@ import { flatPrompt } from './lib/edit.mjs';
 import { listSessions, warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
-import { isOn, trackerTokenName } from './public/shell/features.js';
+import { isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
 import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
-import { TRACKERS } from './lib/tracker/index.mjs';
+import { DEFAULT_TRACKER, trackerForms, trackerTokenName } from './lib/tracker/index.mjs';
 import { WIKIS } from './lib/wiki/index.mjs';
 import { workspaceDir, keyNum, fullKey, isKanban, sprintDir } from './lib/project.mjs';
 import { ensureBoard, ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
@@ -183,7 +183,7 @@ function nextSprint() {
 }
 
 /** What the prompt texts need to know about this instance and its services. */
-const promptContext = () => ({ hq: HQ, worktreeRoot: WORKTREE_ROOT, tracker: tracker()?.name ?? null, ci: ci().name, today: today() });
+const promptContext = () => ({ hq: HQ, worktreeRoot: WORKTREE_ROOT, tracker: tracker()?.name ?? null, planningRead: tracker()?.planningRead, ci: ci().name, today: today() });
 
 /** Wizard form → { n, start, end, keys, notes } (validated) + the planning prompt for Claude. */
 function sprintPlan(q) {
@@ -211,7 +211,7 @@ setInterval(() => {
 }, 60_000).unref();
 
 const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(), workspace: HQ,
-  trackers: Object.entries(TRACKERS).map(([id, t]) => ({ id, label: t.label })), wikis: Object.entries(WIKIS).map(([id, w]) => ({ id, label: w.label })) });
+  trackers: trackerForms(), wikis: Object.entries(WIKIS).map(([id, w]) => ({ id, label: w.label })) });
 
 async function testService(feature) {
   await servicesReady;
@@ -226,10 +226,11 @@ async function setup(b) {
   if (!i.projectKey) throw httpError(400, 'A project key is needed.');
   if (!i.reposRoot || !existsSync(i.reposRoot)) throw httpError(400, `Repos folder ${i.reposRoot || '(empty)'} does not exist.`);
   const tr = b.tracker ?? {}, jk = b.jenkins ?? {}, bb = b.bitbucket ?? {};
+  const token = String(tr.token ?? '').trim();
   let s = saveSettings({
     instance: { ...i, onboarded: true },
     workspaces: {
-      tracker: { type: tr.type || 'jira', url: tr.url || null, user: tr.user || null, board: tr.board ? Number(tr.board) : null },
+      tracker: { type: tr.type || DEFAULT_TRACKER, url: tr.url || null, user: tr.user || null, board: tr.board ? Number(tr.board) : null },
       jenkins: { url: jk.url || null, user: jk.user || null },
       bitbucket: { user: bb.user || null },
     },
@@ -237,9 +238,9 @@ async function setup(b) {
   });
   const seeded = seedWorkspace(HQ, s.instance, { gitInit: b.gitInit !== false });
   hooks.writeConfig();
-  for (const [name, value] of [[trackerTokenName(tr.type), tr.token], ['JENKINS_TOKEN', jk.token], ['BITBUCKET_TOKEN', bb.token]])
+  for (const [name, value] of [[trackerTokenName(tr.type), token], ['JENKINS_TOKEN', jk.token], ['BITBUCKET_TOKEN', bb.token]])
     if (value) await secrets.set(name, String(value).trim());
-  if (tr.token?.trim() && s.workspaces.tracker.needsToken) s = saveSettings({}, undefined, trackerTokenName(tr.type));
+  if (token && s.workspaces.tracker.needsToken) s = saveSettings({}, undefined, trackerTokenName(tr.type));
   await applyServices(s);
   gitRepos.reset();
   sprintCache.clear();
