@@ -7,6 +7,10 @@ const picked = new Map();
 
 export const pickStep = (key, id) => picked.set(key, id);
 
+// A step that later ones passed can still be wrong, e.g. a failing test case once the PR is open.
+const flagged = s => s.state === 'passed' && !!s.attention;
+const word = s => (flagged(s) ? 'needs a look' : WORD[s.state]);
+
 function action(a, key, step, lead) {
   const tone = a.primary && lead ? 'amber' : '';
   if (a.session) return btn(a.label, { act: 'session', ic: 'bot', tone, sm: true, attrs: `data-preset="${esc(a.session)}"` });
@@ -30,15 +34,15 @@ export function workflowCard(t, key) {
   const sel = w.steps.find(s => s.id === picked.get(t.key)) ?? now ?? w.steps.at(-1);
   const node = (s, i) => `<li class="wf-step ${s.state}${s.attention ? ' attn' : ''}">
     <button type="button" data-act="wf-pick" data-step="${esc(s.id)}" aria-pressed="${s === sel}"${s === now ? ' aria-current="step"' : ''} title="${esc(s.attention ?? s.hint)}">
-      <span class="wf-dot" aria-hidden="true">${['done', 'passed'].includes(s.state) ? icon('check') : s.state === 'skipped' ? '–' : i + 1}</span>
-      <span class="wf-label">${esc(s.label)}</span><span class="wf-word">${WORD[s.state]}</span></button>
+      <span class="wf-dot" aria-hidden="true">${flagged(s) ? icon('warn') : ['done', 'passed'].includes(s.state) ? icon('check') : s.state === 'skipped' ? '–' : i + 1}</span>
+      <span class="wf-label">${esc(s.label)}</span><span class="wf-word">${word(s)}</span></button>
     ${s.loop ? `<span class="wf-loop${s.attention && s.state === 'current' ? ' on' : ''}">${icon('history')}${esc(s.loop)}</span>` : ''}</li>`;
   return `<section class="k-card wf" id="wf" aria-label="Workflow">
     <div class="k-card-head"><h2>Workflow</h2><span class="k-meta">${now ? `next: <b>${esc(now.label)}</b>${w.since ? ` · since ${ago(w.since)}` : ''}` : 'every step is done'}
       ${w.blocked ? chip('blocked', 'danger', 'warn') : ''}</span></div>
     <ol class="wf-steps">${w.steps.map(node).join('')}</ol>
     <div class="wf-panel">
-      <div class="grow"><b>${esc(sel.label)}</b> ${chip(WORD[sel.state], TONE[sel.state])}${sel.attention ? ` ${chip(sel.attention, 'attn', 'warn')}` : ''}${sel.marked ? ' <span class="muted small">marked by you</span>' : ''}
+      <div class="grow"><b>${esc(sel.label)}</b> ${chip(word(sel), flagged(sel) ? 'attn' : TONE[sel.state])}${sel.attention ? ` ${chip(sel.attention, 'attn', 'warn')}` : ''}${sel.marked ? ' <span class="muted small">marked by you</span>' : ''}
         <p class="muted small">${esc(sel.hint)}</p></div>
       <div class="t-actions">${sel.actions.map(a => action(a, key, sel, sel === now)).join('')}${marks(sel)}</div>
     </div></section>`;
