@@ -85,6 +85,30 @@ test('the time limit ends the CLI itself, not only the shell around it', async (
   assert.throws(() => process.kill(s.pid, 0), { code: 'ESRCH' });
 });
 
+test('stop ends only the requested ticket run, saves the failure and charges its full limit', async () => {
+  const settings = { runUsd: 0.5, dayUsd: 5 };
+  const { dir, runs, log, start } = setup({ timeoutMs: 10000, limits: () => settings });
+  const prompt = '[demo:hang] stop me';
+  const { id } = await start(prompt);
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && (!existsSync(join(root, 'calls.jsonl')) || seen().prompt !== prompt)) await new Promise(r => setTimeout(r, 50));
+  const call = seen();
+  assert.equal(call.prompt, prompt);
+  settings.runUsd = 0.2;
+  await refused(runs.stop('DEMO-2', id), 409, /no longer running/);
+  const stopping = runs.stop(t.key, id);
+  await refused(runs.stop(t.key, id), 409, /Could not stop/);
+  assert.equal((await stopping).ok, true);
+  assert.throws(() => process.kill(call.pid, 0), { code: 'ESRCH' });
+  const r = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'));
+  assert.deepEqual([r.ok, r.error, r.costUsd, r.result], [false, 'Stopped by you', 0.5, null]);
+  assert.ok(r.finishedAt);
+  assert.deepEqual(log.map(e => e.kind), ['claude.run.failed']);
+  const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
+  assert.equal(draft.spentToday, 0.5);
+  await refused(runs.stop(t.key, id), 409, /no longer running/);
+});
+
 test('an answer that cannot be saved is still announced, listed and counted', async () => {
   const { dir, runs, log, finished } = setup();
   writeFileSync(dir, 'a file where the folder should be');

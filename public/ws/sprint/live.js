@@ -101,6 +101,7 @@ function onClick(e) {
       session: () => d.sessionDialog(t, a.preset),
       triage: () => d.runDialog(t, { kind: 'triage', repo: Number(a.repo) }),
       'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),
+      'run-stop': () => d.stopRunDialog(state.current.runs.find(r => r.id === a.id)),
       newsprint: () => d.newSprintDialog(),
       addticket: () => d.addTicketDialog(a.keys),
       tidy: () => d.tidyDialog(state.board),

@@ -136,6 +136,19 @@ export async function runDialog(t, what) {
   form.querySelector('[type=submit]').disabled = !r.cli;
 }
 
+export function stopRunDialog(r) {
+  if (!r || r.finishedAt) return;
+  dialog({
+    title: 'Stop background run?', confirm: 'Stop run', cancel: 'Keep running',
+    body: `<p>${esc(r.about)}</p>
+      ${hint('HQ will mark this run as failed. Because the actual cost is unknown, the full run limit counts toward the daily limit.')}`,
+    run: async () => {
+      await post('/api/run/stop', { key: kn(r.key), id: r.id });
+      return 'Background run stopped';
+    },
+  });
+}
+
 export function runResultDialog(r) {
   if (!r) return;
   dialog({
