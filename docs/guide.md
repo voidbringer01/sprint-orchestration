@@ -76,8 +76,17 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 with their cost at the API list prices; with a budget per ticket (Settings → Services → Claude sessions) that chip turns
 amber at 80 % of it and red above it, and sessions still start.
 
-Choose **Stop** on the Sessions tab to end a background run. HQ counts the full run limit against the daily budget
-because the CLI did not report a final cost.
+**Background runs** have separate limits. Under **Settings → Services → Claude sessions**, choose a model for
+**Triage** and another for **Suggest fix**, or leave either at the CLI default. Before you start, the dialog shows
+the model and the remaining budgets at API list prices.
+
+By default, HQ reserves $0.50 for each run and checks that it fits within both $2 for the ticket and $5 for the day.
+Set any limit to zero to disable background runs. The ticket total spans days and comes from the saved runs in
+`workspace/runs/`. Deleting those files resets the corresponding totals.
+
+Open the ticket's **Sessions** tab to see costs and results or choose **Stop** on an active background run.
+If you stop a run or it times out, HQ counts the full per-run limit against both budgets because the CLI didn't
+report a final cost.
 
 ### 6. Answer Claude's questions
 
@@ -175,8 +184,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   build, PR comments, release info, refresh from the tracker), plan the next sprint, add tickets to a sprint.
 - **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):
   Claude reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
-  answer is on the ticket's Sessions tab. It can only read files, and stops after 5 minutes or at a cost limit ($0.50 per
-  run, $5 per day; Settings → Services → Claude sessions).
+  answer is on the ticket's Sessions tab. The run can only read files and stops after five minutes or at its cost limit.
 - **HQ tools for Claude** (Settings → Services, on by default): HQ registers itself in the workspace's `.mcp.json`, next to
   any servers already there. A Claude session started in the HQ folder can then read a ticket, its plan, open questions,
   PR comments and the last failed build, and add an open question to the plan (it shows in the inbox). Claude Code asks

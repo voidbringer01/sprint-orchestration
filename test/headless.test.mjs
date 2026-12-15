@@ -86,7 +86,7 @@ test('the time limit ends the CLI itself, not only the shell around it', async (
 });
 
 test('stop ends only the requested ticket run, saves the failure and charges its full limit', async () => {
-  const settings = { runUsd: 0.5, dayUsd: 5 };
+  const settings = { runUsd: 0.5, dayUsd: 5, runTicketUsd: 0.5 };
   const { dir, runs, log, start } = setup({ timeoutMs: 10000, limits: () => settings });
   const prompt = '[demo:hang] stop me';
   const { id } = await start(prompt);
@@ -105,7 +105,8 @@ test('stop ends only the requested ticket run, saves the failure and charges its
   assert.ok(r.finishedAt);
   assert.deepEqual(log.map(e => e.kind), ['claude.run.failed']);
   const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
-  assert.equal(draft.spentToday, 0.5);
+  assert.deepEqual([draft.spentToday, draft.spentTicket], [0.5, 0.5]);
+  assert.match(draft.blocked, /for DEMO-1/);
   await refused(runs.stop(t.key, id), 409, /no longer running/);
 });
 
@@ -191,6 +192,45 @@ test('a suggestion for a review comment: only for the pull request of the worktr
   assert.equal((await runs.draft(t, on(1))).outdated, false, 'own commits on top of it are said as unpushed ones');
   pr.source = 'feature/DEMO-1-part-2';
   await refused(runs.draft(t, on(1)), 409, /api #7 is for feature\/DEMO-1-part-2, and the worktree of DEMO-1 is on feature\/DEMO-1\./);
+});
+
+test('background runs reserve their original limit and charge the ticket across days', async () => {
+  const settings = { runUsd: 0.5, dayUsd: 5, runTicketUsd: 0.6 };
+  const { runs, start, dir, log, pr } = setup({ limits: () => settings });
+  const q = { kind: 'triage', repo: 0 };
+  await start('first');
+  settings.runUsd = 0.2;
+  await refused(start('second', { kind: 'suggest', repo: 'api-service', pr: 7, comment: 1, url: pr.url }), 409, /for DEMO-1/);
+  while (!log.length) await new Promise(r => setTimeout(r, 50));
+  const [file] = readdirSync(dir);
+  writeFileSync(join(dir, file.replace(/^\d{4}/, '2020')), readFileSync(join(dir, file)));
+  rmSync(join(dir, file));
+  settings.runUsd = 0.5;
+  const draft = await runs.draft(t, q);
+  assert.deepEqual([draft.spentTicket, draft.spentToday], [0.12, 0]);
+  assert.match(draft.blocked, /for DEMO-1/);
+  await refused(start('again'), 409, /for DEMO-1/);
+  assert.equal((await runs.draft({ ...t, key: 'DEMO-10' }, q)).spentTicket, 0);
+  settings.runUsd = 0.17;
+  settings.runTicketUsd = 0.29;
+  assert.equal((await runs.draft(t, q)).blocked, '', 'a run that fits exactly is allowed');
+  settings.runTicketUsd = 0;
+  await refused(start('off'), 409, /runs are turned off/);
+});
+
+test('models come from the allowed settings for each task and match the preview', async () => {
+  const models = { triage: 'haiku', suggest: 'sonnet' };
+  const { runs, start, finished } = setup({ limits: () => ({ runUsd: 0.5, dayUsd: 5, models }) });
+  const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
+  assert.equal(draft.runTicketUsd, 2);
+  assert.equal((await finished('triage')).model, 'haiku');
+  assert.equal(draft.command, `claude ${seen().args.join(' ')}`);
+  assert.match(draft.command, /--model haiku/);
+  const suggest = await runs.draft(t, { kind: 'suggest', repo: 'api-service', pr: 7, comment: 1 });
+  assert.match(suggest.command, /--model sonnet/);
+  await refused(start('old preview', { model: 'opus' }), 409, /settings changed/);
+  models.triage = 'haiku & echo';
+  await refused(start('invalid'), 409, /valid model/);
 });
 
 test('the day limit, and a CLI that is not there', async () => {
