@@ -7,9 +7,10 @@ that change the app itself. The per-project working rules that the app writes fo
 ## Run and test
 
 ```
-npm install        # one dependency: marked
+npm install        # one dependency: marked; oxlint is a dev dependency
 npm start          # http://127.0.0.1:4777
-npm test           # node --test, ~2 minutes; must stay green
+npm run lint       # oxlint + anti-slop rules (.oxlintrc.json), a few seconds
+npm test           # lint, then node --test, ~2 minutes; must stay green
 ```
 
 - Node 22+ (ES modules, `node --test`). Windows is the target: Windows Terminal, PowerShell 7, DPAPI.
