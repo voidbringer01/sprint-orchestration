@@ -286,6 +286,8 @@ test('global search finds ticket text, plans and conversation turns but excludes
     assert.ok((await search('user phrase')).some(r => r.link === '#/sprint/sessions/demo'));
     assert.ok((await search('assistant phrase')).some(r => r.kind === 'Session'));
     assert.deepEqual(await search('tool phrase'), []);
+    appendFileSync(join(folder, 'demo.jsonl'), JSON.stringify({ type: 'user', message: { content: 'Later searchable phrase' }, timestamp: '2026-12-02T09:05:00Z' }) + '\n');
+    assert.ok((await search('later searchable')).some(r => r.link === '#/sprint/sessions/demo'));
   } finally { rmSync(folder, { recursive: true }); }
   assert.deepEqual(await search('assistant phrase'), []);
 });
