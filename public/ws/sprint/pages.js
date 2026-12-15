@@ -1,6 +1,6 @@
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, tLink, searchBox, seg, pageHead, emptyCard,
-  needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, usageOf, pkey, kanban,
+  needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, usageOf, pkey, kanban, linkedFilter,
 } from './core.js';
 import { answerButton } from './ticket.js';
 import { pollTable } from '../../ui/kit.js';
@@ -79,7 +79,7 @@ const SESS_SCOPES = { sprint: 'Sprint tickets', other: 'Not on the board', all: 
 const dur = iso => ago(iso).replace(' ago', '');
 
 export const sessionsPage = page('sessions', async (el, params) => {
-  if (params[0]) Object.assign(sessFilter, { q: decodeURIComponent(params.shift()), state: 'all', scope: 'all', hideDone: false });
+  linkedFilter(params, sessFilter, q => ({ q, state: 'all', scope: 'all', hideDone: false }));
   const { sessions, since } = await get('/api/sessions');
   state.sessions = sessions;
   el.innerHTML = `<div class="k-page wide">
@@ -218,7 +218,7 @@ function worktreeCell(wts) {
 }
 
 export const reposPage = page('repos', async (el, params) => {
-  if (params[0]) Object.assign(state.filters, { repos: decodeURIComponent(params.shift()), reposAll: true });
+  linkedFilter(params, state.filters, repos => ({ repos, reposAll: true }));
   el.innerHTML = `<div class="k-page"><p class="muted" role="status">Scanning every repo and worktree in REPOS.md — first load takes a few seconds…</p></div>`;
   const { rows } = await get('/api/repos');
   const { filters } = state;

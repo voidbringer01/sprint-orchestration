@@ -106,6 +106,21 @@ export const usageChip = u => {
   return `<span title="${esc(tip)}">${chip(text, { over: 'danger', near: 'attn' }[u.level] ?? '', 'bot')}</span>`;
 };
 
+const linkedParams = new WeakSet(), beforeLink = new Map();
+// A link such as #/sprint/sessions/<text> filters that visit only; a soft refresh passes the same params, so apply once.
+export function linkedFilter(params, filter, fromLink) {
+  if (linkedParams.has(params)) return;
+  linkedParams.add(params);
+  if (params[0]) {
+    const set = fromLink(decodeURIComponent(params[0]));
+    if (!beforeLink.has(filter)) beforeLink.set(filter, Object.fromEntries(Object.keys(set).map(k => [k, filter[k]])));
+    Object.assign(filter, set);
+  } else if (beforeLink.has(filter)) {
+    Object.assign(filter, beforeLink.get(filter));
+    beforeLink.delete(filter);
+  }
+}
+
 export const STALE = Symbol('stale');
 let routeSeq = 0;
 let view = null;
