@@ -65,6 +65,11 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
     Object.values(ids).map(id => `${id}.jsonl`).sort(), 'one transcript per demo session, named by an id Resume accepts');
   assert.ok(Object.values(ids).every(id => /^[0-9a-f-]{36}$/.test(id)));
   assert.equal(git(join(p.worktrees, 'DEMO-4094-billing-service'), 'rev-parse', '--abbrev-ref', 'HEAD'), 'feature/DEMO-4094', 'triage and suggest-fix have a worktree to read in');
+  for (const [repo, branch] of [['orders-service', 'feature/DEMO-4140'], ['customer-service', 'feature/DEMO-4087']])
+    git(join(p.remotes, 'acme', `${repo}.git`), 'rev-parse', '--verify', branch);
+  assert.equal(JSON.parse(readFileSync(join(p.ws, 'reviews', 'orders-service-PR221.meta.json'), 'utf8')).commit,
+    git(join(p.remotes, 'acme', 'orders-service.git'), 'rev-parse', 'feature/DEMO-4140'), 'the saved review is of the PR head');
+  assert.equal(git(join(p.worktrees, 'review-orders-service-PR212'), 'rev-parse', 'HEAD'), git(orders, 'rev-parse', 'bugfix/DEMO-4109'), 'a review worktree of a merged PR is left over');
   const run = await new Promise(done => {
     const child = spawn(`"${join(p.root, 'fake-claude.cmd')}" -p --output-format json`, { shell: true, cwd: p.repos });
     let out = '';

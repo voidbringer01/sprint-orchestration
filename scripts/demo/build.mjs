@@ -90,11 +90,27 @@ function buildRepos({ ws, repos, worktrees, remotes }) {
   const sc = join(worktrees, 'DEMO-4122-simulator-common');
   commit(sc, 'core/src/CustomerFactory.java', 'class CustomerFactory {}\n', 'DEMO-4122 CustomerFactory: one customer per scenario', hoursAgo(3));
   writeFileSync(join(sc, 'core/src/ScenarioRunner.java'), 'class ScenarioRunner {}\n');
+
+  // Teammates' PRs waiting for my review: Review with Claude fetches their branches.
+  p = at('orders-service');
+  git(p, ['checkout', '-q', '-b', 'feature/DEMO-4140']);
+  commit(p, 'src/main/java/com/acme/orders/payment/RetryPolicy.java', 'class RetryPolicy {}\n', 'DEMO-4140 Retry policy with exponential backoff', hoursAgo(22));
+  commit(p, 'src/main/java/com/acme/orders/payment/PaymentClient.java', 'class PaymentClient {}\n', 'DEMO-4140 Retry the payment client calls', hoursAgo(21));
+  push(p, 'feature/DEMO-4140');
+  git(p, ['checkout', '-q', 'develop']);
+  p = at('customer-service');
+  git(p, ['checkout', '-q', '-b', 'feature/DEMO-4087']);
+  commit(p, 'src/PostcodeValidator.java', 'class PostcodeValidator {}\n', 'DEMO-4087 Validate EU postcodes per country', hoursAgo(72));
+  push(p, 'feature/DEMO-4087');
+  git(p, ['checkout', '-q', 'develop']);
+  // The review worktree of a PR merged since: the PRs page offers to remove it.
+  git(at('orders-service'), ['worktree', 'add', '-q', '--detach', join(worktrees, 'review-orders-service-PR212'), 'bugfix/DEMO-4109']);
+  return { reviewed: git(at('orders-service'), ['rev-parse', 'feature/DEMO-4140']) };
 }
 
-const REVIEW = {
+const review = commit => ({
   meta: { repo: 'orders-service', id: 221, title: 'DEMO-4140 Retry policy for the payment client', url: 'https://bitbucket.org/acme/orders-service/pull-requests/221',
-    author: 'Linus Example', source: 'feature/DEMO-4140', destination: 'develop', commit: '3f9c2a71d0be55e1', rules: 'ponytail-review + code-review' },
+    author: 'Linus Example', source: 'feature/DEMO-4140', destination: 'develop', commit, rules: 'ponytail-review + code-review' },
   'ponytail-review': { summary: 'Retry policy works, but it retries non-idempotent POSTs and the backoff has no ceiling.', findings: [
     { file: 'src/main/java/com/acme/orders/payment/PaymentClient.java', line: 57, severity: 'blocker', category: 'bug',
       issue: 'POST /charges is retried on a read timeout: a slow but successful charge is charged twice.',
@@ -106,7 +122,7 @@ const REVIEW = {
     { file: 'src/test/java/com/acme/orders/payment/PaymentClientTest.java', line: null, severity: 'minor', category: 'tests',
       issue: 'No test for the give-up path after the last attempt.', suggested_fix: 'Add a test that the last failure is rethrown with the attempt count.',
       detected_pattern: 'missing-failure-test' }] },
-};
+});
 
 export function settings({ repos, worktrees }) {
   const instance = { name: 'Demo', projectKey: 'DEMO', baseBranch: 'develop', featurePrefix: 'feature/', bugPrefix: 'bugfix/',
@@ -133,7 +149,8 @@ function buildWorkspace(paths) {
   for (const file of [join(ws, 'REPOS.md'), ...readdirSync(join(ws, 'sprint-57')).map(f => join(ws, 'sprint-57', f))])
     writeFileSync(file, readFileSync(file, 'utf8').replaceAll('C:\\code\\', `${paths.root}\\`));
   writeFileSync(join(ws, '.config', 'settings.json'), JSON.stringify(s, null, 2));
-  for (const [kind, body] of Object.entries(REVIEW)) writeFileSync(join(ws, 'reviews', `orders-service-PR221.${kind}.json`), JSON.stringify(body, null, 2));
+  const { reviewed } = buildRepos(paths);
+  for (const [kind, body] of Object.entries(review(reviewed))) writeFileSync(join(ws, 'reviews', `orders-service-PR221.${kind}.json`), JSON.stringify(body, null, 2));
 
   const readme = join(ws, 'sprint-57', 'README.md');
   const edit = (file, fn) => writeFileSync(file, fn(readFileSync(file, 'utf8')));
@@ -249,7 +266,6 @@ export function buildDemo(paths = demoPaths()) {
   for (const d of [paths.ws, paths.repos, paths.claude, join(paths.root, 'calls.jsonl'), join(paths.root, 'claude.json')]) rmSync(d, { recursive: true, force: true });
   mkdirSync(paths.worktrees, { recursive: true });
   buildWorkspace(paths);
-  buildRepos(paths);
   writeSessions(paths);
   fakeClaude(paths.root);
   return paths;
