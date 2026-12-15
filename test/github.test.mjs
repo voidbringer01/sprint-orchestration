@@ -87,10 +87,27 @@ test('cache entries are private to each repository and account', async () => {
 });
 
 test('invalid repository URLs never send a token', async () => {
-  for (const url of ['http://github.com/a/b', 'https://github.com@evil.com/a/b', 'https://github.com/a/..', auth.url + 'issues/1', auth.url + '?q=x']) {
+  for (const url of ['http://github.com/a/b', 'https://github.com@evil.com/a/b', 'https://github.com/a/..', 'https://github.com/a/b.git/', auth.url + 'issues/1', auth.url + '?q=x']) {
     assert.equal((await createGithub({ ...auth, url }).check()).ok, false);
   }
   assert.equal(fetch.mock.callCount(), 0);
+});
+
+test('moved issues explain the redirect without following it', async () => {
+  fetch.mock.mockImplementation(async () => Response.redirect('https://example.com/new', 301));
+  await assert.rejects(createGithub(auth).issue(key), /moved/);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(fetch.mock.calls[0].arguments[1].redirect, 'manual');
+});
+
+test('a long session evicts older issue reads but retains recent ones', async () => {
+  fetch.mock.mockImplementation(async () => Response.json({ title: 'Issue', state: 'open' }));
+  const tr = createGithub(auth);
+  for (let n = 1; n <= 129; n++) await tr.issue('HQ-' + n);
+  await tr.issue('HQ-129');
+  assert.equal(fetch.mock.callCount(), 129);
+  await tr.issue('HQ-1');
+  assert.equal(fetch.mock.callCount(), 130);
 });
 
 test('connection probes identity, repository and Issues access and explains refusals', async () => {

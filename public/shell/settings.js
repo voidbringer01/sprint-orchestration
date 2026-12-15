@@ -1,6 +1,6 @@
 import { esc, card, field, toast, chip, button, api, pollTable } from '../ui/kit.js';
 import { notifyOn as isNotifyOn, setNotify } from './notify.js';
-import { trackerTokenName, githubTokenHelp, githubUrl, FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
+import { FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
 
 const SOURCE = { file: ['Saved, encrypted', 'green'], environment: ['In the Windows environment', 'amber'], null: ['Not set', ''] };
 
@@ -41,10 +41,11 @@ function secretHtml(s, f) {
 }
 
 function featureHtml(s, f) {
-  if (f.id === 'tracker' && s.workspaces.tracker?.type === 'github') {
-    f = { ...f, text: 'Read issue descriptions, status and comments for local tickets.',
-      fields: [f.fields[0], { path: 'tracker.url', type: 'text', label: 'Repository URL', placeholder: githubUrl }],
-      secret: { name: trackerTokenName('github'), label: 'GitHub token', help: githubTokenHelp } };
+  if (f.id === 'tracker') {
+    const provider = s.trackers.find(t => t.id === s.workspaces.tracker?.type) ?? s.trackers[0];
+    const options = s.trackers.map(t => [t.id, t.label]);
+    f = { ...f, text: provider.text ?? f.text, secret: provider.secret,
+      fields: [{ path: 'tracker.type', type: 'select', label: 'Tracker', options }, ...provider.fields] };
   }
   const parentOff = f.needs && !isOn(s, f.needs);
   const on = isOn(s, f.id);

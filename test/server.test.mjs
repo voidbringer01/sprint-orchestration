@@ -507,7 +507,10 @@ test('review: the findings of both review sessions are merged; a started review 
 test('shell: settings round trip, today aggregates the workspaces, workspace routes and assets', async () => {
   const first = await (await fetch(BASE + '/api/settings')).json();
   assert.deepEqual([first.instance, first.workspaces, first.profile, first.workspace], [{}, {}, 'default', dir]);
-  assert.deepEqual(first.trackers, [{ id: 'jira', label: 'Jira' }, { id: 'github', label: 'GitHub Issues' }]);
+  assert.deepEqual(first.trackers.map(({ id, label }) => ({ id, label })), [{ id: 'jira', label: 'Jira' }, { id: 'github', label: 'GitHub Issues' }]);
+  assert.deepEqual(first.trackers[0].fields.map(f => f.path), ['tracker.url', 'tracker.user', 'tracker.board']);
+  assert.deepEqual(first.trackers[1].fields.map(f => f.path), ['tracker.url']);
+  assert.equal(first.trackers[1].secret.name, 'GITHUB_ISSUES_TOKEN');
   assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, WIKI_TOKEN: null }, 'token state only, never a value');
   const saved = await post('/api/settings', { workspaces: { gitfetch: { minutes: 5 } }, sprint: undefined });
   assert.equal(saved.status, 200);
@@ -581,6 +584,11 @@ test('GitHub settings require a new token and keep sprint planning local', async
   assert.equal(plan.remoteSprints, false);
   assert.deepEqual(plan.trackerSprints, []);
   assert.match(plan.prompt, /which issue numbers/);
+  for (const prompt of [plan.prompt, (await (await fetch(BASE + '/api/newsprint?keys=DEMO-41,42')).json()).prompt,
+    (await (await fetch(BASE + '/api/addticket?sprint=57&keys=42')).json()).prompt]) {
+    assert.match(prompt, /gh issue view NUMBER --repo acme\/app --comments/);
+    assert.doesNotMatch(prompt, /GitHub MCP|gh-test-token/);
+  }
   assert.equal((await post('/api/tracker/comment', { key: '4122', text: 'hi' })).status, 409);
   const switched = await (await post('/api/settings', { workspaces: { tracker: { type: 'jira' } } })).json();
   assert.equal(switched.workspaces.tracker.needsToken, true);
@@ -592,7 +600,7 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.equal((await post('/api/settings/setup', { instance: { projectKey: 'DEMO', reposRoot: join(dir, 'missing') } })).status, 400);
   const r = await post('/api/settings/setup', {
     instance: { name: 'Ada Lovelace', projectKey: 'demo', reposRoot: dir, gitWorkspace: 'acme', baseBranch: 'main' },
-    tracker: { type: 'jira', url: 'https://acme.atlassian.net', user: 'ada@acme.test', token: 'jira-token' },
+    tracker: { type: 'jira', url: 'https://acme.atlassian.net', user: 'ada@acme.test', token: 123456 },
     jenkins: { url: '' },
   });
   assert.equal(r.status, 200);
@@ -608,7 +616,8 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.match(read('.gitignore'), /^wiki-cache\/$/m);
   assert.match(read('.gitignore'), /^context\/$/m);
   assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
-  assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
+  assert.equal(s.workspaces.tracker.needsToken, undefined);
+  assert.ok(!JSON.stringify(s).includes('123456'), 'the token never comes back');
 });
 
 test('diff: a token in the repo origin URL never reaches the page', async () => {
