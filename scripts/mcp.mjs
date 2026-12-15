@@ -65,7 +65,9 @@ async function handle(msg) {
     const args = params.arguments ?? {};
     const missing = tool.inputSchema.required.find(k => typeof args[k] !== 'string' || !args[k].trim());
     const { text, error } = missing ? { error: `${missing} is required.` } : await tool.call(args);
-    return send({ id, result: { content: [{ type: 'text', text: error ?? text }], ...(error ? { isError: true } : {}) } });
+    const result = { content: [{ type: 'text', text: error ?? text }] };
+    if (error) result.isError = true;
+    return send({ id, result });
   }
   fail(id, -32601, `Method not found: ${method}`);
 }

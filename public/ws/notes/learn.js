@@ -54,17 +54,17 @@ export async function learnPage(el, [id, itemId], ctx) {
         <div class="nt-head"><label class="nt-add"><span class="sr-only">New item</span><span aria-hidden="true">+</span>
           <input type="text" data-add placeholder="${esc(c.placeholder || 'Add an item')}, Enter to save · paste lines for several"></label>
           ${section?.options.length ? `<label class="nt-sel">Section <select data-section>${section.options.map(o => `<option value="${esc(o.id)}">${esc(o.label)}</option>`).join('')}</select></label>` : ''}</div>
-        ${[...groups.values()].filter(g => g.items.length).map(g => {
+        ${groups.values().filter(g => g.items.length).map(g => {
           const studied = g.items.filter(i => sch.schedule(i.reviews).state !== 'new').length;
           return `<div class="nt-group">${esc(g.label)} <span class="k-meta">${studied}/${g.items.length}</span></div>${g.items.map(rowOf).join('')}`;
-        }).join('') || empty('No items yet', 'Add the first one above.')}
+        }).toArray().join('') || empty('No items yet', 'Add the first one above.')}
       </section>
       <aside class="nt-side">${item ? detailHtml(c, item, m) : `<section class="k-card">${empty('Pick an item', 'Notes, links and review history show here.')}</section>`}</aside></div></div>`;
     const root = el.firstElementChild;
     const input = root.querySelector('[data-add]');
     const add = lines => {
       const sec = root.querySelector('[data-section]')?.value;
-      const values = lines.map(title => ({ title, ...(sec ? { section: sec } : {}) }));
+      const values = lines.map(title => (sec ? { title, section: sec } : { title }));
       write(ctx, { title: `Add to ${c.name}`, lines: lines.map(l => `+ ${l}`), label: 'Add' }, ...(values.length === 1 ? ['item:create', c.id, values[0]] : ['item:createMany', c.id, values]));
     };
     onPasteLines(input, m, add);
