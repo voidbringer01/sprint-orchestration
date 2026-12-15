@@ -31,6 +31,7 @@ import { createTicketViews } from './lib/services/ticket.mjs';
 import { createBoard } from './lib/services/board.mjs';
 import { createWorkflow } from './lib/services/workflow.mjs';
 import { createPrs, readJsonOr } from './lib/services/prs.mjs';
+import { issueLinks } from './lib/services/issue-import.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
 import { createWikiViews } from './lib/services/wiki.mjs';
 import { createContext } from './lib/services/context.mjs';
@@ -98,6 +99,7 @@ function readSprint(n) {
   const dir = join(HQ, sprintDir(n));
   const readme = existsSync(join(dir, 'README.md')) ? read(join(dir, 'README.md')) : '';
   const board = parseSprintReadme(readme);
+  const links = issueLinks(HQ);
   const tickets = board.tickets.map(t => {
     const file = join(dir, t.planFile ?? `${t.key}.md`);
     const md = existsSync(file) ? read(file) : null;
@@ -105,7 +107,7 @@ function readSprint(n) {
     // Plan paths outside the root (e.g. from before the root moved) point at the same repo under the root.
     if (plan) plan.repos = plan.repos.map(r => ({ ...r, planPath: r.path, path: resolveRepoPath(r.path, ROOT) }));
     const releaseFile = join(dir, `${t.key}-release.md`), testFile = join(dir, `${t.key}-test-plan.md`);
-    return { ...t, md, planPath: relative(HQ, file).replace(/\\/g, '/'), plan,
+    return { ...t, issueUrl: links[t.key], md, planPath: relative(HQ, file).replace(/\\/g, '/'), plan,
       releasePath: relative(HQ, releaseFile).replace(/\\/g, '/'), release: existsSync(releaseFile) ? read(releaseFile) : null,
       prPath: relative(HQ, join(dir, `${t.key}-pr.md`)).replace(/\\/g, '/'),
       testPlanPath: relative(HQ, testFile).replace(/\\/g, '/'), testPlan: existsSync(testFile) ? read(testFile) : null };
@@ -328,7 +330,7 @@ const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: 
   ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
   which, claude: CLAUDE, launchClaude, changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.state === 'working').map(s => s.cwd) });
-const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigured, httpError });
+const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
 servicesReady.then(() => observer.run({ remote: true }));

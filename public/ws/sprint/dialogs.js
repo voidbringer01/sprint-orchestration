@@ -1,3 +1,4 @@
+import { issuePicker } from './issue-picker.js';
 import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, STATUSES, STALE, rerender, kn, pkey } from './core.js';
 
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
@@ -182,11 +183,12 @@ export async function newSprintDialog() {
   let s;
   try { s = await get('/api/newsprint'); } catch (e) { return fail(e); }
   const form = dialog({
-    title: 'Plan a new sprint with Claude', confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
+    title: s.issueRepo ? 'Plan a new sprint' : 'Plan a new sprint with Claude', confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
     body: `<div class="dgrid three">
         ${fld('Sprint', `<input name="num" type="number" min="1" value="${s.n}" required>`)}
         ${fld('Start', `<input name="start" type="date" value="${s.start}" required>`)}
         ${fld('End', `<input name="end" type="date" value="${s.end}" required>`)}</div>
+      <fieldset data-prompt style="border:0;margin:0;padding:0;min-width:0">
       ${trackerSprintField(s)}
       ${fld(s.remoteSprints === false ? 'Tickets for this local sprint' : `Tickets <span class="muted">(optional — empty: every ticket assigned to you in that ${esc(s.tracker)} sprint)</span>`, `<input name="keys" placeholder="${pkey()}-123, 124 …">`)}
       <input type="hidden" name="trackerSprint" value="">
@@ -196,13 +198,16 @@ export async function newSprintDialog() {
       <div class="drow">${copyBtn('ns-copy')}
         ${hint(s.cli
           ? `Opens Windows Terminal in the workspace folder running <code>claude --permission-mode plan "&lt;prompt&gt;"</code>: it researches read-only (${esc(s.tracker)}, Explore subagents per repo) and shows you the board and plans to approve before writing. Claude needs the ${esc(s.tracker)} MCP server there.`
-          : `Claude Code CLI not found, so paste the prompt into a new Claude session started in <code>${esc(s.hq)}</code> (desktop app or CLI), in Plan mode.`)}</div>`,
+          : `Claude Code CLI not found, so paste the prompt into a new Claude session started in <code>${esc(s.hq)}</code> (desktop app or CLI), in Plan mode.`)}</div></fieldset>`,
     run: async f => {
+      const imported = await picker?.(f);
+      if (imported) return imported;
       if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }
       await post('/api/newsprint', { num: Number(f.get('num')), prompt: f.get('prompt') });
       return `Sprint ${f.get('num')} planning session opened in Windows Terminal`;
     },
   });
+  const picker = issuePicker(form, s, true);
   const fields = ['num', 'start', 'end', 'keys', 'notes', 'trackerSprint'];
   const pick = form.querySelector('[name="pickSprint"]');
   if (pick) pick.onchange = () => {
@@ -227,19 +232,22 @@ export async function addTicketDialog(keys) {
   try { s = await get('/api/addticket'); } catch (e) { return fail(e); }
   const form = dialog({
     title: s.method === 'kanban' ? 'Add tickets to the board' : `Add tickets to Sprint ${s.n}`, confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
-    body: `${fld('Tickets', `<input name="keys" required placeholder="${pkey()}-123, 124 …">`)}
+    body: `<fieldset data-prompt style="border:0;margin:0;padding:0;min-width:0">${fld('Tickets', `<input name="keys" required placeholder="${pkey()}-123, 124 …">`)}
       ${fld('Extra instructions <span class="muted">(optional)</span>', '<input name="notes" maxlength="2000" placeholder="e.g. only the backend part, the GUI comes next sprint">')}
       <p class="hint attn-text" id="at-on" hidden></p>
       ${fld('Prompt <span class="muted">(edit freely; your edits stop the fields above from rewriting it)</span>', `<textarea name="prompt" rows="12" required maxlength="8000">${esc(s.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('at-copy')}
         ${hint(`Starts <code>claude --permission-mode plan</code> in the workspace folder: it reads the tickets from ${esc(s.tracker ?? 'the tracker')}, analyses each repo with Explore subagents,
-          and shows you the board rows, plans and ${s.method === 'kanban' ? 'board' : 'sprint'} impact to approve before it writes <code>${esc(s.dir)}/</code>. Pasting into the desktop app instead? Pick Plan mode there first.`)}</div>`,
+          and shows you the board rows, plans and ${s.method === 'kanban' ? 'board' : 'sprint'} impact to approve before it writes <code>${esc(s.dir)}/</code>. Pasting into the desktop app instead? Pick Plan mode there first.`)}</div></fieldset>`,
     run: async f => {
+      const imported = await picker?.(f);
+      if (imported) return imported;
       if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }
       await post('/api/addticket', { keys: f.get('keys'), prompt: f.get('prompt') });
       return 'Claude session opened in Windows Terminal — the board shows the ticket once its row is written';
     },
   });
+  const picker = issuePicker(form, s);
   const on = form.querySelector('#at-on');
   const ta = livePrompt(form, {
     fields: ['keys', 'notes'],

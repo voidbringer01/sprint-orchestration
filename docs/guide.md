@@ -46,6 +46,19 @@ Open an existing local ticket such as `HQ-42` to read issue #42, including its M
 The status links to GitHub. Reads are cached for five minutes. The selected repository determines which issue
 you see. Pull requests are excluded. Sprint dates and plans stay local, and HQ makes no changes on GitHub.
 
+### Pick GitHub issues for a board or sprint
+
+Choose **Add ticket** on the board or **Plan next sprint** to start a local sprint. The picker lists all open issues,
+including unassigned work. Use **Assigned to me** to narrow the list, or enter `42`, `#42` or the full issue URL from
+the connected repository and choose **Find**. Direct lookup also accepts closed issues. Selections persist while you
+change filters. **All open** returns to the full list.
+
+Choose **Import selected issues** to add planned rows and starter plans. You can also switch the ticket source to
+**Plan with Claude** for the existing prompt workflow. Importing again leaves existing rows, plans and dates untouched.
+If a key already exists, confirm the link before importing. Keep `ref/issue-links.json` with the workspace plans.
+It records the GitHub URL for each imported key across sprints and Kanban. A profile connected to another repository
+can still open the original link, but must switch back to read the issue. Changing profiles never reassigns the key.
+
 **Stuck** (a filter, and a count above the board) lists only the tickets that wait on something, the longest wait
 first, each with a link to the tab that unblocks it. A ticket is stuck when it is blocked, a build is red, a PR has
 changes requested or no review after 2 working days, a question is open, it is in progress without a commit or a
