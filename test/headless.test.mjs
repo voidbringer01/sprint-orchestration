@@ -251,7 +251,34 @@ test('models come from the allowed settings for each task and match the preview'
   assert.match(suggest.command, /--model sonnet/);
   await refused(start('old preview', { model: 'opus' }), 409, /settings changed/);
   models.triage = 'haiku & echo';
+  assert.match((await runs.draft(t, { kind: 'triage', repo: 0 })).blocked, /valid model/, 'the dialog opens and says why');
   await refused(start('invalid'), 409, /valid model/);
+});
+
+test('limits that are not numbers turn runs off without NaN, and runs from before the ticket limit do not count', async () => {
+  const { runs, dir } = setup({ limits: () => ({ runUsd: 0.5, dayUsd: Number('five'), runTicketUsd: 2 }) });
+  const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
+  assert.equal(draft.dayUsd, 0);
+  assert.match(draft.blocked, /runs are turned off/);
+  assert.doesNotMatch(draft.command, /NaN/);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, '2020-01-01_DEMO-1_old.json'), JSON.stringify({ key: 'DEMO-1', startedAt: '2020-01-01T10:00:00Z', costUsd: 1.9 }));
+  const fresh = setup({ dir, limits: () => ({ runUsd: 0.5, dayUsd: 5 }) });
+  assert.equal((await fresh.runs.draft(t, { kind: 'triage', repo: 0 })).spentTicket, 0);
+});
+
+test('a run still going after midnight counts toward the day it started', async () => {
+  const { runs, start } = setup({ timeoutMs: 10000 });
+  const { id } = await start('[demo:hang] overnight');
+  const realNow = Date.now;
+  Date.now = () => realNow() + 86_400_000;
+  try {
+    const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
+    assert.deepEqual([draft.spentToday, draft.spentTicket], [0, 0.5]);
+  } finally {
+    Date.now = realNow;
+  }
+  await runs.stop(t.key, id);
 });
 
 test('the day limit, and a CLI that is not there', async () => {
