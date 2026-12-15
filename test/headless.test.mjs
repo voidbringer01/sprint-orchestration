@@ -49,7 +49,7 @@ test('a run: the prompt on stdin as it is, only read tools, the worktree as fold
   const d = await runs.draft(t, { kind: 'triage', repo: '0' });
   assert.deepEqual([d.configured, d.cli, d.about, d.url, d.spentToday, d.minutes], [true, true, 'Triage of api Acme CI #42', 'https://ci.example.com/42/', 0, 5]);
   const prompt = 'Why č → ✅ "this" & that?\n  %PATH% ^ |\n$(x) `y`';
-  const answer = 'Fake Claude (Sprint HQ demo) read the prompt in worktree. It starts: "Why č → ✅ "this" & that?"\n\nA real run would answer here.';
+  const answer = 'Fake Claude (Sprint HQ demo, as the default model) read the prompt in worktree. It starts: "Why č → ✅ "this" & that?"\n\nA real run would answer here.';
   const r = await finished(prompt);
   assert.deepEqual([r.ok, r.result, r.error, r.costUsd, r.commit, r.about], [true, answer, null, 0.12, 'abc123', 'Triage of api Acme CI #42']);
   assert.equal('prompt' in r, false, 'the list stays small');
@@ -135,7 +135,7 @@ test('an answer that cannot be saved is still announced, listed and counted', as
   const { dir, runs, log, finished } = setup();
   writeFileSync(dir, 'a file where the folder should be');
   const r = await finished('x');
-  assert.deepEqual([r.ok, r.result.split('\n')[0]], [true, 'Fake Claude (Sprint HQ demo) read the prompt in worktree. It starts: "x"']);
+  assert.deepEqual([r.ok, r.result.split('\n')[0]], [true, 'Fake Claude (Sprint HQ demo, as the default model) read the prompt in worktree. It starts: "x"']);
   assert.match(log[0].text, /^Triage of api Acme CI #42 is ready \(not saved, so it is gone when HQ stops: /);
   assert.equal((await runs.draft(t, { kind: 'triage', repo: 0 })).spentToday, 0.12);
 });
