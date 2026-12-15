@@ -42,7 +42,8 @@ import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
 import { createWorklog } from './lib/services/worklog.mjs';
 import { hasCommit, repoDiff, worktreeNow } from './lib/git.mjs';
-import { notesFor } from './lib/ws/notes/routes.mjs';
+import { notesFor, noteEntries } from './lib/ws/notes/routes.mjs';
+import { search } from './lib/services/search.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
 import { parseKeys } from './lib/keys.mjs';
 
@@ -410,6 +411,11 @@ const app = {
   scanSize: gitRepos.scanSize,
   scans,
   sessionFolders,
+  search: (query, n) => {
+    const settings = loadSettings();
+    const sprint = isOn(settings, 'sprint') && (n || sprints()[0]);
+    return search(query, sprint ? loadSprint(sprint) : null, () => noteEntries(settings), isOn(settings, 'claude'));
+  },
   sessionPresets: (t, repos, build, failures, comments, pages, thread) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list() }, thread),
   sessionsByKey,
   settingsView,
