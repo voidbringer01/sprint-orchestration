@@ -7,7 +7,7 @@ import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
 import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
-import { inlineMd, md } from '../public/ws/sprint/core.js';
+import { inlineMd, linkedFilter, md } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
@@ -306,4 +306,19 @@ test('Markdown from plans, sessions and reviews cannot run scripts: raw HTML is 
     for (const href of ['https://example.com/a?b=1&c=2', 'mailto:dev@example.com', '#/sprint/t/4118', 'DEMO-4118-release.md'])
       assert.match(md(`[go](${href})`), /<a href="[^"]+">go<\/a>/, href);
   } finally { delete globalThis.marked; }
+});
+
+test('a filter from a link applies to that visit only, and survives soft refreshes of it', () => {
+  const filter = { q: '', state: 'needs', other: 'kept' };
+  const fromLink = q => ({ q, state: 'all' });
+  linkedFilter(['demo%20id'], filter, fromLink);
+  assert.deepEqual(filter, { q: 'demo id', state: 'all', other: 'kept' });
+  const visit = ['abc'];
+  linkedFilter(visit, filter, fromLink);
+  filter.q = 'typed';
+  filter.other = 'changed';
+  linkedFilter(visit, filter, fromLink);
+  assert.equal(filter.q, 'typed');
+  linkedFilter([], filter, fromLink);
+  assert.deepEqual(filter, { q: '', state: 'needs', other: 'changed' });
 });

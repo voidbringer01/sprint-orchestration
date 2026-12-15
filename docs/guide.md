@@ -12,7 +12,15 @@ The screenshots use the made-up `DEMO` project: none of the tickets, repos or pe
 ![Today: what waits on you](screenshots/today.png)
 
 **Today** collects everything that needs you: PRs where you are a requested reviewer, Claude sessions that finished
-their turn or have gone quiet on a tool call, and the open questions in the plans. `Ctrl K` finds or runs anything.
+their turn or have gone quiet on a tool call, and the open questions in the plans.
+
+Press **Ctrl+K** to find a page or run a command. After two characters, **Search** also looks for the phrase in
+the selected sprint's tickets and plans, Notes, recent Claude conversations and tracked files in the repos' main
+checkouts. Use the arrow keys to select a result and Enter to open it. A code match shows the file and line
+and opens the filtered repo list.
+
+Search shows up to eight matches per category. It checks the last 65,536 characters of conversation per session
+and gives slow sources about a second to respond, so some matches may be missing.
 
 **Log work** suggests the day's time per ticket from your Claude sessions and commits, with the commit subjects as the
 comment. You correct the rows, and HQ adds them to the tracker. Time you already logged that day is taken off.

@@ -270,6 +270,28 @@ test('standup: plans committed after the date count as new; open questions by pe
   assert.match((await (await fetch(`${BASE}/api/standup?sprint=57&since=junk`)).json()).since, /^\d{4}-\d{2}-\d{2}$/);
 });
 
+test('global search finds ticket text, plans and conversation turns but excludes tool output and deleted sessions', async () => {
+  const search = async q => (await (await fetch(`${BASE}/api/search?sprint=57&q=${encodeURIComponent(q)}`)).json()).results;
+  assert.deepEqual(await search(' '), []);
+  assert.ok((await search('public holidays')).some(r => r.kind === 'Ticket' && r.link === '#/sprint/t/4123/plan'));
+  assert.ok((await search('payment_pending')).some(r => r.kind === 'Plan' && r.link === '#/sprint/t/4109/plan'));
+  const folder = join(dir, 'projects', 'search-test');
+  mkdirSync(folder);
+  try {
+    writeFileSync(join(folder, 'demo.jsonl'), [
+      { type: 'user', message: { content: 'Searchable user phrase' } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'Searchable assistant phrase' }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', content: 'Searchable tool phrase' }] } },
+    ].map(m => JSON.stringify({ ...m, timestamp: '2026-12-02T09:00:00Z' })).join('\n') + '\n');
+    assert.ok((await search('user phrase')).some(r => r.link === '#/sprint/sessions/demo'));
+    assert.ok((await search('assistant phrase')).some(r => r.kind === 'Session'));
+    assert.deepEqual(await search('tool phrase'), []);
+    appendFileSync(join(folder, 'demo.jsonl'), JSON.stringify({ type: 'user', message: { content: 'Later searchable phrase' }, timestamp: '2026-12-02T09:05:00Z' }) + '\n');
+    assert.ok((await search('later searchable')).some(r => r.link === '#/sprint/sessions/demo'));
+  } finally { rmSync(folder, { recursive: true }); }
+  assert.deepEqual(await search('assistant phrase'), []);
+});
+
 test('palette lists tickets, open questions and repos; sprint review renders every ticket', async () => {
   const p = await (await fetch(`${BASE}/api/palette?sprint=57`)).json();
   assert.ok(p.tickets.some(t => t.key === 'DEMO-4122'));

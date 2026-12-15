@@ -1,24 +1,26 @@
-import { esc } from '../ui/kit.js';
+import { esc, toast } from '../ui/kit.js';
 
 const $ = s => document.querySelector(s);
 const pal = { items: [], shown: [], sel: 0 };
 
-function paint() {
+function paint(results = [], status = '', keepSelection = false) {
   const q = $('#pq').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
   pal.shown = pal.items.filter(i => words.every(w => `${i.label} ${i.hint ?? ''} ${i.kind}`.toLowerCase().includes(w)))
     .sort((a, b) => b.label.toLowerCase().startsWith(q) - a.label.toLowerCase().startsWith(q))
     .slice(0, 60);
-  pal.sel = 0;
-  $('#pl').innerHTML = pal.shown.map((i, k) => `<li role="option" id="po${k}" aria-selected="${k === 0}" data-k="${k}">
+  const local = pal.shown.length;
+  pal.shown.push(...results);
+  if (!keepSelection || pal.sel >= pal.shown.length) pal.sel = 0;
+  $('#pl').innerHTML = pal.shown.map((i, k) => `${k === local ? '<li role="presentation" class="search-heading">Search</li>' : ''}<li role="option" id="po${k}" aria-selected="${k === pal.sel}" data-k="${k}">
       <span class="kind">${esc(i.kind)}</span><span>${esc(i.label)}</span>${i.hint ? `<span class="hint">${esc(i.hint)}</span>` : ''}</li>`).join('')
-    || '<li class="empty">Nothing matches.</li>';
-  $('#pq').setAttribute('aria-activedescendant', pal.shown.length ? 'po0' : '');
+    + (status ? `<li class="empty" role="status">${esc(status)}</li>` : '') || '<li class="empty">Nothing matches.</li>';
+  $('#pq').setAttribute('aria-activedescendant', pal.shown.length ? `po${pal.sel}` : '');
 }
 
 function move(by) {
   if (!pal.shown.length) return;
   pal.sel = (pal.sel + by + pal.shown.length) % pal.shown.length;
-  $('#pl').querySelectorAll('li').forEach((li, k) => li.setAttribute('aria-selected', k === pal.sel));
+  $('#pl').querySelectorAll('li[data-k]').forEach((li, k) => li.setAttribute('aria-selected', k === pal.sel));
   $(`#po${pal.sel}`).scrollIntoView({ block: 'nearest' });
   $('#pq').setAttribute('aria-activedescendant', `po${pal.sel}`);
 }
@@ -27,7 +29,11 @@ function run(k = pal.sel) {
   const item = pal.shown[k];
   if (!item) return;
   $('#palette').close();
-  item.run();
+  if (item.link) {
+    if (location.hash === item.link) dispatchEvent(new Event('hashchange'));
+    else location.hash = item.link;
+    if (item.kind === 'Session' || item.kind === 'Code') toast(`${item.hint} · ${item.label}`);
+  } else item.run();
 }
 
 export function setupPalette(items) {
@@ -39,7 +45,28 @@ export function setupPalette(items) {
     $('#palette').showModal();
     $('#pq').focus();
   };
-  $('#pq').addEventListener('input', paint);
+  let timer, request;
+  const cancel = () => { clearTimeout(timer); request?.abort(); };
+  $('#palette').addEventListener('close', cancel);
+  $('#pq').addEventListener('input', () => {
+    cancel();
+    const q = $('#pq').value.trim();
+    if (q.length < 2) return paint();
+    if (q.length > 160) return paint([], 'Search for up to 160 characters.');
+    paint([], 'Searching…');
+    const { signal } = request = new AbortController();
+    timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ q, sprint: $('#sprint')?.value || '' });
+        const res = await fetch(`/api/search?${params}`, { signal });
+        if (!res.ok) throw new Error();
+        const { results } = await res.json();
+        if (!signal.aborted) paint(results, '', true);
+      } catch {
+        if (!signal.aborted) paint([], 'Search unavailable.', true);
+      }
+    }, 250);
+  });
   $('#pq').addEventListener('keydown', e => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); move(e.key === 'ArrowDown' ? 1 : -1); }
     if (e.key === 'Enter') { e.preventDefault(); run(); }

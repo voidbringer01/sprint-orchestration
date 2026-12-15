@@ -1,6 +1,6 @@
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, tLink, searchBox, seg, pageHead, emptyCard,
-  needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, usageOf, pkey, kanban,
+  needsYou, sessionChip, sessionTitle, buildChip, tokChip, fmtTok, usageOf, pkey, kanban, linkedFilter,
 } from './core.js';
 import { answerButton } from './ticket.js';
 import { pollTable } from '../../ui/kit.js';
@@ -78,7 +78,8 @@ const SESS_STATES = { all: 'All', needs: 'Needs you', working: 'Working', idle: 
 const SESS_SCOPES = { sprint: 'Sprint tickets', other: 'Not on the board', all: 'All' };
 const dur = iso => ago(iso).replace(' ago', '');
 
-export const sessionsPage = page('sessions', async el => {
+export const sessionsPage = page('sessions', async (el, params) => {
+  linkedFilter(params, sessFilter, q => ({ q, state: 'all', scope: 'all', hideDone: false }));
   const { sessions, since } = await get('/api/sessions');
   state.sessions = sessions;
   el.innerHTML = `<div class="k-page wide">
@@ -97,7 +98,7 @@ export const sessionsPage = page('sessions', async el => {
       (sessFilter.state === 'all' || (sessFilter.state === 'needs' ? needsYou(s) : s.state === sessFilter.state))
       && (sessFilter.scope === 'all' || (sessFilter.scope === 'sprint' ? s.keys.some(k => k.onBoard) : !s.keys.some(k => k.onBoard)))
       && !(sessFilter.hideDone && s.keys.length && s.keys.every(k => k.done))
-      && (!f || [s.title, s.firstPrompt, s.lastText, s.cwd, s.gitBranch, ...s.keys.map(k => k.key)].join(' ').toLowerCase().includes(f)));
+      && (!f || [s.id, s.title, s.firstPrompt, s.lastText, s.cwd, s.gitBranch, ...s.keys.map(k => k.key)].join(' ').toLowerCase().includes(f)));
     el.querySelector('#srows').innerHTML = shown.map(s => `<tr>
       <td style="white-space:nowrap">${sessionChip(s)}${needsYou(s) ? `<div class="muted xs" style="margin-top:4px">for ${dur(s.lastAt)}</div>` : ''}</td>
       <td style="min-width:260px"><b>${esc(sessionTitle(s))}</b>
@@ -216,7 +217,8 @@ function worktreeCell(wts) {
     ? `<details class="wt"><summary class="muted" style="font-weight:500">${detached.length} detached worktree(s)</summary>${detached.map(row).join('')}</details>` : '');
 }
 
-export const reposPage = page('repos', async el => {
+export const reposPage = page('repos', async (el, params) => {
+  linkedFilter(params, state.filters, repos => ({ repos, reposAll: true }));
   el.innerHTML = `<div class="k-page"><p class="muted" role="status">Scanning every repo and worktree in REPOS.md — first load takes a few seconds…</p></div>`;
   const { rows } = await get('/api/repos');
   const { filters } = state;

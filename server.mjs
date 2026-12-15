@@ -42,7 +42,8 @@ import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
 import { createWorklog } from './lib/services/worklog.mjs';
 import { hasCommit, repoDiff, worktreeNow } from './lib/git.mjs';
-import { notesFor } from './lib/ws/notes/routes.mjs';
+import { notesFor, noteEntries } from './lib/ws/notes/routes.mjs';
+import { createSearch } from './lib/services/search.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
 import { parseKeys } from './lib/keys.mjs';
 
@@ -350,6 +351,8 @@ const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError })
 
 const board = createBoard({ hq: HQ, events, httpError });
 
+const finder = createSearch({ sessionsSince: listSessions, notes: () => noteEntries(loadSettings()), claudeOn });
+
 const app = {
   CACHE_MS,
   CLAUDE,
@@ -410,6 +413,10 @@ const app = {
   scanSize: gitRepos.scanSize,
   scans,
   sessionFolders,
+  search: (query, n) => {
+    const sprint = isOn(loadSettings(), 'sprint') && (n || sprints()[0]);
+    return finder.search(query, sprint ? loadSprint(sprint) : null);
+  },
   sessionPresets: (t, repos, build, failures, comments, pages, thread) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list() }, thread),
   sessionsByKey,
   settingsView,

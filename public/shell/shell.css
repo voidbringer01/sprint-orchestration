@@ -81,6 +81,8 @@ dialog.palette input { width: 100%; border: 0; border-bottom: 1px solid var(--li
 #pl .kind { flex: none; width: 74px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
 #pl .hint { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
 #pl .empty { color: var(--muted); padding: 18px; justify-content: center; cursor: default; }
+#pl .search-heading { color: var(--muted); border-top: 1px solid var(--line); cursor: default; font-weight: 600; }
+#pl li span { overflow-wrap: anywhere; }
 .palette-foot { font-size: 12px; padding: 8px 14px; border-top: 1px solid var(--line); color: var(--muted); }
 #commit .n:not(:empty) { margin-left: 6px; font: 600 12px var(--mono); padding: 1px 7px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); }
 .s-page .k-card { margin-bottom: 14px; }
