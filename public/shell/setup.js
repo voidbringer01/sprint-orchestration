@@ -66,7 +66,7 @@ async function page(el, _params, ctx) {
     let fields = st.fields;
     if (st.tracker) {
       const provider = s.trackers.find(t => t.id === data.tracker.type) ?? s.trackers[0];
-      fields = [...fields, ...provider.fields.map(f => [f.path, f.label, f.placeholder, f.help]),
+      fields = [...fields, ...provider.fields.map(f => [f.path, f.label, f.placeholder, f.help, false, f.type, f.options]),
         ['tracker.token', provider.secret.label, '', provider.secret.help, false, 'password']];
     }
     el.innerHTML = `<div class="k-page s-page">

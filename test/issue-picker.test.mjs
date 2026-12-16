@@ -57,12 +57,34 @@ test('GitHub picker imports page two once and preserves the source across restar
   assert.equal((await (await post('addticket', { sprint: 1, repository, issues: [42] })).json()).added, 0);
   const board = join(root, 'sprint-1', 'README.md');
   const text = readFileSync(board, 'utf8');
+  const target = { key: '42', sprint: 1, targetUrl: url };
+  const comment = { ...target, text: '**Markdown**\n- first' };
+  assert.equal((await post('tracker/comment', comment)).status, 409);
+  assert.equal((await post('tracker/transition', { ...target, toStatusId: 'closed' })).status, 409);
+  assert.equal((await post('settings', { workspaces: { tracker: { access: 'write' } } })).status, 200);
+  const detail = () => get('tracker/ticket?key=42');
+  const open = await detail();
+  assert.equal(open.writable, true);
+  assert.equal(open.target, 'acme/app#42');
+  assert.deepEqual(open.choices.map(c => c.id), ['closed']);
+  assert.equal((await post('tracker/comment', { ...comment, targetUrl: url + '1' })).status, 409);
+  assert.equal((await post('tracker/comment', comment)).status, 200);
+  assert.deepEqual((await detail()).comments.map(c => c.text), [comment.text]);
+  for (const state of ['closed', 'open']) {
+    assert.equal((await post('tracker/transition', { ...target, toStatusId: state })).status, 200);
+    const updated = await detail();
+    assert.equal(updated.status, state);
+    assert.deepEqual(updated.choices.map(c => c.id), [state === 'open' ? 'closed' : 'open']);
+    assert.equal((await get('tracker/drift')).drift.status[0].tracker, state);
+    assert.equal(readFileSync(board, 'utf8'), text, 'local board stays unchanged');
+  }
   assert.match(text, /2026-12-01 → 2026-12-14/);
   assert.equal(text.split('| HQ-42 |').length, 2);
   writeFileSync(board, text + '| HQ-7 | Local | | | planned | [plan](HQ-7.md) |\n');
   const existing = join(root, 'sprint-1', 'HQ-7.md');
   writeFileSync(existing, '# HQ-7: My notes');
   assert.equal((await lookup('#7')).issues[0].collision, true);
+  assert.equal((await post('tracker/comment', { ...comment, key: '7', targetUrl: tracker.url + '/issues/7' })).status, 409);
   const add = { sprint: 1, repository, issues: [7] };
   assert.equal((await post('addticket', add)).status, 409);
   assert.equal((await (await post('addticket', { ...add, link: [7] })).json()).linked, 1);
@@ -70,7 +92,8 @@ test('GitHub picker imports page two once and preserves the source across restar
   assert.equal((await post('settings', { instance: { method: 'kanban' } })).status, 200);
   assert.equal((await (await post('addticket', add)).json()).added, 1);
   assert.match(readFileSync(join(root, 'board', 'README.md'), 'utf8'), /HQ-7/);
-  await post('settings', { workspaces: { tracker: { url: 'https://github.com/acme/other' } } });
+  const changed = await (await post('settings', { workspaces: { tracker: { url: 'https://github.com/acme/other' } } })).json();
+  assert.equal(changed.workspaces.tracker.access, undefined);
   assert.match((await get('tracker/ticket?key=7')).error, /source repository/);
   const unavailable = (await get('tracker/drift')).drift;
   assert.deepEqual(unavailable.status, []);

@@ -49,7 +49,20 @@ Profiles share tokens for the same provider. Switching providers requires saving
 
 Open an existing local ticket such as `HQ-42` to read issue #42, including its Markdown description and comments.
 The status links to GitHub. Reads are cached for five minutes. The selected repository determines which issue
-you see. Pull requests are excluded. Sprint dates and plans stay local, and HQ makes no changes on GitHub.
+you see. Pull requests are excluded. Sprint dates and plans stay local. GitHub access defaults to read only.
+
+### Comment, close or reopen
+
+To enable writes for this profile, grant your fine-grained token **Issues → Read and write** for the selected
+repository. Save the token and select **Read and write** under **Issue access**. The connection test checks read
+access. GitHub checks write permission when you submit. Changing repositories in Settings resets access to read only.
+
+Open a ticket linked through the picker. Choose **Comment** for a Markdown comment, or use the release or test
+tab to review and post a summary. The issue offers **Close issue** when open and **Reopen issue** when closed.
+Check the repository and issue number in the dialog before confirming. These actions leave your local card in place.
+
+HQ checks the issue again before posting. If the request fails, the dialog keeps your draft. If the outcome is
+uncertain, check the issue on GitHub before submitting again. HQ never retries a write automatically.
 
 ### Pick GitHub issues for a board or sprint
 

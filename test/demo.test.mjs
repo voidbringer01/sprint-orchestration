@@ -151,6 +151,11 @@ test('demo GitHub answers the connection probes, issue and comment requests loca
   assert.deepEqual(unanswered, []);
 });
 
+trackerContract('demo GitHub with writes', {
+  create: options => createTracker({ type: 'github', access: 'write', url: 'https://github.com/demo/writable', ...options }),
+  auth, project: 'DEMO', key: 'DEMO-4033', missing: 'DEMO-1',
+});
+
 trackerContract('demo Jira', { create: (a = {}) => createTracker({ url: demo.tracker.url, ...a }), auth, project: 'DEMO', key: 'DEMO-4033', missing: 'DEMO-1' });
 codeHostContract('demo Bitbucket', { create: (a = {}) => createCodeHost(a), auth, remoteUrl: 'https://bitbucket.org/acme/billing-service.git',
   foreignUrl: 'https://example.com/acme/billing-service.git', branch: 'feature/DEMO-4094', sha: 'abc87def' });

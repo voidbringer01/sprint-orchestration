@@ -139,14 +139,16 @@ async function trackerInfo(el, key, t) {
   if (g.error) return;
   if (g.comments) {
     el.querySelector('#tracker-details').innerHTML = `<details class="k-card" style="padding:16px;max-height:50vh;overflow:auto" open>
-      <summary><strong>${esc(g.name)} · ${esc(g.summary)}</strong> · ${g.comments.length} comments</summary>
+      <summary><strong>${esc(g.name)} · ${esc(g.summary)}</strong> · ${g.comments.length} comment${g.comments.length === 1 ? '' : 's'}</summary>
       <div class="md">${md(g.description)}</div>
       ${g.comments.map(x => `<hr><strong>${esc(x.by)}</strong> <span class="muted">${ago(x.createdAt)}</span><div class="md">${md(x.text)}</div>`).join('')}
     </details>`;
   }
   if (!t.issueUrl && !t.plan?.link) el.querySelector('#tracker-open').innerHTML = `<a class="k-btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open in ${esc(g.name)} ${icon('ext', 'sm')}</a>`;
   if (g.writable === false) return;
-  el.querySelector('#tracker-btn').innerHTML = btn(`${g.name} status`, { act: 'tracker-status', ic: 'pencil' });
+  const change = g.target ? g.choices[0]?.action : `${g.name} status`;
+  el.querySelector('#tracker-btn').innerHTML = (g.target ? btn('Comment', { act: 'tracker-post', ic: 'message', attrs: 'data-kind="comment"' }) : '')
+    + (change ? btn(change, { act: 'tracker-status', ic: 'pencil' }) : '');
   el.querySelectorAll('.tracker-only').forEach(x => { x.hidden = false; x.innerHTML = x.innerHTML.replace('to tracker', `to ${esc(g.name)}`); });
   const posted = (kind, label) => g.posted?.[kind] ? `<span class="muted small">${label} posted ${ago(g.posted[kind])}</span>` : '';
   el.querySelector('#rel-posted')?.insertAdjacentHTML('beforeend', posted('release', 'RELEASE INFO'));

@@ -207,3 +207,56 @@ test('a rate limit pauses queued and fresh reads through the later of Retry-Afte
   fetch.mock.mockImplementation(async () => Response.json({ state: 'open' }));
   assert.equal((await tr.issue(key)).status, 'open');
 });
+
+test('writes require explicit access, fresh issue state and an unchanged client', async () => {
+  const readOnly = createGithub(auth);
+  await assert.rejects(readOnly.addComment(key, 'hello'), /disabled/);
+  await assert.rejects(readOnly.transition(key, 'closed'), /disabled/);
+  assert.equal(fetch.mock.callCount(), 0);
+  const tr = createGithub({ ...auth, access: 'write' });
+  const issue = { number: 42, state: 'open' };
+  fetch.mock.mockImplementation(async () => Response.json(issue));
+  assert.equal((await tr.statusChoices(key))[0].action, 'Close issue');
+  issue.state = 'closed';
+  await assert.rejects(tr.transition(key, 'closed'), /already closed/);
+  assert.equal((await tr.statusChoices(key))[0].action, 'Reopen issue');
+  await assert.rejects(tr.addComment(key, 'hello', () => false), /settings changed/);
+  issue.pull_request = {};
+  await assert.rejects(tr.addComment(key, 'hello'), /expected GitHub issue/);
+  assert.ok(fetch.mock.calls.every(c => c.arguments[1].method === 'GET'));
+});
+
+test('a failed or uncertain comment is never retried and evicts stale comments', async () => {
+  const tr = createGithub({ ...auth, access: 'write' });
+  const posted = [];
+  let failure = 403;
+  fetch.mock.mockImplementation(async (url, init) => {
+    assert.equal(init.redirect, 'manual');
+    assert.equal(init.headers.authorization, 'Bearer secret');
+    if (init.method === 'GET') return Response.json(url.endsWith('/42') ? { number: 42, state: 'open' } : posted);
+    assert.equal(url, 'https://api.github.com/repos/acme/app/issues/42/comments');
+    assert.equal(init.method, 'POST');
+    if (!failure) {
+      posted.push(JSON.parse(init.body));
+      throw new TypeError('connection lost');
+    }
+    return new Response(null, { status: failure });
+  });
+  assert.deepEqual(await tr.comments(key), []);
+  await assert.rejects(tr.addComment(key, 'draft'), /Issues read and write/);
+  failure = 503;
+  await assert.rejects(tr.addComment(key, 'draft'), /may have applied/);
+  failure = null;
+  await assert.rejects(tr.addComment(key, '**draft**'), /may have applied/);
+  assert.deepEqual((await tr.comments(key)).map(c => c.text), ['**draft**']);
+  assert.equal(fetch.mock.calls.filter(c => c.arguments[1].method === 'POST').length, 3);
+});
+
+test('overlapping submissions for one issue cannot double post', async () => {
+  const tr = createGithub({ ...auth, access: 'write' });
+  fetch.mock.mockImplementation(async (_, init) => Response.json(init.method === 'POST' ? { id: 1 } : { number: 42, state: 'open' }));
+  const first = tr.addComment(key, 'draft');
+  await assert.rejects(tr.addComment(key, 'draft'), /already in progress/);
+  await first;
+  assert.equal(fetch.mock.callCount(), 2);
+});
