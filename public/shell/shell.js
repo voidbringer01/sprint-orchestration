@@ -11,7 +11,7 @@ import { notify } from './notify.js';
 
 const WS = [today, sprint, notes];
 const BOTTOM = [
-  { id: 'claude', title: 'Claude', href: '#/sprint/agents', icon: 'claude', needs: ['sprint', 'claude'] },
+  { id: 'agents', title: 'Agents', href: '#/sprint/agents', icon: 'claude', needs: ['sprint'] },
   { id: 'sync', title: 'Sync', href: '#/sprint/sync', icon: 'sync', needs: ['sprint'] },
   { id: 'settings', title: 'Settings', href: '#/settings', icon: 'settings' },
 ];
@@ -21,7 +21,7 @@ const $ = s => document.querySelector(s);
 const listeners = new Map();
 const state = { settings: {}, today: null, current: null };
 const live = () => WS.filter(w => w.id === 'today' || isOn(state.settings, w.id));
-const bottom = () => BOTTOM.filter(b => (b.needs ?? []).every(id => isOn(state.settings, id)));
+const bottom = () => BOTTOM.filter(b => (b.id !== 'agents' || isOn(state.settings, 'claude') || isOn(state.settings, 'codex')) && (b.needs ?? []).every(id => isOn(state.settings, id)));
 
 const ctx = {
   api,
