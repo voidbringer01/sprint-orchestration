@@ -1,0 +1,73 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+test('GitHub picker imports page two once and preserves the source across restarts and profile changes', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-issues-'));
+  const port = 5300 + Math.floor(Math.random() * 100);
+  const base = 'http://127.0.0.1:' + port;
+  const get = path => fetch(base + '/api/' + path).then(r => r.json());
+  const post = (path, body) => fetch(base + '/api/' + path, { method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify(body) });
+  let server;
+  async function start() {
+    server = spawn(process.execPath, ['--import', './test/fixtures/github-api.mjs', 'server.mjs'], {
+      stdio: 'ignore', env: { ...process.env, PORT: String(port), HQ_WORKSPACE: root, HQ_DIR: root, HQ_LEGACY_ENV: 'off',
+        HQ_CLAUDE: 'hq-test-no-cli', CLAUDE_PROJECTS: join(root, 'projects'), HQ_REPOS_ROOT: root, HQ_FETCH_MINUTES: '0',
+        HQ_SETTINGS: join(root, '.config', 'settings.json'), HQ_SECRETS: join(root, '.config', 'secrets.bin') } });
+    for (let i = 0; i < 80; i++) {
+      if (await get('sprints').catch(() => null)) return;
+      await delay(100);
+    }
+    throw new Error('Server did not start');
+  }
+  async function stop() {
+    if (server?.exitCode == null && server?.kill()) await once(server, 'exit');
+  }
+  t.after(async () => { await stop(); rmSync(root, { recursive: true, force: true, maxRetries: 5 }); });
+  await start();
+  const tracker = { type: 'github', url: 'https://github.com/acme/app', token: 'fake' };
+  assert.equal((await post('settings/setup', { instance: { projectKey: 'HQ', reposRoot: root }, gitInit: false, tracker })).status, 200);
+  const { repository, issues } = await get('tracker/issues');
+  assert.deepEqual(issues.map(i => i.key), ['HQ-7', 'HQ-42']);
+  assert.deepEqual(issues[1].assignees, []);
+  assert.deepEqual(issues[1].labels, ['UI']);
+  assert.deepEqual((await get('tracker/issues?mine=1')).issues.map(i => i.assignees), [['ada']]);
+  const lookup = ref => get('tracker/issues?lookup=' + encodeURIComponent(ref));
+  for (const ref of ['42', '#42', 'https://github.com/ACME/app/issues/42']) assert.equal((await lookup(ref)).issues[0].number, 42);
+  for (const ref of ['#42 heading', '# 42', 'elsewhere/app#42', 'https://github.com/acme/other/issues/42', '9']) assert.ok((await lookup(ref)).error);
+  const sprint = { num: 1, start: '2026-12-01', end: '2026-12-14', repository, issues: [42, 42] };
+  assert.equal((await (await post('newsprint', sprint)).json()).added, 1);
+  await stop();
+  await start();
+  const url = 'https://github.com/acme/app/issues/42';
+  const ticket = await get('ticket?key=42');
+  assert.equal(ticket.title, 'Read | comments');
+  assert.equal(ticket.issueUrl, url);
+  assert.equal(ticket.plan.link, url);
+  assert.equal((await get('tracker/ticket?key=42')).url, url);
+  assert.equal((await (await post('addticket', { sprint: 1, repository, issues: [42] })).json()).added, 0);
+  const board = join(root, 'sprint-1', 'README.md');
+  const text = readFileSync(board, 'utf8');
+  assert.match(text, /2026-12-01 → 2026-12-14/);
+  assert.equal(text.split('| HQ-42 |').length, 2);
+  writeFileSync(board, text + '| HQ-7 | Local | | | planned | [plan](HQ-7.md) |\n');
+  const existing = join(root, 'sprint-1', 'HQ-7.md');
+  writeFileSync(existing, '# HQ-7: My notes');
+  assert.equal((await lookup('#7')).issues[0].collision, true);
+  const add = { sprint: 1, repository, issues: [7] };
+  assert.equal((await post('addticket', add)).status, 409);
+  assert.equal((await (await post('addticket', { ...add, link: [7] })).json()).linked, 1);
+  assert.equal(readFileSync(existing, 'utf8'), '# HQ-7: My notes');
+  assert.equal((await post('settings', { instance: { method: 'kanban' } })).status, 200);
+  assert.equal((await (await post('addticket', add)).json()).added, 1);
+  assert.match(readFileSync(join(root, 'board', 'README.md'), 'utf8'), /HQ-7/);
+  await post('settings', { workspaces: { tracker: { url: 'https://github.com/acme/other' } } });
+  assert.match((await get('tracker/ticket?key=7')).error, /source repository/);
+  assert.equal((await post('addticket', add)).status, 409);
+});

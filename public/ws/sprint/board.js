@@ -111,7 +111,7 @@ export const board = page('board', async el => {
   }
   if (d.noSprint) {
     el.innerHTML = `<div class="k-page">${pageHead('No sprint yet')}<div class="k-card"><div class="k-empty">Plans live in <code>sprint-&lt;N&gt;/</code> folders in <code>${esc(d.hq)}</code>.
-      A Claude session reads your tickets from the tracker and writes the board and one plan per ticket.<div style="margin-top:12px">${btn('Plan the first sprint', { act: 'newsprint', ic: 'bot', tone: 'primary' })}</div></div></div></div>`;
+      Choose tickets for the board and set the sprint dates.<div style="margin-top:12px">${btn('Plan the first sprint', { act: 'newsprint', ic: 'bot', tone: 'primary' })}</div></div></div></div>`;
     return;
   }
   state.board = d;

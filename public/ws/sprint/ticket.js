@@ -50,7 +50,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
         ${btn('Start session', { act: 'session', ic: 'bot', tone: 'primary' })}
         <span id="tracker-btn" style="display:contents"></span>
         ${btn('Set status', { act: 'status', ic: 'pencil' })}
-        <span id="tracker-open" style="display:contents">${t.plan?.link ? `<a class="k-btn" href="${esc(t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
+        <span id="tracker-open" style="display:contents">${t.issueUrl || t.plan?.link ? `<a class="k-btn" href="${esc(t.issueUrl || t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
       </div>
     </div></div>
     <div id="tracker-details"></div>
@@ -144,7 +144,7 @@ async function trackerInfo(el, key, t) {
       ${g.comments.map(x => `<hr><strong>${esc(x.by)}</strong> <span class="muted">${ago(x.createdAt)}</span><div class="md">${md(x.text)}</div>`).join('')}
     </details>`;
   }
-  if (!t.plan?.link) el.querySelector('#tracker-open').innerHTML = `<a class="k-btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open in ${esc(g.name)} ${icon('ext', 'sm')}</a>`;
+  if (!t.issueUrl && !t.plan?.link) el.querySelector('#tracker-open').innerHTML = `<a class="k-btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open in ${esc(g.name)} ${icon('ext', 'sm')}</a>`;
   if (g.writable === false) return;
   el.querySelector('#tracker-btn').innerHTML = btn(`${g.name} status`, { act: 'tracker-status', ic: 'pencil' });
   el.querySelectorAll('.tracker-only').forEach(x => { x.hidden = false; x.innerHTML = x.innerHTML.replace('to tracker', `to ${esc(g.name)}`); });
