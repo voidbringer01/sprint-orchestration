@@ -135,7 +135,7 @@ async function trackerInfo(el, key, t) {
   if (!g.configured || !el.isConnected) return;
   const c = el.querySelector('#tracker-chip');
   if (c) c.outerHTML = g.error ? `<span title="${esc(g.error)}">${chip(`${g.name} unavailable`, 'attn', 'warn')}</span>`
-    : `<a href="${esc(g.url)}" target="_blank" rel="noopener" title="Status in ${esc(g.name)}">${chip(`${g.name}: ${g.status}`, g.category === 'done' ? 'ok' : 'info')}</a>`;
+    : `<a href="${esc(g.url)}" target="_blank" rel="noopener" title="Status in ${esc(g.name)}">${chip(`${g.name}: ${g.status}${g.closureReason ? ' (' + g.closureReason.replaceAll('_', ' ') + ')' : ''}`, g.category === 'done' ? 'ok' : 'info')}</a>`;
   if (g.error) return;
   if (g.comments) {
     el.querySelector('#tracker-details').innerHTML = `<details class="k-card" style="padding:16px;max-height:50vh;overflow:auto" open>

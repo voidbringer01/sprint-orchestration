@@ -48,6 +48,9 @@ test('GitHub picker imports page two once and preserves the source across restar
   const url = 'https://github.com/acme/app/issues/42';
   const ticket = await get('ticket?key=42');
   assert.equal(ticket.title, 'Read | comments');
+  const comparison = await get('tracker/drift?sprint=1&fresh=1');
+  assert.deepEqual(comparison.drift.status.map(s => [s.key, s.tracker, s.hint]), [['HQ-42', 'open', null]]);
+  assert.deepEqual(comparison.drift.missing, []);
   assert.equal(ticket.issueUrl, url);
   assert.equal(ticket.plan.link, url);
   assert.equal((await get('tracker/ticket?key=42')).url, url);
@@ -69,5 +72,8 @@ test('GitHub picker imports page two once and preserves the source across restar
   assert.match(readFileSync(join(root, 'board', 'README.md'), 'utf8'), /HQ-7/);
   await post('settings', { workspaces: { tracker: { url: 'https://github.com/acme/other' } } });
   assert.match((await get('tracker/ticket?key=7')).error, /source repository/);
+  const unavailable = (await get('tracker/drift')).drift;
+  assert.deepEqual(unavailable.status, []);
+  assert.match(unavailable.unavailable[0].error, /source repository/);
   assert.equal((await post('addticket', add)).status, 409);
 });

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setInstance } from '../lib/project.mjs';
 import { saveSettings } from '../lib/settings.mjs';
 import { createGithub } from '../lib/tracker/github.mjs';
 import { createTrackerViews } from '../lib/services/tracker.mjs';
@@ -45,7 +46,7 @@ test('existing board ticket reads Markdown and all comments without sprint or wr
   assert.equal(ticket.comments.length, 101);
   assert.equal(ticket.writable, false);
   assert.deepEqual(await views.sprints(), []);
-  assert.equal((await views.drift({})).supported, false);
+  assert.deepEqual((await views.drift({ tickets: [{ key }] })).drift.status, []);
   await assert.rejects(views.comment({ key }, 'hi'), /read-only/);
   await assert.rejects(views.transition({ key }, '1'), /read-only/);
   await views.ticket({ key });
@@ -116,6 +117,93 @@ test('connection probes identity, repository and Issues access and explains refu
   assert.deepEqual(fetch.mock.calls.map(c => new URL(c.arguments[0]).pathname), ['/user', '/repos/acme/app', '/repos/acme/app/issues']);
   for (const [status, headers, reason] of [[401, {}, /token/], [404, {}, /repository/], [403, { 'x-ratelimit-remaining': '0' }, /rate limit/], [200, {}, /disabled/]]) {
     fetch.mock.mockImplementation(async url => url.endsWith('/user') && status !== 401 ? Response.json({ login: 'ada' }) : Response.json({ has_issues: false }, { status, headers }));
-    assert.match((await tr.check()).text, reason);
+    assert.match((await createGithub(auth).check()).text, reason);
   }
+});
+
+function comparison(tr) {
+  return createTrackerViews({ tracker: () => tr, trackerName: () => tr.name, trackerConfigured: tr.configured }).drift;
+}
+
+function linked(number, status = 'in progress') {
+  return { key: 'HQ-' + number, status, issueUrl: auth.url + 'issues/' + number };
+}
+
+for (const method of ['scrum', 'kanban']) {
+  test(method + ': compare only linked numbers and never update cards when issues close or reopen', async t => {
+    setInstance({ method });
+    t.after(() => setInstance());
+    const tr = createGithub(auth);
+    const drift = comparison(tr);
+    const sprint = { tickets: [linked(42), linked(7, 'done'), { key: 'HQ-3', status: 'planned' }, linked(99)] };
+    const original = structuredClone(sprint);
+    let closed = false;
+    fetch.mock.mockImplementation(async url => {
+      if (url.endsWith('/99')) return new Response(null, { status: 404 });
+      return Response.json({ state: closed ? 'closed' : 'open', state_reason: closed ? 'not_planned' : 'reopened' });
+    });
+    const first = await drift(sprint);
+    assert.equal(first.kanban, method === 'kanban');
+    assert.deepEqual(fetch.mock.calls.map(c => new URL(c.arguments[0]).pathname),
+      [42, 7, 99].map(n => '/repos/acme/app/issues/' + n));
+    assert.deepEqual(first.drift.missing, []);
+    assert.deepEqual(first.drift.extra, []);
+    assert.deepEqual(first.drift.unavailable.map(i => i.key), ['HQ-99']);
+    assert.deepEqual(first.drift.status.map(i => i.category), [null, null]);
+    assert.equal(first.drift.status[0].hint, null);
+    assert.match(first.drift.status[1].hint, /Open remotely/);
+
+    closed = true;
+    assert.equal((await drift(sprint)).drift.status[0].tracker, 'open', 'ordinary read uses cached state');
+    const refreshed = (await drift(sprint, { fresh: true })).drift;
+    assert.equal(refreshed.status[0].category, 'done');
+    assert.equal(refreshed.status[0].closureReason, 'not_planned');
+    assert.match(refreshed.status[0].hint, /Closed remotely/);
+    assert.equal(refreshed.status[1].hint, null);
+
+    closed = false;
+    tr.clearCache();
+    const reopened = (await drift(sprint)).drift.status;
+    assert.equal(reopened[0].hint, null);
+    assert.equal(reopened[0].closureReason, null);
+    assert.match(reopened[1].hint, /Open remotely/);
+    assert.deepEqual(sprint, original);
+  });
+}
+
+test('poll and board share in-flight lookups and a four-request limit', async () => {
+  let active = 0, peak = 0;
+  fetch.mock.mockImplementation(async () => {
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setImmediate(resolve));
+    active--;
+    return Response.json({ state: 'open' });
+  });
+  const sprint = { tickets: Array.from({ length: 15 }, (_, i) => linked(i + 1)) };
+  const drift = comparison(createGithub(auth));
+  const [poll, board] = await Promise.all([drift(sprint, { fresh: true }), drift(sprint)]);
+  assert.equal(peak, 4);
+  assert.equal(fetch.mock.callCount(), 15);
+  assert.equal(poll.drift.status.length, 15);
+  assert.deepEqual(board, poll);
+});
+
+test('a rate limit pauses queued and fresh reads through the later of Retry-After and reset', async t => {
+  let now = 1800000000000;
+  t.mock.method(Date, 'now', () => now);
+  const tr = createGithub(auth), drift = comparison(tr);
+  const sprint = { tickets: Array.from({ length: 10 }, (_, i) => linked(i + 1)) };
+  fetch.mock.mockImplementation(async () => new Response(null, { status: 403,
+    headers: { 'retry-after': '10', 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000060' } }));
+  const result = (await drift(sprint)).drift;
+  assert.equal(result.unavailable.length, 10);
+  assert.deepEqual(result.status, []);
+  assert.equal(fetch.mock.callCount(), 4);
+  tr.clearCache();
+  now += 59000;
+  await assert.rejects(tr.issue(key, { fresh: true }), /rate limit/);
+  assert.equal(fetch.mock.callCount(), 4);
+  now += 1000;
+  fetch.mock.mockImplementation(async () => Response.json({ state: 'open' }));
+  assert.equal((await tr.issue(key)).status, 'open');
 });

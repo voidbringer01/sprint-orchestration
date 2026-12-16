@@ -11,7 +11,7 @@ export async function fetchNow() {
 }
 
 export async function rescanNow() {
-  try { await post('/api/refresh'); await rerender(); toast('Rescanned local git, Bitbucket and Jenkins'); } catch (e) { toast(e.message, 'error'); }
+  try { await post('/api/refresh'); await rerender(); toast('Rescanned local git and refreshed connected services'); } catch (e) { toast(e.message, 'error'); }
 }
 
 async function pollJob() {
