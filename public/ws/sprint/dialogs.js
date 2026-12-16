@@ -251,14 +251,14 @@ export async function newSprintDialog() {
         ${fld('Start', `<input name="start" type="date" value="${s.start}" required>`)}
         ${fld('End', `<input name="end" type="date" value="${s.end}" required>`)}</div>
       ${trackerSprintField(s)}
-      ${fld(`Tickets <span class="muted">(optional — empty: every ticket assigned to you in that ${esc(s.tracker)} sprint)</span>`, `<input name="keys" placeholder="${pkey()}-123, 124 …">`)}
+      ${fld(s.remoteSprints === false ? 'Tickets for this local sprint' : `Tickets <span class="muted">(optional — empty: every ticket assigned to you in that ${esc(s.tracker)} sprint)</span>`, `<input name="keys" placeholder="${pkey()}-123, 124 …">`)}
       <input type="hidden" name="trackerSprint" value="">
       ${fld('Extra instructions <span class="muted">(optional)</span>', '<input name="notes" maxlength="2000" placeholder="e.g. skip 4061, it moves to the next sprint">')}
       <p class="hint attn-text" id="ns-exists" ${s.exists ? '' : 'hidden'}>${icon('warn', 'sm')} <code>sprint-${s.n}</code> already exists — Claude will add to it.</p>
       ${fld('Prompt <span class="muted">(edit freely; your edits stop the fields above from rewriting it)</span>', `<textarea name="prompt" rows="9" required maxlength="8000">${esc(s.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('ns-copy')}
         ${hint(s.cli
-          ? `Opens Windows Terminal in the workspace folder running <code>claude --permission-mode plan "&lt;prompt&gt;"</code>: it researches read-only (${esc(s.tracker)}, Explore subagents per repo) and shows you the board and plans to approve before writing. Claude needs the ${esc(s.tracker)} MCP server there.`
+          ? `Opens Windows Terminal in the workspace folder running <code>claude --permission-mode plan "&lt;prompt&gt;"</code>: it researches read-only (${esc(s.tracker)}, Explore subagents per repo) and shows you the board and plans to approve before writing. See the prompt for how Claude reads the tickets.`
           : `Claude Code CLI not found, so paste the prompt into a new Claude session started in <code>${esc(s.hq)}</code> (desktop app or CLI), in Plan mode.`)}</div>`,
     run: async f => {
       if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }

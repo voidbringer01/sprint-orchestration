@@ -17,7 +17,7 @@ import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
 import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
-import { TRACKERS } from './lib/tracker/index.mjs';
+import { DEFAULT_TRACKER, trackerForms, trackerTokenName } from './lib/tracker/index.mjs';
 import { WIKIS } from './lib/wiki/index.mjs';
 import { workspaceDir, keyNum, fullKey, isKanban, sprintDir } from './lib/project.mjs';
 import { ensureBoard, ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
@@ -190,7 +190,7 @@ function nextSprint() {
 }
 
 /** What the prompt texts need to know about this instance and its services. */
-const promptContext = () => ({ hq: HQ, worktreeRoot: WORKTREE_ROOT, tracker: tracker()?.name ?? null, ci: ci().name, today: today() });
+const promptContext = () => ({ hq: HQ, worktreeRoot: WORKTREE_ROOT, tracker: tracker()?.name ?? null, planningRead: tracker()?.planningRead, ci: ci().name, today: today() });
 
 /** Wizard form → { n, start, end, keys, notes } (validated) + the planning prompt for Claude. */
 function sprintPlan(q) {
@@ -200,10 +200,11 @@ function sprintPlan(q) {
   if (!Number.isInteger(n) || n < 1 || n > 9999) throw httpError(400, 'Sprint number must be a whole number.');
   const start = date(q.start) ?? d.start, end = date(q.end) ?? d.end;
   const keys = parseKeys(q.keys);
-  const trackerSprint = String(q.trackerSprint ?? '').trim().slice(0, 100);
+  const remoteSprints = tracker()?.capabilities?.sprints !== false;
+  const trackerSprint = remoteSprints ? String(q.trackerSprint ?? '').trim().slice(0, 100) : '';
   const notes = String(q.notes ?? '').trim().slice(0, 2000);
-  const prompt = sprintPrompt({ n, start, end, keys, notes, trackerSprint, prev: d.prev }, promptContext());
-  return { n, start, end, keys, notes, trackerSprint, prev: d.prev, exists: sprints().includes(n), prompt };
+  const prompt = sprintPrompt({ n, start, end, keys, notes, trackerSprint, remoteSprints, prev: d.prev }, promptContext());
+  return { n, start, end, keys, notes, trackerSprint, remoteSprints, prev: d.prev, exists: sprints().includes(n), prompt };
 }
 
 // Auto-fetch while a page is open (only remote-tracking refs change; branches and working trees never do).
@@ -217,7 +218,7 @@ setInterval(() => {
 }, 60_000).unref();
 
 const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(), workspace: HQ,
-  trackers: Object.entries(TRACKERS).map(([id, t]) => ({ id, label: t.label })), wikis: Object.entries(WIKIS).map(([id, w]) => ({ id, label: w.label })) });
+  trackers: trackerForms(), wikis: Object.entries(WIKIS).map(([id, w]) => ({ id, label: w.label })) });
 
 async function testService(feature) {
   await servicesReady;
@@ -232,10 +233,11 @@ async function setup(b) {
   if (!i.projectKey) throw httpError(400, 'A project key is needed.');
   if (!i.reposRoot || !existsSync(i.reposRoot)) throw httpError(400, `Repos folder ${i.reposRoot || '(empty)'} does not exist.`);
   const tr = b.tracker ?? {}, jk = b.jenkins ?? {}, bb = b.bitbucket ?? {};
-  const s = saveSettings({
+  const token = String(tr.token ?? '').trim();
+  let s = saveSettings({
     instance: { ...i, onboarded: true },
     workspaces: {
-      tracker: { type: tr.type || 'jira', url: tr.url || null, user: tr.user || null, board: tr.board ? Number(tr.board) : null },
+      tracker: { type: tr.type || DEFAULT_TRACKER, url: tr.url || null, user: tr.user || null, board: tr.board ? Number(tr.board) : null },
       jenkins: { url: jk.url || null, user: jk.user || null },
       bitbucket: { user: bb.user || null },
     },
@@ -244,8 +246,9 @@ async function setup(b) {
   const seeded = seedWorkspace(HQ, s.instance, { gitInit: b.gitInit !== false });
   hooks.writeConfig();
   agents.init();
-  for (const [name, value] of [['TRACKER_TOKEN', tr.token], ['JENKINS_TOKEN', jk.token], ['BITBUCKET_TOKEN', bb.token]])
+  for (const [name, value] of [[trackerTokenName(tr.type), token], ['JENKINS_TOKEN', jk.token], ['BITBUCKET_TOKEN', bb.token]])
     if (value) await secrets.set(name, String(value).trim());
+  if (token && s.workspaces.tracker.needsToken) s = saveSettings({}, undefined, trackerTokenName(tr.type));
   await applyServices(s);
   gitRepos.reset();
   sprintCache.clear();
@@ -342,7 +345,8 @@ const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, load
 servicesReady.then(() => observer.run({ remote: true }));
 const scheduler = createScheduler({ open: () => listeners.size > 0, jobs: [
   { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
-  ...createPolls({ currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci, trackerConfigured,
+  ...createPolls({ currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci,
+    trackerConfigured: () => trackerConfigured() && tracker().capabilities?.sprints !== false,
     trackerDrift: trackerViews.drift, prList: prs.prList, ticketRepos, withRemotes, changed: () => changed('remote', 0) }),
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();

@@ -16,12 +16,8 @@ const STEPS = [
     ['bitbucket.user', 'Bitbucket account email', 'you@example.com', 'Optional, with the token below: pull requests and build results.'],
     ['bitbucket.token', 'Bitbucket API token', '', 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest, and write:pullrequest to approve or decline.', false, 'password'],
   ] },
-  { title: 'Issue tracker', text: 'Tickets, sprint status and comments. Optional: leave the URL empty to skip.', fields: [
+  { title: 'Issue tracker', tracker: true, text: 'Tickets, sprint status and comments. Optional: leave the URL empty to skip.', fields: [
     ['tracker.type', 'Tracker', '', '', false, 'select'],
-    ['tracker.url', 'URL', 'https://tracker.example.com'],
-    ['tracker.user', 'Account email', 'you@example.com', 'Jira Cloud: your Atlassian account. Empty for a Jira Data Center personal access token or a tracker that needs only a token.'],
-    ['tracker.token', 'API token', '', 'Jira Cloud: id.atlassian.com → Security → API tokens.', false, 'password'],
-    ['tracker.board', 'Board id', 'empty: the project\'s first scrum or Kanban board', 'Jira: the number in the board URL (…/boards/42).'],
   ] },
   { title: 'Jenkins', text: 'Build results and jobs. Optional: leave the URL empty to skip. The jobs of each repo are set later in Settings.', fields: [
     ['jenkins.url', 'URL', 'https://jenkins.example.com'],
@@ -38,7 +34,7 @@ function initial(s) {
   const i = s.instance ?? {}, w = s.workspaces ?? {};
   return {
     instance: { method: 'scrum', baseBranch: 'develop', featurePrefix: 'feature/', bugPrefix: 'bugfix/', ...i },
-    tracker: { type: 'jira', ...w.tracker }, jenkins: { ...w.jenkins }, bitbucket: { ...w.bitbucket },
+    tracker: { type: s.trackers[0].id, ...w.tracker }, jenkins: { ...w.jenkins }, bitbucket: { ...w.bitbucket },
     gitInit: true,
   };
 }
@@ -49,9 +45,10 @@ async function page(el, _params, ctx) {
   let step = 0;
 
   const input = ([path, label, ph, help, required, type, options]) => {
+
     const v = get(data, path) ?? '';
     const control = type === 'select'
-      ? `<select data-p="${path}">${(options?.map(([id, l]) => ({ id, label: l })) ?? s.trackers ?? [{ id: 'jira', label: 'Jira' }]).map(t => `<option value="${esc(t.id)}" ${t.id === v ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`
+      ? `<select data-p="${path}">${(options?.map(([id, l]) => ({ id, label: l })) ?? s.trackers).map(t => `<option value="${esc(t.id)}" ${t.id === v ? 'selected' : ''}>${esc(t.label)}</option>`).join('')}</select>`
       : `<input data-p="${path}" type="${type === 'password' ? 'password' : 'text'}" value="${esc(v)}" placeholder="${esc(ph ?? '')}" ${required ? 'required' : ''} autocomplete="${type === 'password' ? 'new-password' : 'off'}">`;
     return field(`${label}${required ? ' *' : ''}`, `${control}${help ? `<span class="s-help">${esc(help)}</span>` : ''}`);
   };
@@ -66,10 +63,16 @@ async function page(el, _params, ctx) {
 
   const paint = () => {
     const st = STEPS[step];
+    let fields = st.fields;
+    if (st.tracker) {
+      const provider = s.trackers.find(t => t.id === data.tracker.type) ?? s.trackers[0];
+      fields = [...fields, ...provider.fields.map(f => [f.path, f.label, f.placeholder, f.help]),
+        ['tracker.token', provider.secret.label, '', provider.secret.help, false, 'password']];
+    }
     el.innerHTML = `<div class="k-page s-page">
       <div class="k-page-head"><div><h1>Set up Sprint HQ</h1><p>Step ${step + 1} of ${STEPS.length}: ${esc(st.title)}. You can change all of it later in Settings.</p></div></div>
       <nav class="k-seg" aria-label="Setup steps">${STEPS.map((x, i) => `<button type="button" data-step="${i}" aria-pressed="${i === step}">${i + 1}. ${esc(x.title)}</button>`).join('')}</nav>
-      <form id="setup-form" novalidate>${card({ title: st.title, meta: esc(st.text), body: `<div class="s-fields">${st.fields ? st.fields.map(input).join('') : summary()}</div>` })}
+      <form id="setup-form" novalidate>${card({ title: st.title, meta: esc(st.text), body: `<div class="s-fields">${fields ? fields.map(input).join('') : summary()}</div>` })}
       <div class="k-row">${step ? button('Back', { act: 'back' }) : ''}<span class="grow"></span>
         ${step < STEPS.length - 1 ? button('Next', { act: 'next', tone: 'primary' }) : button('Create workspace', { act: 'finish', tone: 'primary' })}</div></form></div>`;
     el.querySelector('input:not([type=checkbox]), select')?.focus();
@@ -77,6 +80,12 @@ async function page(el, _params, ctx) {
 
   const collect = () => el.querySelectorAll('[data-p]').forEach(x => set(data, x.dataset.p, x.type === 'checkbox' ? x.checked : x.value.trim()));
   const missing = () => (STEPS[step].fields ?? []).filter(f => f[4] && !get(data, f[0])).map(f => f[1]);
+
+  el.addEventListener('change', e => {
+    if (e.target.dataset.p !== 'tracker.type') return;
+    data.tracker = { type: e.target.value };
+    paint();
+  });
 
   el.addEventListener('click', async e => {
     const to = e.target.closest('[data-step]')?.dataset.step;

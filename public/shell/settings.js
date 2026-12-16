@@ -34,13 +34,19 @@ function fieldHtml(s, f) {
 
 function secretHtml(s, f) {
   if (!f.secret) return '';
-  const [label, tone] = SOURCE[s.secrets?.[f.secret.name] ?? null];
+  const [label, tone] = f.id === 'tracker' && s.workspaces.tracker?.needsToken ? ['Save a new token for this tracker', 'amber'] : SOURCE[s.secrets?.[f.secret.name] ?? null];
   return `<div class="s-secret">${field(f.secret.label, `<span class="s-row"><input type="password" data-secret="${esc(f.secret.name)}" placeholder="Paste a new token to replace it" autocomplete="new-password">
     ${button('Save token', { act: 'secret', size: 'sm' })}${button('Test', { act: 'test', size: 'sm' })}</span>`)}
     <div class="s-row">${chip(label, tone)}<span class="s-test k-meta" data-test-result></span></div>${f.secret.help ? `<span class="s-help">${esc(f.secret.help)}</span>` : ''}</div>`;
 }
 
 function featureHtml(s, f) {
+  if (f.id === 'tracker') {
+    const provider = s.trackers.find(t => t.id === s.workspaces.tracker?.type) ?? s.trackers[0];
+    const options = s.trackers.map(t => [t.id, t.label]);
+    f = { ...f, text: provider.text ?? f.text, secret: provider.secret,
+      fields: [{ path: 'tracker.type', type: 'select', label: 'Tracker', options }, ...provider.fields] };
+  }
   const parentOff = f.needs && !isOn(s, f.needs);
   const on = isOn(s, f.id);
   return `<div class="s-feat" data-feature="${f.id}">
