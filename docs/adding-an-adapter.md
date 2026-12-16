@@ -37,7 +37,7 @@ Example: GitLab as a code host.
 2. **Register it.** Add `gitlab: { label: 'GitLab', create: createGitLab }` to `CODE_HOSTS` in `lib/code-host/index.mjs`.
 3. **Test it.** `test/gitlab.test.mjs` starts a fake server with `node:http` (see `test/bitbucket.test.mjs`), tests what is
    special about the vendor, and runs the kit: `codeHostContract('GitLab', { create, auth, … })`.
-4. **Choose it.** Today the container builds Bitbucket and Jenkins by name and the tracker by `tracker.type`. For a new
+4. **Choose it.** Today the container builds GitHub when its feature is on, else Bitbucket, Jenkins by name and the tracker by `tracker.type`. For a new
    code host or CI vendor add a `type` field the same way: a `select` field in the service's entry in
    `public/shell/features.js`, read in `rebuild()` in `lib/runtime/container.mjs`. (Architecture step 4, module
    manifests, replaces this with settings declared by the adapter itself.)

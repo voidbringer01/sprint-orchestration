@@ -58,7 +58,7 @@ export function prPart(rm, configured) {
       `<span title="${esc(`${p.title}${p.reviewers?.length ? `\nReviewers: ${p.reviewers.join(', ')}` : ''}`)}">${chip(`PR #${p.id} ${PR_STATE[p.state]?.[0] ?? p.state}`, PR_STATE[p.state]?.[1] ?? '', 'branch')}</span>`)}
     ${p.state === 'OPEN' ? reviewChips(p) : ''}</span>`);
   return prs.join('') || ext(rm.links.newPr, chip(rm.status ? 'no PR — create one' : 'Create PR', '', 'branch'))
-    + (rm.status || configured ? '' : '<span class="muted small" title="Settings → Services → Bitbucket"> PR status needs Bitbucket (Settings)</span>');
+    + (rm.status || configured ? '' : '<span class="muted small" title="Settings → Services → Bitbucket or GitHub"> PR status needs a code host token (Settings)</span>');
 }
 
 const pill = (href, dot, text, title) => `<${href ? `a href="${esc(href)}" target="_blank" rel="noopener"` : 'span'} class="jenkins" title="${esc(title)}">
@@ -78,9 +78,9 @@ export function jenkinsPill(rm, configured) {
 
 export function remoteCell(r, t) {
   const rm = r.remote;
-  if (!rm) return `<span class="muted" title="${r.state.branch ? 'branch not pushed, or origin is not on Bitbucket' : 'no branch yet'}">—</span>`;
+  if (!rm) return `<span class="muted" title="${r.state.branch ? `branch not pushed, or origin is not on ${t.codeHost ?? 'Bitbucket'}` : 'no branch yet'}">—</span>`;
   return `<div>${jenkinsPill(rm, t.jenkins)}</div><div class="chips">${prPart(rm, t.bitbucket)}</div>
-    <div class="small" style="margin-top:6px">${ext(rm.links.branch, `Branch on Bitbucket ${icon('ext', 'sm')}`)}</div>`;
+    <div class="small" style="margin-top:6px">${ext(rm.links.branch, `Branch on ${esc(t.codeHost ?? 'Bitbucket')} ${icon('ext', 'sm')}`)}</div>`;
 }
 
 export const remoteInline = (r, t) => (r.remote ? `${jenkinsPill(r.remote, t.jenkins)}${prPart(r.remote, t.bitbucket)}` : '');

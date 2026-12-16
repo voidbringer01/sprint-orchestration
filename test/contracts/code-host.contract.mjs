@@ -12,7 +12,7 @@ const isoOrNull = v => v === null || v === undefined || !Number.isNaN(Date.parse
 /**
  * create(auth) builds the adapter against the fake server (no auth = no token). remoteUrl is a clone URL of a repo the
  * fake knows: `branch` has a PR with comments and activity, `sha` has commit statuses. foreignUrl is another host's.
- * The repo has default reviewers, and the fake accepts a new PR from `branch` to develop;
+ * The repo may have default reviewers (none is fine), and the fake accepts a new PR from `branch` to develop;
  * the PR of `branch` is open and can be merged.
  */
 export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, branch, sha }) {
@@ -96,7 +96,7 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
     assert.ok(host.decisions.includes('approve') && host.decisions.includes('decline'));
     await assert.rejects(host.decidePr(ref, id, 'no-such-decision'));
     const reviewers = await host.defaultReviewers(ref);
-    assert.ok(reviewers.length && reviewers.every(r => typeof r.name === 'string' && 'uuid' in r && 'nick' in r));
+    assert.ok(Array.isArray(reviewers) && reviewers.every(r => typeof r.name === 'string' && 'uuid' in r && 'nick' in r), 'a host without default reviewers answers []');
     const draft = { repo: ref, from: branch, to: 'develop', title: 'A title', description: 'Why', reviewers: reviewers.map(r => r.uuid) };
     const made = await host.createPr(draft);
     assert.ok(Number.isInteger(made.id) && /^https?:\/\//.test(made.url));

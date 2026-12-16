@@ -48,7 +48,7 @@ It runs on 127.0.0.1, on Windows (Windows Terminal, PowerShell 7, DPAPI for toke
 | Windows 10 or 11 | DPAPI keeps your tokens encrypted |
 | [Node.js](https://nodejs.org) 22 or newer | the app |
 | Git | the state of your repos |
-| [Claude Code](https://claude.com/claude-code) | the sessions HQ starts and reads |
+| [Claude Code](https://claude.com/claude-code), or [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) | the sessions HQ starts (Settings → Services → Claude sessions → Agent); HQ reads Claude Code transcripts |
 | Windows Terminal and PowerShell 7 | opening each session in a new Windows Terminal window |
 | A tracker MCP server in Claude Code (optional) | **Plan next sprint**, which reads the tickets through it |
 | The ponytail plugin for Claude Code (optional) | one of the two sessions of **Review with Claude** (`/ponytail-review`) |
@@ -77,10 +77,11 @@ Each one is optional and has its own switch in **Settings → Services**; withou
 | Service | What HQ does with it |
 | --- | --- |
 | Jira Cloud or Data Center | board vs sprint, status changes, comments, new tickets, work log, the next sprint's tickets |
-| Bitbucket Cloud | PRs per branch, reviews, comments and replies, creating and merging PRs |
+| Bitbucket Cloud, or GitHub (github.com or Enterprise Server) | PRs per branch, reviews, comments and replies, creating and merging PRs; on GitHub also commit statuses and check runs (e.g. Actions) as builds |
 | Jenkins | branch builds, why a build failed, starting the artifact or deploy job |
 | Confluence Cloud | pages linked to a ticket, publishing release info and test plans |
 | Claude Code | sessions, live state through hooks, background runs, HQ's tools over MCP |
+| GitHub Copilot CLI | sessions (`copilot -i`, plan mode with `--plan`), background runs (`copilot -p`, read-only tools), HQ's tools over MCP |
 
 ## Try it on the demo
 

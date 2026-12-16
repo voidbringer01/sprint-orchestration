@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHeadless } from '../lib/services/headless.mjs';
 import { suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
+import { AGENTS } from '../lib/agent/index.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const t = { key: 'DEMO-1', title: 'Export', plan: null };
@@ -64,6 +65,30 @@ test('a run: the prompt on stdin as it is, only read tools, the worktree as fold
   assert.deepEqual([runs.list('DEMO-10'), (await runs.draft(t, { kind: 'triage', repo: '0' })).spentToday], [[], 0.12], 'another ticket has none; today\'s cost counts');
   assert.equal((await finished('again')).ok, true, 'a build can be asked about again');
   assert.equal(runs.list('DEMO-1').length, 2);
+});
+
+test('Copilot: the prompt on stdin, only read tools, the plain answer kept; each run counts with its whole limit', async () => {
+  const fake = join(root, 'fake-copilot.cjs'), copilot = join(root, 'copilot.cmd');
+  writeFileSync(fake, `let input = '';
+process.stdin.setEncoding('utf8').on('data', d => { input += d; }).on('end', () => {
+  require('fs').writeFileSync(${JSON.stringify(join(root, 'copilot-call.json'))}, JSON.stringify({ args: process.argv.slice(2), prompt: input, cwd: process.cwd() }));
+  if (input.startsWith('[fail]')) { process.stderr.write('Error: not logged in'); process.exit(1); }
+  process.stdout.write('Copilot read: ' + input.split('\\n')[0] + '\\n');
+});`);
+  writeFileSync(copilot, `@"${process.execPath}" "${fake}" %*\r\n`);
+  const { runs, log, finished } = setup({ agent: () => AGENTS.copilot, which: async cmd => (cmd === 'copilot' ? copilot : null) });
+  const d = await runs.draft(t, { kind: 'triage', repo: '0' });
+  assert.deepEqual([d.cli, d.agent], [true, 'GitHub Copilot CLI']);
+  const r = await finished('Why "this" & that?\n%PATH%');
+  const call = JSON.parse(readFileSync(join(root, 'copilot-call.json'), 'utf8'));
+  assert.deepEqual([r.ok, r.result, r.costUsd, r.agent], [true, 'Copilot read: Why "this" & that?', 0.5, 'copilot']);
+  assert.equal(call.prompt, 'Why "this" & that?\n%PATH%', 'the prompt is never on the command line');
+  assert.deepEqual(call.args, ['-s', '--no-ask-user', '--disable-builtin-mcps', '--deny-tool', 'shell', '--deny-tool', 'write', '--available-tools', 'view', 'grep', 'glob']);
+  assert.equal(d.command, `copilot ${call.args.join(' ')}`);
+  const failed = await finished('[fail] now');
+  assert.deepEqual([failed.ok, failed.error, failed.costUsd], [false, 'Error: not logged in', 0.5]);
+  assert.equal(log.at(-1).kind, 'claude.run.failed');
+  await refused(setup({ agent: () => AGENTS.copilot, which: async () => null }).start('x'), 409, /^GitHub Copilot CLI not found/);
 });
 
 test('a run that gives no answer says why', async () => {

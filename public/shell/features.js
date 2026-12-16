@@ -12,6 +12,9 @@ export const FEATURES = [
   { id: 'bitbucket', group: 'service', label: 'Bitbucket', text: 'Pull requests, build links and PR reviews.',
     fields: [{ path: 'bitbucket.user', type: 'text', label: 'Atlassian account email', placeholder: 'leave empty for a repository / workspace access token' }],
     secret: { name: 'BITBUCKET_TOKEN', label: 'API token', help: 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest, and write:pullrequest to approve or decline (read:user for "requested from me").' } },
+  { id: 'github', group: 'service', label: 'GitHub', off: true, text: 'Pull requests, reviews and build results (commit statuses and check runs, e.g. GitHub Actions) on GitHub. When on, GitHub is the code host instead of Bitbucket.',
+    fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
+    secret: { name: 'GITHUB_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). A classic token needs the repo scope.' } },
   { id: 'jenkins', group: 'service', label: 'Jenkins', text: 'Build results and failure summaries per branch.',
     fields: [
       { path: 'jenkins.url', type: 'text', label: 'URL', placeholder: 'https://jenkins.example.com' },
@@ -37,8 +40,10 @@ export const FEATURES = [
       { path: 'wiki.parent', type: 'text', label: 'Parent page for new pages', placeholder: 'page address; empty: no parent page', help: 'Confluence Cloud: empty puts new pages under the home page of the space.' },
     ],
     secret: { name: 'WIKI_TOKEN', label: 'API token', help: 'Confluence Cloud: id.atlassian.com → Security → API tokens, without scopes. The Jira Cloud token of the same account works here too.' } },
-  { id: 'claude', group: 'service', label: 'Claude sessions', text: 'Reads Claude Code transcripts (sessions, usage) and starts sessions from HQ.',
+  { id: 'claude', group: 'service', label: 'Claude sessions', text: 'Reads Claude Code transcripts (sessions, usage) and starts sessions from HQ, with Claude Code or GitHub Copilot CLI.',
     fields: [
+      { path: 'claude.agent', type: 'select', label: 'Agent for new sessions and background runs', options: [['claude', 'Claude Code'], ['copilot', 'GitHub Copilot CLI']],
+        help: 'Copilot: sessions start with copilot -i, plan mode with --plan; background runs use copilot -p with only view, grep and glob. Copilot reports no dollar cost, so each of its runs counts with the whole limit per run. Live session state (hooks), the session list and resuming read Claude Code only.' },
       { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'A run (Triage on a failed build, Suggest fix on a PR comment) stops there. Amounts are API list prices, also with a subscription.' },
       { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: '0 turns background runs off.' },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'The ticket turns amber at 80 % and red above it; sessions still start. Estimated from tokens at API list prices, background runs included.' },
@@ -55,7 +60,8 @@ const byId = new Map(FEATURES.map(f => [f.id, f]));
 export const isOn = (settings, id) => {
   const f = byId.get(id);
   if (!f) return true;
-  return settings?.features?.[id] !== false && (!f.needs || isOn(settings, f.needs));
+  const set = settings?.features?.[id];
+  return (set === undefined ? !f.off : set !== false) && (!f.needs || isOn(settings, f.needs));
 };
 
 export const valueAt = (workspaces, path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), workspaces);

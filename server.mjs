@@ -19,7 +19,8 @@ import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { TRACKERS } from './lib/tracker/index.mjs';
 import { WIKIS } from './lib/wiki/index.mjs';
 import { workspaceDir, keyNum, fullKey, isKanban, sprintDir } from './lib/project.mjs';
-import { ensureBoard, ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
+import { ensureBoard, ensureIgnored, mcpEntry, seedWorkspace, syncMcp } from './lib/setup.mjs';
+import { AGENTS, agentOf, copilotMcpConfig } from './lib/agent/index.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
@@ -114,13 +115,14 @@ function readSprint(n) {
   return { n, readme, title: board.title, tickets, start, end };
 }
 
-// --- start Claude Code sessions --------------------------------------------
+// --- start agent sessions (Claude Code or GitHub Copilot CLI) ----------------
 const execFileP = promisify(execFile);
-const CLAUDE = process.env.HQ_CLAUDE ?? 'claude';
+const agentNow = () => agentOf(loadSettings());
+const agentCli = () => agentNow().cli();
 const LAUNCHER = join(APP, 'scripts', 'start-claude.ps1');
 
 /**
- * Absolute path of a command (where.exe), or null. HQ_CLAUDE may also be an absolute path.
+ * Absolute path of a command (where.exe), or null. HQ_CLAUDE / HQ_COPILOT may also be an absolute path.
  * npm puts an extensionless sh shim next to claude.cmd and where.exe lists it first; Windows can't run it.
  */
 async function which(cmd) {
@@ -141,17 +143,32 @@ async function sessionFolders(t) {
   ];
 }
 
-/** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume), plus the HQ hooks once turned on. */
-async function openTerminal(cwd, title, args) {
-  const [cli, wt, pwsh] = await Promise.all([which(CLAUDE), which('wt.exe'), which('pwsh.exe')]);
-  if (!cli) throw httpError(409, 'Claude Code CLI not found — install it, then try again.');
+/** Copilot's MCP config with HQ's server, written for its session while HQ tools (MCP) are on; else null. */
+function copilotMcpFile() {
+  if (!isOn(loadSettings(), 'mcp')) return null;
+  const file = join(HQ, '.config', 'copilot-mcp.json');
+  writeFileSync(file, JSON.stringify(copilotMcpConfig('sprint-hq', mcpEntry(PORT)), null, 2));
+  return file;
+}
+
+/**
+ * New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume) and the chosen
+ * agent: Claude Code with the HQ hooks once turned on, or Copilot with HQ's MCP server. A resume is always Claude Code's:
+ * the session list holds Claude Code transcripts.
+ */
+async function openTerminal(cwd, title, args, agent = args[0] === '-Resume' ? AGENTS.claude : agentNow()) {
+  const [cli, wt, pwsh] = await Promise.all([which(agent.cli()), which('wt.exe'), which('pwsh.exe')]);
+  if (!cli) throw httpError(409, `${agent.cliName} not found — install it, then try again.`);
   if (!wt) throw httpError(409, 'Windows Terminal (wt.exe) not found.');
+  const mcp = agent.id === 'copilot' ? copilotMcpFile() : null;
+  const extra = agent.id === 'copilot' ? ['-Agent', 'copilot', ...(mcp ? ['-McpConfig', mcp] : [])]
+    : existsSync(hooks.file) ? ['-Settings', hooks.file] : [];
   spawn(wt, ['-w', 'new', 'new-tab', '--title', title, '-d', cwd,
-    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli],
+    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...extra, '-Claude', cli],
   { detached: true, stdio: 'ignore', windowsHide: false }).unref();
 }
 
-/** New session: `claude "<prompt>"`. */
+/** New session with the chosen agent: `claude "<prompt>"` or `copilot -i "<prompt>"`. */
 async function launchClaude(cwd, rawPrompt, title, mode = null) {
   if (!claudeOn()) throw httpError(409, 'Claude sessions are turned off in Settings.');
   const prompt = flatPrompt(rawPrompt);
@@ -324,7 +341,7 @@ const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: 
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
   ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
-  which, claude: CLAUDE, launchClaude, changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.state === 'working').map(s => s.cwd) });
+  which, claude: agentCli, launchClaude, changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.state === 'working').map(s => s.cwd) });
 const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
@@ -339,7 +356,7 @@ const wikiViews = createWikiViews({ hq: HQ, sprints, wiki: services.wiki, defaul
 const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
-const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
+const headless = createHeadless({ dir: join(HQ, 'runs'), agent: agentNow, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
   timeoutMs: Number(process.env.HQ_RUN_TIMEOUT_MS) || undefined,
   limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError });
@@ -352,7 +369,7 @@ const board = createBoard({ hq: HQ, events, httpError });
 
 const app = {
   CACHE_MS,
-  CLAUDE,
+  agentCli,
   HQ,
   REVIEWS: prs.REVIEWS,
   addTicketPlan: (sprint, q) => addTicketPlan(sprint, q, promptContext()),

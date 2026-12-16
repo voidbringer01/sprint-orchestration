@@ -168,10 +168,10 @@ export const syncPage = page('sync', async el => {
       rows: [
         ['Last scan', s.scan.at ? `${when(s.scan.at)} · ${s.scan.repos} repos` : 'not yet'],
         ['Automatic', `open pages rescan every 2 min while visible (results kept ${s.scan.cacheSeconds} s)${polls.rescan ? ` · this page last ${when(polls.rescan)}` : ''}`],
-        ['“Rescan now”', 'also asks Bitbucket and Jenkins again'],
+        ['“Rescan now”', `also asks ${esc(s.bitbucket.name ?? 'Bitbucket')} and Jenkins again`],
       ],
     })}
-    ${remote('Bitbucket', s.bitbucket, 'Pull requests (state, approvals, changes requested, comments, conflicts) and build statuses for pushed ticket branches.')}
+    ${remote(s.bitbucket.name ?? 'Bitbucket', s.bitbucket, 'Pull requests (state, approvals, changes requested, comments, conflicts) and build statuses for pushed ticket branches.')}
     ${remote('Jenkins', s.jenkins, `Last build of each ticket branch's CI job at <a href="${esc(s.jenkins.url)}" target="_blank" rel="noopener">${esc(s.jenkins.url)}</a>, and why a build failed.`)}
     ${card({
       dot: w.plans?.active && w.sessions?.active ? 'ok' : 'danger', title: 'Live updates',

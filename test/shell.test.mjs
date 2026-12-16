@@ -167,7 +167,7 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.ok(Object.values(fresh.features).every(Boolean), 'every feature starts on');
+    assert.ok(Object.entries(fresh.features).every(([id, on]) => on === (id !== 'github')), 'every feature starts on, but GitHub');
     assert.deepEqual(fresh.profiles, [{ id: 'default', name: 'Default' }]);
     saveSettings({ workspaces: { tracker: { type: 'jira', url: 'https://x' } } }, file);
     saveSettings({ workspaces: { tracker: { board: 4 } } }, file);

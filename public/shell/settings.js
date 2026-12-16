@@ -15,7 +15,7 @@ export const INSTANCE = [
   { key: 'bugPrefix', label: 'Bug branch prefix', placeholder: 'bugfix/' },
   { key: 'reposRoot', label: 'Repos folder', placeholder: 'C:\\code\\my-project', help: 'The one folder every repo of the project is cloned into.' },
   { key: 'worktreesRoot', label: 'Worktrees folder', placeholder: 'empty: <repos folder>\\_worktrees' },
-  { key: 'gitWorkspace', label: 'Bitbucket workspace', placeholder: 'e.g. my-company', help: 'Pull requests are listed for repos in this workspace only; the clone hint in CLAUDE.md uses it.' },
+  { key: 'gitWorkspace', label: 'Bitbucket workspace / GitHub owner', placeholder: 'e.g. my-company', help: 'Pull requests are listed for repos in this workspace (Bitbucket) or of this user or organization (GitHub) only; the clone hint in CLAUDE.md uses it.' },
 ];
 
 const JOB_FIELDS = [

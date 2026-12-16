@@ -486,7 +486,7 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   const first = await (await fetch(BASE + '/api/settings')).json();
   assert.deepEqual([first.instance, first.workspaces, first.profile, first.workspace], [{}, {}, 'default', dir]);
   assert.deepEqual(first.trackers, [{ id: 'jira', label: 'Jira' }]);
-  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, WIKI_TOKEN: null }, 'token state only, never a value');
+  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, GITHUB_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, WIKI_TOKEN: null }, 'token state only, never a value');
   const saved = await post('/api/settings', { workspaces: { gitfetch: { minutes: 5 } }, sprint: undefined });
   assert.equal(saved.status, 200);
   assert.equal((await (await fetch(BASE + '/api/settings')).json()).workspaces.gitfetch.minutes, 5);
