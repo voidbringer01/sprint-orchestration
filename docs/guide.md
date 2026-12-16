@@ -11,7 +11,7 @@ The screenshots use the made-up `DEMO` project: none of the tickets, repos or pe
 
 ![Today: what waits on you](screenshots/today.png)
 
-**Today** collects everything that needs you: PRs where you are a requested reviewer, Claude sessions that finished
+**Today** collects everything that needs you: PRs where you are a requested reviewer, agent sessions that finished
 their turn or have gone quiet on a tool call, and the open questions in the plans.
 
 Press **Ctrl+K** to find a page or run a command. After two characters, **Search** also looks for the phrase in
@@ -24,7 +24,7 @@ and opens the filtered repo list.
 Search shows up to eight matches per category. It checks the last 65,536 characters of conversation per session
 and gives slow sources about a second to respond, so some matches may be missing.
 
-**Log work** suggests the day's time per ticket from your Claude sessions and commits, with the commit subjects as the
+**Log work** suggests the day's time per ticket from Claude transcripts, Codex hook activity and commits, with the commit subjects as the
 comment. You correct the rows, and HQ adds them to the tracker. Time you already logged that day is taken off.
 
 ### 2. Read the board
@@ -33,7 +33,7 @@ comment. You correct the rows, and HQ adds them to the tracker. Time you already
 
 The **board** has one row per ticket. It shows the status in the sprint README and in Jira, each
 repo's stage from git (planned → branch → commits → pushed → merged), PRs with approvals and requested changes,
-Jenkins results, Claude sessions, open questions, and plan checks such as "no executed test plan before the PR".
+Jenkins results, sessions, open questions, and plan checks such as "no executed test plan before the PR".
 **Board vs Jira** flags tickets that drifted apart or are missing from the board.
 
 **GitHub Issues** works with one GitHub.com repository per profile. In setup or **Settings → Services → Issue tracker**,
@@ -94,12 +94,15 @@ ticket. It writes the files only after you approve them.
 
 ![A ticket page](screenshots/ticket.png)
 
-The ticket page has the plan, each repo's stage, the ticket's Claude sessions and its open questions. Its tabs show
-the timeline, the diff against the base branch, the test plan, checks and git history. **Start Claude session** has
+The ticket page has the plan, each repo's stage, the ticket's sessions and its open questions. Its tabs show
+the timeline, the diff against the base branch, the test plan, checks and git history. **Start session** has
 task presets: implement, write and run the test plan, review, PR description, fix the build, address PR comments,
 release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
-of your own there becomes an extra task. The prompt starts with the ticket key, which is how HQ links the session back
-to the ticket. It opens in Windows Terminal, or you copy the prompt into a session of your own.
+of your own there becomes an extra task. Choose Claude Code or Codex. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
+
+Under **Settings → Agents**, choose the default for new tickets. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates both agents.
+
+**Start with Codex** or **Start with Claude Code** on a session opens a new conversation. Review the handoff and add notes before starting. It references the plan and ticket context. Previous messages stay in the original conversation. HQ links new launches to tickets even when you edit the first line.
 
 ![A test plan with a failing case](screenshots/test-plan.png)
 
@@ -107,7 +110,11 @@ to the ticket. It opens in Windows Terminal, or you copy the prompt into a sessi
 
 ![Claude sessions](screenshots/sessions.png)
 
-**Sessions** lists every Claude Code session since the sprint started, CLI and desktop: *working now*, *waiting for
+**Sessions** lists HQ-launched Codex sessions alongside Claude CLI and desktop sessions. Filter by agent, ticket or folder. Terminal open means the CLI was launched. Check terminal means HQ lost the status signal. A closed session says nothing about ticket completion.
+
+For exact Codex resume and turn updates, expand **Codex hooks for exact resume and live activity** under **Settings → Agents**. Merge the displayed entries into your Codex hooks file and review the three HQ commands in `/hooks`. The optional hook records only the root session ID, state and turn times. Work log uses confirmed activity, excluding idle terminal time. Without a verified ID, **Open Codex history** lets you pick a chat in its original folder. Codex spend is excluded from Claude usage and budgets.
+
+Claude sessions use these states: *working now*, *waiting for
 you*, *approval?* (a tool call quiet for two minutes, usually a permission prompt) or *idle*. Each row shows the last
 reply, the branch, the last local build and the tokens used. **Resume** reopens the session in Windows Terminal.
 
@@ -124,10 +131,10 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 ![Claude usage per day, ticket and session](screenshots/usage.png)
 
 **Claude usage** adds up the tokens per day, ticket and session. The board row and the ticket page show a ticket's tokens
-with their cost at the API list prices; with a budget per ticket (Settings → Services → Claude sessions) that chip turns
+with their cost at the API list prices; with a budget per ticket (Settings → Agents → Claude sessions) that chip turns
 amber at 80 % of it and red above it, and sessions still start.
 
-**Background runs** have separate limits. Under **Settings → Services → Claude sessions**, choose a model for
+**Background runs** have separate limits. Under **Settings → Agents → Claude sessions**, choose a model for
 **Triage** and another for **Suggest fix**, or leave either at the CLI default. Before you start, the dialog shows
 the model and the remaining budgets at API list prices.
 
@@ -183,7 +190,7 @@ line and a suggested fix. Reply, approve, request changes, decline or post the r
 ![Standup report](screenshots/standup.png)
 
 **Standup** shows what changed since your last workday: status changes from the workspace's git history, commits on
-ticket branches, Claude sessions and builds. **Copy as Markdown** and paste it into chat. **Sprint review** builds
+ticket branches, sessions and builds. **Copy as Markdown** and paste it into chat. **Sprint review** builds
 release notes and a per-ticket summary the same way.
 
 ## Try it on the demo

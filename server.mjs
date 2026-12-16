@@ -1,5 +1,6 @@
 // Sprint HQ server: sprint loading, file watchers, Claude launching, settings, and the composition of the services in
 // lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
+import { createAgents } from './lib/agents/index.mjs';
 import http from 'node:http';
 import { readFileSync, readdirSync, existsSync, writeFileSync, rmSync, watch } from 'node:fs';
 import { join, dirname, relative, resolve, extname, sep } from 'node:path';
@@ -80,7 +81,7 @@ const { repoList, scans, dirty, ticketRepos, worktreeFor, startFetch } = gitRepo
 const remote = createRemote({ codeHost, ci, httpError });
 const presets = createPresets({ dir: join(HQ, 'templates', 'presets'), builtinDir: join(APP, 'workspace-template', 'templates', 'presets'), httpError });
 const { ciState, withRemotes, openPrComments, ciFailures } = remote;
-const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, claudeOn });
+const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, claudeOn, launches: since => agents.list(since) });
 
 const read = p => readFileSync(p, 'utf8');
 // The Kanban board is one folder; the routes still address it as sprint 1.
@@ -145,13 +146,21 @@ async function sessionFolders(t) {
 }
 
 /** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume), plus the HQ hooks once turned on. */
-async function openTerminal(cwd, title, args) {
-  const [cli, wt, pwsh] = await Promise.all([which(CLAUDE), which('wt.exe'), which('pwsh.exe')]);
+async function openTerminal(cwd, title, args, agent) {
+  const [cli, wt, pwsh] = await Promise.all([agent?.cli ?? which(CLAUDE), which('wt.exe'), which('pwsh.exe')]);
   if (!cli) throw httpError(409, 'Claude Code CLI not found — install it, then try again.');
   if (!wt) throw httpError(409, 'Windows Terminal (wt.exe) not found.');
-  spawn(wt, ['-w', 'new', 'new-tab', '--title', title, '-d', cwd,
-    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli],
-  { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+  const cliArgs = agent?.id === 'codex'
+    ? ['-Codex', cli, ...(agent.demo ? ['-DemoScript', join(APP, 'scripts', 'demo', 'fake-codex.mjs')] : [])]
+    : [...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli];
+  const child = spawn(wt, ['-w', 'new', 'new-tab', '--title', title.replace(/[;\r\n]/g, ' ').slice(0, 120), '-d', cwd,
+    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...cliArgs],
+  { detached: true, stdio: 'ignore', windowsHide: false });
+  await new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('spawn', resolve);
+  });
+  child.unref();
 }
 
 /** New session: `claude "<prompt>"`. */
@@ -238,6 +247,7 @@ async function setup(b) {
   });
   const seeded = seedWorkspace(HQ, s.instance, { gitInit: b.gitInit !== false });
   hooks.writeConfig();
+  agents.init();
   for (const [name, value] of [[trackerTokenName(tr.type), token], ['JENKINS_TOKEN', jk.token], ['BITBUCKET_TOKEN', bb.token]])
     if (value) await secrets.set(name, String(value).trim());
   if (token && s.workspaces.tracker.needsToken) s = saveSettings({}, undefined, trackerTokenName(tr.type));
@@ -330,7 +340,7 @@ const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: 
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
   ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
-  which, claude: CLAUDE, launchClaude, changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.state === 'working').map(s => s.cwd) });
+  which, claude: CLAUDE, launchClaude, changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd) });
 const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
@@ -355,8 +365,25 @@ const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, 
   },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError });
 const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
-  sessionsSince: async since => { if (!claudeOn()) return []; await warmSessions(since); return listSessions(since); } });
+  sessionsSince: async since => {
+    const activity = agents.activity(since);
+    if (!claudeOn()) return activity;
+    await warmSessions(since);
+    return [...listSessions(since), ...activity];
+  } });
 
+const agents = createAgents({
+  hq: HQ, enabled: id => isOn(loadSettings(), id), defaultAgent: () => loadSettings().workspaces.agents?.default,
+  codex: process.env.HQ_DEMO_CODEX === '1' ? async () => ({
+    ready: true, cli: process.execPath, demo: true, message: 'Simulated Codex · no account used',
+  }) : undefined,
+  probeClaude: async () => {
+    const cli = await which(CLAUDE);
+    return { cli, ready: !!cli, message: cli ? 'CLI installed' : 'Claude Code CLI not found. Install it or copy the prompt.' };
+  },
+  terminal: openTerminal, httpError, changed,
+});
+if (existsSync(HQ)) agents.init();
 const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError });
 
 const board = createBoard({ hq: HQ, events, httpError });
@@ -387,6 +414,7 @@ const app = {
   events,
   fetchEvery,
   fetchJob: gitRepos.fetchJob,
+  agents,
   headless,
   hooks,
   httpError,

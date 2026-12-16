@@ -7,7 +7,7 @@ import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
 import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
-import { inlineMd, linkedFilter, md } from '../public/ws/sprint/core.js';
+import { boardChipState, inlineMd, linkedFilter, md } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
@@ -276,6 +276,15 @@ test('agents: live sessions on open sprint tickets, needs-you oldest first, then
   assert.deepEqual([cards[1].key, cards[1].t.title, cards[1].other], ['DEMO-2', 'two', ['DEMO-1']]);
   assert.equal(cards[4].today.total, 5);
   assert.equal(others, 2);
+});
+
+test('board: a done ticket\'s last session never shows "waiting" in the sessions cell; launch states still show', () => {
+  assert.equal(boardChipState({ active: 0, state: 'waiting' }), 'idle');
+  assert.equal(boardChipState({ active: 0, state: 'approval' }), 'idle');
+  assert.equal(boardChipState({ active: 0, state: 'closed' }), 'closed');
+  assert.equal(boardChipState({ active: 1, state: 'opening' }), 'opening');
+  assert.equal(boardChipState({ active: 1, state: 'waiting' }), 'working');
+  assert.equal(boardChipState({ active: 0 }), 'idle');
 });
 
 test('agents: tokens and estimated cost today, from the per-day usage with usd', () => {

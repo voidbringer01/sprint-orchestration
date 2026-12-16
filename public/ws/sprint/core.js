@@ -9,6 +9,7 @@ export const state = {
   filters: { board: '', repos: '', reposAll: false, answered: false },
   pendingReviews: new Set(),
   sessions: [],
+  launchDrafts: new Map(),
   prs: null,
   polls: { rescan: null },
 };
@@ -78,7 +79,19 @@ export const skel = (n = 3) => `<div class="k-card">${Array.from({ length: n }, 
 export const LEVEL = { error: ['danger', 'warn', 'error'], warn: ['attn', 'warn', 'warning'], info: ['', 'info', 'info'] };
 export const levelChip = c => chip(LEVEL[c.level][2], LEVEL[c.level][0], LEVEL[c.level][1]);
 export const needsYou = s => s.state === 'waiting' || s.state === 'approval';
+// The board counts waiting sessions apart (none for done tickets), so its fallback chip never says "waiting".
+export const boardChipState = s => s.active ? (s.state === 'open' || s.state === 'opening' ? s.state : 'working') : needsYou(s) ? 'idle' : s.state ?? 'idle';
+export const agentName =s => s.agent === 'codex' ? 'Codex' : 'Claude Code';
+export const canResume = s => s.state !== 'working' && !s.active && !(s.state === 'failed' && !s.nativeConfirmed);
+export const resumeLabel = s => s.agent === 'codex' && !s.native ? 'Open Codex history' : 'Resume';
+export const resumeCommand = s => s.agent === 'codex' ? 'codex resume' + (s.native ? ' ' + s.native : '') : 'claude --resume ' + s.id;
+export const copyResume = s => "Set-Location -LiteralPath '" + String(s.cwd).replaceAll("'", "''") + "'; " + resumeCommand(s);
 export const sessionChip = s => ({
+  opening: () => chip('opening terminal…', '', 'bot'),
+  open: () => chip('terminal open', 'ok', 'bot'),
+  closed: () => chip('closed', '', 'bot'),
+  failed: () => chip('launch or CLI failed', 'danger', 'warn'),
+  unknown: () => chip('check terminal', 'attn', 'bot'),
   working: () => chip('working now', 'ok', 'bot'),
   waiting: () => chip('waiting for you', 'attn', 'bot'),
   approval: () => chip(s.live ? `needs approval: ${s.pendingTool ?? 'a tool'}` : `${s.pendingTool ?? 'tool'} quiet 2+ min — approval?`, 'attn', 'bot'),
@@ -101,7 +114,7 @@ export const usageChip = u => {
   const tip = [`output ${fmtTok(u.output)} · input ${fmtTok(u.input + u.cacheWrite)} · cache read ${fmtTok(u.cacheRead)}`,
     u.runsUsd ? `background runs ≈ $${u.runsUsd.toFixed(2)}` : '',
     'Estimated at API list prices; a session linked to two tickets counts for both.'].filter(Boolean).join('\n');
-  const text = `${fmtTok(u.total)} tokens · ≈ $${u.usd.toFixed(2)}${u.budgetUsd ? ` of $${u.budgetUsd}` : ''}`;
+  const text = `Claude · ${fmtTok(u.total)} tokens · ≈ $${u.usd.toFixed(2)}${u.budgetUsd ? ` of $${u.budgetUsd}` : ''}`;
   return `<span title="${esc(tip)}">${chip(text, { over: 'danger', near: 'attn' }[u.level] ?? '', 'bot')}</span>`;
 };
 

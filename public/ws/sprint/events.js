@@ -8,7 +8,7 @@ const NOTIFY = {
   'local.build.passed': { tab: 'sessions', tone: 'ok' },
   'local.build.failed': { tab: 'sessions', tone: 'error' },
   'ci.failed': { tab: 'repos', tone: 'error' },
-  'pr.commented': { tab: 'repos', body: 'Address PR comments starts a Claude session with them' },
+  'pr.commented': { tab: 'repos', body: 'Address PR comments starts a session with them' },
   'pr.changes': { tab: 'repos', tone: 'error' },
   'pr.approved': { tab: 'repos', tone: 'ok' },
   'pr.merged': { tab: 'repos', tone: 'ok', body: 'Clean up its worktree from the Repos tab' },

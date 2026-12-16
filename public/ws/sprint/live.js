@@ -115,6 +115,12 @@ function onClick(e) {
       answer: () => { const q = state.current.questions.get(a.qid); d.answerDialog(q.key, q); },
       worktree: () => d.worktreeDialog(t.key.replace(/^[A-Z][A-Z0-9_]*-/, ''), Number(a.repo)),
       cleanup: () => d.cleanupDialog(t, a.repo == null ? null : Number(a.repo)),
+      handoff: () => d.sessionDialog(t, 'handoff', '', t.sessions.find(s => s.id === a.id)),
+      'retry-session': () => {
+        const draft = state.launchDrafts.get(a.id);
+        if (draft) return d.sessionDialog(t, draft.task, '', null, draft);
+        toast('Draft expired. Start a new session.', 'error');
+      },
       resume: () => d.resumeDialog(t, t.sessions.find(s => s.id === a.id)),
       'resume-any': () => d.resumeAnyDialog(state.sessions.find(s => s.id === a.id)),
       'review-pr': () => d.reviewPrDialog(state.prs?.prs.find(p => p.name === a.name)),

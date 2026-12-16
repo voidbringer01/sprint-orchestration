@@ -36,7 +36,7 @@ const branchOf = cwd => { try { return execFileSync('git', ['-C', cwd, 'rev-pars
 
 function interactive() {
   if (!PROJECTS) { console.error('CLAUDE_PROJECTS is not set.'); process.exit(1); }
-  const resumed = flag('--resume'), id = resumed ?? randomUUID(), cwd = process.cwd();
+  const resumed = flag('--resume'), id = resumed ?? flag('--session-id') ?? randomUUID(), cwd = process.cwd();
   if (!/^[0-9a-f-]{36}$/i.test(id)) { console.error(`Not a session id: ${id}`); process.exit(1); }
   const prompt = resumed ? null : args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--')).join(' ');
   const folder = join(PROJECTS, slug(cwd)), file = join(folder, `${id}.jsonl`);
