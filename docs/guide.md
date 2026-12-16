@@ -64,6 +64,17 @@ If a key already exists, confirm the link before importing. Keep `ref/issue-link
 It records the GitHub URL for each imported key across sprints and Kanban. A profile connected to another repository
 can still open the original link, but must switch back to read the issue. Changing profiles never reassigns the key.
 
+### Compare linked issues
+
+On a sprint or Kanban board, **Board vs GitHub** checks only tickets linked through the picker. The comparison
+includes unassigned issues. It flags a closed issue when the local work is unfinished and an open issue when
+the ticket is done locally. An open issue can be planned, in progress or in review. A closed issue shows the
+closure reason when GitHub supplies one.
+
+HQ polls the current board every five minutes. Use **Rescan** to refresh sooner. A missing or inaccessible
+issue appears as unavailable until HQ can read it again. If GitHub limits requests, HQ waits for the retry time
+even after a rescan. Checking an issue never changes the local status or writes to GitHub.
+
 **Stuck** (a filter, and a count above the board) lists only the tickets that wait on something, the longest wait
 first, each with a link to the tab that unblocks it. A ticket is stuck when it is blocked, a build is red, a PR has
 changes requested or no review after 2 working days, a question is open, it is in progress without a commit or a

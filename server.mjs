@@ -338,7 +338,7 @@ servicesReady.then(() => observer.run({ remote: true }));
 const scheduler = createScheduler({ open: () => listeners.size > 0, jobs: [
   { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
   ...createPolls({ currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci,
-    trackerConfigured: () => trackerConfigured() && tracker().capabilities?.sprints !== false,
+    trackerConfigured: () => trackerConfigured() && (tracker().capabilities?.sprints !== false || tracker().capabilities?.linkedIssues),
     trackerDrift: trackerViews.drift, prList: prs.prList, ticketRepos, withRemotes, changed: () => changed('remote', 0) }),
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();

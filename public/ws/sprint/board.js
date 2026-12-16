@@ -44,9 +44,11 @@ function stuckLines(t) {
 let statusFilter = localStorage.getItem('hq-board-status') ?? (localStorage.getItem('hq-hide-done') === '0' ? 'all' : 'open');
 
 let trackerStatus = new Map(), trackerName = 'Tracker';
+const trackerText = s => s.closureReason ? `${esc(s.tracker)} (${esc(s.closureReason.replaceAll('_', ' '))})` : esc(s.tracker);
 const trackerChip = key => {
   const s = trackerStatus.get(key);
-  return s ? `<div class="muted small">${esc(trackerName)}: ${esc(s.tracker)}${s.hint ? ` ${chip(s.hint, 'attn', 'warn')}` : ''}</div>` : '';
+  if (s?.error) return `<div title="${esc(s.error)}">${chip(trackerName + ' unavailable', 'attn', 'warn')}</div>`;
+  return s ? `<div class="muted small">${esc(trackerName)}: ${trackerText(s)}${s.hint ? ` ${chip(s.hint, 'attn', 'warn')}` : ''}</div>` : '';
 };
 
 function driftCard(g) {
@@ -54,7 +56,16 @@ function driftCard(g) {
   const n = esc(g?.name ?? 'the issue tracker');
   if (!g || g.configured === false) return `<div class="k-card toolbar-card"><span class="muted">No issue tracker connected: set it up in <a href="#/settings">Settings → Services → Issue tracker</a>. The board then checks itself against your active sprint, or your Kanban board.</span></div>`;
   if (g.error) return `<div class="k-card toolbar-card">${chip(g.name, 'attn', 'warn')}<span class="muted">${esc(g.error)}</span></div>`;
-  const { missing, extra, status } = g.drift;
+  const { missing, extra, status, unavailable = [] } = g.drift;
+  if (g.linked) {
+    const off = status.filter(s => s.hint);
+    if (!status.length && !unavailable.length) return '';
+    return `<div class="k-card"><div class="k-card-head"><h2>Board vs ${n}</h2>
+      <span class="k-meta">${status.length} of ${status.length + unavailable.length} linked issues checked · ${off.length} mismatches</span></div>
+      ${off.map(s => `<p class="small"><a href="${tHref(s.key)}">${esc(s.key)}</a> · ${esc(s.board)} · ${trackerText(s)} ${chip(s.hint, 'attn', 'warn')}</p>`).join('')}
+      ${unavailable.map(s => `<p class="small"><a href="${tHref(s.key)}">${esc(s.key)}</a> ${chip('Unavailable', 'attn', 'warn')} ${esc(s.error)}</p>`).join('')}
+    </div>`;
+  }
   const where = g.kanban ? 'board' : 'sprint', place = (g.board ?? g.sprint)?.name;
   const off = status.filter(s => s.hint);
   if (!missing.length && !extra.length && !off.length) return `<div class="k-card toolbar-card">${chip(`in sync with ${g.name}`, 'ok', 'check')}<span class="muted small">${esc(place ?? '')}: same tickets, statuses agree</span></div>`;
@@ -144,7 +155,7 @@ export const board = page('board', async el => {
   const stuckKpi = el.querySelector('[data-kpi="stuck"]');
   if (stuckKpi) stuckKpi.onclick = e => { e.preventDefault(); el.querySelector('[data-seg="status"][data-v="stuck"]').click(); };
   get('/api/tracker/drift').then(g => {
-    trackerStatus = new Map((g.drift?.status ?? []).map(s => [s.key, s]));
+    trackerStatus = new Map([...(g.drift?.status ?? []), ...(g.drift?.unavailable ?? [])].map(s => [s.key, s]));
     trackerName = g.name ?? trackerName;
     if (!el.isConnected) return;
     el.querySelector('#tracker-drift').innerHTML = driftCard(g);

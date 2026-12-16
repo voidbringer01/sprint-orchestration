@@ -557,7 +557,9 @@ test('observer: the first look records nothing, later looks record what changed,
     ticketRepos: async tk => [repo(`feature/${tk.key}`)],
     withRemotes: async () => [world.codeHostUp ? { status: { prs: [{ id: 5, url: 'https://git.example.com/pr/5', state: 'OPEN', comments: world.comments, changesRequested: [], approvals: [] }], builds: [] } } : null],
     ciState: () => null,
-    trackerDrift: async () => ({ configured: true, name: 'Acme Tracker', drift: { status: [{ key: 'DEMO-1', tracker: world.tracker }] } }),
+    trackerDrift: async () => ({ configured: true, name: 'Acme Tracker', drift: world.tracker
+      ? { status: [{ key: 'DEMO-1', tracker: world.tracker }] }
+      : { status: [], unavailable: [{ key: 'DEMO-1', error: 'Temporary outage' }] } }),
     fetchJob: () => null,
   });
   const obs = make();
@@ -565,6 +567,9 @@ test('observer: the first look records nothing, later looks record what changed,
   assert.deepEqual(logged, [], 'baseline');
   assert.ok(obs.remoteAt() > 0);
 
+  world.tracker = null;
+  await obs.run({ remote: true });
+  assert.deepEqual(logged, [], 'a failed issue lookup is not a status change');
   Object.assign(world, { session: 'waiting', comments: 3, tracker: 'In Review' });
   await obs.run();
   assert.deepEqual(logged.map(e => e.kind), ['session.waiting'], 'a local look does not ask the code host or tracker');

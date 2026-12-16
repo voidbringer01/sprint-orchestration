@@ -11,6 +11,7 @@ const issues = [
   [4150, 'Show export history', 'List previous export requests on the customer page.'],
 ].map(([number, title, body]) => ({
   number, title, body, state: number === 4109 ? 'closed' : 'open',
+  state_reason: number === 4109 ? 'completed' : null,
   assignees: number === 4150 ? [] : [user], labels: [{ name: number === 4109 ? 'bug' : 'enhancement' }],
 }));
 
