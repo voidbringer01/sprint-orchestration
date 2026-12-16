@@ -33,6 +33,9 @@ test('GitHub picker imports page two once and preserves the source across restar
   await start();
   const tracker = { type: 'github', url: 'https://github.com/acme/app', token: 'fake' };
   assert.equal((await post('settings/setup', { instance: { projectKey: 'HQ', reposRoot: root }, gitInit: false, tracker })).status, 200);
+  const create = { repository: 'acme/app', type: 'issue', summary: 'New issue', description: '**Steps**\n- one' };
+  assert.deepEqual((await get('newsprint')).issueTypes, []);
+  assert.equal((await post('tracker/issues', create)).status, 409);
   const { repository, issues } = await get('tracker/issues');
   assert.deepEqual(issues.map(i => i.key), ['HQ-7', 'HQ-42']);
   assert.deepEqual(issues[1].assignees, []);
@@ -92,6 +95,23 @@ test('GitHub picker imports page two once and preserves the source across restar
   assert.equal((await post('settings', { instance: { method: 'kanban' } })).status, 200);
   assert.equal((await (await post('addticket', add)).json()).added, 1);
   assert.match(readFileSync(join(root, 'board', 'README.md'), 'utf8'), /HQ-7/);
+  // A local failure must leave a usable remote link. Retry only the import.
+  assert.deepEqual((await get('addticket?sprint=1')).issueTypes, [{ id: 'issue', name: 'Issue', subtask: false }]);
+  assert.equal((await post('tracker/issues', { ...create, repository: 'acme/other' })).status, 409);
+  assert.equal((await post('tracker/issues', { ...create, summary: ' ' })).status, 400);
+  await get('tracker/issues');
+  const made = await (await post('tracker/issues', create)).json();
+  assert.equal(made.number, 43);
+  assert.equal(made.url, tracker.url + '/issues/43');
+  const imported = { sprint: 1, repository, issues: [made.number] };
+  assert.equal((await post('addticket', { ...imported, repository: 'acme/other' })).status, 409);
+  assert.equal((await lookup(made.url)).issues[0].linked, undefined);
+  assert.equal((await (await post('addticket', imported)).json()).added, 1);
+  assert.equal((await (await post('addticket', imported)).json()).added, 0);
+  assert.equal((await get('ticket?key=43')).issueUrl, made.url);
+  assert.equal((await get('tracker/ticket?key=43')).description, create.description);
+  assert.deepEqual((await get('tracker/issues')).issues.filter(i => i.title === create.summary).map(i => i.number), [43]);
+  assert.equal(readFileSync(join(root, 'board', 'README.md'), 'utf8').split('| HQ-43 |').length, 2);
   const changed = await (await post('settings', { workspaces: { tracker: { url: 'https://github.com/acme/other' } } })).json();
   assert.equal(changed.workspaces.tracker.access, undefined);
   assert.match((await get('tracker/ticket?key=7')).error, /source repository/);

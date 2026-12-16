@@ -76,7 +76,7 @@ Each one is optional and has its own switch in **Settings → Services**; withou
 
 | Service | What HQ does with it |
 | --- | --- |
-| GitHub Issues (GitHub.com) | pick issues, compare status, and optionally post comments, close or reopen linked issues |
+| GitHub Issues (GitHub.com) | pick issues, compare status, and optionally create issues, comment, close or reopen |
 | Jira Cloud or Data Center | board vs sprint, status changes, comments, new tickets, work log, the next sprint's tickets |
 | Bitbucket Cloud | PRs per branch, reviews, comments and replies, creating and merging PRs |
 | Jenkins | branch builds, why a build failed, starting the artifact or deploy job |

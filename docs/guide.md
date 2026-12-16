@@ -57,6 +57,12 @@ To enable writes for this profile, grant your fine-grained token **Issues → Re
 repository. Save the token and select **Read and write** under **Issue access**. The connection test checks read
 access. GitHub checks write permission when you submit. Changing repositories in Settings resets access to read only.
 
+In **Add ticket** or **Plan a new sprint**, expand **Create an issue**. Check the repository, enter a title and
+an optional Markdown body, then choose **Create on GitHub**. HQ shows the new issue link and selects it for
+**Import selected issues**. You can also close the dialog to leave the issue on GitHub only. If import fails,
+keep the link and retry **Import selected issues**. If you closed the dialog, find the issue by its URL.
+If creation itself times out, check the repository before creating another issue.
+
 Open a ticket linked through the picker. Choose **Comment** for a Markdown comment, or use the release or test
 tab to review and post a summary. The issue offers **Close issue** when open and **Reopen issue** when closed.
 Check the repository and issue number in the dialog before confirming. These actions leave your local card in place.
