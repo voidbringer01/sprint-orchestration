@@ -239,7 +239,7 @@ async function setup(b) {
   let s = saveSettings({
     instance: { ...i, onboarded: true },
     workspaces: {
-      tracker: { type: tr.type || DEFAULT_TRACKER, url: tr.url || null, user: tr.user || null, board: tr.board ? Number(tr.board) : null },
+      tracker: { type: tr.type || DEFAULT_TRACKER, url: tr.url || null, access: tr.access || null, user: tr.user || null, board: tr.board ? Number(tr.board) : null },
       jenkins: { url: jk.url || null, user: jk.user || null },
       bitbucket: { user: bb.user || null },
     },

@@ -516,7 +516,7 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.deepEqual([first.instance, first.workspaces, first.profile, first.workspace], [{}, {}, 'default', dir]);
   assert.deepEqual(first.trackers.map(({ id, label }) => ({ id, label })), [{ id: 'jira', label: 'Jira' }, { id: 'github', label: 'GitHub Issues' }]);
   assert.deepEqual(first.trackers[0].fields.map(f => f.path), ['tracker.url', 'tracker.user', 'tracker.board']);
-  assert.deepEqual(first.trackers[1].fields.map(f => f.path), ['tracker.url']);
+  assert.deepEqual(first.trackers[1].fields.map(f => f.path), ['tracker.url', 'tracker.access']);
   assert.equal(first.trackers[1].secret.name, 'GITHUB_ISSUES_TOKEN');
   assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, WIKI_TOKEN: null }, 'token state only, never a value');
   const saved = await post('/api/settings', { workspaces: { gitfetch: { minutes: 5 } }, sprint: undefined });
