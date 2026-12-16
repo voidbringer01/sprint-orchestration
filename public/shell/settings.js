@@ -1,6 +1,7 @@
 import { esc, card, field, toast, chip, button, api, pollTable } from '../ui/kit.js';
 import { notifyOn as isNotifyOn, setNotify } from './notify.js';
-import { FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
+import { choices, workspaceFeatures, FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
+import { modeOf } from './workspaces.js';
 
 const SOURCE = { file: ['Saved, encrypted', 'green'], environment: ['In the Windows environment', 'amber'], null: ['Not set', ''] };
 
@@ -53,6 +54,12 @@ function featureHtml(s, f) {
     <label class="s-head"><input type="checkbox" data-switch ${s.features[f.id] ? 'checked' : ''} ${parentOff ? 'disabled' : ''}>
       <span><strong>${esc(f.label)}</strong><span class="k-meta">${esc(f.text)}${parentOff ? ` Needs ${esc(byId.get(f.needs).label)}.` : ''}</span></span></label>
     ${(f.fields || f.secret) && on ? `<div class="s-fields">${fieldHtml(s, f)}${secretHtml(s, f)}</div>` : ''}</div>`;
+}
+
+function workspaceCard(s) {
+  const options = choices.map(([id, label]) => `<option value="${id}" ${modeOf(s) === id ? 'selected' : ''}>${esc(label)}</option>`);
+  return card({ title: 'Workspace', meta: 'Choose which workspaces are enabled for this profile. Notes and service settings stay unchanged.',
+    body: field('Show', '<select id="set-mode">' + options.join('') + '</select>') });
 }
 
 function profileCard(s) {
@@ -151,9 +158,9 @@ async function page(el, _params, ctx) {
     const s = current;
     el.innerHTML = `<div class="k-page s-page">
       <div class="k-page-head"><div><h1>Settings</h1><p>Stored in workspace\\.config\\settings.json, git-ignored. Changes save at once.</p></div></div>
-      ${instanceCard(s)}${profileCard(s)}${importCard(s)}
+      ${workspaceCard(s)}${instanceCard(s)}${profileCard(s)}${importCard(s)}
       ${agentsCard(s, status)}
-      ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: FEATURES.filter(f => f.group === g.id && !['claude', 'codex'].includes(f.id)).map(f => featureHtml(s, f)).join('') })).join('')}
+      ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: FEATURES.filter(f => f.group === g.id && !['product', 'sprint', 'claude', 'codex'].includes(f.id)).map(f => featureHtml(s, f)).join('') })).join('')}
       ${card({ title: 'Automatic checks', meta: 'What HQ asks for by itself while a page is open. After a failure it waits longer, up to an hour; saving a setting or token ends that.', flush: true, body: `<div id="set-polls">${pollTable(polls)}</div>` })}
       ${hooksCard(s, hooks)}${jobsCard(s, repos)}
       ${presetsCard(s, presets)}
@@ -196,6 +203,16 @@ async function page(el, _params, ctx) {
       return;
     }
     if (t.id === 'set-notify') { t.checked = await setNotify(t.checked); if (!t.checked) toast('Notifications off'); return; }
+    if (t.id === 'set-mode') {
+      const mode = t.value;
+      t.value = modeOf(current);
+      ctx.confirm({
+        title: 'Change workspace', confirmLabel: 'Apply and reload',
+        body: '<p>Enable ' + esc(choices.find(([id]) => id === mode)[1]) + ' for this profile and reload HQ. Unsaved input will be lost. Files and integrations stay unchanged.</p>',
+        run: async () => { await save({ features: workspaceFeatures(mode) }, null, true); return null; },
+      });
+      return;
+    }
     if (t.id === 'set-profile') { await save({ profile: t.value }, null, true); return; }
     if (t.matches('[data-switch]')) {
       const f = byId.get(t.closest('[data-feature]').dataset.feature);

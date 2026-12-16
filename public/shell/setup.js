@@ -1,7 +1,10 @@
 import { esc, card, field, button, api, toast } from '../ui/kit.js';
+import { choices } from './features.js';
+import { modeOf } from './workspaces.js';
 
 const STEPS = [
   { title: 'Project', text: 'Who you are and how the project names tickets and branches.', fields: [
+    ['mode', 'Workspace', '', 'Choose the tools to show. You can change this in Settings.', false, 'select', choices],
     ['instance.name', 'Your name', 'Ada Lovelace'],
     ['instance.method', 'How you work', '', 'Scrum: one folder per sprint. Kanban: one continuous board, board/README.md.', false, 'select', [['scrum', 'Scrum (sprints)'], ['kanban', 'Kanban (one board)']]],
     ['instance.projectKey', 'Project key', 'PROJ', 'The prefix of your tickets: PROJ-123.', true],
@@ -35,7 +38,7 @@ function initial(s) {
   return {
     instance: { method: 'scrum', baseBranch: 'develop', featurePrefix: 'feature/', bugPrefix: 'bugfix/', ...i },
     tracker: { type: s.trackers[0].id, ...w.tracker }, jenkins: { ...w.jenkins }, bitbucket: { ...w.bitbucket },
-    gitInit: true,
+    mode: modeOf(s), gitInit: true,
   };
 }
 
@@ -54,6 +57,7 @@ async function page(el, _params, ctx) {
   };
 
   const summary = () => `<p class="k-meta">Folder: <code>${esc(s.workspace ?? 'workspace')}</code></p>
+    <p>Workspace: ${esc(choices.find(([id]) => id === data.mode)[1])}</p>
     <ul class="k-meta">
       <li><code>CLAUDE.md</code>, <code>REPOS.md</code> and <code>templates/</code> for ${esc(data.instance.projectKey || 'your project')} (existing files are kept)</li>
       <li><code>${data.instance.method === 'kanban' ? 'board/' : 'sprint-&lt;N&gt;/'}</code> plans, <code>notes/</code>, <code>reviews/</code></li>
@@ -104,7 +108,7 @@ async function page(el, _params, ctx) {
       try {
         const r = await api('/api/settings/setup', { body: data });
         toast(`Workspace ready${r.seeded.created.length ? `: created ${r.seeded.created.length} files` : ''}`);
-        location.hash = '#/sprint';
+        location.hash = data.mode === 'product' ? '#/product' : '#/today';
         location.reload();
       } catch (x) { toast(x.message, 'error'); }
     }

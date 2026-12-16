@@ -16,7 +16,9 @@ export async function rescanNow() {
 
 async function pollJob() {
   clearTimeout(jobTimer);
+  if (!state.ctx.development) return;
   const j = await fetch('/api/job').then(r => r.json()).catch(() => ({}));
+  if (!state.ctx.development) return;
   const running = !!j.startedAt && !j.finishedAt;
   $('#sync').hidden = !running;
   $('#sync').innerHTML = running ? `${icon('history', 'sm')}Fetching ${j.done}/${j.total}` : '';
@@ -56,6 +58,7 @@ async function checkReviews() {
 
 async function refreshCommit() {
   const h = await fetch('/api/hq').then(r => r.json()).catch(() => ({}));
+  if (!state.ctx.development) return;
   const n = h.files?.length ?? 0;
   $('#commit').hidden = !n;
   $('#commit .n').textContent = n || '';
@@ -67,6 +70,7 @@ const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', '
 const busy = () => $('#k-dialog')?.open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
+  if (!state.ctx.development) return;
   if (kind === 'reviews') checkReviews();
   if (kind === 'plans') { refreshCommit(); state.ctx.refreshMenu?.(); }
   if (kind === 'fetch' || kind === 'git') pollJob();
@@ -167,11 +171,15 @@ function onClick(e) {
 export async function init(ctx) {
   state.ctx = ctx;
   const ns = await fetch('/api/sprints').then(r => r.json()).catch(() => []);
-  state.n ??= ns[0] ?? null;
+  const select = $('#sprint');
+  state.filters.board = sessionStorage.getItem(ctx.storageKey + ':board-query') ?? '';
+  const saved = Number(localStorage.getItem(ctx.storageKey + ':sprint'));
+  state.n = ns.includes(saved) ? saved : ns[0] ?? null;
   fillSprints(ns);
-  for (const el of [$('#sprint'), ...$('#sprint').labels]) el.hidden = ctx.settings?.instance?.method === 'kanban';
-  $('#sprint').onchange = e => {
+  for (const el of [select, ...select.labels]) el.hidden = ctx.settings?.instance?.method === 'kanban';
+  select.onchange = e => {
     state.n = Number(e.target.value);
+    localStorage.setItem(ctx.storageKey + ':sprint', state.n);
     ctx.refreshMenu?.();
     if (inSprint()) location.hash.startsWith('#/sprint/t/') ? (location.hash = '#/sprint') : rerender();
   };
@@ -183,12 +191,19 @@ export async function init(ctx) {
   });
   ctx.on('refresh', liveUpdate);
   ctx.on('event', onEvent);
-  addEventListener('pagehide', () => localStorage.setItem(SEEN, new Date().toISOString()));
+  addEventListener('pagehide', () => { if (ctx.development) localStorage.setItem(SEEN, new Date().toISOString()); });
   ctx.on('sprint-changed', () => { refreshCommit(); ctx.refreshMenu?.(); });
   document.addEventListener('close', catchUp, true);
   addEventListener('focusout', catchUp);
-  setInterval(() => { if (!document.hidden) { state.polls.rescan = Date.now(); liveUpdate('git'); } }, 120_000);
-  refreshCommit();
-  pollJob();
-  catchUpEvents();
+  setInterval(() => { if (ctx.development && !document.hidden) { state.polls.rescan = Date.now(); liveUpdate('git'); } }, 120_000);
+  ctx.on('development', () => {
+    const selected = Number(localStorage.getItem(ctx.storageKey + ':sprint'));
+    if (selected && [...select.options].some(option => Number(option.value) === selected)) {
+      state.n = selected;
+      select.value = selected;
+    }
+    refreshCommit();
+    pollJob();
+    catchUpEvents();
+  });
 }

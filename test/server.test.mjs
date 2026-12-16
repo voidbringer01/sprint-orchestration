@@ -494,6 +494,29 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.equal((await post('/api/prs/create', { key: '4109', repo: 0, from: 'x', to: 'develop', title: 'x' })).status, 409);
 });
 
+test('Product Today, search and read-only handoff respect workspace switches', async () => {
+  const ticket = '/api/product/ticket/DEMO-4122';
+  const get = path => fetch(BASE + path);
+  const board = read('sprint-57/README.md');
+  assert.equal((await get(ticket)).status, 404);
+  try {
+    assert.equal((await post('/api/settings', { features: { product: true } })).status, 200);
+    const today = await (await get('/api/today?workspace=product')).json();
+    assert.deepEqual(Object.keys(today.workspaces).sort(), ['notes', 'product']);
+    assert.deepEqual(today.recent, []);
+    assert.deepEqual(today.polls, []);
+    const results = await (await get('/api/search?workspace=product&q=DEMO-4122')).json();
+    assert.ok(results.results.every(r => r.kind === 'Note'));
+    assert.deepEqual(await (await get(ticket)).json(), { key: 'DEMO-4122', sprint: 57 });
+    assert.equal((await get('/api/product/ticket/OTHER-4122')).status, 404);
+    assert.equal((await post('/api/settings', { features: { sprint: false } })).status, 200);
+    assert.equal((await get(ticket)).status, 404);
+    assert.equal(read('sprint-57/README.md'), board);
+  } finally {
+    await post('/api/settings', { features: { sprint: true, product: false } });
+  }
+});
+
 test('review: the findings of both review sessions are merged; a started review without findings is not listed', async () => {
   mkdirSync(join(dir, 'reviews'), { recursive: true });
   const at = f => join(dir, 'reviews', f);
@@ -605,13 +628,16 @@ test('GitHub settings require a new token and keep sprint planning local', async
 test('setup: saves the instance, seeds the workspace without overwriting, keeps tokens in the git-ignored .config', async () => {
   writeFileSync(join(dir, 'REPOS.md.keep'), read('REPOS.md'));
   assert.equal((await post('/api/settings/setup', { instance: { projectKey: 'DEMO', reposRoot: join(dir, 'missing') } })).status, 400);
+  assert.equal((await post('/api/settings/setup', { mode: 'unknown', instance: { projectKey: 'DEMO', reposRoot: dir } })).status, 400);
   const r = await post('/api/settings/setup', {
+    mode: 'both',
     instance: { name: 'Ada Lovelace', projectKey: 'demo', reposRoot: dir, gitWorkspace: 'acme', baseBranch: 'main' },
     tracker: { type: 'jira', url: 'https://acme.atlassian.net', user: 'ada@acme.test', token: 123456 },
     jenkins: { url: '' },
   });
   assert.equal(r.status, 200);
   const s = await r.json();
+  assert.deepEqual([s.features.product, s.features.sprint], [true, true]);
   assert.deepEqual([s.instance.projectKey, s.instance.onboarded, s.features.tracker, s.features.jenkins, s.secrets.TRACKER_TOKEN], ['DEMO', true, true, false, 'file']);
   assert.ok(s.seeded.created.includes('CLAUDE.md') && s.seeded.created.includes('templates/ticket-plan.md') && !s.seeded.created.includes('REPOS.md'));
   assert.ok(!s.seeded.created.some(f => f.startsWith('templates/presets/')), 'built-in presets are read from the app, not copied');

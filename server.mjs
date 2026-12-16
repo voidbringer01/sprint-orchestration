@@ -12,7 +12,7 @@ import { flatPrompt } from './lib/edit.mjs';
 import { listSessions, warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
-import { isOn } from './public/shell/features.js';
+import { choices, workspaceFeatures, isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
 import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
@@ -216,7 +216,7 @@ function fetchEvery(s = loadSettings()) {
 }
 // With or without a page open: changes are recorded while you are away.
 setInterval(() => {
-  if (Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
+  if (isOn(loadSettings(), 'sprint') && Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
 }, 60_000).unref();
 
 const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(), workspace: HQ,
@@ -234,8 +234,11 @@ async function setup(b) {
   const i = b.instance ?? {};
   if (!i.projectKey) throw httpError(400, 'A project key is needed.');
   if (!i.reposRoot || !existsSync(i.reposRoot)) throw httpError(400, `Repos folder ${i.reposRoot || '(empty)'} does not exist.`);
+  if (b.mode != null && !choices.some(([id]) => id === b.mode)) throw httpError(400, 'Unknown workspace.');
   const tr = b.tracker ?? {}, jk = b.jenkins ?? {}, bb = b.bitbucket ?? {};
   const token = String(tr.token ?? '').trim();
+  const features = { tracker: !!tr.url, jenkins: !!jk.url, bitbucket: !!bb.token };
+  if (b.mode) Object.assign(features, workspaceFeatures(b.mode));
   let s = saveSettings({
     instance: { ...i, onboarded: true },
     workspaces: {
@@ -243,7 +246,7 @@ async function setup(b) {
       jenkins: { url: jk.url || null, user: jk.user || null },
       bitbucket: { user: bb.user || null },
     },
-    features: { tracker: !!tr.url, jenkins: !!jk.url, bitbucket: !!bb.token },
+    features,
   });
   const seeded = seedWorkspace(HQ, s.instance, { gitInit: b.gitInit !== false });
   hooks.writeConfig();
@@ -292,6 +295,7 @@ function changed(kind, ms) {
   timers.set(kind, setTimeout(() => {
     timers.delete(kind);
     eventStats[kind] = Date.now();
+    if (!isOn(loadSettings(), 'sprint')) return;
     if (kind === 'git' || kind === 'remote') observer.run({ remote: true });
     else if (kind === 'sessions' || kind === 'plans') observer.run();
     for (const res of listeners) res.write(`data: ${JSON.stringify({ kind })}\n\n`);
@@ -344,8 +348,8 @@ const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_R
 const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
-servicesReady.then(() => observer.run({ remote: true }));
-const scheduler = createScheduler({ open: () => listeners.size > 0, jobs: [
+servicesReady.then(() => { if (isOn(loadSettings(), 'sprint')) observer.run({ remote: true }); });
+const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadSettings(), 'sprint'), jobs: [
   { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
   ...createPolls({ currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci,
     trackerConfigured: () => trackerConfigured() && (tracker().capabilities?.sprints !== false || tracker().capabilities?.linkedIssues),
@@ -451,8 +455,9 @@ const app = {
   scanSize: gitRepos.scanSize,
   scans,
   sessionFolders,
-  search: (query, n) => {
-    const sprint = isOn(loadSettings(), 'sprint') && (n || sprints()[0]);
+  sprintForKey: key => sprints().find(m => loadSprint(m).tickets.some(x => x.key === key)),
+  search: (query, n, product) => {
+    const sprint = !product && isOn(loadSettings(), 'sprint') && (n || sprints()[0]);
     return finder.search(query, sprint ? loadSprint(sprint) : null);
   },
   sessionPresets: (t, repos, build, failures, comments, pages, thread) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list() }, thread),
@@ -498,7 +503,7 @@ async function resolveRoute(route, input, method) {
   const base = get ? { q: input } : { b: input };
   if (route.scope === 'none') return audited(route, base);
   const key = fullKey(get ? input.get('key') : input.key);
-  const withTicket = () => sprints().find(m => loadSprint(m).tickets.some(x => x.key === key));
+  const withTicket = () => app.sprintForKey(key);
   const n = Number(get ? input.get('sprint') : input.sprint) || (route.anySprint && withTicket()) || sprints()[0];
   if (get && !n) return route.noSprint ? route.noSprint() : { error: 'no sprint-<N> folder in ' + HQ };
   const sprint = loadSprint(n);
@@ -530,7 +535,7 @@ const apiGet = (path, params = {}) => {
 
 /** What workspace routes and summaries get from the server. */
 const workspaceCtx = (req, res) => ({
-  root: HQ, app: APP, settings: loadSettings(), get env() { return this.settings.env; },
+  root: HQ, app: APP, sprintForKey: app.sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
   json: (r, status, body) => r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)),
   readBody: () => readJson(req), api: apiGet,
   changed: kind => changed(kind, 0), httpError, req, res, launchClaude,
@@ -563,8 +568,14 @@ http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname === '/api/today') {
+      const ctx = workspaceCtx(req, res);
+      ctx.product = url.searchParams.get('workspace') === 'product' || !isOn(ctx.settings, 'sprint');
+      if (ctx.product) {
+        json(200, { ...await todayFor(ctx), recent: [], polls: [] });
+        return;
+      }
       const recent = await events.read({ since: new Date(Date.now() - 864e5).toISOString(), limit: 8 });
-      json(200, { ...await todayFor(workspaceCtx(req, res)), recent, polls: scheduler.status() });
+      json(200, { ...await todayFor(ctx), recent, polls: scheduler.status() });
       return;
     }
     const ws = await dispatchWorkspace(req, res, url.pathname, workspaceCtx(req, res));

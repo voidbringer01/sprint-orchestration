@@ -29,6 +29,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   const base = [...new Set(t.repos.map(r => r.state.baseRef).filter(Boolean))].join(', ');
   const head = `
     <a class="back" href="#/sprint">${icon('back', 'sm')}Board</a>
+    ${state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}
     <div class="k-card"><div class="t-head">
       <div><div class="k">${esc(t.key)}</div><h1>${esc(t.title)}</h1>
         <div class="meta">

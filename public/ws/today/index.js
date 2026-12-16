@@ -1,5 +1,4 @@
 import { esc, chip, button, card, unavailable, ago, empty, pollLine } from '../../ui/kit.js';
-import { isOn } from '../../shell/features.js';
 import { workLogDialog } from './worklog.js';
 
 const KIND_TONE = { session: 'amber', question: 'olive', review: 'blue', mention: 'blue', build: 'red', task: '' };
@@ -10,7 +9,7 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good 
 const itemButton = (label, act, w) => button(label, { act, size: 'sm', attrs: `data-id="${esc(w.id)}" data-title="${esc(w.title)}" data-since="${esc(w.since)}"` });
 
 function waitingList(items, actions = w => itemButton('Snooze', 'wait-snooze', w) + itemButton('Done', 'wait-done', w)) {
-  if (!items.length) return empty('Nothing is waiting on you', 'Sessions, reviews and questions that need you show up here.');
+  if (!items.length) return empty('Nothing is waiting on you', 'Items that need your attention show up here.');
   return items.map(w => `<div class="k-list-row">
     ${chip(w.label ?? w.kind, KIND_TONE[w.kind] ?? '')}
     <div class="k-grow"><div class="k-title">${esc(w.title)}</div><div class="k-meta">${esc([w.blocksOthers ? 'blocks others' : null, w.meta, ago(w.since)].filter(Boolean).join(' · '))}</div></div>
@@ -29,7 +28,7 @@ function workspaceCard(id, fallbackTitle, s) {
   const c = s?.card;
   const title = c?.title ?? fallbackTitle;
   const action = c?.link ? `<a href="${esc(c.link.href)}" class="k-meta">${esc(c.link.label)}</a>` : '';
-  if (!s?.ok) return card({ title, body: unavailable(`#/today`) });
+  if (!s?.ok) return card({ title, body: unavailable(location.hash) });
   if (!c) return card({ title, action: `<a href="#/${id}" class="k-meta">Open</a>`, body: '<p class="k-meta">Nothing to show yet.</p>' });
   const items = (c.items ?? []).map(i => `<a href="${esc(i.href ?? `#/${id}`)}" class="k-row" style="justify-content:space-between;min-height:36px;color:var(--text);border-bottom:1px solid var(--line)">
     <span style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i.key ? `<span class="mono" style="color:var(--accent);margin-right:8px">${esc(i.key)}</span>` : ''}${esc(i.label)}</span>
@@ -48,7 +47,7 @@ const livePage = render => async (el, _params, ctx) => {
     bind('wait-snooze', () => ({ snoozeMinutes: 240 }), 'Snoozed for 4 hours. Restore it under Waiting on me.');
     bind('wait-restore', () => ({ done: null, snoozeMinutes: 0 }), 'Restored.');
   };
-  const load = async () => { const d = await ctx.api('/api/today'); if (!ctx.stale()) paint(d); };
+  const load = async () => { const d = await ctx.api(ctx.todayPath); if (!ctx.stale()) paint(d); };
   const update = async (body, said) => {
     try { await ctx.api('/api/today/waiting', { body }); ctx.toast(said); await ctx.refreshToday(); } catch (e) { ctx.toast(e.message, 'error'); }
   };
@@ -58,7 +57,7 @@ const livePage = render => async (el, _params, ctx) => {
 };
 
 const waitingPage = livePage(d => `<div class="k-page">
-  <div class="k-page-head"><div><h1>Waiting on you</h1><p>${d.waiting.length || 'Nothing'} · blockers first, then oldest · from every workspace</p></div></div>
+  <div class="k-page-head"><div><h1>Waiting on you</h1><p>${d.waiting.length || 'Nothing'} · blockers first, then oldest · in this workspace</p></div></div>
   ${card({ title: 'Waiting on you', flush: true, body: waitingList(d.waiting) })}
   ${d.hidden?.length ? card({ title: 'Done or snoozed', meta: 'Hidden from Today', flush: true, body: waitingList(d.hidden, w => itemButton('Restore', 'wait-restore', w)) }) : ''}</div>`);
 
@@ -69,11 +68,11 @@ const home = livePage((d, ctx) => {
   return `<div class="k-page">
     <div class="k-page-head">
       <div><h1>${greeting()}</h1><p>${n ? `${n} thing${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for you` : 'Nothing waits for you'} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-      <div class="k-row">${isOn(ctx.settings, 'sprint') ? button('Log work', { act: 'log-work' }) : ''}${button('Standup report', { href: '#/sprint/standup' })}${button('Sessions', { href: '#/sprint/sessions', tone: 'primary' })}</div>
+      ${ctx.development ? `<div class="k-row">${button('Log work', { act: 'log-work' })}${button('Standup report', { href: '#/sprint/standup' })}${button('Sessions', { href: '#/sprint/sessions', tone: 'primary' })}</div>` : ''}
     </div>
-    ${card({ title: 'Waiting on you', meta: 'Blockers first · then oldest · from every workspace', flush: true, body: waitingList(d.waiting) })}
-    ${card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) })}
-    <div class="k-grid">${CARDS.map(([id, t]) => workspaceCard(id, t, ws[id])).join('')}</div>
+    ${card({ title: 'Waiting on you', meta: 'Blockers first · then oldest · in this workspace', flush: true, body: waitingList(d.waiting) })}
+    ${ctx.development ? card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) }) : ''}
+    <div class="k-grid">${CARDS.map(([id, t]) => ws[id] ? workspaceCard(id, t, ws[id]) : '').join('')}</div>
     ${checks ? `<footer class="k-meta">Automatic checks: ${checks}</footer>` : ''}
   </div>`;
 });

@@ -41,7 +41,8 @@ function stuckLines(t) {
   return `<div class="chips">${t.risks.map(r => chip(`${r.text}${r.since ? ` · ${ago(r.since).replace(' ago', '')}` : ''}`, 'attn', 'warn')).join('')}</div>
     <div class="chips">${next.map(n => `<a class="k-btn sm" href="${tHref(t.key, n.tab)}">${esc(n.label)}</a>`).join('')}</div>`;
 }
-let statusFilter = localStorage.getItem('hq-board-status') ?? (localStorage.getItem('hq-hide-done') === '0' ? 'all' : 'open');
+let statusFilter;
+const initialFilter = () => localStorage.getItem(state.ctx.storageKey + ':board-status') ?? localStorage.getItem('hq-board-status') ?? (localStorage.getItem('hq-hide-done') === '0' ? 'all' : 'open');
 
 let trackerStatus = new Map(), trackerName = 'Tracker';
 const trackerText = s => s.closureReason ? `${esc(s.tracker)} (${esc(s.closureReason.replaceAll('_', ' '))})` : esc(s.tracker);
@@ -130,6 +131,7 @@ export const board = page('board', async el => {
   const counts = Object.fromEntries(Object.keys(STATUS_FILTERS).map(k => [k,
     d.tickets.filter(t => inFilter(t, k)).length]));
   const filters = Object.fromEntries(Object.entries(STATUS_FILTERS).filter(([k]) => k === 'all' || k === 'open' || counts[k]).map(([k, v]) => [k, `${v} ${counts[k]}`]));
+  statusFilter ??= initialFilter();
   if (!filters[statusFilter]) statusFilter = 'open';
   el.innerHTML = `<div class="k-page wide">
     ${pageHead(name, dates ? `<span class="mono">${esc(dates)}</span>` : '',
@@ -145,10 +147,14 @@ export const board = page('board', async el => {
         <tbody id="rows">${rows(d.tickets)}</tbody></table></div>
     </div>
     <div class="k-card"><details><summary>${d.method === 'kanban' ? 'Board' : 'Sprint'} README</summary><div class="md">${md(d.readme)}</div></details></div></div>`;
-  el.querySelector('#filter').oninput = e => { state.filters.board = e.target.value; el.querySelector('#rows').innerHTML = rows(d.tickets); };
+  el.querySelector('#filter').oninput = e => {
+    state.filters.board = e.target.value;
+    sessionStorage.setItem(state.ctx.storageKey + ':board-query', state.filters.board);
+    el.querySelector('#rows').innerHTML = rows(d.tickets);
+  };
   el.querySelectorAll('[data-seg="status"]').forEach(b => b.onclick = () => {
     statusFilter = b.dataset.v;
-    localStorage.setItem('hq-board-status', statusFilter);
+    localStorage.setItem(state.ctx.storageKey + ':board-status', statusFilter);
     el.querySelectorAll('[data-seg="status"]').forEach(x => x.setAttribute('aria-pressed', x === b));
     el.querySelector('#rows').innerHTML = rows(d.tickets);
   });
