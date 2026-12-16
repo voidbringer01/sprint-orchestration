@@ -511,6 +511,27 @@ test('Product Today, search and read-only handoff respect workspace switches', a
     assert.equal((await get('/api/product/ticket/OTHER-4122')).status, 404);
     assert.equal((await post('/api/settings', { features: { sprint: false } })).status, 200);
     assert.equal((await get(ticket)).status, 404);
+    cpSync(join(SRC, 'product'), join(dir, 'product'), { recursive: true });
+    const ideas = '/api/product/ideas';
+    const evidence = 'From a customer\n## Tickets\n> keep these lines';
+    const { id } = await (await post(ideas, { title: 'Export / orders', evidence, source: 'Email' })).json();
+    assert.match(id, /^export-orders-/);
+    const captured = await (await get(ideas + '/' + id)).json();
+    assert.equal(captured.idea.evidence, evidence);
+    assert.equal(captured.idea.stage, 'inbox');
+    assert.equal(captured.tracker.configured, false);
+    const sample = ideas + '/export-orders';
+    const { idea } = await (await get(sample)).json();
+    assert.equal(idea.open, 1);
+    const waiting = await (await get('/api/today?workspace=product')).json();
+    assert.ok(waiting.waiting.some(w => w.href === '#/product/idea/export-orders'));
+    const answer = { version: idea.version, index: 0, answer: 'Yes, include all pages.' };
+    assert.equal((await post(sample + '/answer', answer)).status, 200);
+    assert.equal((await post(sample + '/answer', answer)).status, 409);
+    const updated = await (await get(sample)).json();
+    assert.equal(updated.idea.stage, 'ready');
+    assert.equal((await post(sample + '/publish', { token: 'missing' })).status, 409);
+    assert.match(read('product/ideas/export-orders.md'), /Yes, include all pages/);
     assert.equal(read('sprint-57/README.md'), board);
   } finally {
     await post('/api/settings', { features: { sprint: true, product: false } });

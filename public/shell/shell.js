@@ -35,7 +35,9 @@ const ctx = {
   get todayPath() { return nav.active === 'product' ? '/api/today?workspace=product' : '/api/today'; },
   productSource: key => nav.both && hasSource(key),
   openTicket(ticket) {
+    if (ticket.linked) return ctx.go('#/sprint/linked/' + ticket.key);
     localStorage.setItem(ctx.storageKey + ':sprint', ticket.sprint);
+    if (ctx.development) ctx.emit('select-sprint', ticket.sprint);
     ctx.go('#/sprint/t/' + ticket.key.split('-')[1]);
   },
   get settings() { return state.settings; },

@@ -1,0 +1,154 @@
+import { button, card, chip, empty, esc, field } from '../../ui/kit.js';
+import { isOn } from '../../shell/features.js';
+
+const base = '/api/product/ideas';
+const href = idea => '#/product/idea/' + idea.id;
+const stages = { inbox: 'Inbox', 'shaped': 'Shaped', ready: 'Ready', pushed: 'Pushed', dropped: 'Dropped' };
+const info = { problem: 'Problem', who: 'Who', success: 'Success measure', scope: 'Out of scope', risk: 'Risk', impact: 'Code impact' };
+const text = value => `<div class="idea-text">${esc(value)}</div>`;
+const head = (title, meta, actions = '') => `<div class="k-page-head"><div><h1>${esc(title)}</h1><p>${esc(meta)}</p></div><div class="k-row">${actions}</div></div>`;
+const act = (label, action, index = 0, tone = '') => button(label, { act: action, attrs: `data-index="${index}"`, tone });
+const row = (idea, title, meta) => `<a class="k-list-row" href="${href(idea)}"><div class="k-grow"><strong>${esc(title)}</strong><div class="k-meta">${esc(meta)}</div></div>${chip(stages[idea.stage], idea.stage === 'ready' ? 'green' : '')}</a>`;
+const trackerHelp = tracker => tracker.supported ? '' : card({
+  title: tracker.configured ? 'This tracker does not support Product publishing' : 'Connect an issue tracker',
+  body: 'Configure Jira in Settings → Services → Issue tracker to publish and follow tickets.',
+  action: button('Settings', { href: '#/settings' }),
+});
+
+function listPage(title, render) {
+  return async (el, _, ctx) => {
+    const { ideas, tracker } = await ctx.api(base);
+    if (ctx.stale()) return;
+    el.innerHTML = `<div class="k-page">${head(title, ctx.settings.instance.projectKey, button('Refresh', { act: 'refresh' }))}${render(ideas, tracker)}</div>`;
+    el.querySelector('[data-act=refresh]').onclick = () => dispatchEvent(new Event('hashchange'));
+  };
+}
+
+export const inbox = listPage('Idea inbox', ideas => {
+  if (!ideas.length) return empty('No ideas yet', 'Start with a customer request.', button('New idea', { href: '#/product/draft', tone: 'primary' }));
+  return Object.entries(stages).map(([stage, title]) => {
+    const group = ideas.filter(i => i.stage === stage);
+    return group.length ? card({ title, meta: group.length, flush: true, body: group.map(i =>
+      row(i, i.title, i.error ?? [i.source, i.date?.slice(0, 10), i.open ? i.open + ' unanswered' : ''].filter(Boolean).join(' · '))).join('') }) : '';
+  }).join('');
+});
+
+export const questions = listPage('Open questions', ideas => {
+  const rows = ideas.flatMap(i => i.dropped ? [] : i.questions.flatMap(q => q.answer ? [] : [row(i, q.question, i.title)]));
+  return rows.length ? card({ title: 'Needs an answer', flush: true, body: rows.join('') }) : empty('All caught up', 'No unanswered questions.');
+});
+
+export const tickets = listPage('Tickets', (ideas, tracker) => {
+  const rows = ideas.flatMap(i => i.dropped ? [] : i.tickets.map(t =>
+    row(i, (t.key ? t.key + ' · ' : '') + t.title, i.title + ' · ' + (t.key ? 'View delivery' : t.findings.some(f => f.level === 'error') ? 'Needs work' : 'Review draft'))));
+  return trackerHelp(tracker) + (rows.length ? card({ title: 'Drafts and linked tickets', flush: true, body: rows.join('') }) : empty('No tickets yet', 'Open an idea to draft its first ticket.'));
+});
+
+const input = (label, key, value = '', rows = 0) => field(label, rows
+  ? `<textarea rows="${rows}" name="${key}">${esc(value)}</textarea>`
+  : `<input name="${key}" value="${esc(value)}">`);
+
+function ticketForm(t = {}) {
+  return input('Title', 'title', t.title) + input('Story', 'story', t.story, 3) +
+    input('Acceptance criteria · Given / When / Then', 'criteria', t.criteria, 4) +
+    input('Issue type', 'type', t.type ?? 'Story') + input('Size · S, M, L or XL', 'size', t.size) +
+    input('Repositories · comma separated', 'repos', t.repos?.join(', ')) + input('Labels · comma separated', 'labels', t.labels?.join(', '));
+}
+
+function ticketCard(t, n, ctx, tracker, dropped) {
+  const actions = [];
+  if (t.key) {
+    if (ctx.both) actions.push(act('Open in Development', 'open', n));
+  } else {
+    actions.push(act('Edit draft', 'ticket', n), act('Remove', 'remove', n));
+    if (!dropped && tracker.supported && !t.findings.some(f => f.level === 'error')) actions.push(act('Review and push', 'review', n, 'primary'));
+  }
+  const status = t.key ? `<div class="k-meta" data-delivery="${n}">${tracker.supported ? 'Checking delivery…' : 'Delivery unavailable'}</div>` :
+    t.findings.map(f => `<div>${chip(f.level, f.level === 'error' ? 'red' : 'amber')} ${esc(f.text)}</div>`).join('') || chip('Ready to review', 'green');
+  return card({ title: (t.key ? t.key + ' · ' : '') + t.title, meta: [t.type, t.size].filter(Boolean).join(' · '),
+    body: `<div class="idea-form">${text(t.story)}${text(t.criteria)}${status}<div class="k-row">${actions.join('')}</div></div>` });
+}
+
+function renderIdea(i, tracker, ctx) {
+  const published = i.tickets.some(t => t.key);
+  let actions = act('Refresh', 'refresh');
+  if (!published) {
+    actions += act(i.dropped ? 'Restore' : 'Drop idea', 'drop');
+    if (isOn(ctx.settings, 'claude') && !i.dropped) actions += act('Shape with Claude', 'shape', 0, 'primary');
+  }
+  const overview = Object.entries(info).map(([key, label]) => key === 'impact'
+    ? `<details><summary>Code impact</summary>${text(i.impact || 'Not assessed')}</details>`
+    : `<div><strong>${label}</strong>${text(i[key] || '—')}</div>`).join('');
+  const answers = i.questions.map((q, n) => `<div class="k-list-row"><div class="k-grow">${text(q.question)}${text(q.answer)}</div>${act(q.answer ? 'Edit answer' : 'Answer', 'answer', n)}</div>`).join('');
+  return head(i.title, [stages[i.stage], i.source, i.date.slice(0, 10)].filter(Boolean).join(' · '), actions) +
+    card({ title: 'Evidence', body: text(i.evidence) }) +
+    card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
+    card({ title: 'Questions', action: act('Add question', 'question'), flush: true, body: answers || '<div class="k-list-row">No open questions</div>' }) +
+    head('Tickets', 'Each ticket is reviewed separately.', act('Add draft', 'ticket', i.tickets.length)) +
+    trackerHelp(tracker) + i.tickets.map((t, n) => ticketCard(t, n, ctx, tracker, i.dropped)).join('');
+}
+
+async function review(ctx, post, index) {
+  const { fields, token, type, destination, duplicates } = await post('review', { index });
+  if (ctx.stale()) return null;
+  const matches = duplicates.map(d => text(d.key + ' · ' + d.summary + ' · ' + d.status)).join('');
+  return ctx.confirm({
+    title: 'Create one ticket in ' + fields.project, confirmLabel: 'Create ticket',
+    body: `<div class="idea-form">${text(destination)}<strong>Possible duplicates</strong>${matches || 'No matches found'}
+      <strong>${esc(type)} · ${esc(fields.summary)}</strong>${text(fields.description)}
+      ${text('Labels · ' + (fields.labels.join(', ') || 'None'))}<div class="k-meta">No sprint will be assigned.</div></div>`,
+    run: async () => { const result = await post('publish', { token }); return 'Created ' + result.key; },
+  });
+}
+
+async function actionFor(ctx, i, action, index) {
+  const post = (name, fields) => ctx.api(base + '/' + i.id + '/' + name, { body: { version: i.version, ...fields } });
+  if (action === 'open') {
+    const t = await ctx.api('/api/product/ticket/' + i.tickets[index].key);
+    if (!ctx.stale()) ctx.openTicket(t);
+    return null;
+  }
+  if (action === 'review') return review(ctx, post, index);
+  const forms = {
+    details: () => ['Edit brief', Object.entries(info).map(([key, label]) => input(label, key, i[key], 2)).join('')],
+    question: () => ['Add question', input('Question', 'question', '', 3)],
+    answer: () => ['Answer question', input(i.questions[index].question, 'answer', i.questions[index].answer, 3)],
+    ticket: () => ['Ticket draft', ticketForm(i.tickets[index])],
+    remove: () => ['Remove draft', text(i.tickets[index].title)],
+    drop: () => [i.dropped ? 'Restore idea' : 'Drop idea', text(i.title + ' · The file will be kept.')],
+    'shape': () => ['Shape with Claude', text('Start Claude Code in this workspace to read project code, ask questions and update this idea and its ticket drafts. Refresh after the session writes the file.')],
+  };
+  const [title, body] = forms[action]();
+  return ctx.confirm({
+    title, body: `<div class="idea-form">${body}<div class="k-meta">product/ideas/${esc(i.id)}.md</div></div>`,
+    confirmLabel: action === 'shape' ? 'Start session' : ['drop', 'remove'].includes(action) ? title : 'Save',
+    run: async form => { await post(action, { index, ...Object.fromEntries(form) }); return action === 'shape' ? 'Session started' : 'Saved'; },
+  });
+}
+
+export async function ideaPage(el, [id], ctx) {
+  if (!/^[a-z0-9-]+$/.test(id)) throw new Error('Invalid idea link.');
+  const { idea, tracker } = await ctx.api(base + '/' + id);
+  if (ctx.stale()) return;
+  ctx.setTitle(idea.title);
+  el.innerHTML = `<div class="k-page">${renderIdea(idea, tracker, ctx)}</div>`;
+  if (tracker.supported) for (const box of el.querySelectorAll('[data-delivery]')) {
+    ctx.api(base + '/' + id + '/delivery/' + box.dataset.delivery).then(d => {
+      box.textContent = d.status + ' · ' + (d.sprint || 'Unscheduled');
+    }).catch(e => { box.textContent = e.message; });
+  }
+  el.onclick = async e => {
+    const control = e.target.closest('[data-act]');
+    if (!control) return;
+    const { act: action, index } = control.dataset;
+    control.disabled = true;
+    try {
+      if (action !== 'refresh' && !await actionFor(ctx, idea, action, Number(index))) return;
+      if (!ctx.stale()) {
+        dispatchEvent(new Event('hashchange'));
+        ctx.refreshToday();
+      }
+    } catch (err) { ctx.toast(err.message, 'error'); }
+    finally { control.disabled = false; }
+  };
+}

@@ -39,7 +39,7 @@ test('workspace choices scope routes, preserve existing switches and isolate pro
 });
 
 test('Product draft survives a switch and only links back from the matching ticket', async () => {
-  const fields = { textarea: {}, '#product-key': {}, '[data-act=open-ticket]': {} };
+  const fields = { '#idea-title': {}, '#idea-source': {}, '[data-act=save-idea]': {}, textarea: {}, '#product-key': {}, '[data-act=open-ticket]': {} };
   const el = { querySelector: selector => fields[selector] };
   let opened;
   const ctx = {

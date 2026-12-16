@@ -75,6 +75,16 @@ export const state = () => ({ issues: [...ACTIVE, ...NEXT, ...CREATED].map(i => 
 
 export function handle(url, init) {
   const p = url.pathname;
+  if (p === '/rest/api/2/search/jql') {
+    const words = [...url.searchParams.get('jql').matchAll(/summary ~ "([^"]+)"/g)].map(m => m[1].toLowerCase());
+    return json({ issues: [...ACTIVE, ...NEXT, ...CREATED].filter(i => words.every(w => i.fields.summary.toLowerCase().includes(w))) });
+  }
+  if (p.startsWith('/rest/agile/1.0/issue/')) {
+    const i = [...ACTIVE, ...NEXT, ...CREATED].find(x => x.key === p.split('/').pop());
+    if (!i) return json({ errorMessages: ['Unknown issue'] }, 404);
+    const sprint = CREATED.includes(i) ? null : { name: NEXT.includes(i) ? 'DEMO Sprint 58' : 'DEMO Sprint 57' };
+    return json({ ...i, fields: { ...i.fields, sprint } });
+  }
   if (p === '/rest/api/2/myself') return json({ displayName: 'Sam Demo', accountId: 'me' });
   if (p === '/rest/agile/1.0/board') return json({ values: url.searchParams.get('type') === 'kanban' ? [{ id: 8, name: 'DEMO Kanban', type: 'kanban' }] : [{ id: 7, name: 'DEMO board', type: 'scrum' }] });
   if (p === '/rest/agile/1.0/board/7') return json({ id: 7, name: 'DEMO board', type: 'scrum' });

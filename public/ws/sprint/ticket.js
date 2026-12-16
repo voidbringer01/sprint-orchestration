@@ -8,6 +8,21 @@ import { workflowCard } from './workflow.js';
 
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', checks: 'Checks', history: 'History', release: 'Release' };
 
+export const linked = page('linked', async (el, [key]) => {
+  if (!state.ctx.both) throw new Error('The Product handoff is unavailable in this workspace.');
+  const t = await get('/api/product/ticket/' + encodeURIComponent(key));
+  if (!t.linked) return state.ctx.openTicket(t);
+  state.ctx.setTitle(t.key);
+  const url = new URL(t.url);
+  const external = ['https:', 'http:'].includes(url.protocol) ? `<a href="${esc(url.href)}" target="_blank" rel="noopener">Open in tracker</a>` : '';
+  el.innerHTML = `<div class="k-page">
+    <div class="k-row"><a href="#/product/idea/${esc(t.source)}">Back to Product idea</a>${external}</div>
+    <div class="k-page-head"><div><h1>${esc(t.key)} · ${esc(t.summary)}</h1>
+      <p>${esc(t.status)} · ${esc(t.sprint || 'Unscheduled')} · Not on a local board</p></div></div>
+    <div class="k-card idea-text">${esc(t.description)}</div>
+    <a href="#/sprint">Go to the board to plan work</a></div>`;
+});
+
 export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (!/^\d+$/.test(key ?? '')) { location.replace('#/sprint'); return; }
   const tab = TABS[tabArg] ? tabArg : 'plan';
@@ -29,6 +44,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   const base = [...new Set(t.repos.map(r => r.state.baseRef).filter(Boolean))].join(', ');
   const head = `
     <a class="back" href="#/sprint">${icon('back', 'sm')}Board</a>
+    <span id="product-origin"></span>
     ${state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}
     <div class="k-card"><div class="t-head">
       <div><div class="k">${esc(t.key)}</div><h1>${esc(t.title)}</h1>
@@ -71,6 +87,12 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'history') body = '<div id="hist"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
+  if (state.ctx.both) {
+    const origin = el.querySelector('#product-origin');
+    state.ctx.api('/api/product/source/' + encodeURIComponent(t.key)).then(({ id }) => {
+      if (id) origin.innerHTML = '<a class="back" href="#/product/idea/' + esc(id) + '">Open Product idea</a>';
+    }).catch(() => {});
+  }
   el.querySelector('#repoPick')?.addEventListener('change', e => { location.hash = tHref(key, `changes/${e.target.value}`); });
 
   if (tab === 'changes') {
