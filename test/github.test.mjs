@@ -208,6 +208,28 @@ test('a rate limit pauses queued and fresh reads through the later of Retry-Afte
   assert.equal((await tr.issue(key)).status, 'open');
 });
 
+test('creation posts only title and Markdown once, even with overlapping requests', async () => {
+  const draft = { project: 'HQ', type: 'issue', summary: '  New  ', description: '**First**\n- item' };
+  await assert.rejects(createGithub(auth).createIssue(draft), { status: 409 });
+  const tr = createGithub({ ...auth, access: 'write' });
+  for (const bad of [{ type: 'task' }, { parent: key }, { description: {} }, { summary: ' ' }])
+    await assert.rejects(tr.createIssue({ ...draft, ...bad }), { status: 400 });
+  await assert.rejects(tr.createIssue(draft, () => false), { status: 409 });
+  assert.equal(fetch.mock.callCount(), 0);
+  fetch.mock.mockImplementation(async () => Response.json({ number: 51 }, { status: 201 }));
+  const first = tr.createIssue(draft);
+  await assert.rejects(tr.createIssue(draft), { status: 409 });
+  assert.deepEqual(await first, { key: 'HQ-51', number: 51, url: auth.url + 'issues/51' });
+  assert.equal(fetch.mock.callCount(), 1);
+  const [url, init] = fetch.mock.calls[0].arguments;
+  assert.equal(url, 'https://api.github.com/repos/acme/app/issues');
+  assert.equal(init.method, 'POST');
+  assert.deepEqual(JSON.parse(init.body), { title: 'New', body: draft.description });
+  fetch.mock.mockImplementation(async () => Response.json({ id: 52 }));
+  await assert.rejects(tr.createIssue(draft), /may have created/);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
 test('writes require explicit access, fresh issue state and an unchanged client', async () => {
   const readOnly = createGithub(auth);
   await assert.rejects(readOnly.addComment(key, 'hello'), /disabled/);

@@ -14,7 +14,7 @@ const issue = i => typeof i.key === 'string' && typeof i.summary === 'string' &&
  * a comment that mentions me after 2026-01-01 when capabilities.inbox is true, a work log entry of mine on `key` that
  * started on 2026-12-01 (UTC) when capabilities.worklog is true, a Kanban board of `project` with issues assigned to me, `key`
  * among them, when capabilities.kanban is true, and no `missing`.
- * With capabilities.create, `project` has a sub-task type and another one, and accepts new issues.
+ * With capabilities.create, `project` accepts a standalone issue and optionally a sub-task.
  */
 export function trackerContract(name, { create, auth, project, key, missing }) {
   test(`${name}: tracker port without credentials: not configured, no calls`, async () => {
@@ -65,7 +65,8 @@ export function trackerContract(name, { create, auth, project, key, missing }) {
     if (tr.capabilities.create) {
       const types = await tr.issueTypes(project);
       assert.ok(types.every(x => typeof x.id === 'string' && typeof x.name === 'string' && typeof x.subtask === 'boolean'));
-      for (const subtask of [true, false]) {
+      assert.ok(types.some(x => !x.subtask), 'at least one standalone issue type');
+      for (const subtask of new Set(types.map(x => x.subtask))) {
         const made = await tr.createIssue({ project, type: types.find(x => x.subtask === subtask).id, parent: subtask ? key : null, summary: 'New', description: '- a' });
         assert.ok(typeof made.key === 'string' && made.url === tr.browseUrl(made.key));
       }

@@ -1,5 +1,39 @@
 import { esc, get, post, state, STALE } from './core.js';
 
+function issueCreator(picker, s, submit, mode, onCreated) {
+  const types = s.issueTypes?.filter(t => !t.subtask);
+  if (!types?.length) return;
+  picker.insertAdjacentHTML('afterbegin', `
+    <details data-create>
+      <summary>Create an issue in ${esc(s.issueRepo)}</summary>
+      <label class="k-field"><span>Type</span><select>${types.map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</select></label>
+      <label class="k-field"><span>Title</span><input data-title></label>
+      <label class="k-field"><span>Body (Markdown, optional)</span><textarea rows="4"></textarea></label>
+      <button type="button" class="k-btn">Create on GitHub</button>
+      <p class="attn-text" role="alert"></p>
+    </details>`);
+  const box = picker.querySelector('[data-create]'), button = box.querySelector('button');
+  const title = box.querySelector('[data-title]'), error = box.querySelector('[role=alert]');
+  title.onkeydown = e => { if (e.key === 'Enter') e.preventDefault(); };
+  button.onclick = async () => {
+    if (!title.value.trim()) { error.textContent = 'Enter an issue title.'; title.focus(); return; }
+    error.textContent = '';
+    button.disabled = submit.disabled = mode.disabled = true;
+    try {
+      const issue = await post('/api/tracker/issues', { repository: s.issueRepo, type: box.querySelector('select').value,
+        summary: title.value, description: box.querySelector('textarea').value });
+      // Replace the remote action permanently. Submit and retries only import the selection.
+      box.outerHTML = `<p role="status">Created <a href="${esc(issue.url)}" target="_blank" rel="noopener">${esc(s.issueRepo)}#${issue.number}</a>.
+        ${issue.blocked ? 'This key already links to another issue.' : 'Choose Import selected issues to add it locally.'}</p>`;
+      onCreated(issue);
+    } catch (e) {
+      if (e !== STALE) error.textContent = e.message;
+    } finally {
+      button.disabled = submit.disabled = mode.disabled = false;
+    }
+  };
+}
+
 // Keep the existing prompt workflow available alongside direct local imports.
 export function issuePicker(form, s, newSprint = false) {
   if (!s.issueRepo) return null;
@@ -66,6 +100,13 @@ export function issuePicker(form, s, newSprint = false) {
     submit.textContent = direct ? 'Import selected issues' : original;
   }
   mode.onchange = toggle;
+  issueCreator(picker, s, submit, mode, issue => {
+    if (!issue.blocked) selected.set(issue.number, issue);
+    update();
+    mine.checked = false;
+    ref.value = '#' + issue.number;
+    load(ref.value);
+  });
   picker.querySelector('[data-find]').onclick = () => load(ref.value.trim());
   ref.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); load(ref.value.trim()); } };
   mine.onchange = () => { ref.value = ''; load(); };

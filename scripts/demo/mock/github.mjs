@@ -29,6 +29,14 @@ export function handle({ pathname, searchParams }, init) {
   const size = Number(searchParams.get('per_page') ?? 30);
   const start = (Number(searchParams.get('page') ?? 1) - 1) * size;
   if (!match[3]) {
+    if (method === 'POST') {
+      const { title, body } = JSON.parse(init.body);
+      const number = Math.max(...issues.map(i => i.number)) + 1;
+      const issue = { number, title, body, state: 'open', labels: [], assignees: [] };
+      issues.unshift(issue);
+      comments.set(number, []);
+      return json(issue, 201);
+    }
     const assignee = searchParams.get('assignee');
     const state = searchParams.get('state') ?? 'open';
     return json(issues.filter(i => (state === 'all' || i.state === state)
