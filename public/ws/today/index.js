@@ -10,7 +10,7 @@ const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good 
 const itemButton = (label, act, w) => button(label, { act, size: 'sm', attrs: `data-id="${esc(w.id)}" data-title="${esc(w.title)}" data-since="${esc(w.since)}"` });
 
 function waitingList(items, actions = w => itemButton('Snooze', 'wait-snooze', w) + itemButton('Done', 'wait-done', w)) {
-  if (!items.length) return empty('Nothing is waiting on you', 'Claude sessions, reviews and questions that need you show up here.');
+  if (!items.length) return empty('Nothing is waiting on you', 'Sessions, reviews and questions that need you show up here.');
   return items.map(w => `<div class="k-list-row">
     ${chip(w.label ?? w.kind, KIND_TONE[w.kind] ?? '')}
     <div class="k-grow"><div class="k-title">${esc(w.title)}</div><div class="k-meta">${esc([w.blocksOthers ? 'blocks others' : null, w.meta, ago(w.since)].filter(Boolean).join(' · '))}</div></div>
@@ -69,7 +69,7 @@ const home = livePage((d, ctx) => {
   return `<div class="k-page">
     <div class="k-page-head">
       <div><h1>${greeting()}</h1><p>${n ? `${n} thing${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for you` : 'Nothing waits for you'} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-      <div class="k-row">${isOn(ctx.settings, 'sprint') ? button('Log work', { act: 'log-work' }) : ''}${button('Standup report', { href: '#/sprint/standup' })}${button('Claude sessions', { href: '#/sprint/sessions', tone: 'primary' })}</div>
+      <div class="k-row">${isOn(ctx.settings, 'sprint') ? button('Log work', { act: 'log-work' }) : ''}${button('Standup report', { href: '#/sprint/standup' })}${button('Sessions', { href: '#/sprint/sessions', tone: 'primary' })}</div>
     </div>
     ${card({ title: 'Waiting on you', meta: 'Blockers first · then oldest · from every workspace', flush: true, body: waitingList(d.waiting) })}
     ${card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) })}
