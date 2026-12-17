@@ -3,7 +3,28 @@
 What each page does, how the demo works, and where HQ keeps its files. The [README](../README.md) has the short
 version and how to install it.
 
-## Using it day to day
+## Choose a workspace
+
+In setup or **Settings → Workspace**, choose the tools for the current profile. Existing installations
+keep Development enabled if Sprint was on. Profiles that had Sprint off keep **Shared tools only**.
+Changing this choice reloads HQ. It leaves projects, plans, service credentials and access permissions alone.
+
+- **Product** opens Product Today with shared tasks and a working draft. No Sprint menus, build alerts or PR searches appear.
+- **Development** opens Today with the existing Sprint tools. Old ticket links still work.
+- **Both** starts in Development. Use the header or **Ctrl+K → Switch to Product** to change context.
+  HQ remembers the last workspace and each workspace's page for this project and profile in this browser.
+  Notes and Settings are shared and leave your place in each workspace intact.
+
+To try a handoff with the DEMO fixture, choose **Both**, filter the Sprint board, then switch to Product.
+Open **Working draft**, type some notes and switch back to Development to see the same board filter.
+Return to Product, enter `DEMO-4122` and choose **Open in Development**. HQ opens the newest local board
+containing that key. **Back to Product draft** appears on the matching ticket when the draft has text.
+Opening a ticket never creates or schedules work. A missing key leaves the draft open.
+
+The working draft stays in this tab only. Reloading or closing the tab clears its text and ticket link.
+Saved ideas and creating tracker tickets are planned in [#1](https://github.com/voidbringer01/sprint-orchestration/issues/1).
+
+## Using Development day to day
 
 The screenshots use the made-up `DEMO` project: none of the tickets, repos or people are real.
 

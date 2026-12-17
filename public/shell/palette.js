@@ -36,10 +36,13 @@ function run(k = pal.sel) {
   } else item.run();
 }
 
-export function setupPalette(items) {
+export function setupPalette(items, workspace) {
   const open = async () => {
-    if ($('#palette').open) return;
-    pal.items = await items();
+    if (document.querySelector('dialog[open]')) return;
+    const mode = workspace();
+    const entries = await items();
+    if (mode !== workspace() || document.querySelector('dialog[open]')) return;
+    pal.items = entries;
     $('#pq').value = '';
     paint();
     $('#palette').showModal();
@@ -57,7 +60,7 @@ export function setupPalette(items) {
     const { signal } = request = new AbortController();
     timer = setTimeout(async () => {
       try {
-        const params = new URLSearchParams({ q, sprint: $('#sprint')?.value || '' });
+        const params = new URLSearchParams({ q, workspace: workspace(), sprint: $('#sprint')?.value || '' });
         const res = await fetch(`/api/search?${params}`, { signal });
         if (!res.ok) throw new Error();
         const { results } = await res.json();

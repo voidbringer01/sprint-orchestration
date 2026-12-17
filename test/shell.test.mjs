@@ -4,6 +4,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
+import product, { hasSource } from '../public/ws/product/index.js';
+import { workspaceFeatures } from '../public/shell/features.js';
+import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
 import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
@@ -12,6 +15,50 @@ import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
+
+test('workspace choices scope routes, preserve existing switches and isolate project history', () => {
+  const values = new Map();
+  const storage = { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) };
+  const open = (mode, projectKey = 'DEMO') => navigation({ instance: { projectKey }, features: workspaceFeatures(mode) }, storage);
+  assert.equal(modeOf({}), 'development');
+  assert.equal(modeOf({ features: { sprint: false } }), 'shared');
+  const both = open('both');
+  assert.equal(both.resume(), '#/today');
+  assert.ok(both.enter('#/sprint/t/4122/plan'));
+  assert.ok(both.enter('#/product/draft'));
+  assert.ok(both.enter('#/notes'));
+  assert.equal(both.allowed('sprint'), false);
+  assert.equal(both.resume('development'), '#/sprint/t/4122/plan');
+  assert.equal(open('both').resume(), '#/product/draft');
+  assert.equal(open('both', 'OTHER').resume(), '#/today');
+  const pm = open('product');
+  assert.equal(pm.both, false);
+  assert.equal(pm.enter('#/sprint/t/4122'), false);
+  assert.equal(pm.resume(), '#/product');
+  assert.equal(open('development').enter('#/product'), false);
+});
+
+test('Product draft survives a switch and only links back from the matching ticket', async () => {
+  const fields = { textarea: {}, '#product-key': {}, '[data-act=open-ticket]': {} };
+  const el = { querySelector: selector => fields[selector] };
+  let opened;
+  const ctx = {
+    both: true, settings: { instance: { projectKey: 'DEMO' } }, stale: () => false,
+    api: path => { assert.equal(path, '/api/product/ticket/DEMO-4122'); return { key: 'DEMO-4122', sprint: 57 }; },
+    openTicket: ticket => { opened = ticket; },
+  };
+  product.pages.draft(el, [], ctx);
+  assert.equal(hasSource('DEMO-4122'), false);
+  fields.textarea.oninput({ target: { value: 'Only filtered orders' } });
+  fields['#product-key'].oninput({ target: { value: 'demo-4122' } });
+  await fields['[data-act=open-ticket]'].onclick();
+  assert.deepEqual(opened, { key: 'DEMO-4122', sprint: 57 });
+  assert.equal(hasSource('DEMO-4122'), true);
+  assert.equal(hasSource('DEMO-4123'), false);
+  product.pages.draft(el, [], { ...ctx, both: false });
+  assert.match(el.innerHTML, /Only filtered orders/);
+  assert.doesNotMatch(el.innerHTML, /Open in Development/);
+});
 
 test('old hashes redirect into the Sprint workspace; workspace hashes stay', () => {
   assert.equal(legacyRedirect('#/'), '#/today');
@@ -167,7 +214,7 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.ok(Object.values(fresh.features).every(Boolean), 'every feature starts on');
+    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['product']);
     assert.deepEqual(fresh.profiles, [{ id: 'default', name: 'Default' }]);
     saveSettings({ workspaces: { tracker: { type: 'jira', url: 'https://x' } } }, file);
     saveSettings({ workspaces: { tracker: { board: 4 } } }, file);

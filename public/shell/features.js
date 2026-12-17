@@ -1,3 +1,9 @@
+export const choices = [['development', 'Development'], ['product', 'Product'], ['both', 'Both (Product and Development)'], ['shared', 'Shared tools only']];
+export const workspaceFeatures = mode => ({
+  product: mode === 'product' || mode === 'both',
+  sprint: mode === 'development' || mode === 'both',
+});
+
 export const GROUPS = [
   { id: 'workspace', title: 'Workspaces', text: 'Off hides it everywhere (rail, Today, Ctrl K) and its server routes answer "turned off".' },
   { id: 'service', title: 'Services', text: 'Outside systems HQ calls. Off means no calls and no polling.' },
@@ -7,6 +13,7 @@ export const GROUPS = [
 export const RUN_MODELS = [['', 'CLI default'], ['haiku', 'Haiku'], ['sonnet', 'Sonnet'], ['opus', 'Opus']];
 
 export const FEATURES = [
+  { id: 'product', group: 'workspace', label: 'Product', text: 'Product Today and ticket handoff.' },
   { id: 'sprint', group: 'workspace', label: 'Sprint', text: 'Sprint board, tickets, plans, PRs, standup and review from the workspace folder.' },
   { id: 'notes', group: 'workspace', label: 'Notes', text: 'Lists, topics, learning tracks and Quick add (workspace\\notes).' },
   { id: 'vault', group: 'workspace', needs: 'notes', label: 'Vault', text: 'Encrypted logins and tokens inside Notes (DPAPI, workspace\\.config\\vault.bin).' },
@@ -51,10 +58,12 @@ export const FEATURES = [
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
+export const enabled = (features, id) => id === 'product' ? features?.product === true : features?.[id] !== false;
+
 export const isOn = (settings, id) => {
   const f = byId.get(id);
   if (!f) return true;
-  return settings?.features?.[id] !== false && (!f.needs || isOn(settings, f.needs));
+  return enabled(settings?.features, id) && (!f.needs || isOn(settings, f.needs));
 };
 
 export const valueAt = (workspaces, path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), workspaces);

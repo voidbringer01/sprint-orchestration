@@ -141,7 +141,7 @@ export async function get(path) {
   const seq = routeSeq;
   const r = await fetch(path + (path.includes('?') ? '&' : '?') + (state.n ? `sprint=${state.n}` : ''));
   const body = await r.json();
-  if (seq !== routeSeq) throw STALE;
+  if (seq !== routeSeq || !state.ctx.development) throw STALE;
   if (body.error) throw new Error(body.error);
   return body;
 }
@@ -198,5 +198,5 @@ export function copyButton(button, text, label) {
 }
 
 export function notify(title, body = '', href = '', kind = 'ok') {
-  state.ctx.notify(title, body, href, kind === 'error' ? 'error' : '');
+  if (state.ctx.development) state.ctx.notify(title, body, href, kind === 'error' ? 'error' : '');
 }
