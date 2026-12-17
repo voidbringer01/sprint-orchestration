@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { hookConfig, recordEvent } from '../lib/agents/events.mjs';
 import { createAgents } from '../lib/agents/index.mjs';
+import { probeCopilot } from '../lib/agents/copilot.mjs';
 import { probeCodex } from '../lib/agents/codex.mjs';
 import { createSessionViews } from '../lib/services/sessions.mjs';
 import { resumeLabel, canResume } from '../public/ws/sprint/core.js';
@@ -19,7 +20,7 @@ function setup(t, overrides = {}) {
   const init = () => {
     const agents = createAgents({ hq, enabled: () => true, defaultAgent: () => 'claude',
       httpError: (status, message) => Object.assign(new Error(message), { status }),
-      codex: async () => ({ ready: true }), probeClaude: async () => ({ ready: true }),
+      copilot: async () => ({ ready: true }), codex: async () => ({ ready: true }), probeClaude: async () => ({ ready: true }),
       terminal: async (cwd, title, args, a) => calls.push({ cwd, title, args, a }), ...overrides });
 
     agents.init();
@@ -190,4 +191,45 @@ test('PowerShell launches fake Codex with exact text and records exit', { skip: 
 
   assert.match(out, /"test" 100% ; \$HOME\r?\nsecond line/);
   assert.equal(JSON.parse(readFileSync(status)).state, 'closed');
+});
+
+test('Copilot uses shared launch records, retries and worktree conflicts without pretending it can resume', async t => {
+  const { start, agents, calls, init, status } = setup(t, { copilot: async () => ({ ready: true, cli: 'copilot.exe' }) });
+  const requestId = randomUUID();
+  await Promise.all([1, 2].map(() => start({ agent: 'copilot', requestId })));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].a.cli, 'copilot.exe');
+  assert.equal(calls[0].args.includes('-SessionId'), false);
+  status(0, 'open');
+  const [row] = agents.list(0);
+  assert.equal(row.id, 'copilot:' + requestId);
+  assert.equal(row.active, true);
+  await assert.rejects(start({ agent: 'claude' }), /Copilot CLI may still/);
+  status(0, 'closed');
+  const restored = init();
+  assert.equal((await restored.options('DEMO-123')).preferred, 'copilot');
+  const [closed] = restored.list(0);
+  assert.equal(canResume(closed), false);
+  await assert.rejects(restored.resume(closed), /no verified conversation/);
+});
+
+test('PowerShell passes the Copilot prompt as one interactive argument and records exit', { skip: process.platform !== 'win32' }, t => {
+  const { hq } = setup(t);
+  const prompt = join(hq, 'copilot.prompt'), status = join(hq, 'copilot.status'), cli = join(hq, 'fake.ps1');
+  const text = 'DEMO-1: "quoted" 100% ; $HOME\nsecond line';
+  writeFileSync(prompt, text);
+  writeFileSync(cli, 'ConvertTo-Json -Compress -InputObject $args\nexit 0');
+  const out = execFileSync('pwsh.exe', ['-NoProfile', '-File', 'scripts/start-claude.ps1', '-Copilot', cli,
+    '-StatusFile', status, '-PromptFile', prompt], { timeout: 12000 });
+  assert.deepEqual(JSON.parse(out), ['-i', text]);
+  assert.equal(JSON.parse(readFileSync(status)).state, 'closed');
+  assert.equal(readdirSync(hq).includes('copilot.prompt'), false);
+});
+
+test('Copilot accepts the native GitHub executable and rejects batch shims and unrelated CLIs', async () => {
+  const cli = resolve('copilot.exe');
+  const fake = async () => ({ stdout: 'GitHub Copilot CLI 0.0.421.\nUpdate available' });
+  assert.equal((await probeCopilot(cli, fake)).ready, true);
+  assert.equal((await probeCopilot(resolve('copilot.cmd'), fake)).ready, false);
+  assert.equal((await probeCopilot(cli, async () => ({ stdout: 'unrelated' }))).ready, false);
 });

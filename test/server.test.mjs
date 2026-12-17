@@ -146,7 +146,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   const s = await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json();
   assert.equal(s.cli, null);
   assert.equal(s.preferred, 'claude');
-  assert.deepEqual(s.agents.map(a => [a.id, a.ready]), [['claude', false], ['codex', false]]);
+  assert.deepEqual(s.agents.map(a => [a.id, a.ready]), [['claude', false], ['codex', false], ['copilot', false]]);
   const launch = agent => post('/api/session', { key: '4109', agent, path: dir, task: 'review', prompt: 'review' });
   assert.equal((await launch('unknown')).status, 400);
   assert.equal((await launch('codex')).status, 409);
@@ -562,7 +562,7 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.deepEqual(first.trackers[0].fields.map(f => f.path), ['tracker.url', 'tracker.user', 'tracker.board']);
   assert.deepEqual(first.trackers[1].fields.map(f => f.path), ['tracker.url', 'tracker.access']);
   assert.equal(first.trackers[1].secret.name, 'GITHUB_ISSUES_TOKEN');
-  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, WIKI_TOKEN: null }, 'token state only, never a value');
+  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null }, 'token state only, never a value');
   const saved = await post('/api/settings', { workspaces: { gitfetch: { minutes: 5 } }, sprint: undefined });
   assert.equal(saved.status, 200);
   assert.equal((await (await fetch(BASE + '/api/settings')).json()).workspaces.gitfetch.minutes, 5);

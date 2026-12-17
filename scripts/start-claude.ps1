@@ -7,6 +7,7 @@ param(
     [string]$PromptFile,
     [string]$Claude,
     [string]$Codex,
+    [string]$Copilot,
     [string]$DemoScript,
     [string]$SessionId,
     [string]$StatusFile,
@@ -34,7 +35,9 @@ try {
         Remove-Item -LiteralPath $PromptFile
     }
     Write-SessionStatus 'open'
-    if ($Codex) {
+    if ($Copilot) {
+        & $Copilot -i $prompt
+    } elseif ($Codex) {
         $env:HQ_CODEX_ACTIVITY = $ActivityFile
         $env:HQ_CODEX_EVENT = [IO.Path]::ChangeExtension($StatusFile, '.event')
         $flags = @()

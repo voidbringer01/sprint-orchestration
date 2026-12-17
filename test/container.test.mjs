@@ -62,3 +62,17 @@ test('import removes only the Windows variables it found there', async () => {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('GitHub code hosting is opt-in and independent of GitHub Issues credentials', async () => {
+  const tokens = { GITHUB_ISSUES_TOKEN: 'tracker', BITBUCKET_TOKEN: 'bb' };
+  const c = createContainer({ legacyEnv: {}, secrets: secrets(tokens) });
+  await c.rebuild(settings());
+  assert.equal(c.codeHost().name, 'Bitbucket');
+  await c.rebuild(settings({ github: true }));
+  assert.equal(c.codeHost().name, 'GitHub');
+  assert.equal(c.codeHost().configured(), false);
+  tokens['GITHUB_HOST_TOKEN@https://ghe.example.com'] = 'host';
+  await c.rebuild(settings({ github: true }, { github: { api: 'https://ghe.example.com/api/v3' } }));
+  assert.equal(c.codeHost().configured(), true);
+  assert.deepEqual(c.codeHost().repoOf('git@ghe.example.com:owner/repo.git'), { owner: 'owner', name: 'repo' });
+});

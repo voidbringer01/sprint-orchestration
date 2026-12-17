@@ -1,3 +1,4 @@
+import { AGENTS } from '../../shell/features.js';
 import { esc, confirm, toast } from '../../ui/kit.js';
 
 export { esc, toast };
@@ -81,10 +82,10 @@ export const levelChip = c => chip(LEVEL[c.level][2], LEVEL[c.level][0], LEVEL[c
 export const needsYou = s => s.state === 'waiting' || s.state === 'approval';
 // The board counts waiting sessions apart (none for done tickets), so its fallback chip never says "waiting".
 export const boardChipState = s => s.active ? (s.state === 'open' || s.state === 'opening' ? s.state : 'working') : needsYou(s) ? 'idle' : s.state ?? 'idle';
-export const agentName =s => s.agent === 'codex' ? 'Codex' : 'Claude Code';
-export const canResume = s => s.state !== 'working' && !s.active && !(s.state === 'failed' && !s.nativeConfirmed);
+export const agentName = s => s.agent === 'copilot' ? 'Copilot' : s.agent === 'codex' ? 'Codex' : 'Claude Code';
+export const canResume = s => AGENTS[s.agent ?? 'claude']?.resume && s.state !== 'working' && !s.active && !(s.state === 'failed' && !s.nativeConfirmed);
 export const resumeLabel = s => s.agent === 'codex' && !s.native ? 'Open Codex history' : 'Resume';
-export const resumeCommand = s => s.agent === 'codex' ? 'codex resume' + (s.native ? ' ' + s.native : '') : 'claude --resume ' + s.id;
+export const resumeCommand = s => s.agent === 'copilot' ? '' : s.agent === 'codex' ? 'codex resume' + (s.native ? ' ' + s.native : '') : 'claude --resume ' + s.id;
 export const copyResume = s => "Set-Location -LiteralPath '" + String(s.cwd).replaceAll("'", "''") + "'; " + resumeCommand(s);
 export const sessionChip = s => ({
   opening: () => chip('opening terminal…', '', 'bot'),

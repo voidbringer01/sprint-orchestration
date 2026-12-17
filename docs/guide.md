@@ -158,7 +158,7 @@ task presets: implement, write and run the test plan, review, PR description, fi
 release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
 of your own there becomes an extra task. Choose Claude Code or Codex. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
 
-Under **Settings → Agents**, choose the default for new tickets. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates both agents.
+Under **Settings → Agent sessions**, choose the default for new tickets. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates both agents.
 
 **Start with Codex** or **Start with Claude Code** on a session opens a new conversation. Review the handoff and add notes before starting. It references the plan and ticket context. Previous messages stay in the original conversation. HQ links new launches to tickets even when you edit the first line.
 
@@ -170,7 +170,7 @@ Under **Settings → Agents**, choose the default for new tickets. HQ remembers 
 
 **Sessions** lists HQ-launched Codex sessions alongside Claude CLI and desktop sessions. Filter by agent, ticket or folder. Terminal open means the CLI was launched. Check terminal means HQ lost the status signal. A closed session says nothing about ticket completion.
 
-For exact Codex resume and turn updates, expand **Codex hooks for exact resume and live activity** under **Settings → Agents**. Merge the displayed entries into your Codex hooks file and review the three HQ commands in `/hooks`. The optional hook records only the root session ID, state and turn times. Work log uses confirmed activity, excluding idle terminal time. Without a verified ID, **Open Codex history** lets you pick a chat in its original folder. Codex spend is excluded from Claude usage and budgets.
+For exact Codex resume and turn updates, expand **Codex hooks for exact resume and live activity** under **Settings → Agent sessions**. Merge the displayed entries into your Codex hooks file and review the three HQ commands in `/hooks`. The optional hook records only the root session ID, state and turn times. Work log uses confirmed activity, excluding idle terminal time. Without a verified ID, **Open Codex history** lets you pick a chat in its original folder. Codex spend is excluded from Claude usage and budgets.
 
 Claude sessions use these states: *working now*, *waiting for
 you*, *approval?* (a tool call quiet for two minutes, usually a permission prompt) or *idle*. Each row shows the last
@@ -189,10 +189,10 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 ![Claude usage per day, ticket and session](screenshots/usage.png)
 
 **Claude usage** adds up the tokens per day, ticket and session. The board row and the ticket page show a ticket's tokens
-with their cost at the API list prices; with a budget per ticket (Settings → Agents → Claude sessions) that chip turns
+with their cost at the API list prices; with a budget per ticket (Settings → Agent sessions → Claude Code) that chip turns
 amber at 80 % of it and red above it, and sessions still start.
 
-**Background runs** have separate limits. Under **Settings → Agents → Claude sessions**, choose a model for
+**Background runs** have separate limits. Under **Settings → Agent sessions → Claude Code**, choose a model for
 **Triage** and another for **Suggest fix**, or leave either at the CLI default. Before you start, the dialog shows
 the model and the remaining budgets at API list prices.
 

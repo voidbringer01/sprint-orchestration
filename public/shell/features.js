@@ -18,6 +18,9 @@ export const FEATURES = [
   { id: 'notes', group: 'workspace', label: 'Notes', text: 'Lists, topics, learning tracks and Quick add (workspace\\notes).' },
   { id: 'vault', group: 'workspace', needs: 'notes', label: 'Vault', text: 'Encrypted logins and tokens inside Notes (DPAPI, workspace\\.config\\vault.bin).' },
 
+  { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
+    fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
+    secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). A classic token needs the repo scope.' } },
   { id: 'bitbucket', group: 'service', label: 'Bitbucket', text: 'Pull requests, build links and PR reviews.',
     fields: [{ path: 'bitbucket.user', type: 'text', label: 'Atlassian account email', placeholder: 'leave empty for a repository / workspace access token' }],
     secret: { name: 'BITBUCKET_TOKEN', label: 'API token', help: 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest, and write:pullrequest to approve or decline (read:user for "requested from me").' } },
@@ -39,8 +42,9 @@ export const FEATURES = [
       { path: 'wiki.parent', type: 'text', label: 'Parent page for new pages', placeholder: 'page address; empty: no parent page', help: 'Confluence Cloud: empty puts new pages under the home page of the space.' },
     ],
     secret: { name: 'WIKI_TOKEN', label: 'API token', help: 'Confluence Cloud: id.atlassian.com → Security → API tokens, without scopes. The Jira Cloud token of the same account works here too.' } },
-  { id: 'codex', group: 'service', label: 'Codex sessions', text: 'Start interactive ticket sessions with OpenAI Codex using your ChatGPT account or API key.' },
-  { id: 'claude', group: 'service', label: 'Claude sessions', text: 'Reads Claude Code transcripts (sessions, usage) and starts sessions from HQ.',
+  { id: 'copilot', group: 'service', label: 'GitHub Copilot CLI', text: 'Interactive ticket sessions with terminal status. Sign in to Copilot CLI first. Resume, activity hooks and background runs are unavailable.' },
+  { id: 'codex', group: 'service', label: 'Codex', text: 'Start interactive ticket sessions with OpenAI Codex using your ChatGPT account or API key.' },
+  { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage. The background models and budgets below apply only to Claude Code.',
     fields: [
       { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'A run (Triage on a failed build, Suggest fix on a PR comment) stops there. Amounts are API list prices, also with a subscription.' },
       { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Counts saved runs across all days. Deleting run history resets the total.' },
@@ -55,10 +59,30 @@ export const FEATURES = [
   { id: 'trackertab', group: 'start', needs: 'tracker', label: 'Tracker tab', text: 'Opens the issue tracker (its URL from Services → Issue tracker) next to HQ in the browser.' },
 ];
 
+export const AGENTS = {
+  claude: { name: 'Claude Code', resume: true, background: true, live: true },
+  codex: { name: 'Codex', resume: true, background: false, live: true },
+  copilot: { name: 'GitHub Copilot CLI', resume: false, background: false, live: false },
+};
+export const agentIds = Object.keys(AGENTS);
+export const agentsOn = settings => agentIds.some(id => isOn(settings, id));
+
+// Older profiles can have both switches on. Preserve GitHub precedence and remember the last choice while off.
+export const codeHostIds = ['bitbucket', 'github'];
+export function codeHostChoice(s) {
+  if (isOn(s, 'github')) return 'github';
+  if (isOn(s, 'bitbucket')) return 'bitbucket';
+  return s.workspaces.codehost?.type === 'github' ? 'github' : 'bitbucket';
+}
+
+export function codeHostPatch(type, on) {
+  return { features: { bitbucket: on && type === 'bitbucket', github: on && type === 'github' }, workspaces: { codehost: { type } } };
+}
+
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => id === 'product' ? features?.product === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);

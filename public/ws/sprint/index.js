@@ -1,5 +1,5 @@
 import { state, tHref, kn, kanban as kanbanNow } from './core.js';
-import { isOn } from '../../shell/features.js';
+import { agentsOn, isOn } from '../../shell/features.js';
 import { board } from './board.js';
 import { linked, ticket } from './ticket.js';
 import { questionsPage, standupPage, reviewPage, sessionsPage, syncPage, reposPage, usagePage } from './pages.js';
@@ -42,7 +42,7 @@ export default {
         { label: 'Standup', href: '#/sprint/standup' },
         { label: kanban(ctx) ? 'Delivered' : 'Sprint review', href: '#/sprint/review' },
         { label: 'Repos', href: '#/sprint/repos' },
-        ...(isOn(ctx.settings, 'claude') || isOn(ctx.settings, 'codex')) ? [{ label: 'Agents', href: '#/sprint/agents' }, { label: 'Sessions', href: '#/sprint/sessions' }] : [],
+        ...agentsOn(ctx.settings) ? [{ label: 'Agents', href: '#/sprint/agents' }, { label: 'Sessions', href: '#/sprint/sessions' }] : [],
         ...isOn(ctx.settings, 'claude') ? [{ label: 'Claude usage', href: '#/sprint/usage' }] : [],
         { label: 'Sync', href: '#/sprint/sync' },
       ] },
@@ -57,7 +57,7 @@ export default {
       ...palette.tickets.flatMap(t => [
         ...[['Timeline', 'timeline'], ['Changes', 'changes'], ['Repos', 'repos'], ['Sessions', 'sessions']].map(([v, tab]) =>
           ({ label: `${t.key} · ${v}`, hint: t.title, run: go(tHref(t.key, tab)) })),
-        ...(isOn(ctx.settings, 'claude') || isOn(ctx.settings, 'codex')) ? [{ label: `Start session · ${t.key}`, hint: t.title, run: () => sessionDialog({ key: t.key }) }] : [],
+        ...agentsOn(ctx.settings) ? [{ label: `Start session · ${t.key}`, hint: t.title, run: () => sessionDialog({ key: t.key }) }] : [],
       ]),
       ...kanban(ctx) ? [{ label: 'Add tickets to the board', run: () => addTicketDialog() }]
         : [{ label: 'Plan next sprint', run: () => newSprintDialog() }, { label: 'Add tickets to this sprint (scope change)', run: () => addTicketDialog() }],

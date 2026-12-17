@@ -5,7 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import product, { hasSource } from '../public/ws/product/index.js';
-import { workspaceFeatures } from '../public/shell/features.js';
+import { codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
+import { agentsCard, codeHostHtml } from '../public/shell/settings.js';
 import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
@@ -15,6 +16,40 @@ import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
+
+test('Code host selects one provider, remembers it while off and preserves both configurations', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-provider-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'settings.json');
+  const save = patch => saveSettings(patch, file);
+  const old = save({ features: { github: true, bitbucket: true },
+    workspaces: { bitbucket: { user: 'ada@example.com' }, github: { api: 'https://git.example.com/api/v3' } } });
+  const html = codeHostHtml(old);
+  assert.match(html, /<strong>Code host<\/strong>/);
+  assert.match(html, /value="github" selected/);
+  assert.match(html, /data-secret="GITHUB_HOST_TOKEN"/);
+  assert.doesNotMatch(html, /BITBUCKET_TOKEN|bitbucket.user/);
+  const off = save(codeHostPatch('github', false));
+  assert.equal(off.features.github || off.features.bitbucket, false);
+  assert.doesNotMatch(codeHostHtml(off), /data-secret/);
+  const restored = save(codeHostPatch(codeHostChoice(loadSettings(file)), true));
+  assert.match(codeHostHtml(restored), /git.example.com/);
+  const other = save(codeHostPatch('bitbucket', true));
+  assert.equal(other.features.github, false);
+  assert.match(codeHostHtml(other), /ada@example.com/);
+  assert.match(codeHostHtml(other), /data-secret="BITBUCKET_TOKEN"/);
+  assert.doesNotMatch(codeHostHtml(other), /GITHUB_HOST_TOKEN|github.api/);
+});
+
+test('Agent sessions offers enabled agents and keeps background limits with Claude Code', () => {
+  const s = { features: { claude: false, codex: true, copilot: true }, workspaces: { agents: { default: 'copilot' } } };
+  const html = agentsCard(s);
+  assert.match(html, /<h2>Agent sessions<\/h2>/);
+  assert.match(html, /value="copilot" selected/);
+  assert.doesNotMatch(html, /Claude sessions|claude.runUsd|value="claude"/);
+  s.features.claude = true;
+  assert.match(agentsCard(s), /data-path="claude.runUsd"/);
+});
 
 test('workspace choices scope routes, preserve existing switches and isolate project history', () => {
   const values = new Map();
@@ -214,7 +249,10 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['product']);
+    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['product', 'github', 'copilot']);
+    for (const api of ['http://example.com', 'https://token@example.com', 'invalid', 'https://example.com/?a=b']) {
+      assert.throws(() => saveSettings({ workspaces: { github: { api } } }, file), /HTTPS GitHub API/);
+    }
     assert.deepEqual(fresh.profiles, [{ id: 'default', name: 'Default' }]);
     saveSettings({ workspaces: { tracker: { type: 'jira', url: 'https://x' } } }, file);
     saveSettings({ workspaces: { tracker: { board: 4 } } }, file);

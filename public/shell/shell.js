@@ -2,7 +2,7 @@ import { home, navigation, projectStorage } from './workspaces.js';
 import product, { hasSource } from '../ws/product/index.js';
 import { parseHash } from './router.js';
 import { api, confirm, toast, icon, esc, skeleton } from '../ui/kit.js';
-import { isOn } from './features.js';
+import { agentsOn } from './features.js';
 import today from '../ws/today/index.js';
 import notes from '../ws/notes/index.js';
 import settings from './settings.js';
@@ -23,7 +23,7 @@ const $ = s => document.querySelector(s);
 const listeners = new Map();
 const state = { settings: {}, today: null, current: null };
 const live = () => WS.filter(w => nav.allowed(w.id));
-const bottom = () => BOTTOM.filter(b => (b.id !== 'agents' || isOn(state.settings, 'claude') || isOn(state.settings, 'codex')) && (b.needs ?? []).every(nav.allowed));
+const bottom = () => BOTTOM.filter(b => (b.id !== 'agents' || agentsOn(state.settings)) && (b.needs ?? []).every(nav.allowed));
 
 const ctx = {
   api,
