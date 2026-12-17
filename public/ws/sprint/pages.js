@@ -86,13 +86,13 @@ export const sessionsPage = page('sessions', async (el, params) => {
     ${pageHead('Sessions', '<span id="scount"></span>')}
     <div class="k-card flush">
       <div class="toolbar">${searchBox('sfilter', 'Filter by title, ticket, folder, reply', sessFilter.q)}
-        ${sessions.some(s => s.agent === 'codex') ? seg('agent', { all: 'All agents', claude: 'Claude', codex: 'Codex' }, sessFilter.agent) : ''}
+        ${sessions.some(s => s.agent && s.agent !== 'claude') ? seg('agent', { all: 'All agents', claude: 'Claude', codex: 'Codex', copilot: 'Copilot' }, sessFilter.agent) : ''}
         ${seg('state', SESS_STATES, sessFilter.state)}${seg('scope', SESS_SCOPES, sessFilter.scope)}
         <label class="check"><input id="shidedone" type="checkbox" ${sessFilter.hideDone ? 'checked' : ''}> Hide done tickets</label></div>
       <div class="k-table-box"><table class="k-table">
         <thead><tr><th>State</th><th>Session</th><th>Ticket</th><th>Last reply</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="srows"></tbody></table></div></div>
-    ${note(`Claude sessions and HQ-launched Codex sessions ${kanban() && since ? `since ${esc(new Date(since).toLocaleString())}` : 'since the sprint started'}. Needs-you first, longest waiting at the top.`)}</div>`;
+    ${note(`Claude sessions and HQ-launched agent sessions ${kanban() && since ? `since ${esc(new Date(since).toLocaleString())}` : 'since the sprint started'}. Needs-you first, longest waiting at the top.`)}</div>`;
   const paint = () => {
     const f = sessFilter.q.toLowerCase();
     const shown = sessions.filter(s =>
@@ -171,10 +171,10 @@ export const syncPage = page('sync', async el => {
       rows: [
         ['Last scan', s.scan.at ? `${when(s.scan.at)} · ${s.scan.repos} repos` : 'not yet'],
         ['Automatic', `open pages rescan every 2 min while visible (results kept ${s.scan.cacheSeconds} s)${polls.rescan ? ` · this page last ${when(polls.rescan)}` : ''}`],
-        ['“Rescan now”', 'also asks Bitbucket and Jenkins again'],
+        ['“Rescan now”', `also asks ${esc(s.bitbucket.name ?? 'Bitbucket')} and Jenkins again`],
       ],
     })}
-    ${remote('Bitbucket', s.bitbucket, 'Pull requests (state, approvals, changes requested, comments, conflicts) and build statuses for pushed ticket branches.')}
+    ${remote(s.bitbucket.name ?? 'Bitbucket', s.bitbucket, 'Pull requests (state, approvals, changes requested, comments, conflicts) and build statuses for pushed ticket branches.')}
     ${remote('Jenkins', s.jenkins, `Last build of each ticket branch's CI job at <a href="${esc(s.jenkins.url)}" target="_blank" rel="noopener">${esc(s.jenkins.url)}</a>, and why a build failed.`)}
     ${card({
       dot: w.plans?.active && w.sessions?.active ? 'ok' : 'danger', title: 'Live updates',

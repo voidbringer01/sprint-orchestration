@@ -2,7 +2,7 @@ import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
 } from './core.js';
-import { isOn } from '../../shell/features.js';
+import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { workflowCard } from './workflow.js';
 
@@ -324,7 +324,7 @@ function sessionsList(sessions) {
     folder: 'runs in a ticket folder', edits: 'works in a ticket worktree' };
   return sessions.map(s => {
     const resume = copyResume(s);
-    const other = s.agent === 'codex' ? 'claude' : 'codex';
+    const other = agentIds.find(id => id !== s.agent && isOn(state.ctx.settings, id));
     return `<article class="k-card session">
       <h2>${agentName(s)} · ${esc(sessionTitle(s))}</h2>
       <div class="meta">${sessionChip(s)}${chip(WHY[s.why] ?? s.why)}${s.gitBranch ? chip(s.gitBranch, '', 'branch') : ''}${s.entrypoint ? chip(s.entrypoint) : ''}${tokChip(s.tokens)}</div>
@@ -339,7 +339,7 @@ function sessionsList(sessions) {
         ${canResume(s) ? btn(resumeLabel(s), { act: 'resume', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
         ${canResume(s) && s.agent !== 'codex' ? `<button type="button" class="k-btn sm" data-copy="${esc(resume)}">${icon('copy', 'sm')}<span>Copy resume command</span></button>` : ''}
         ${['failed', 'unknown'].includes(s.state) && state.launchDrafts.has(s.id) ? btn('Edit and retry', { act: 'retry-session', sm: true, attrs: `data-id="${esc(s.id)}"` }) : ''}
-        ${isOn(state.ctx.settings, other) ? btn('Start with ' + agentName({ agent: other }), { act: 'handoff', ic: 'bot', sm: true, attrs: `data-id="${esc(s.id)}"` }) : ''}
+        ${other ? btn('Hand off…', { act: 'handoff', ic: 'bot', sm: true, attrs: `data-id="${esc(s.id)}"` }) : ''}
       </div>
     </article>`;
   }).join('');

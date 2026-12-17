@@ -11,12 +11,12 @@ const findingChips = r => (r.findings
   : chip('no findings', 'ok', 'check'));
 const reviewHref = (repo, id) => `#/sprint/prs/${encodeURIComponent(repo)}/${id}`;
 const changesHref = (repo, id) => `${reviewHref(repo, id)}/changes`;
-const needsBitbucket = () => emptyCard('Needs Bitbucket: turn it on and add a token in <a href="#/settings">Settings → Services → Bitbucket</a>.');
+const needsBitbucket = () => emptyCard('Needs a code host: turn on Bitbucket or GitHub and add a token in <a href="#/settings">Settings → Services</a>.');
 const decisionButtons = (name = '') => [['approve', 'Approve', 'check'], ['request-changes', 'Request changes', 'warn'], ['decline', 'Decline', '']]
   .map(([decision, label, ic]) => btn(label, { act: 'pr-decide', ic, sm: true, attrs: `data-decision="${decision}"${name ? ` data-name="${esc(name)}"` : ''}` })).join('');
 
 async function list(el) {
-  if (!el.querySelector('#prcount')) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Asking Bitbucket for the open PRs of every repo in REPOS.md…</p></div>`;
+  if (!el.querySelector('#prcount')) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Asking the code host for the open PRs of every repo in REPOS.md…</p></div>`;
   const d = state.prs = await get('/api/prs');
   prFilter.who ??= d.me ? 'reviewer' : 'all';
   if (!d.me && prFilter.who !== 'all') prFilter.who = 'all';
@@ -44,7 +44,7 @@ async function list(el) {
   };
   const who = !d.configured ? '' : d.me
     ? `You are <b>${esc(d.me.name)}</b> ${d.me.how === 'token' ? '(from the token)' : '(guessed from the PRs on your sprint ticket branches; add the <code>read:user:bitbucket</code> scope to the token to be sure)'}.`
-    : 'Could not tell which Bitbucket user you are — add the <code>read:user:bitbucket</code> scope to the token. Showing every open PR.';
+    : `Could not tell which ${esc(d.host ?? 'Bitbucket')} user you are — ${d.host === 'GitHub' ? 'check the token in Settings' : 'add the <code>read:user:bitbucket</code> scope to the token'}. Showing every open PR.`;
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Pull requests', '<span id="prcount"></span>')}
     ${!d.configured ? needsBitbucket() : `
@@ -54,7 +54,7 @@ async function list(el) {
       <div class="k-table-box"><table class="k-table">
         <thead><tr><th>Pull request</th><th>Author</th><th>Reviewers</th><th>Claude review</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="prrows"></tbody></table></div></div>
-    <p class="muted small">${who} Open PRs of every Bitbucket repo in REPOS.md, newest activity first (asked every 5 min while a page is open; Rescan on the Sync page asks now).
+    <p class="muted small">${who} Open PRs of every ${esc(d.host ?? 'Bitbucket')} repo in REPOS.md, newest activity first (asked every 5 min while a page is open; Rescan on the Sync page asks now).
       “Review with Claude” opens two Claude sessions on the PR (ponytail-review and code-review) in <code>${esc(d.worktrees)}\\review-&lt;repo&gt;-PR&lt;id&gt;</code>; nothing is posted.
       ${d.leftovers.length ? `<br>${d.leftovers.length} review worktree${d.leftovers.length > 1 ? 's are' : ' is'} left from pull requests that are closed now. ${btn('Clean up', { act: 'review-cleanup', ic: 'folder', sm: true })}` : ''}
       ${d.errors.length ? `<br>${chip(`${d.errors.length} repo(s) failed`, 'danger', 'warn')} ${esc(d.errors.map(e => `${e.repo}: ${e.error}`).join('; ').slice(0, 300))}` : ''}</p>`}
@@ -88,7 +88,7 @@ async function review(el, repo, id) {
       <div class="t-actions">${m.url ? `<a class="k-btn" href="${esc(m.url)}" target="_blank" rel="noopener">Open PR ${icon('ext', 'sm')}</a>` : ''}
         <a class="k-btn" href="${changesHref(decodeURIComponent(repo), id)}">${icon('branch')}Changes and comments</a>
         ${btn('Review again', { act: 'review-again', ic: 'bot' })}
-        ${btn('Post to Bitbucket…', { act: 'post-review', ic: 'message', tone: 'primary' })}${decisionButtons()}</div>
+        ${btn(`Post to ${esc(state.prs?.host ?? 'Bitbucket')}…`, { act: 'post-review', ic: 'message', tone: 'primary' })}${decisionButtons()}</div>
     </div></div>
     <div class="k-card"><h3 class="sec" style="margin-top:0">Summary</h3>${md(r.review?.summary ?? '')}</div>
     <div class="k-card flush"><div class="k-table-box"><table class="k-table">

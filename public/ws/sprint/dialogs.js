@@ -85,7 +85,7 @@ export async function sessionDialog(t, presetId, query = '', from = null, retry 
   let s;
   try { s = await get(`/api/session?key=${key}${query}`); } catch (e) { return fail(e); }
   const choices = s.agents.filter(a => a.enabled);
-  const target = retry?.agent ?? (from ? (from.agent === 'codex' ? 'claude' : 'codex') : s.preferred);
+  const target = retry?.agent ?? (from ? choices.find(a => a.id !== from.agent)?.id : s.preferred);
   let selected = choices.find(a => a.id === target) ?? choices[0] ?? s.agents[0];
   if (from || retry?.task === 'handoff') {
     const summary = [t.plan?.status, ...t.repos.map(r => r.state.branch).filter(Boolean)].filter(Boolean).join(' · ');
@@ -101,7 +101,7 @@ Additional notes: `;
     title: `Start session · ${t.key}`, confirm: 'Start',
     body: `<div class="drow" role="radiogroup" aria-label="Agent"><b>Agent</b>
       ${choices.length > 1 ? choices.map(a => `<label class="k-btn"><input type="radio" name="agent" value="${a.id}" ${a === selected ? 'checked' : ''}> ${a.name}</label>`).join('') :
-        `${choices[0]?.name ?? 'None enabled'} · <span class="muted">Manage agents in Settings → Agents</span>`}
+        `${choices[0]?.name ?? 'None enabled'} · <span class="muted">Manage agents in Settings → Agent sessions</span>`}
       <button type="button" class="k-btn sm" id="ss-check">Check again</button></div>
       <p class="hint" id="ss-status" role="status"></p>
       ${from ? hint('New conversation. Only the prompt and accessible files carry over. Previous messages stay with ' + agentName(from) + '.') : ''}
@@ -120,7 +120,7 @@ Additional notes: `;
       const payload = { key, agent: selected.id, task: f.get('preset'), path: folder.path, requestId, prompt: f.get('prompt'), confirmConflict: f.get('share') };
       try {
         await post('/api/session', payload);
-        const id = payload.agent === 'codex' ? 'codex:' + payload.requestId : payload.requestId;
+        const id = payload.agent === 'claude' ? payload.requestId : payload.agent + ':' + payload.requestId;
         state.launchDrafts.set(id, payload);
         setTimeout(() => state.launchDrafts.delete(id), 10 * 60_000);
       } catch (e) {
@@ -182,7 +182,7 @@ export async function runDialog(t, what) {
   const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
   let r;
   try { r = await get(`/api/run?key=${key}&${new URLSearchParams(what)}`); } catch (e) { return fail(e); }
-  if (!r.configured) return fail(new Error('Claude sessions are turned off: Settings → Services.'));
+  if (!r.configured) return fail(new Error('Enable Claude Code in Settings → Agent sessions.'));
   const local = [r.unpushed && `${r.unpushed} unpushed commit${r.unpushed > 1 ? 's' : ''}`, r.dirty && `${r.dirty} uncommitted change${r.dirty > 1 ? 's' : ''}`].filter(Boolean);
   const form = dialog({
     title: r.about, confirm: 'Start in the background',
@@ -413,7 +413,7 @@ export function reviewPrDialog(p) {
     body: `<p><b>${esc(p.title)}</b><br><span class="muted">${esc(p.author.name)} · <span class="mono">${esc(p.source)} → ${esc(p.destination)}</span></span></p>
       <p>Fetches both branches, checks the PR head out in <code>${esc(state.prs?.worktrees ?? 'the worktrees folder')}\\review-${esc(p.name)}</code> and opens two Claude sessions there
         in Windows Terminal: <b>ponytail-review</b> and <b>code-review</b>, both on <code>origin/${esc(p.destination)}...HEAD</code>.
-        Talk the findings through in each session. Nothing is posted to Bitbucket.</p>`,
+        Talk the findings through in each session. Nothing is posted to the pull request.</p>`,
     run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
   });
 }
@@ -425,7 +425,7 @@ const reviewerList = (p, picked) => `${p.reviewers.map(r => `<label><input type=
 const reviewerNotes = p => [
   p.owners.length && hint(`Also own what this changes, but HQ cannot match them to a person on ${esc(p.name)}: ${p.owners.map(o => `<code>${esc(o.owner)}</code> (${esc(o.patterns.join(', '))})`).join(', ')}.`),
   ...p.reviewerProblems.map(x => `<p class="hint attn-text">${esc(x)}</p>`),
-  p.reviewers.length && !p.knowsMe && hint(`${esc(p.name)} does not accept the author as a reviewer. Untick yourself if you are in the list; with the <code>read:user:bitbucket</code> scope on the token HQ leaves you out.`),
+  p.reviewers.length && !p.knowsMe && hint(`${esc(p.name)} does not accept the author as a reviewer. Untick yourself if you are in the list.`),
 ].filter(Boolean).join('');
 
 export async function createPrDialog(t, idx) {
@@ -446,7 +446,7 @@ export async function createPrDialog(t, idx) {
         : `${btn('Write PR description', { ic: 'bot', sm: true, attrs: 'id="pr-write"' })}${hint(`Nothing for this repo in <code>${esc(p.file)}</code> yet. An agent can write it from the plan and the branch.`)}`}</div>
       <fieldset class="pick-fields"><legend>Reviewers</legend><div id="pr-reviewers" class="pick-list"></div></fieldset>
       <div id="pr-notes" aria-live="polite"></div>
-      ${hint(`Opened as you, for everyone who can see the repo; the reviewers are notified. Needs the <code>write:pullrequest:bitbucket</code> scope on the token.`)}`,
+      ${hint(`Opened as you, for everyone who can see the repo; the reviewers are notified. Requires a token with write access.`)}`,
     run: async f => {
       const r = await post('/api/prs/create', { key, repo: idx, from: p.from, to: f.get('to'), title: f.get('title'), description: f.get('description'), reviewers: f.getAll('reviewer') });
       return `Created ${r.repo} #${r.id}`;
@@ -504,7 +504,7 @@ export async function mergePrDialog(repo, id) {
       ${p.strategies.length ? fld('Strategy', `<select name="strategy">${p.strategies.map(s => `<option value="${esc(s.id)}">${esc(s.label)}</option>`).join('')}</select>`)
         : hint(`${esc(p.name)} did not say which strategies ${esc(p.destination)} allows, so it uses its default.`)}
       ${fld(`Commit message <span class="muted">(empty: ${esc(p.name)} writes one; not used when the strategy makes no commit)</span>`, '<textarea name="message" rows="3" maxlength="20000"></textarea>')}
-      ${hint(`Merges into <code>${esc(p.destination)}</code> as you. HQ cannot undo it. The branch stays on ${esc(p.name)}. Needs the <code>write:pullrequest:bitbucket</code> scope on the token.`)}`,
+      ${hint(`Merges into <code>${esc(p.destination)}</code> as you. HQ cannot undo it. The branch stays on ${esc(p.name)}. Requires a token with write access.`)}`,
     run: async f => {
       const r = await post('/api/prs/merge', { repo, id, version: p.version, accepted: open, strategy: f.get('strategy') ?? '', message: f.get('message') });
       return r.state === 'QUEUED' ? `${p.name} accepted the merge of ${repo} #${id} and does it later` : `Merged ${repo} #${id} into ${r.to}`;
@@ -516,7 +516,7 @@ export async function mergePrDialog(repo, id) {
 const PR_DECISION = {
   approve: ['Approve', 'Approves the pull request'],
   'request-changes': ['Request changes', 'Marks the pull request <b>changes requested</b>'],
-  decline: ['Decline', 'Declines (closes) the pull request; only its author can reopen it'],
+  decline: ['Decline', 'Closes the pull request'],
 };
 
 export function decidePrDialog(p, decision) {
@@ -525,8 +525,8 @@ export function decidePrDialog(p, decision) {
   dialog({
     title: `${label} · ${p.repo} #${p.id}`, confirm: label, danger: decision === 'decline',
     body: `<p><b>${esc(p.title ?? '')}</b><br><span class="muted">${esc(p.author?.name ?? '')} · <span class="mono">${esc(p.source ?? '')} → ${esc(p.destination ?? '')}</span></span></p>
-      <p>${what} on Bitbucket, as you (<code>BITBUCKET_USER</code>).</p>
-      ${hint('Needs the <code>write:pullrequest:bitbucket</code> scope on the token.')}`,
+      <p>${what} as the signed-in user on the code host.</p>
+      ${hint('Requires a token with write access.')}`,
     run: async () => { await post('/api/prs/decide', { repo: p.repo, id: p.id, decision }); return `${label}: ${p.repo} #${p.id}`; },
   });
 }
@@ -536,8 +536,8 @@ export function postReviewDialog(rv) {
     title: `Post review · ${rv.repo} #${rv.id}`, confirm: 'Post comment',
     body: `<p>Posts this as <b>one comment</b> on the pull request, as you, for everyone who can see it:</p>
       <div class="quote mono" style="max-height:40vh;white-space:pre-wrap" tabindex="0">${esc(rv.comment)}</div>
-      ${hint(`Needs the <code>write:pullrequest:bitbucket</code> scope on the token. Remove findings you disagree with first by editing <code>reviews\\${esc(rv.name)}.*.json</code>, or post nothing and write your own comment.`)}`,
-    run: async () => { const r = await post('/api/prs/post', { repo: rv.repo, id: rv.id, text: rv.comment }); if (r.url) open(r.url, '_blank', 'noopener'); return 'Review posted to Bitbucket'; },
+      ${hint(`Requires a token with write access. Remove findings you disagree with first by editing <code>reviews\\${esc(rv.name)}.*.json</code>, or post nothing and write your own comment.`)}`,
+    run: async () => { const r = await post('/api/prs/post', { repo: rv.repo, id: rv.id, text: rv.comment }); if (r.url) open(r.url, '_blank', 'noopener'); return `Review posted to ${state.prs?.host ?? 'Bitbucket'}`; },
   });
 }
 

@@ -1,6 +1,6 @@
 import { esc, card, field, toast, chip, button, api, pollTable } from '../ui/kit.js';
 import { notifyOn as isNotifyOn, setNotify } from './notify.js';
-import { choices, workspaceFeatures, FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
+import { agentIds, agentsOn, choices, codeHostChoice, codeHostIds, codeHostPatch, workspaceFeatures, FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
 import { modeOf } from './workspaces.js';
 
 const SOURCE = { file: ['Saved, encrypted', 'green'], environment: ['In the Windows environment', 'amber'], null: ['Not set', ''] };
@@ -16,7 +16,7 @@ export const INSTANCE = [
   { key: 'bugPrefix', label: 'Bug branch prefix', placeholder: 'bugfix/' },
   { key: 'reposRoot', label: 'Repos folder', placeholder: 'C:\\code\\my-project', help: 'The one folder every repo of the project is cloned into.' },
   { key: 'worktreesRoot', label: 'Worktrees folder', placeholder: 'empty: <repos folder>\\_worktrees' },
-  { key: 'gitWorkspace', label: 'Bitbucket workspace', placeholder: 'e.g. my-company', help: 'Pull requests are listed for repos in this workspace only; the clone hint in CLAUDE.md uses it.' },
+  { key: 'gitWorkspace', label: 'Bitbucket workspace / GitHub owner', placeholder: 'e.g. my-company', help: 'Pull requests are listed for repos in this workspace (Bitbucket) or of this user or organization (GitHub) only; the clone hint in CLAUDE.md uses it.' },
 ];
 
 const JOB_FIELDS = [
@@ -39,6 +39,15 @@ function secretHtml(s, f) {
   return `<div class="s-secret">${field(f.secret.label, `<span class="s-row"><input type="password" data-secret="${esc(f.secret.name)}" placeholder="Paste a new token to replace it" autocomplete="new-password">
     ${button('Save token', { act: 'secret', size: 'sm' })}${button('Test', { act: 'test', size: 'sm' })}</span>`)}
     <div class="s-row">${chip(label, tone)}<span class="s-test k-meta" data-test-result></span></div>${f.secret.help ? `<span class="s-help">${esc(f.secret.help)}</span>` : ''}</div>`;
+}
+
+export function codeHostHtml(s) {
+  const id = codeHostChoice(s);
+  const provider = byId.get(id);
+  const options = codeHostIds.map(key => [key, byId.get(key).label]);
+  const fields = [{ path: 'codehost.type', type: 'select', label: 'Provider', options }, ...provider.fields];
+  const workspaces = { ...s.workspaces, codehost: { type: id } };
+  return featureHtml({ ...s, workspaces }, { ...provider, label: 'Code host', text: 'Pull requests, reviews and build results.', fields });
 }
 
 function featureHtml(s, f) {
@@ -113,7 +122,7 @@ function hooksCard(s, h) {
 }
 
 function presetsCard(s, data) {
-  if (!isOn(s, 'claude') && !isOn(s, 'codex')) return '';
+  if (!agentsOn(s)) return '';
   const title = 'Task presets';
   if (!data) return card({ title, body: '<p class="k-meta">Loading presets…</p>' });
   const state = p => (!p.builtin ? chip('custom', 'blue') : p.edited ? chip('edited', 'amber') : chip('built-in'));
@@ -125,12 +134,12 @@ function presetsCard(s, data) {
       <tbody>${data.presets.map(row).join('')}</tbody></table></div>` });
 }
 
-function agentsCard(s, status) {
-  const agents = FEATURES.filter(f => ['claude', 'codex'].includes(f.id)).reverse();
+export function agentsCard(s, status) {
+  const agents = agentIds.map(id => byId.get(id));
   const enabled = agents.filter(f => isOn(s, f.id));
-  return card({ title: 'Agents', meta: 'Choose a default for new tickets. Returning tickets remember the last agent you started.',
+  return card({ title: 'Agent sessions', meta: 'Choose a default for new tickets. Returning tickets remember the last agent you started.',
     body: `${enabled.length > 1 ? field('Default agent', `<select data-path="agents.default" data-type="select">
-      <option value="claude">Claude Code</option><option value="codex" ${s.workspaces.agents?.default === 'codex' ? 'selected' : ''}>Codex</option></select>`) : ''}
+      ${enabled.map(f => `<option value="${f.id}" ${s.workspaces.agents?.default === f.id ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>`) : ''}
       ${agents.map(f => {
         const a = status?.agents.find(a => a.id === f.id);
         return featureHtml(s, f) + (isOn(s, f.id) ? `<div class="s-row"><span class="k-meta" title="${esc(a?.cli ?? '')}">${esc(a?.message ?? 'Checking CLI…')}</span>
@@ -153,14 +162,15 @@ async function page(el, _params, ctx) {
   ctx.api('/api/settings/repos').then(r => { repos = r.repos; paint(); }, () => { repos = []; paint(); });
   const loadHooks = () => ctx.api('/api/hooks').then(h => { hooks = h; paint(); }, () => {});
   loadHooks();
-  if (isOn(current, 'claude') || isOn(current, 'codex')) ctx.api('/api/settings/presets').then(r => { presets = r; paint(); }, e => toast(e.message, 'error'));
+  if (agentsOn(current)) ctx.api('/api/settings/presets').then(r => { presets = r; paint(); }, e => toast(e.message, 'error'));
   const paint = () => {
     const s = current;
     el.innerHTML = `<div class="k-page s-page">
       <div class="k-page-head"><div><h1>Settings</h1><p>Stored in workspace\\.config\\settings.json, git-ignored. Changes save at once.</p></div></div>
       ${workspaceCard(s)}${instanceCard(s)}${profileCard(s)}${importCard(s)}
       ${agentsCard(s, status)}
-      ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: FEATURES.filter(f => f.group === g.id && !['product', 'sprint', 'claude', 'codex'].includes(f.id)).map(f => featureHtml(s, f)).join('') })).join('')}
+      ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: (g.id === 'service' ? codeHostHtml(s) : '') +
+        FEATURES.filter(f => f.group === g.id && !['product', 'sprint', ...agentIds, ...codeHostIds].includes(f.id)).map(f => featureHtml(s, f)).join('') })).join('')}
       ${card({ title: 'Automatic checks', meta: 'What HQ asks for by itself while a page is open. After a failure it waits longer, up to an hour; saving a setting or token ends that.', flush: true, body: `<div id="set-polls">${pollTable(polls)}</div>` })}
       ${hooksCard(s, hooks)}${jobsCard(s, repos)}
       ${presetsCard(s, presets)}
@@ -216,10 +226,18 @@ async function page(el, _params, ctx) {
     if (t.id === 'set-profile') { await save({ profile: t.value }, null, true); return; }
     if (t.matches('[data-switch]')) {
       const f = byId.get(t.closest('[data-feature]').dataset.feature);
-      await save({ features: { [f.id]: t.checked } }, `${f.label} ${t.checked ? 'on' : 'off'}`, f.group === 'workspace' || ['claude', 'codex'].includes(f.id));
+      if (codeHostIds.includes(f.id)) {
+        await save(codeHostPatch(f.id, t.checked), t.checked ? 'Code host enabled' : 'Code host disabled');
+        return;
+      }
+      await save({ features: { [f.id]: t.checked } }, `${f.label} ${t.checked ? 'on' : 'off'}`, f.group === 'workspace' || agentIds.includes(f.id));
       return;
     }
     if (t.matches('[data-path]')) {
+      if (t.dataset.path === 'codehost.type') {
+        await save(codeHostPatch(t.value, true), 'Code host saved');
+        return;
+      }
       const [ws, key] = t.dataset.path.split('.');
       let value;
       try { value = parseField(t.dataset.type, t.value); } catch (x) { toast(x.message, 'error'); t.focus(); return; }

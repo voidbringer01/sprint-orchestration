@@ -150,7 +150,8 @@ async function openTerminal(cwd, title, args, agent) {
   const [cli, wt, pwsh] = await Promise.all([agent?.cli ?? which(CLAUDE), which('wt.exe'), which('pwsh.exe')]);
   if (!cli) throw httpError(409, 'Claude Code CLI not found — install it, then try again.');
   if (!wt) throw httpError(409, 'Windows Terminal (wt.exe) not found.');
-  const cliArgs = agent?.id === 'codex'
+  const cliArgs = agent?.id === 'copilot' ? ['-Copilot', cli]
+    : agent?.id === 'codex'
     ? ['-Codex', cli, ...(agent.demo ? ['-DemoScript', join(APP, 'scripts', 'demo', 'fake-codex.mjs')] : [])]
     : [...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli];
   const child = spawn(wt, ['-w', 'new', 'new-tab', '--title', title.replace(/[;\r\n]/g, ' ').slice(0, 120), '-d', cwd,
@@ -219,7 +220,7 @@ setInterval(() => {
   if (isOn(loadSettings(), 'sprint') && Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
 }, 60_000).unref();
 
-const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(), workspace: HQ,
+const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(s.workspaces.github?.api), workspace: HQ,
   trackers: trackerForms(), wikis: Object.entries(WIKIS).map(([id, w]) => ({ id, label: w.label })) });
 
 async function testService(feature) {
