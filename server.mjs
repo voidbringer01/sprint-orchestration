@@ -535,7 +535,7 @@ const apiGet = (path, params = {}) => {
 
 /** What workspace routes and summaries get from the server. */
 const workspaceCtx = (req, res) => ({
-  root: HQ, app: APP, sprintForKey: app.sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
+  root: HQ, app: APP, tracker, trackerConfigured, sprintForKey: app.sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
   json: (r, status, body) => r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)),
   readBody: () => readJson(req), api: apiGet,
   changed: kind => changed(kind, 0), httpError, req, res, launchClaude,

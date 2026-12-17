@@ -165,6 +165,7 @@ function buildWorkspace(paths) {
   const s = settings(paths);
   seedWorkspace(ws, s.instance, { gitInit: true });
   appendFileSync(join(ws, '.gitignore'), '.mcp.json\n'); // HQ adds it at its start, after the commits below
+  cpSync(join(FIXTURE, 'product'), join(ws, 'product'), { recursive: true });
   cpSync(join(FIXTURE, 'sprint-57'), join(ws, 'sprint-57'), { recursive: true });
   cpSync(join(FIXTURE, 'REPOS.md'), join(ws, 'REPOS.md'));
   for (const file of [join(ws, 'REPOS.md'), ...readdirSync(join(ws, 'sprint-57')).map(f => join(ws, 'sprint-57', f))])

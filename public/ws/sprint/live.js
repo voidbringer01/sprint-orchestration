@@ -172,6 +172,12 @@ export async function init(ctx) {
   state.ctx = ctx;
   const ns = await fetch('/api/sprints').then(r => r.json()).catch(() => []);
   const select = $('#sprint');
+  ctx.on('select-sprint', n => {
+    state.n = n;
+    if (!ns.includes(n)) ns.unshift(n);
+    fillSprints(ns);
+    ctx.refreshMenu();
+  });
   state.filters.board = sessionStorage.getItem(ctx.storageKey + ':board-query') ?? '';
   const saved = Number(localStorage.getItem(ctx.storageKey + ':sprint'));
   state.n = ns.includes(saved) ? saved : ns[0] ?? null;

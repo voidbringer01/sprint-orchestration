@@ -9,20 +9,38 @@ In setup or **Settings → Workspace**, choose the tools for the current profile
 keep Development enabled if Sprint was on. Profiles that had Sprint off keep **Shared tools only**.
 Changing this choice reloads HQ. It leaves projects, plans, service credentials and access permissions alone.
 
-- **Product** opens Product Today with shared tasks and a working draft. No Sprint menus, build alerts or PR searches appear.
+- **Product** opens Today with shared tasks, unanswered questions and ideas ready for review.
 - **Development** opens Today with the existing Sprint tools. Old ticket links still work.
 - **Both** starts in Development. Use the header or **Ctrl+K → Switch to Product** to change context.
   HQ remembers the last workspace and each workspace's page for this project and profile in this browser.
   Notes and Settings are shared and leave your place in each workspace intact.
 
 To try a handoff with the DEMO fixture, choose **Both**, filter the Sprint board, then switch to Product.
-Open **Working draft**, type some notes and switch back to Development to see the same board filter.
+Open **New idea**, type some notes and switch back to Development to see the same board filter.
 Return to Product, enter `DEMO-4122` and choose **Open in Development**. HQ opens the newest local board
 containing that key. **Back to Product draft** appears on the matching ticket when the draft has text.
 Opening a ticket never creates or schedules work. A missing key leaves the draft open.
 
-The working draft stays in this tab only. Reloading or closing the tab clears its text and ticket link.
-Saved ideas and creating tracker tickets are planned in [#1](https://github.com/voidbringer01/sprint-orchestration/issues/1).
+## From a customer request to a ticket
+
+1. In Product, choose **New idea** or find it with **Ctrl+K**. Enter a title, the original request and an
+   optional source. **Save idea** confirms a local Markdown file in `product/ideas/`. Unsaved input survives
+   workspace switches in the same tab but is cleared on reload. Treat the idea folder as customer data.
+2. Open **Inbox** and select the idea. **Shape with Claude** starts a Claude Code session in the workspace.
+   It reads project code and updates the brief, questions and drafts in that file. Use **Refresh** after it
+   finishes. You can also use **Edit brief**, **Add question** and **Add draft** manually.
+3. Answer open questions and check each ticket. Include a story, Given/When/Then criteria, a size, repositories
+   and code impact. Split XL tickets. Warnings allow review. Errors block creation.
+4. With Jira connected in **Settings → Services**, choose **Review and push**. Check possible duplicates,
+   destination, issue type, summary, description and labels. Only **Create ticket** sends the reviewed ticket.
+   The original evidence stays local unless you include it in a published field. Review each draft separately.
+5. Open **Tickets** and select the idea to check status and sprint assignment. New tickets are unscheduled.
+   With Both enabled, **Open in Development** shows the linked tracker ticket until it joins a local board.
+   A separate developer can pick it up from Jira with the existing sprint planning workflow. HQ lists issues
+   assigned to that developer in the selected sprint.
+
+Try the demo with **Product → Questions → Include every matching page?**. Answer the question and review
+the export ticket. The demo uses a simulated Jira.
 
 ## Using Development day to day
 
