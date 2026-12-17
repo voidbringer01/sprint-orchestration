@@ -1,12 +1,27 @@
 import {
-  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle,
+  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
 } from './core.js';
-import { isOn } from '../../shell/features.js';
+import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { workflowCard } from './workflow.js';
 
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', checks: 'Checks', history: 'History', release: 'Release' };
+
+export const linked = page('linked', async (el, [key]) => {
+  if (!state.ctx.both) throw new Error('The Product handoff is unavailable in this workspace.');
+  const t = await get('/api/product/ticket/' + encodeURIComponent(key));
+  if (!t.linked) return state.ctx.openTicket(t);
+  state.ctx.setTitle(t.key);
+  const url = new URL(t.url);
+  const external = ['https:', 'http:'].includes(url.protocol) ? `<a href="${esc(url.href)}" target="_blank" rel="noopener">Open in tracker</a>` : '';
+  el.innerHTML = `<div class="k-page">
+    <div class="k-row"><a href="#/product/idea/${esc(t.source)}">Back to Product idea</a>${external}</div>
+    <div class="k-page-head"><div><h1>${esc(t.key)} · ${esc(t.summary)}</h1>
+      <p>${esc(t.status)} · ${esc(t.sprint || 'Unscheduled')} · Not on a local board</p></div></div>
+    <div class="k-card idea-text">${esc(t.description)}</div>
+    <a href="#/sprint">Go to the board to plan work</a></div>`;
+});
 
 export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (!/^\d+$/.test(key ?? '')) { location.replace('#/sprint'); return; }
@@ -29,6 +44,8 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   const base = [...new Set(t.repos.map(r => r.state.baseRef).filter(Boolean))].join(', ');
   const head = `
     <a class="back" href="#/sprint">${icon('back', 'sm')}Board</a>
+    <span id="product-origin"></span>
+    ${state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}
     <div class="k-card"><div class="t-head">
       <div><div class="k">${esc(t.key)}</div><h1>${esc(t.title)}</h1>
         <div class="meta">
@@ -38,7 +55,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
           ${t.plan?.branch ? chip(t.plan.branch, '', 'branch') : ''}
           ${base ? chip(`base ${base}`) : ''}
           ${serious ? `<a href="${tHref(key, 'checks')}">${chip(`${serious} plan check${serious > 1 ? 's' : ''}`, 'attn', 'warn')}</a>` : ''}
-          ${active ? `<a href="${tHref(key, 'sessions')}">${chip(`${active} session working`, 'ok', 'bot')}</a>` : ''}
+          ${active ? `<a href="${tHref(key, 'sessions')}">${chip(`${active} session active`, 'ok', 'bot')}</a>` : ''}
           ${waiting ? `<a href="${tHref(key, 'sessions')}">${chip(`${waiting} waiting for you`, 'attn', 'bot')}</a>` : ''}
           ${build ? buildChip(build) : ''}
           ${(c => (c ? `<a href="${tHref(key, 'sessions')}">${c}</a>` : ''))(usageChip(t.usage))}
@@ -47,12 +64,13 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
         <div class="muted mono small" style="margin-top:8px">${esc(t.planPath)}</div>
         <div id="links" class="chips" style="margin-top:8px" aria-label="Linked to this ticket"></div></div>
       <div class="t-actions">
-        ${btn('Start Claude session', { act: 'session', ic: 'bot', tone: 'primary' })}
+        ${btn('Start session', { act: 'session', ic: 'bot', tone: 'primary' })}
         <span id="tracker-btn" style="display:contents"></span>
         ${btn('Set status', { act: 'status', ic: 'pencil' })}
-        <span id="tracker-open" style="display:contents">${t.plan?.link ? `<a class="k-btn" href="${esc(t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
+        <span id="tracker-open" style="display:contents">${t.issueUrl || t.plan?.link ? `<a class="k-btn" href="${esc(t.issueUrl || t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
       </div>
     </div></div>
+    <div id="tracker-details"></div>
     ${workflowCard(t, key)}
     <nav class="k-tabs" role="tablist">${Object.entries(TABS).filter(([k]) => k !== 'release' || done || t.release).map(([k, v]) =>
       `<a role="tab" href="${tHref(key, k)}" aria-selected="${k === tab}">${v}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`).join('')}</nav>`;
@@ -69,6 +87,12 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'history') body = '<div id="hist"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
+  if (state.ctx.both) {
+    const origin = el.querySelector('#product-origin');
+    state.ctx.api('/api/product/source/' + encodeURIComponent(t.key)).then(({ id }) => {
+      if (id) origin.innerHTML = '<a class="back" href="#/product/idea/' + esc(id) + '">Open Product idea</a>';
+    }).catch(() => {});
+  }
   el.querySelector('#repoPick')?.addEventListener('change', e => { location.hash = tHref(key, `changes/${e.target.value}`); });
 
   if (tab === 'changes') {
@@ -134,10 +158,20 @@ async function trackerInfo(el, key, t) {
   if (!g.configured || !el.isConnected) return;
   const c = el.querySelector('#tracker-chip');
   if (c) c.outerHTML = g.error ? `<span title="${esc(g.error)}">${chip(`${g.name} unavailable`, 'attn', 'warn')}</span>`
-    : `<a href="${esc(g.url)}" target="_blank" rel="noopener" title="Status in ${esc(g.name)}">${chip(`${g.name}: ${g.status}`, g.category === 'done' ? 'ok' : 'info')}</a>`;
+    : `<a href="${esc(g.url)}" target="_blank" rel="noopener" title="Status in ${esc(g.name)}">${chip(`${g.name}: ${g.status}${g.closureReason ? ' (' + g.closureReason.replaceAll('_', ' ') + ')' : ''}`, g.category === 'done' ? 'ok' : 'info')}</a>`;
   if (g.error) return;
-  el.querySelector('#tracker-btn').innerHTML = btn(`${g.name} status`, { act: 'tracker-status', ic: 'pencil' });
-  if (!t.plan?.link) el.querySelector('#tracker-open').innerHTML = `<a class="k-btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open in ${esc(g.name)} ${icon('ext', 'sm')}</a>`;
+  if (g.comments) {
+    el.querySelector('#tracker-details').innerHTML = `<details class="k-card" style="padding:16px;max-height:50vh;overflow:auto" open>
+      <summary><strong>${esc(g.name)} · ${esc(g.summary)}</strong> · ${g.comments.length} comment${g.comments.length === 1 ? '' : 's'}</summary>
+      <div class="md">${md(g.description)}</div>
+      ${g.comments.map(x => `<hr><strong>${esc(x.by)}</strong> <span class="muted">${ago(x.createdAt)}</span><div class="md">${md(x.text)}</div>`).join('')}
+    </details>`;
+  }
+  if (!t.issueUrl && !t.plan?.link) el.querySelector('#tracker-open').innerHTML = `<a class="k-btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open in ${esc(g.name)} ${icon('ext', 'sm')}</a>`;
+  if (g.writable === false) return;
+  const change = g.target ? g.choices[0]?.action : `${g.name} status`;
+  el.querySelector('#tracker-btn').innerHTML = (g.target ? btn('Comment', { act: 'tracker-post', ic: 'message', attrs: 'data-kind="comment"' }) : '')
+    + (change ? btn(change, { act: 'tracker-status', ic: 'pencil' }) : '');
   el.querySelectorAll('.tracker-only').forEach(x => { x.hidden = false; x.innerHTML = x.innerHTML.replace('to tracker', `to ${esc(g.name)}`); });
   const posted = (kind, label) => g.posted?.[kind] ? `<span class="muted small">${label} posted ${ago(g.posted[kind])}</span>` : '';
   el.querySelector('#rel-posted')?.insertAdjacentHTML('beforeend', posted('release', 'RELEASE INFO'));
@@ -168,8 +202,8 @@ function planTab(t, key, qs) {
     <section class="k-card"><div class="k-card-head"><h2>Repos</h2><a class="k-meta" href="${tHref(key, 'repos')}">Details</a></div>
       ${t.repos.map(r => `<div class="aside-row"><div><b>${esc(r.name)}</b><div class="muted small">${esc(r.state.branch ?? 'no branch yet')}</div></div>
         <div>${stageLabel(r.state.stage)}${stepper(r.state.stage)}</div></div>`).join('') || '<p class="muted small">No repos in the plan.</p>'}</section>
-    <section class="k-card"><div class="k-card-head"><h2>Claude sessions</h2><a class="k-meta" href="${tHref(key, 'sessions')}">All</a></div>
-      ${t.sessions.slice(0, 4).map(s => `<div class="aside-row"><div class="grow"><b>${esc(sessionTitle(s))}</b><div class="muted small">${ago(s.lastAt)}</div></div>${sessionChip(s)}</div>`).join('')
+    <section class="k-card"><div class="k-card-head"><h2>Sessions</h2><a class="k-meta" href="${tHref(key, 'sessions')}">All</a></div>
+      ${t.sessions.slice(0, 4).map(s => `<div class="aside-row"><div class="grow"><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted small">${ago(s.lastAt)}</div></div>${sessionChip(s)}</div>`).join('')
         || `<p class="muted small">None yet.</p>`}</section>
     <section class="k-card"><div class="k-card-head"><h2>Open questions</h2><span class="k-meta">${open.length}</span></div>
       ${open.map(q => `<div class="aside-q">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}<div class="small">${inlineMd(q.text)}</div>${answerButton(q)}</div>`).join('')
@@ -182,21 +216,21 @@ function planTab(t, key, qs) {
 function testsTab(t) {
   if (!t.testPlan) return emptyCard(`No test plan yet for ${esc(t.key)}.<br>
     <div style="margin-top:12px">${btn('Write and run test plan', { act: 'session', ic: 'check', tone: 'amber', attrs: 'data-preset="testplan"' })}</div>
-    <div class="muted small" style="margin-top:8px">After implementation a Claude session writes <code>${esc(t.testPlanPath)}</code> from
+    <div class="muted small" style="margin-top:8px">After implementation an agent writes <code>${esc(t.testPlanPath)}</code> from
       <code>templates/test-plan.md</code>, runs every case it can before merge and records the results.</div>`);
   const n = mark => (t.testPlan.match(new RegExp(`\\|\\s*${mark}\\s*\\|`, 'gu')) ?? []).length;
   return `<div class="k-card toolbar-card"><span class="muted mono small">${esc(t.testPlanPath)}</span><span class="spacer"></span>
       ${chip(`${n('✅')} pass`, 'ok', 'check')}${n('❌') ? chip(`${n('❌')} fail`, 'danger', 'warn') : ''}${n('⏳') ? chip(`${n('⏳')} not run`, 'attn') : ''}
       <span id="tests-posted"></span><span class="tracker-only" hidden>${btn('Post results to tracker', { act: 'tracker-post', ic: 'message', sm: true, attrs: 'data-kind="tests"' })}</span>
       <span id="wiki-publish" style="display:contents"></span>
-      ${btn('Continue in Claude', { act: 'session', ic: 'bot', sm: true, attrs: 'data-preset="testplan"' })}</div>
+      ${btn('Continue in session', { act: 'session', ic: 'bot', sm: true, attrs: 'data-preset="testplan"' })}</div>
     <div class="k-card"><div class="md">${md(t.testPlan)}</div></div>`;
 }
 
 function releaseTab(t) {
   if (!t.release) return emptyCard(`No release info yet for ${esc(t.key)}.<br>
     <div style="margin-top:12px">${btn('Generate release info', { act: 'session', ic: 'history', tone: 'amber', attrs: 'data-preset="release"' })}</div>
-    <div class="muted small" style="margin-top:8px">A Claude session drafts it into <code>${esc(t.releasePath)}</code> from the plan, the merged branches and the ticket in the tracker.</div>`);
+    <div class="muted small" style="margin-top:8px">An agent drafts it into <code>${esc(t.releasePath)}</code> from the plan, the merged branches and the ticket in the tracker.</div>`);
   const block = /RELEASE INFO:[^\n]*\n(?:[ \t]*-[^\n]*\n?)+/.exec(t.release)?.[0].trim();
   return `<div class="k-card toolbar-card"><span class="muted mono small">${esc(t.releasePath)}</span><span class="spacer"></span>
       <span id="rel-posted"></span>
@@ -275,21 +309,24 @@ function checksList(checks) {
 async function runsCard(el, key) {
   const { runs } = await get(`/api/runs?key=${key}`);
   state.current.runs = runs;
-  el.querySelector('#runs').innerHTML = runs.length ? `<div class="k-card"><h2>Background runs</h2>${runs.map(r => `<div class="aside-row"><div class="grow">
+  const spent = runs.reduce((sum, r) => sum + (r.costUsd ?? r.runUsd ?? 0), 0);
+  el.querySelector('#runs').innerHTML = runs.length ? `<div class="k-card"><h2>Background runs · $${spent.toFixed(2)} spent</h2>${runs.map(r => `<div class="aside-row"><div class="grow">
       ${!r.finishedAt ? chip('running', '', 'history') : r.ok ? chip('ready', 'ok', 'check') : chip('failed', 'danger', 'warn')} ${ext(r.url, esc(r.about))}
-      <div class="muted small">${ago(r.startedAt)}${r.finishedAt ? ` · $${r.costUsd.toFixed(2)}` : ''}${r.error ? ` · ${esc(r.error)}` : ''}</div></div>
-      ${r.ok ? btn('Read answer', { act: 'run-result', sm: true, attrs: `data-id="${esc(r.id)}" aria-label="Read the answer: ${esc(r.about)}"` }) : ''}</div>`).join('')}</div>` : '';
+      <div class="muted small">${ago(r.startedAt)}${r.model ? ` · ${esc(r.model)}` : ''}${r.finishedAt ? ` · $${r.costUsd.toFixed(2)}` : ''}${r.error ? ` · ${esc(r.error)}` : ''}</div></div>
+      ${!r.finishedAt ? btn('Stop', { act: 'run-stop', sm: true, attrs: `data-id="${esc(r.id)}" aria-label="Stop ${esc(r.about)}"` })
+        : r.ok ? btn('Read answer', { act: 'run-result', sm: true, attrs: `data-id="${esc(r.id)}" aria-label="Read the answer: ${esc(r.about)}"` }) : ''}</div>`).join('')}</div>` : '';
 }
 
 function sessionsList(sessions) {
-  if (!sessions.length) return emptyCard(`No Claude session linked to this ticket yet.<br>
+  if (!sessions.length) return emptyCard(`No session linked to this ticket yet.<br>
     <span class="small">Sessions link by title, git branch, working folder, or files they touch outside the HQ folder.</span>`);
   const WHY = { title: 'title names the ticket', prompt: 'first prompt starts with the ticket key', branch: 'runs on the ticket branch',
     folder: 'runs in a ticket folder', edits: 'works in a ticket worktree' };
   return sessions.map(s => {
-    const resume = `cd "${s.cwd}"; claude --resume ${s.id}`;
+    const resume = copyResume(s);
+    const other = agentIds.find(id => id !== s.agent && isOn(state.ctx.settings, id));
     return `<article class="k-card session">
-      <h2>${esc(sessionTitle(s))}</h2>
+      <h2>${agentName(s)} · ${esc(sessionTitle(s))}</h2>
       <div class="meta">${sessionChip(s)}${chip(WHY[s.why] ?? s.why)}${s.gitBranch ? chip(s.gitBranch, '', 'branch') : ''}${s.entrypoint ? chip(s.entrypoint) : ''}${tokChip(s.tokens)}</div>
       <div class="muted small" style="margin-top:8px">Started ${ago(s.startedAt)} · last activity ${ago(s.lastAt)} · <span class="mono">${esc(s.cwd ?? '')}</span></div>
       ${s.lastBuild ? `<div class="sblock"><div class="lbl">Last build</div>${buildChip(s.lastBuild)}
@@ -298,9 +335,12 @@ function sessionsList(sessions) {
       ${s.lastText ? `<div class="sblock"><div class="lbl">Last reply</div><div class="md quote">${md(s.lastText)}</div></div>` : ''}
       ${s.files.length ? `<details class="sblock"><summary>${s.files.length} file(s) / folder(s) touched</summary>
         <ul class="mono files-list">${s.files.map(f => `<li>${esc(f)}</li>`).join('')}</ul></details>` : ''}
-      <div class="sblock resume"><code class="mono">${esc(resume)}</code>
-        <button type="button" class="k-btn sm" data-copy="${esc(resume)}">${icon('copy', 'sm')}<span>Copy resume command</span></button>
-        ${s.state !== 'working' ? btn('Resume in terminal', { act: 'resume', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}</div>
+      <div class="sblock resume">
+        ${canResume(s) ? btn(resumeLabel(s), { act: 'resume', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
+        ${canResume(s) && s.agent !== 'codex' ? `<button type="button" class="k-btn sm" data-copy="${esc(resume)}">${icon('copy', 'sm')}<span>Copy resume command</span></button>` : ''}
+        ${['failed', 'unknown'].includes(s.state) && state.launchDrafts.has(s.id) ? btn('Edit and retry', { act: 'retry-session', sm: true, attrs: `data-id="${esc(s.id)}"` }) : ''}
+        ${other ? btn('Hand off…', { act: 'handoff', ic: 'bot', sm: true, attrs: `data-id="${esc(s.id)}"` }) : ''}
+      </div>
     </article>`;
   }).join('');
 }
@@ -326,8 +366,8 @@ async function jenkinsFailure(el, key, idx) {
     ${f.errors.length ? `<div class="lbl" style="margin-top:12px">Error lines in the log</div><pre class="cmd mono jlog">${esc(f.errors.join('\n'))}</pre>` : ''}
     <details style="margin-top:10px" ${f.errors.length || f.tests.length ? '' : 'open'}><summary>Last ${f.tail.split('\n').length} log lines</summary><pre class="cmd mono jlog">${esc(f.tail)}</pre></details>
     <div class="t-actions" style="margin-top:12px"><a class="k-btn sm" href="${esc(last.url)}" target="_blank" rel="noopener">Open build in Jenkins ${icon('ext', 'sm')}</a>
-      ${btn('Fix with Claude', { act: 'session', ic: 'bot', sm: true, tone: 'amber', attrs: 'data-preset="fixbuild"' })}
-      ${btn('Triage', { act: 'triage', ic: 'search', sm: true, attrs: `data-repo="${idx}" title="Claude reads the code in the background and says why the build failed"` })}</div>
+      ${btn('Fix in session', { act: 'session', ic: 'bot', sm: true, tone: 'amber', attrs: 'data-preset="fixbuild"' })}
+      ${btn('Triage · Claude', { act: 'triage', ic: 'search', sm: true, attrs: `data-repo="${idx}" title="Claude reads the code in the background and says why the build failed"` })}</div>
   </div>`;
 }
 
@@ -363,7 +403,7 @@ async function history(el, key) {
   box.innerHTML = `<p class="muted mono small">${icon('history', 'sm')} ${esc(h.planPath)} · ${h.commits.length} commit(s)</p>${working}${commits}`;
 }
 
-const TL_KINDS = { all: 'All', code: 'Commits & pushes', prs: 'PRs & reviews', builds: 'Builds', claude: 'Claude', plan: 'Plan & status', hq: 'Done in HQ' };
+const TL_KINDS = { all: 'All', code: 'Commits & pushes', prs: 'PRs & reviews', builds: 'Builds', claude: 'Sessions', plan: 'Plan & status', hq: 'Done in HQ' };
 const TL_GROUP = { commit: 'code', push: 'code', pr: 'prs', review: 'prs', jenkins: 'builds', build: 'builds', session: 'claude', plan: 'plan', status: 'plan', hq: 'hq' };
 const TL_ICON = { commit: 'branch', push: 'branch', pr: 'branch', review: 'message', jenkins: 'jenkins', build: 'check', session: 'bot', plan: 'pencil', status: 'pencil', hq: 'pencil' };
 const tlSeen = {};
@@ -389,7 +429,7 @@ async function timelineTab(el, key) {
       const text = e.url ? ext(e.url, esc(e.text)) : esc(e.text);
       return `${dayHead}<tr>
         <td class="mono" style="white-space:nowrap">${time(Date.parse(e.at))}${last && e.at > last ? ` ${chip('new', 'attn')}` : ''}</td>
-        <td style="white-space:nowrap">${e.state ? `<i class="dot inline ${DOT[e.state] ?? ''}" aria-hidden="true"></i> ` : ''}${chip(e.kind === 'session' ? 'Claude' : e.kind, '', TL_ICON[e.kind])}</td>
+        <td style="white-space:nowrap">${e.state ? `<i class="dot inline ${DOT[e.state] ?? ''}" aria-hidden="true"></i> ` : ''}${chip(e.kind === 'session' ? 'Session' : e.kind, '', TL_ICON[e.kind])}</td>
         <td>${text}${e.ref ? ` <span class="muted mono xs">${esc(e.ref)}</span>` : ''}${e.tokens ? ` <span class="muted xs">${fmtTok(e.tokens)} tokens</span>` : ''}
           ${e.detail ? `<div class="muted small">${esc(e.detail)}</div>` : ''}</td>
         <td class="muted" style="white-space:nowrap">${esc(e.repo ?? '')}</td></tr>`;
@@ -399,7 +439,7 @@ async function timelineTab(el, key) {
         <span class="muted small">${last ? `${fresh} new since you last looked (${ago(last)})` : 'First visit: nothing marked new'}</span></div>
       <div class="k-table-box"><table class="k-table"><tbody>${rows || '<tr><td><div class="k-empty">Nothing here yet.</div></td></tr>'}</tbody></table></div></div>
       <p class="muted small">Plan edits from the HQ git log · commits on the ticket branches not yet in base · pushes from this clone's reflog ·
-        PR events and Jenkins runs from Bitbucket/Jenkins (with tokens) · Claude sessions linked to the ticket · from the event log:
+        PR events and Jenkins runs from Bitbucket/Jenkins (with tokens) · Sessions linked to the ticket · from the event log:
         sessions that waited for you, local builds, tracker status and what you did in HQ.</p>`;
     box.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { tlKind = b.dataset.v; paint(); });
   };

@@ -32,12 +32,15 @@ Example: GitLab as a code host.
      to the caller; for a code host and CI the pages keep the last good answer.
    - Methods the comment calls optional come with a flag in `capabilities`. Leave both out when the vendor cannot do it;
      the page then hides the action.
+   - For trackers, set `capabilities.sprints` to false to omit `sprints` and `activeSprint`. Set `capabilities.writes`
+     to false to omit `statusChoices`, `transition` and `addComment`. Both flags default to true. Set `markdown` to true
+     to render the issue body and comments on the ticket page. Each comment supplies `by`, `text` and `createdAt`.
    - When only some builds of a branch could be read, `branchStatus` adds `buildsError` (the message), so the event log
      does not take the missing ones for a change.
 2. **Register it.** Add `gitlab: { label: 'GitLab', create: createGitLab }` to `CODE_HOSTS` in `lib/code-host/index.mjs`.
 3. **Test it.** `test/gitlab.test.mjs` starts a fake server with `node:http` (see `test/bitbucket.test.mjs`), tests what is
    special about the vendor, and runs the kit: `codeHostContract('GitLab', { create, auth, … })`.
-4. **Choose it.** Today the container builds GitHub when its feature is on, else Bitbucket, Jenkins by name and the tracker by `tracker.type`. For a new
+4. **Choose it.** Today the container builds Bitbucket and Jenkins by name and the tracker by `tracker.type`. For a new
    code host or CI vendor add a `type` field the same way: a `select` field in the service's entry in
    `public/shell/features.js`, read in `rebuild()` in `lib/runtime/container.mjs`. (Architecture step 4, module
    manifests, replaces this with settings declared by the adapter itself.)

@@ -1,165 +1,284 @@
-// GitHub client against a fake API (no token or network needed).
-import { test, before, after, beforeEach } from 'node:test';
+import { test, beforeEach, afterEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import http from 'node:http';
-import { createGitHub, githubRepo, webHost } from '../lib/code-host/github.mjs';
-import { createCodeHost } from '../lib/code-host/index.mjs';
-import { codeHostContract } from './contracts/code-host.contract.mjs';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setInstance } from '../lib/project.mjs';
+import { saveSettings } from '../lib/settings.mjs';
+import { createGithub } from '../lib/tracker/github.mjs';
+import { createTrackerViews } from '../lib/services/tracker.mjs';
+import { trackerContract } from './contracts/tracker.contract.mjs';
+import { createContainer } from '../lib/runtime/container.mjs';
 
-let server, api, calls = [], source = 'def456', reviewersDown = false;
-const DIFF = 'diff --git a/src/A.java b/src/A.java\n--- a/src/A.java\n+++ b/src/A.java\n@@ -12 +12 @@\n-int n = 5;\n+int n = MAX;\n';
-const REPO = '/repos/acme/billing';
-before(async () => {
-  server = http.createServer(async (req, res) => {
-    let body = '';
-    for await (const chunk of req) body += chunk;
-    calls.push({ url: req.url, method: req.method, auth: req.headers.authorization, accept: req.headers.accept, version: req.headers['x-github-api-version'], body: body && JSON.parse(body) });
-    const json = (b, status = 200, headers = {}) => res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(b));
-    const { method, url } = req, diff = /diff/.test(req.headers.accept ?? '');
-    const pr42 = { number: 42, title: '[DEMO-1] x', state: 'open', html_url: 'https://github.com/acme/billing/pull/42', created_at: '2026-11-30T09:00:00Z',
-      user: { login: 'me' }, requested_reviewers: [{ login: 'cy' }], head: { ref: 'feature/DEMO-1', sha: source }, base: { ref: 'develop' },
-      comments: 2, review_comments: 1, mergeable: false, mergeable_state: 'dirty', draft: false };
-    if (method === 'GET' && url === '/user') return json({ login: 'me', name: 'Me Myself' });
-    if (method === 'GET' && url === REPO) return json({ allow_merge_commit: true, allow_squash_merge: true, allow_rebase_merge: false });
-    if (method === 'GET' && url === `${REPO}/pulls?head=acme%3Afeature%2FDEMO-1&state=all&sort=updated&direction=desc&per_page=10`)
-      return json([pr42, { ...pr42, number: 40, state: 'closed', merged_at: null, requested_reviewers: [] }]);
-    if (method === 'GET' && url === `${REPO}/pulls/42`) return diff ? res.writeHead(200, { 'content-type': 'text/plain' }).end(DIFF) : json(pr42);
-    if (method === 'GET' && url === `${REPO}/pulls/44`) return json({ message: 'diff too large' }, 406);
-    if (method === 'GET' && url === `${REPO}/pulls/42/reviews?per_page=100`) return json([
-      { user: { login: 'ana' }, state: 'APPROVED', submitted_at: '2026-11-30T11:30:00Z' },
-      { user: { login: 'ben' }, state: 'CHANGES_REQUESTED', submitted_at: '2026-11-30T11:00:00Z' },
-      { user: { login: 'ana' }, state: 'COMMENTED', body: 'nice\n one', submitted_at: '2026-11-30T11:40:00Z' }]);
-    if (method === 'GET' && url === `${REPO}/commits/abc123/status?per_page=100`) return json({ statuses: [
-      { state: 'success', context: 'jenkins', target_url: 'https://ci.example.com/1/', updated_at: '2026-11-30T10:00:00Z' }] });
-    if (method === 'GET' && url === `${REPO}/commits/abc123/check-runs?per_page=100`) return json({ check_runs: [
-      { name: 'build', status: 'completed', conclusion: 'failure', html_url: 'https://github.com/acme/billing/runs/5', completed_at: '2026-11-30T10:01:00Z' },
-      { name: 'lint', status: 'in_progress', conclusion: null, html_url: 'https://github.com/acme/billing/runs/6', started_at: '2026-11-30T10:02:00Z' }] });
-    if (method === 'GET' && url === `${REPO}/commits/${source}/status?per_page=100`) return json({ statuses: [] });
-    if (method === 'GET' && url === `${REPO}/commits/${source}/check-runs?per_page=100`) return json({ check_runs: [
-      { name: 'pr-check', status: 'completed', conclusion: 'cancelled', html_url: 'https://github.com/acme/billing/runs/7', completed_at: '2026-11-30T10:03:00Z' }] });
-    if (method === 'GET' && url === `${REPO}/pulls/42/comments?per_page=100`) return json([
-      { id: 1, user: { login: 'ana' }, body: 'Use a constant', path: 'src/A.java', line: 12, original_line: 12, side: 'RIGHT', created_at: '2026-11-30T10:00:00Z' }],
-    200, { link: `<${api}${REPO}/pulls/42/comments?per_page=100&page=2>; rel="next"` });
-    if (method === 'GET' && url === `${REPO}/pulls/42/comments?per_page=100&page=2`) return json([
-      { id: 2, in_reply_to_id: 1, user: { login: 'me' }, body: 'ok', path: 'src/A.java', line: 12, original_line: 12, side: 'RIGHT', created_at: '2026-11-30T10:05:00Z' },
-      { id: 3, user: { login: 'ben' }, body: 'why remove this?', path: 'a.sql', line: null, original_line: 5, side: 'LEFT', created_at: '2026-11-30T09:10:00Z' },
-      { id: 4, user: { login: 'ben' }, body: '  ', path: 'a.sql', line: 1, side: 'RIGHT', created_at: '2026-11-30T09:11:00Z' }]);
-    if (method === 'GET' && url === `${REPO}/issues/42/comments?per_page=100`) return json([
-      { id: 9, user: { login: 'cy' }, body: 'General remark', created_at: '2026-11-30T09:30:00Z' }]);
-    if (method === 'POST' && /^\/repos\/acme\/billing\/pulls\/42\/comments\/[1-4]\/replies$/.test(url)) return json({ id: 99 }, 201);
-    if (method === 'POST' && url === `${REPO}/pulls/42/comments/9/replies`) return json({ message: 'Not Found' }, 404);
-    if (method === 'POST' && url === `${REPO}/issues/42/comments`) return json({ id: 100 }, 201);
-    if (method === 'POST' && url === `${REPO}/pulls/42/reviews`) return json({ id: 5 });
-    if (method === 'PATCH' && url === `${REPO}/pulls/42`) return json({ ...pr42, state: 'closed' });
-    if (method === 'POST' && url === `${REPO}/pulls`) return json({ number: 43, html_url: 'https://github.com/acme/billing/pull/43' }, 201);
-    if (method === 'POST' && url === `${REPO}/pulls/43/requested_reviewers`) return reviewersDown ? json({ message: 'Reviews may only be requested from collaborators.' }, 422) : json({}, 201);
-    if (method === 'PUT' && url === `${REPO}/pulls/42/merge`) return JSON.parse(body).sha === source ? json({ merged: true }) : json({ message: 'Head branch was modified.' }, 409);
-    if (method === 'GET' && url === `${REPO}/pulls?state=open&per_page=50`) return json([{ number: 7, title: 'Fix', html_url: 'https://github.com/acme/billing/pull/7',
-      user: { login: 'ana' }, head: { ref: 'feature/DEMO-9', sha: 'abc123def456' }, base: { ref: 'develop' }, created_at: '2026-11-30T09:00:00Z',
-      updated_at: '2026-11-30T10:00:00Z', requested_reviewers: [{ login: 'me' }] }]);
-    if (method === 'GET' && url === `${REPO}/pulls/7/reviews?per_page=100`) return json([
-      { user: { login: 'ben' }, state: 'APPROVED', submitted_at: '2026-11-30T11:00:00Z' }, { user: { login: 'ana' }, state: 'COMMENTED', submitted_at: '2026-11-30T11:01:00Z' }]);
-    json({ message: 'Not Found' }, 404);
+const auth = { url: 'https://github.com/acme/app/', token: 'secret' };
+const key = 'HQ-42';
+const comment = { body: 'hello', created_at: '2026-01-01T00:00:00Z', user: { login: 'ada' } };
+beforeEach(() => {
+  mock.method(globalThis, 'fetch', async (url, opts) => {
+    assert.equal(opts.redirect, 'manual');
+    assert.equal(opts.headers.authorization, 'Bearer secret');
+    assert.equal(opts.method ?? 'GET', 'GET');
+    const path = new URL(url).pathname;
+    assert.equal(new URL(url).origin, 'https://api.github.com');
+    if (path === '/user') return Response.json({ login: 'ada' });
+    if (path === '/repos/acme/app') return Response.json({ has_issues: true });
+    if (path.endsWith('/issues')) return Response.json([]);
+    if (path.endsWith('/42')) return Response.json({ title: 'Title', body: '**text**', state: 'open' });
+    if (path.endsWith('/43')) return Response.json({ pull_request: {} });
+    if (path.endsWith('/42/comments')) return Response.json(Array(url.endsWith('page=1') ? 100 : 1).fill(comment));
+    return new Response(null, { status: 404 });
   });
-  await new Promise(r => server.listen(0, '127.0.0.1', r));
-  api = `http://127.0.0.1:${server.address().port}`;
 });
-after(() => server.close());
-beforeEach(() => { calls = []; source = 'def456'; reviewersDown = false; });
+afterEach(() => mock.restoreAll());
 
-const create = auth => createGitHub({ ...auth, api, host: 'github.com' });
-const ref = { owner: 'acme', name: 'billing' };
+trackerContract('GitHub', { create: createGithub, auth, key, missing: 'HQ-99' });
 
-test('repo URLs: https, ssh and Enterprise hosts', () => {
-  assert.deepEqual(githubRepo('https://github.com/acme/billing.git'), ref);
-  assert.deepEqual(githubRepo('git@github.com:acme/billing.git'), ref);
-  assert.deepEqual(githubRepo('ssh://git@github.com/acme/billing'), ref);
-  assert.equal(githubRepo('https://bitbucket.org/acme/billing.git'), null);
-  assert.equal(githubRepo('https://notgithub.com/acme/billing.git'), null);
-  assert.deepEqual(githubRepo('https://ghe.example.com/acme/billing.git', 'ghe.example.com'), ref);
-  assert.equal(webHost('https://api.github.com'), 'github.com');
-  assert.equal(webHost('https://ghe.example.com/api/v3'), 'ghe.example.com');
-  const host = createCodeHost({ type: 'github', api: 'https://ghe.example.com/api/v3' });
-  assert.equal(host.name, 'GitHub');
-  assert.deepEqual(host.branchLinks(host.repoOf('git@ghe.example.com:acme/billing.git'), 'feature/DEMO-1'), {
-    branch: 'https://ghe.example.com/acme/billing/tree/feature/DEMO-1', newPr: 'https://ghe.example.com/acme/billing/compare/feature/DEMO-1?expand=1' });
-});
-
-test('branch status: PR state, last reviews, conflicts, statuses and check runs worst first', async () => {
-  const s = await create({ token: 't0k' }).branchStatus(ref, 'feature/DEMO-1', 'abc123');
-  assert.deepEqual(s.prs[0], { id: 42, title: '[DEMO-1] x', state: 'OPEN', url: 'https://github.com/acme/billing/pull/42', created: '2026-11-30T09:00:00Z',
-    approvals: ['ana'], changesRequested: ['ben'], reviewers: ['cy', 'ben', 'ana'], comments: 3, tasks: 0, conflicts: 1 });
-  assert.equal(s.prs[1].state, 'DECLINED');
-  assert.deepEqual(s.builds.map(b => [b.on, b.name, b.state]), [['branch', 'build', 'FAILED'], ['pr', 'pr-check', 'STOPPED'], ['branch', 'lint', 'INPROGRESS'], ['branch', 'jenkins', 'SUCCESSFUL']]);
-  assert.ok(calls.every(c => c.auth === 'Bearer t0k' && c.version === '2022-11-28'));
+test('existing board ticket reads Markdown and all comments without sprint or write calls', async () => {
+  const c = createContainer({ legacyEnv: {}, secrets: { load: async () => ({ TRACKER_TOKEN: 'jira', GITHUB_ISSUES_TOKEN: auth.token }) } });
+  const tracker = { type: 'github', url: auth.url };
+  const settings = { instance: {}, workspaces: { tracker }, features: { tracker: true } };
+  await c.rebuild(settings);
+  const views = createTrackerViews({ ...c, httpError: (status, msg) => Object.assign(new Error(msg), { status }) });
+  const ticket = await views.ticket({ key });
+  assert.equal(ticket.url, 'https://github.com/acme/app/issues/42');
+  assert.equal(ticket.description, '**text**');
+  assert.equal(ticket.category, null);
+  assert.equal(ticket.comments.length, 101);
+  assert.equal(ticket.writable, false);
+  assert.deepEqual(await views.sprints(), []);
+  assert.deepEqual((await views.drift({ tickets: [{ key }] })).drift.status, []);
+  await assert.rejects(views.comment({ key }, 'hi'), /read-only/);
+  await assert.rejects(views.transition({ key }, '1'), /read-only/);
+  await views.ticket({ key });
+  assert.equal(fetch.mock.callCount(), 3);
+  await views.ticket({ key }, { fresh: true });
+  assert.equal(fetch.mock.callCount(), 6);
+  await assert.rejects(c.tracker().issue('HQ-43'), /pull request/);
+  tracker.needsToken = true;
+  await c.rebuild(settings);
+  assert.equal(c.trackerConfigured(), false);
 });
 
-test('comments: pages, replies in the thread, outdated lines, removed lines and conversation comments', async () => {
-  const c = await create({ token: 't' }).prComments(ref, 42);
-  assert.deepEqual(c.map(x => [x.id, x.thread, x.author, x.path, x.line, x.side, x.outdated, x.reply]), [
-    [3, 3, 'ben', 'a.sql', 5, 'old', true, false],
-    [9, 9, 'cy', null, null, null, false, false],
-    [1, 1, 'ana', 'src/A.java', 12, 'new', false, false],
-    [2, 1, 'me', 'src/A.java', 12, 'new', false, true]]);
+test('changing provider clears old fields and requires the corresponding token even when switching back', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-provider-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'settings.json');
+  const save = (tracker, tokenName) => saveSettings({ workspaces: { tracker } }, file, tokenName).workspaces.tracker;
+  const jira = { url: 'https://jira.example.com', user: 'ada', board: 1 };
+  assert.deepEqual(save(jira), jira);
+  assert.deepEqual(save({ type: 'github' }), { type: 'github', needsToken: true });
+  assert.throws(() => save({ url: 'https://github.com/wrong' }), /repository URL/);
+  assert.equal(save({ url: auth.url, needsToken: null }, 'TRACKER_TOKEN').needsToken, true);
+  assert.equal(save({}, 'GITHUB_ISSUES_TOKEN').needsToken, undefined);
+  assert.deepEqual(save({ type: 'jira' }), { type: 'jira', needsToken: true });
+  assert.equal(save(jira, 'GITHUB_ISSUES_TOKEN').needsToken, true);
+  assert.equal(save({}, 'TRACKER_TOKEN').needsToken, undefined);
 });
 
-test('reply: in the review thread, or as a conversation comment for a general one', async () => {
-  const host = create({ token: 't' });
-  await host.replyComment(ref, 42, 1, 'Done');
-  await host.replyComment(ref, 42, 9, 'Thanks');
-  assert.deepEqual(calls.filter(x => x.method === 'POST').map(x => [x.url, x.body]), [
-    [`${REPO}/pulls/42/comments/1/replies`, { body: 'Done' }],
-    [`${REPO}/pulls/42/comments/9/replies`, { body: 'Thanks' }],
-    [`${REPO}/issues/42/comments`, { body: 'Thanks' }]]);
+test('cache entries are private to each repository and account', async () => {
+  for (const options of [auth, { ...auth, url: 'https://github.com/acme/other' }, { ...auth, token: 'other' }]) {
+    fetch.mock.mockImplementation(async (url, init) => Response.json({ title: url + init.headers.authorization, state: 'closed' }));
+    const tr = createGithub(options);
+    const issue = await tr.issue(key);
+    assert.equal(issue.category, 'done');
+    assert.ok(issue.summary.endsWith('Bearer ' + options.token));
+    assert.deepEqual(await tr.issue(key), issue);
+  }
+  assert.equal(fetch.mock.callCount(), 3);
 });
 
-test('decisions: reviews and closing', async () => {
-  const host = create({ token: 't' });
-  for (const d of host.decisions) await host.decidePr(ref, 42, d);
-  assert.deepEqual(calls.map(x => [x.method, x.url, x.body]), [
-    ['POST', `${REPO}/pulls/42/reviews`, { event: 'APPROVE' }],
-    ['POST', `${REPO}/pulls/42/reviews`, { event: 'REQUEST_CHANGES', body: 'Changes requested.' }],
-    ['PATCH', `${REPO}/pulls/42`, { state: 'closed' }]]);
+test('invalid repository URLs never send a token', async () => {
+  for (const url of ['http://github.com/a/b', 'https://github.com@evil.com/a/b', 'https://github.com/a/..', 'https://github.com/a/b.git/', auth.url + 'issues/1', auth.url + '?q=x']) {
+    assert.equal((await createGithub({ ...auth, url }).check()).ok, false);
+  }
+  assert.equal(fetch.mock.callCount(), 0);
 });
 
-test('create PR: head and base, then the reviewers; a refused reviewer keeps the PR', async () => {
-  const host = create({ token: 't' });
-  assert.deepEqual(await host.createPr({ repo: ref, from: 'feature/DEMO-1', to: 'develop', title: 'T', description: 'Why', reviewers: ['ana'] }),
-    { id: 43, url: 'https://github.com/acme/billing/pull/43' });
-  assert.deepEqual(calls.map(x => x.body), [{ title: 'T', body: 'Why', head: 'feature/DEMO-1', base: 'develop' }, { reviewers: ['ana'] }]);
-  reviewersDown = true;
-  const r = await host.createPr({ repo: ref, from: 'feature/DEMO-1', to: 'develop', title: 'T', reviewers: ['zed'] });
-  assert.equal(r.id, 43);
-  assert.match(r.reviewersError, /collaborators/);
+test('moved issues explain the redirect without following it', async () => {
+  fetch.mock.mockImplementation(async () => Response.redirect('https://example.com/new', 301));
+  await assert.rejects(createGithub(auth).issue(key), /moved/);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(fetch.mock.calls[0].arguments[1].redirect, 'manual');
 });
 
-test('merge: allowed methods, GitHub\'s mergeability, and only the head that was shown', async () => {
-  const host = create({ token: 't' });
-  const m = await host.mergeState(ref, 42);
-  assert.equal(m.version, 'def456 develop');
-  assert.deepEqual(m.strategies.map(s => s.id), ['merge', 'squash']);
-  assert.deepEqual(m.checks, [{ text: 'Merge conflicts with the target branch', state: 'failed', blocking: true }]);
-  assert.deepEqual(await host.mergePr(ref, 42, m.version, { strategy: 'squash', message: 'Title\n\nBody' }), { state: 'MERGED' });
-  assert.deepEqual(calls.at(-1).body, { sha: 'def456', merge_method: 'squash', commit_title: 'Title', commit_message: 'Body' });
-  source = 'moved';
-  await assert.rejects(host.mergePr(ref, 42, m.version, {}), e => e.status === 409);
-  assert.equal(calls.at(-1).method, 'GET', 'no merge request for another head');
+test('a long session evicts older issue reads but retains recent ones', async () => {
+  fetch.mock.mockImplementation(async () => Response.json({ title: 'Issue', state: 'open' }));
+  const tr = createGithub(auth);
+  for (let n = 1; n <= 129; n++) await tr.issue('HQ-' + n);
+  await tr.issue('HQ-129');
+  assert.equal(fetch.mock.callCount(), 129);
+  await tr.issue('HQ-1');
+  assert.equal(fetch.mock.callCount(), 130);
 });
 
-test('diff: unified text, and GitHub\'s refusal to make a big one', async () => {
-  const host = create({ token: 't' });
-  assert.equal(await host.prDiff(ref, 42), DIFF);
-  assert.equal(calls[0].accept, 'application/vnd.github.diff');
-  assert.equal((await host.branchStatus(ref, 'feature/DEMO-1', 'abc123')).prs[0].id, 42, 'the JSON of the same URL is cached apart');
-  await assert.rejects(host.prDiff(ref, 44), /too large/);
+test('connection probes identity, repository and Issues access and explains refusals', async () => {
+  const tr = createGithub(auth);
+  assert.equal((await tr.check()).ok, true);
+  assert.deepEqual(fetch.mock.calls.map(c => new URL(c.arguments[0]).pathname), ['/user', '/repos/acme/app', '/repos/acme/app/issues']);
+  for (const [status, headers, reason] of [[401, {}, /token/], [404, {}, /repository/], [403, { 'x-ratelimit-remaining': '0' }, /rate limit/], [200, {}, /disabled/]]) {
+    fetch.mock.mockImplementation(async url => url.endsWith('/user') && status !== 401 ? Response.json({ login: 'ada' }) : Response.json({ has_issues: false }, { status, headers }));
+    assert.match((await createGithub(auth).check()).text, reason);
+  }
 });
 
-test('open PRs: requested reviewers and those who reviewed, the author left out', async () => {
-  const [p] = await create({ token: 't' }).openPrs(ref);
-  assert.deepEqual(p.author, { name: 'ana', uuid: 'ana', nick: 'ana' });
-  assert.deepEqual(p.reviewers, [{ name: 'me', uuid: 'me', nick: 'me', state: null }, { name: 'ben', uuid: 'ben', nick: 'ben', state: 'approved' }]);
-  assert.deepEqual(await create({ token: 't' }).me(), { uuid: 'me', name: 'Me Myself' });
+function comparison(tr) {
+  return createTrackerViews({ tracker: () => tr, trackerName: () => tr.name, trackerConfigured: tr.configured }).drift;
+}
+
+function linked(number, status = 'in progress') {
+  return { key: 'HQ-' + number, status, issueUrl: auth.url + 'issues/' + number };
+}
+
+for (const method of ['scrum', 'kanban']) {
+  test(method + ': compare only linked numbers and never update cards when issues close or reopen', async t => {
+    setInstance({ method });
+    t.after(() => setInstance());
+    const tr = createGithub(auth);
+    const drift = comparison(tr);
+    const sprint = { tickets: [linked(42), linked(7, 'done'), { key: 'HQ-3', status: 'planned' }, linked(99)] };
+    const original = structuredClone(sprint);
+    let closed = false;
+    fetch.mock.mockImplementation(async url => {
+      if (url.endsWith('/99')) return new Response(null, { status: 404 });
+      return Response.json({ state: closed ? 'closed' : 'open', state_reason: closed ? 'not_planned' : 'reopened' });
+    });
+    const first = await drift(sprint);
+    assert.equal(first.kanban, method === 'kanban');
+    assert.deepEqual(fetch.mock.calls.map(c => new URL(c.arguments[0]).pathname),
+      [42, 7, 99].map(n => '/repos/acme/app/issues/' + n));
+    assert.deepEqual(first.drift.missing, []);
+    assert.deepEqual(first.drift.extra, []);
+    assert.deepEqual(first.drift.unavailable.map(i => i.key), ['HQ-99']);
+    assert.deepEqual(first.drift.status.map(i => i.category), [null, null]);
+    assert.equal(first.drift.status[0].hint, null);
+    assert.match(first.drift.status[1].hint, /Open remotely/);
+
+    closed = true;
+    assert.equal((await drift(sprint)).drift.status[0].tracker, 'open', 'ordinary read uses cached state');
+    const refreshed = (await drift(sprint, { fresh: true })).drift;
+    assert.equal(refreshed.status[0].category, 'done');
+    assert.equal(refreshed.status[0].closureReason, 'not_planned');
+    assert.match(refreshed.status[0].hint, /Closed remotely/);
+    assert.equal(refreshed.status[1].hint, null);
+
+    closed = false;
+    tr.clearCache();
+    const reopened = (await drift(sprint)).drift.status;
+    assert.equal(reopened[0].hint, null);
+    assert.equal(reopened[0].closureReason, null);
+    assert.match(reopened[1].hint, /Open remotely/);
+    assert.deepEqual(sprint, original);
+  });
+}
+
+test('poll and board share in-flight lookups and a four-request limit', async () => {
+  let active = 0, peak = 0;
+  fetch.mock.mockImplementation(async () => {
+    peak = Math.max(peak, ++active);
+    await new Promise(resolve => setImmediate(resolve));
+    active--;
+    return Response.json({ state: 'open' });
+  });
+  const sprint = { tickets: Array.from({ length: 15 }, (_, i) => linked(i + 1)) };
+  const drift = comparison(createGithub(auth));
+  const [poll, board] = await Promise.all([drift(sprint, { fresh: true }), drift(sprint)]);
+  assert.equal(peak, 4);
+  assert.equal(fetch.mock.callCount(), 15);
+  assert.equal(poll.drift.status.length, 15);
+  assert.deepEqual(board, poll);
 });
 
-codeHostContract('GitHub', { create, auth: { token: 't' }, remoteUrl: 'https://github.com/acme/billing.git',
-  foreignUrl: 'https://bitbucket.org/acme/billing.git', branch: 'feature/DEMO-1', sha: 'abc123' });
+test('a rate limit pauses queued and fresh reads through the later of Retry-After and reset', async t => {
+  let now = 1800000000000;
+  t.mock.method(Date, 'now', () => now);
+  const tr = createGithub(auth), drift = comparison(tr);
+  const sprint = { tickets: Array.from({ length: 10 }, (_, i) => linked(i + 1)) };
+  fetch.mock.mockImplementation(async () => new Response(null, { status: 403,
+    headers: { 'retry-after': '10', 'x-ratelimit-remaining': '0', 'x-ratelimit-reset': '1800000060' } }));
+  const result = (await drift(sprint)).drift;
+  assert.equal(result.unavailable.length, 10);
+  assert.deepEqual(result.status, []);
+  assert.equal(fetch.mock.callCount(), 4);
+  tr.clearCache();
+  now += 59000;
+  await assert.rejects(tr.issue(key, { fresh: true }), /rate limit/);
+  assert.equal(fetch.mock.callCount(), 4);
+  now += 1000;
+  fetch.mock.mockImplementation(async () => Response.json({ state: 'open' }));
+  assert.equal((await tr.issue(key)).status, 'open');
+});
+
+test('creation posts only title and Markdown once, even with overlapping requests', async () => {
+  const draft = { project: 'HQ', type: 'issue', summary: '  New  ', description: '**First**\n- item' };
+  await assert.rejects(createGithub(auth).createIssue(draft), { status: 409 });
+  const tr = createGithub({ ...auth, access: 'write' });
+  for (const bad of [{ type: 'task' }, { parent: key }, { description: {} }, { summary: ' ' }])
+    await assert.rejects(tr.createIssue({ ...draft, ...bad }), { status: 400 });
+  await assert.rejects(tr.createIssue(draft, () => false), { status: 409 });
+  assert.equal(fetch.mock.callCount(), 0);
+  fetch.mock.mockImplementation(async () => Response.json({ number: 51 }, { status: 201 }));
+  const first = tr.createIssue(draft);
+  await assert.rejects(tr.createIssue(draft), { status: 409 });
+  assert.deepEqual(await first, { key: 'HQ-51', number: 51, url: auth.url + 'issues/51' });
+  assert.equal(fetch.mock.callCount(), 1);
+  const [url, init] = fetch.mock.calls[0].arguments;
+  assert.equal(url, 'https://api.github.com/repos/acme/app/issues');
+  assert.equal(init.method, 'POST');
+  assert.deepEqual(JSON.parse(init.body), { title: 'New', body: draft.description });
+  fetch.mock.mockImplementation(async () => Response.json({ id: 52 }));
+  await assert.rejects(tr.createIssue(draft), /may have created/);
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('writes require explicit access, fresh issue state and an unchanged client', async () => {
+  const readOnly = createGithub(auth);
+  await assert.rejects(readOnly.addComment(key, 'hello'), /disabled/);
+  await assert.rejects(readOnly.transition(key, 'closed'), /disabled/);
+  assert.equal(fetch.mock.callCount(), 0);
+  const tr = createGithub({ ...auth, access: 'write' });
+  const issue = { number: 42, state: 'open' };
+  fetch.mock.mockImplementation(async () => Response.json(issue));
+  assert.equal((await tr.statusChoices(key))[0].action, 'Close issue');
+  issue.state = 'closed';
+  await assert.rejects(tr.transition(key, 'closed'), /already closed/);
+  assert.equal((await tr.statusChoices(key))[0].action, 'Reopen issue');
+  await assert.rejects(tr.addComment(key, 'hello', () => false), /settings changed/);
+  issue.pull_request = {};
+  await assert.rejects(tr.addComment(key, 'hello'), /expected GitHub issue/);
+  assert.ok(fetch.mock.calls.every(c => c.arguments[1].method === 'GET'));
+});
+
+test('a failed or uncertain comment is never retried and evicts stale comments', async () => {
+  const tr = createGithub({ ...auth, access: 'write' });
+  const posted = [];
+  let failure = 403;
+  fetch.mock.mockImplementation(async (url, init) => {
+    assert.equal(init.redirect, 'manual');
+    assert.equal(init.headers.authorization, 'Bearer secret');
+    if (init.method === 'GET') return Response.json(url.endsWith('/42') ? { number: 42, state: 'open' } : posted);
+    assert.equal(url, 'https://api.github.com/repos/acme/app/issues/42/comments');
+    assert.equal(init.method, 'POST');
+    if (!failure) {
+      posted.push(JSON.parse(init.body));
+      throw new TypeError('connection lost');
+    }
+    return new Response(null, { status: failure });
+  });
+  assert.deepEqual(await tr.comments(key), []);
+  await assert.rejects(tr.addComment(key, 'draft'), /Issues read and write/);
+  failure = 503;
+  await assert.rejects(tr.addComment(key, 'draft'), /may have applied/);
+  failure = null;
+  await assert.rejects(tr.addComment(key, '**draft**'), /may have applied/);
+  assert.deepEqual((await tr.comments(key)).map(c => c.text), ['**draft**']);
+  assert.equal(fetch.mock.calls.filter(c => c.arguments[1].method === 'POST').length, 3);
+});
+
+test('overlapping submissions for one issue cannot double post', async () => {
+  const tr = createGithub({ ...auth, access: 'write' });
+  fetch.mock.mockImplementation(async (_, init) => Response.json(init.method === 'POST' ? { id: 1 } : { number: 42, state: 'open' }));
+  const first = tr.addComment(key, 'draft');
+  await assert.rejects(tr.addComment(key, 'draft'), /already in progress/);
+  await first;
+  assert.equal(fetch.mock.callCount(), 2);
+});

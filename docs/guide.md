@@ -3,7 +3,46 @@
 What each page does, how the demo works, and where HQ keeps its files. The [README](../README.md) has the short
 version and how to install it.
 
-## Using it day to day
+## Choose a workspace
+
+In setup or **Settings → Workspace**, choose the tools for the current profile. Existing installations
+keep Development enabled if Sprint was on. Profiles that had Sprint off keep **Shared tools only**.
+Changing this choice reloads HQ. It leaves projects, plans, service credentials and access permissions alone.
+
+- **Product** opens Today with shared tasks, unanswered questions and ideas ready for review.
+- **Development** opens Today with the existing Sprint tools. Old ticket links still work.
+- **Both** starts in Development. Use the header or **Ctrl+K → Switch to Product** to change context.
+  HQ remembers the last workspace and each workspace's page for this project and profile in this browser.
+  Notes and Settings are shared and leave your place in each workspace intact.
+
+To try a handoff with the DEMO fixture, choose **Both**, filter the Sprint board, then switch to Product.
+Open **New idea**, type some notes and switch back to Development to see the same board filter.
+Return to Product, enter `DEMO-4122` and choose **Open in Development**. HQ opens the newest local board
+containing that key. **Back to Product draft** appears on the matching ticket when the draft has text.
+Opening a ticket never creates or schedules work. A missing key leaves the draft open.
+
+## From a customer request to a ticket
+
+1. In Product, choose **New idea** or find it with **Ctrl+K**. Enter a title, the original request and an
+   optional source. **Save idea** confirms a local Markdown file in `product/ideas/`. Unsaved input survives
+   workspace switches in the same tab but is cleared on reload. Treat the idea folder as customer data.
+2. Open **Inbox** and select the idea. **Shape with Claude** starts a Claude Code session in the workspace.
+   It reads project code and updates the brief, questions and drafts in that file. Use **Refresh** after it
+   finishes. You can also use **Edit brief**, **Add question** and **Add draft** manually.
+3. Answer open questions and check each ticket. Include a story, Given/When/Then criteria, a size, repositories
+   and code impact. Split XL tickets. Warnings allow review. Errors block creation.
+4. With Jira connected in **Settings → Services**, choose **Review and push**. Check possible duplicates,
+   destination, issue type, summary, description and labels. Only **Create ticket** sends the reviewed ticket.
+   The original evidence stays local unless you include it in a published field. Review each draft separately.
+5. Open **Tickets** and select the idea to check status and sprint assignment. New tickets are unscheduled.
+   With Both enabled, **Open in Development** shows the linked tracker ticket until it joins a local board.
+   A separate developer can pick it up from Jira with the existing sprint planning workflow. HQ lists issues
+   assigned to that developer in the selected sprint.
+
+Try the demo with **Product → Questions → Include every matching page?**. Answer the question and review
+the export ticket. The demo uses a simulated Jira.
+
+## Using Development day to day
 
 The screenshots use the made-up `DEMO` project: none of the tickets, repos or people are real.
 
@@ -11,10 +50,20 @@ The screenshots use the made-up `DEMO` project: none of the tickets, repos or pe
 
 ![Today: what waits on you](screenshots/today.png)
 
-**Today** collects everything that needs you: PRs where you are a requested reviewer, Claude sessions that finished
-their turn or have gone quiet on a tool call, and the open questions in the plans. `Ctrl K` finds or runs anything.
+**Today** collects everything that needs you: PRs where you are a requested reviewer, agent sessions that finished
+their turn or have gone quiet on a tool call, and the open questions in the plans.
 
-**Log work** suggests the day's time per ticket from your Claude sessions and commits, with the commit subjects as the
+Press **Ctrl+K** to find a page or run a command. After two characters, **Search** also looks for the phrase in
+the selected sprint's tickets and plans, Notes, recent Claude conversations and tracked files in the repos' main
+checkouts. Use the arrow keys to select a result and Enter to open it. A code match shows the file and line
+and opens the filtered repo list.
+
+![Searching from Ctrl+K](screenshots/search.png)
+
+Search shows up to eight matches per category. It checks the last 65,536 characters of conversation per session
+and gives slow sources about a second to respond, so some matches may be missing.
+
+**Log work** suggests the day's time per ticket from Claude transcripts, Codex hook activity and commits, with the commit subjects as the
 comment. You correct the rows, and HQ adds them to the tracker. Time you already logged that day is taken off.
 
 ### 2. Read the board
@@ -23,8 +72,66 @@ comment. You correct the rows, and HQ adds them to the tracker. Time you already
 
 The **board** has one row per ticket. It shows the status in the sprint README and in Jira, each
 repo's stage from git (planned → branch → commits → pushed → merged), PRs with approvals and requested changes,
-Jenkins results, Claude sessions, open questions, and plan checks such as "no executed test plan before the PR".
+Jenkins results, sessions, open questions, and plan checks such as "no executed test plan before the PR".
 **Board vs Jira** flags tickets that drifted apart or are missing from the board.
+
+**GitHub Issues** works with one GitHub.com repository per profile. In setup or **Settings → Services → Issue tracker**,
+choose GitHub Issues and enter a repository URL such as `https://github.com/owner/repo`. Create a fine-grained personal
+access token restricted to that repository with **Issues → Read-only**. Save it and use **Test** in Settings to check
+your account, repository and Issues access. GitHub and Jira tokens are stored separately in the encrypted file.
+For sprint planning with Claude, sign in to the GitHub CLI separately. The prompt uses `gh issue view` with the
+selected repository and the numeric part of each ticket key. HQ keeps the saved token out of prompts.
+In the demo, select GitHub Issues, enter `https://github.com/demo/shop` and save a dummy token such as `demo`.
+Open DEMO-4033 to see the sample description and comment.
+
+Profiles share tokens for the same provider. Switching providers requires saving a token again.
+
+Open an existing local ticket such as `HQ-42` to read issue #42, including its Markdown description and comments.
+The status links to GitHub. Reads are cached for five minutes. The selected repository determines which issue
+you see. Pull requests are excluded. Sprint dates and plans stay local. GitHub access defaults to read only.
+
+### Comment, close or reopen
+
+To enable writes for this profile, grant your fine-grained token **Issues → Read and write** for the selected
+repository. Save the token and select **Read and write** under **Issue access**. The connection test checks read
+access. GitHub checks write permission when you submit. Changing repositories in Settings resets access to read only.
+
+In **Add ticket** or **Plan a new sprint**, expand **Create an issue**. Check the repository, enter a title and
+an optional Markdown body, then choose **Create on GitHub**. HQ shows the new issue link and selects it for
+**Import selected issues**. You can also close the dialog to leave the issue on GitHub only. If import fails,
+keep the link and retry **Import selected issues**. If you closed the dialog, find the issue by its URL.
+If creation itself times out, check the repository before creating another issue.
+
+Open a ticket linked through the picker. Choose **Comment** for a Markdown comment, or use the release or test
+tab to review and post a summary. The issue offers **Close issue** when open and **Reopen issue** when closed.
+Check the repository and issue number in the dialog before confirming. These actions leave your local card in place.
+
+HQ checks the issue again before posting. If the request fails, the dialog keeps your draft. If the outcome is
+uncertain, check the issue on GitHub before submitting again. HQ never retries a write automatically.
+
+### Pick GitHub issues for a board or sprint
+
+Choose **Add ticket** on the board or **Plan next sprint** to start a local sprint. The picker lists all open issues,
+including unassigned work. Use **Assigned to me** to narrow the list, or enter `42`, `#42` or the full issue URL from
+the connected repository and choose **Find**. Direct lookup also accepts closed issues. Selections persist while you
+change filters. **All open** returns to the full list.
+
+Choose **Import selected issues** to add planned rows and starter plans. You can also switch the ticket source to
+**Plan with Claude** for the existing prompt workflow. Importing again leaves existing rows, plans and dates untouched.
+If a key already exists, confirm the link before importing. Keep `ref/issue-links.json` with the workspace plans.
+It records the GitHub URL for each imported key across sprints and Kanban. A profile connected to another repository
+can still open the original link, but must switch back to read the issue. Changing profiles never reassigns the key.
+
+### Compare linked issues
+
+On a sprint or Kanban board, **Board vs GitHub** checks only tickets linked through the picker. The comparison
+includes unassigned issues. It flags a closed issue when the local work is unfinished and an open issue when
+the ticket is done locally. An open issue can be planned, in progress or in review. A closed issue shows the
+closure reason when GitHub supplies one.
+
+HQ polls the current board every five minutes. Use **Rescan** to refresh sooner. A missing or inaccessible
+issue appears as unavailable until HQ can read it again. If GitHub limits requests, HQ waits for the retry time
+even after a rescan. Checking an issue never changes the local status or writes to GitHub.
 
 **Stuck** (a filter, and a count above the board) lists only the tickets that wait on something, the longest wait
 first, each with a link to the tab that unblocks it. A ticket is stuck when it is blocked, a build is red, a PR has
@@ -45,18 +152,27 @@ ticket. It writes the files only after you approve them.
 
 ![A ticket page](screenshots/ticket.png)
 
-The ticket page has the plan, each repo's stage, the ticket's Claude sessions and its open questions. Its tabs show
-the timeline, the diff against the base branch, the test plan, checks and git history. **Start Claude session** has
+The ticket page has the plan, each repo's stage, the ticket's sessions and its open questions. Its tabs show
+the timeline, the diff against the base branch, the test plan, checks and git history. **Start session** has
 task presets: implement, write and run the test plan, review, PR description, fix the build, address PR comments,
 release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
-of your own there becomes an extra task. The prompt starts with the ticket key, which is how HQ links the session back
-to the ticket. It opens in Windows Terminal, or you copy the prompt into a session of your own.
+of your own there becomes an extra task. Choose Claude Code or Codex. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
+
+Under **Settings → Agent sessions**, choose the default for new tickets. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates both agents.
+
+**Start with Codex** or **Start with Claude Code** on a session opens a new conversation. Review the handoff and add notes before starting. It references the plan and ticket context. Previous messages stay in the original conversation. HQ links new launches to tickets even when you edit the first line.
+
+![A test plan with a failing case](screenshots/test-plan.png)
 
 ### 5. Keep an eye on every session
 
 ![Claude sessions](screenshots/sessions.png)
 
-**Sessions** lists every Claude Code session since the sprint started, CLI and desktop: *working now*, *waiting for
+**Sessions** lists HQ-launched Codex sessions alongside Claude CLI and desktop sessions. Filter by agent, ticket or folder. Terminal open means the CLI was launched. Check terminal means HQ lost the status signal. A closed session says nothing about ticket completion.
+
+For exact Codex resume and turn updates, expand **Codex hooks for exact resume and live activity** under **Settings → Agent sessions**. Merge the displayed entries into your Codex hooks file and review the three HQ commands in `/hooks`. The optional hook records only the root session ID, state and turn times. Work log uses confirmed activity, excluding idle terminal time. Without a verified ID, **Open Codex history** lets you pick a chat in its original folder. Codex spend is excluded from Claude usage and budgets.
+
+Claude sessions use these states: *working now*, *waiting for
 you*, *approval?* (a tool call quiet for two minutes, usually a permission prompt) or *idle*. Each row shows the last
 reply, the branch, the last local build and the tokens used. **Resume** reopens the session in Windows Terminal.
 
@@ -73,8 +189,20 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 ![Claude usage per day, ticket and session](screenshots/usage.png)
 
 **Claude usage** adds up the tokens per day, ticket and session. The board row and the ticket page show a ticket's tokens
-with their cost at the API list prices; with a budget per ticket (Settings → Services → Claude sessions) that chip turns
+with their cost at the API list prices; with a budget per ticket (Settings → Agent sessions → Claude Code) that chip turns
 amber at 80 % of it and red above it, and sessions still start.
+
+**Background runs** have separate limits. Under **Settings → Agent sessions → Claude Code**, choose a model for
+**Triage** and another for **Suggest fix**, or leave either at the CLI default. Before you start, the dialog shows
+the model and the remaining budgets at API list prices.
+
+By default, HQ reserves $0.50 for each run and checks that it fits within both $2 for the ticket and $5 for the day.
+Set any limit to zero to disable background runs. The ticket total spans days and comes from the saved runs in
+`workspace/runs/`. Deleting those files resets the corresponding totals.
+
+Open the ticket's **Sessions** tab to see costs and results or choose **Stop** on an active background run.
+If you stop a run or it times out, HQ counts the full per-run limit against both budgets because the CLI didn't
+report a final cost.
 
 ### 6. Answer Claude's questions
 
@@ -120,7 +248,7 @@ line and a suggested fix. Reply, approve, request changes, decline or post the r
 ![Standup report](screenshots/standup.png)
 
 **Standup** shows what changed since your last workday: status changes from the workspace's git history, commits on
-ticket branches, Claude sessions and builds. **Copy as Markdown** and paste it into chat. **Sprint review** builds
+ticket branches, sessions and builds. **Copy as Markdown** and paste it into chat. **Sprint review** builds
 release notes and a per-ticket summary the same way.
 
 ## Try it on the demo
@@ -132,7 +260,8 @@ server process, and the demo repos push and fetch local bare repos under `demo\_
 your own tokens are not read. A control port at PORT+1 (http://127.0.0.1:4791/__mock/writes) lists what HQ asked the
 fakes to write and can reset them or make them fail. Claude is a fake too (`scripts/demo/fake-claude.mjs`): background
 runs answer from it, and a session opens in Windows Terminal, writes a transcript and, once **Live session state** is on, sends the hooks a
-real one would.
+real one would. `npm run demo -- --kanban` builds the same tickets as one Kanban board, with the cycle times of earlier
+tickets in the event log, so aging work, Delivered and archiving old done rows have something to show.
 The `verify-demo` skill (`.claude/skills/`) walks a change through all of it; [plan-demo-mocks.md](plan-demo-mocks.md)
 has the design. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures
 the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.
@@ -172,8 +301,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   build, PR comments, release info, refresh from the tracker), plan the next sprint, add tickets to a sprint.
 - **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):
   Claude reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
-  answer is on the ticket's Sessions tab. It can only read files, and stops after 5 minutes or at a cost limit ($0.50 per
-  run, $5 per day; Settings → Services → Claude sessions).
+  answer is on the ticket's Sessions tab. The run can only read files and stops after five minutes or at its cost limit.
 - **HQ tools for Claude** (Settings → Services, on by default): HQ registers itself in the workspace's `.mcp.json`, next to
   any servers already there. A Claude session started in the HQ folder can then read a ticket, its plan, open questions,
   PR comments and the last failed build, and add an open question to the plan (it shows in the inbox). Claude Code asks

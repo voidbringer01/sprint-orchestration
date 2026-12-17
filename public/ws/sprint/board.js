@@ -1,4 +1,4 @@
-import { state, esc, chip, btn, md, get, page, searchBox, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago } from './core.js';
+import { state, esc, chip, btn, md, get, page, searchBox, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState } from './core.js';
 import { stageBar, remoteChips, legend } from './render.js';
 
 function kpis(d) {
@@ -41,19 +41,32 @@ function stuckLines(t) {
   return `<div class="chips">${t.risks.map(r => chip(`${r.text}${r.since ? ` · ${ago(r.since).replace(' ago', '')}` : ''}`, 'attn', 'warn')).join('')}</div>
     <div class="chips">${next.map(n => `<a class="k-btn sm" href="${tHref(t.key, n.tab)}">${esc(n.label)}</a>`).join('')}</div>`;
 }
-let statusFilter = localStorage.getItem('hq-board-status') ?? (localStorage.getItem('hq-hide-done') === '0' ? 'all' : 'open');
+let statusFilter;
+const initialFilter = () => localStorage.getItem(state.ctx.storageKey + ':board-status') ?? localStorage.getItem('hq-board-status') ?? (localStorage.getItem('hq-hide-done') === '0' ? 'all' : 'open');
 
 let trackerStatus = new Map(), trackerName = 'Tracker';
+const trackerText = s => s.closureReason ? `${esc(s.tracker)} (${esc(s.closureReason.replaceAll('_', ' '))})` : esc(s.tracker);
 const trackerChip = key => {
   const s = trackerStatus.get(key);
-  return s ? `<div class="muted small">${esc(trackerName)}: ${esc(s.tracker)}${s.hint ? ` ${chip(s.hint, 'attn', 'warn')}` : ''}</div>` : '';
+  if (s?.error) return `<div title="${esc(s.error)}">${chip(trackerName + ' unavailable', 'attn', 'warn')}</div>`;
+  return s ? `<div class="muted small">${esc(trackerName)}: ${trackerText(s)}${s.hint ? ` ${chip(s.hint, 'attn', 'warn')}` : ''}</div>` : '';
 };
 
 function driftCard(g) {
+  if (g?.supported === false) return '';
   const n = esc(g?.name ?? 'the issue tracker');
   if (!g || g.configured === false) return `<div class="k-card toolbar-card"><span class="muted">No issue tracker connected: set it up in <a href="#/settings">Settings → Services → Issue tracker</a>. The board then checks itself against your active sprint, or your Kanban board.</span></div>`;
   if (g.error) return `<div class="k-card toolbar-card">${chip(g.name, 'attn', 'warn')}<span class="muted">${esc(g.error)}</span></div>`;
-  const { missing, extra, status } = g.drift;
+  const { missing, extra, status, unavailable = [] } = g.drift;
+  if (g.linked) {
+    const off = status.filter(s => s.hint);
+    if (!status.length && !unavailable.length) return '';
+    return `<div class="k-card"><div class="k-card-head"><h2>Board vs ${n}</h2>
+      <span class="k-meta">${status.length} of ${status.length + unavailable.length} linked issues checked · ${off.length} mismatches</span></div>
+      ${off.map(s => `<p class="small"><a href="${tHref(s.key)}">${esc(s.key)}</a> · ${esc(s.board)} · ${trackerText(s)} ${chip(s.hint, 'attn', 'warn')}</p>`).join('')}
+      ${unavailable.map(s => `<p class="small"><a href="${tHref(s.key)}">${esc(s.key)}</a> ${chip('Unavailable', 'attn', 'warn')} ${esc(s.error)}</p>`).join('')}
+    </div>`;
+  }
   const where = g.kanban ? 'board' : 'sprint', place = (g.board ?? g.sprint)?.name;
   const off = status.filter(s => s.hint);
   if (!missing.length && !extra.length && !off.length) return `<div class="k-card toolbar-card">${chip(`in sync with ${g.name}`, 'ok', 'check')}<span class="muted small">${esc(place ?? '')}: same tickets, statuses agree</span></div>`;
@@ -92,7 +105,7 @@ function rows(tickets) {
       <td>${stageBar(t.repos)}${remoteChips(t.repos)}</td>
       <td>${s.count ? `<a href="${tHref(t.key, 'sessions')}" title="${esc(s.title ?? '')}">${s.waiting
           ? chip(`${s.waiting > 1 ? `${s.waiting} ` : ''}waiting for you`, 'attn', 'bot')
-          : sessionChip({ state: s.active ? 'working' : 'idle', lastAt: s.lastAt })}</a>
+          : sessionChip({ state: boardChipState(s), lastAt: s.lastAt })}</a>
         <div class="muted small" style="margin-top:4px">${s.count} session${s.count > 1 ? 's' : ''}</div>` : ''}
         ${usage ? `<div class="chips">${usage}</div>` : ''}
         ${s.build ? `<div class="chips">${buildChip(s.build)}</div>` : ''}${!s.count && !usage ? '<span class="muted">—</span>' : ''}</td>
@@ -110,7 +123,7 @@ export const board = page('board', async el => {
   }
   if (d.noSprint) {
     el.innerHTML = `<div class="k-page">${pageHead('No sprint yet')}<div class="k-card"><div class="k-empty">Plans live in <code>sprint-&lt;N&gt;/</code> folders in <code>${esc(d.hq)}</code>.
-      A Claude session reads your tickets from the tracker and writes the board and one plan per ticket.<div style="margin-top:12px">${btn('Plan the first sprint', { act: 'newsprint', ic: 'bot', tone: 'primary' })}</div></div></div></div>`;
+      Choose tickets for the board and set the sprint dates.<div style="margin-top:12px">${btn('Plan the first sprint', { act: 'newsprint', ic: 'bot', tone: 'primary' })}</div></div></div></div>`;
     return;
   }
   state.board = d;
@@ -118,6 +131,7 @@ export const board = page('board', async el => {
   const counts = Object.fromEntries(Object.keys(STATUS_FILTERS).map(k => [k,
     d.tickets.filter(t => inFilter(t, k)).length]));
   const filters = Object.fromEntries(Object.entries(STATUS_FILTERS).filter(([k]) => k === 'all' || k === 'open' || counts[k]).map(([k, v]) => [k, `${v} ${counts[k]}`]));
+  statusFilter ??= initialFilter();
   if (!filters[statusFilter]) statusFilter = 'open';
   el.innerHTML = `<div class="k-page wide">
     ${pageHead(name, dates ? `<span class="mono">${esc(dates)}</span>` : '',
@@ -129,21 +143,25 @@ export const board = page('board', async el => {
       <div class="toolbar">${searchBox('filter', 'Filter by ticket, title, repo, session', state.filters.board)}
         ${segOf(filters)}<span class="spacer"></span>${legend()}</div>
       <div class="k-table-box"><table class="k-table">
-        <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Claude sessions</th><th>Questions</th></tr></thead>
+        <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Sessions</th><th>Questions</th></tr></thead>
         <tbody id="rows">${rows(d.tickets)}</tbody></table></div>
     </div>
     <div class="k-card"><details><summary>${d.method === 'kanban' ? 'Board' : 'Sprint'} README</summary><div class="md">${md(d.readme)}</div></details></div></div>`;
-  el.querySelector('#filter').oninput = e => { state.filters.board = e.target.value; el.querySelector('#rows').innerHTML = rows(d.tickets); };
+  el.querySelector('#filter').oninput = e => {
+    state.filters.board = e.target.value;
+    sessionStorage.setItem(state.ctx.storageKey + ':board-query', state.filters.board);
+    el.querySelector('#rows').innerHTML = rows(d.tickets);
+  };
   el.querySelectorAll('[data-seg="status"]').forEach(b => b.onclick = () => {
     statusFilter = b.dataset.v;
-    localStorage.setItem('hq-board-status', statusFilter);
+    localStorage.setItem(state.ctx.storageKey + ':board-status', statusFilter);
     el.querySelectorAll('[data-seg="status"]').forEach(x => x.setAttribute('aria-pressed', x === b));
     el.querySelector('#rows').innerHTML = rows(d.tickets);
   });
   const stuckKpi = el.querySelector('[data-kpi="stuck"]');
   if (stuckKpi) stuckKpi.onclick = e => { e.preventDefault(); el.querySelector('[data-seg="status"][data-v="stuck"]').click(); };
   get('/api/tracker/drift').then(g => {
-    trackerStatus = new Map((g.drift?.status ?? []).map(s => [s.key, s]));
+    trackerStatus = new Map([...(g.drift?.status ?? []), ...(g.drift?.unavailable ?? [])].map(s => [s.key, s]));
     trackerName = g.name ?? trackerName;
     if (!el.isConnected) return;
     el.querySelector('#tracker-drift').innerHTML = driftCard(g);

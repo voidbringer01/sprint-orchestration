@@ -327,6 +327,16 @@ test('review with Claude: the PR head is checked out in the worktrees folder of 
   assert.deepEqual(started, [[wt, 'api-PR5 ponytail-review'], [wt, 'api-PR5 code-review']]);
   assert.equal((await prs.prList({ tickets: [] })).worktrees, worktrees, 'the PR page names the folder');
   assert.deepEqual(await prs.startReview('api', 5), { ok: true, folder: wt }, 'again: the same worktree, checked out anew');
+  const git = (...args) => execFileSync('git', ['-C', path, ...args], { encoding: 'utf8' }).trim();
+  const commit = git('rev-parse', 'feature/DEMO-1');
+  git('update-ref', 'refs/pull/5/head', commit);
+  const [pr] = await gitHost.openPrs();
+  gitHost.openPrs = async () => [{ ...pr, source: 'only-in-the-fork', fetchRef: 'refs/pull/5/head', commit }];
+  await prs.startReview('api', 5);
+  assert.equal(git('-C', wt, 'rev-parse', 'HEAD'), commit);
+  git('update-ref', 'refs/pull/5/head', git('rev-parse', 'refs/remotes/origin/release'));
+  await assert.rejects(prs.startReview('api', 5), { status: 409, message: /PR head changed/ });
+  assert.equal(started.length, 6);
 });
 
 test('review worktrees: those of PRs no longer open can go, unless they have changes or a session works in them', async t => {
@@ -557,7 +567,9 @@ test('observer: the first look records nothing, later looks record what changed,
     ticketRepos: async tk => [repo(`feature/${tk.key}`)],
     withRemotes: async () => [world.codeHostUp ? { status: { prs: [{ id: 5, url: 'https://git.example.com/pr/5', state: 'OPEN', comments: world.comments, changesRequested: [], approvals: [] }], builds: [] } } : null],
     ciState: () => null,
-    trackerDrift: async () => ({ configured: true, name: 'Acme Tracker', drift: { status: [{ key: 'DEMO-1', tracker: world.tracker }] } }),
+    trackerDrift: async () => ({ configured: true, name: 'Acme Tracker', drift: world.tracker
+      ? { status: [{ key: 'DEMO-1', tracker: world.tracker }] }
+      : { status: [], unavailable: [{ key: 'DEMO-1', error: 'Temporary outage' }] } }),
     fetchJob: () => null,
   });
   const obs = make();
@@ -565,6 +577,9 @@ test('observer: the first look records nothing, later looks record what changed,
   assert.deepEqual(logged, [], 'baseline');
   assert.ok(obs.remoteAt() > 0);
 
+  world.tracker = null;
+  await obs.run({ remote: true });
+  assert.deepEqual(logged, [], 'a failed issue lookup is not a status change');
   Object.assign(world, { session: 'waiting', comments: 3, tracker: 'In Review' });
   await obs.run();
   assert.deepEqual(logged.map(e => e.kind), ['session.waiting'], 'a local look does not ask the code host or tracker');

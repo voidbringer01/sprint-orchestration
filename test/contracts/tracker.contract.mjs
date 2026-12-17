@@ -14,7 +14,7 @@ const issue = i => typeof i.key === 'string' && typeof i.summary === 'string' &&
  * a comment that mentions me after 2026-01-01 when capabilities.inbox is true, a work log entry of mine on `key` that
  * started on 2026-12-01 (UTC) when capabilities.worklog is true, a Kanban board of `project` with issues assigned to me, `key`
  * among them, when capabilities.kanban is true, and no `missing`.
- * With capabilities.create, `project` has a sub-task type and another one, and accepts new issues.
+ * With capabilities.create, `project` accepts a standalone issue and optionally a sub-task.
  */
 export function trackerContract(name, { create, auth, project, key, missing }) {
   test(`${name}: tracker port without credentials: not configured, no calls`, async () => {
@@ -34,34 +34,39 @@ export function trackerContract(name, { create, auth, project, key, missing }) {
     assert.equal(typeof tr.name, 'string');
     assert.equal(typeof tr.capabilities, 'object');
     assert.equal(typeof (await tr.me()).name, 'string');
-    const sprints = await tr.sprints(project);
-    assert.ok(sprints.length && sprints.every(s => s.id != null && typeof s.name === 'string' && ['active', 'future', 'closed'].includes(s.state)
-      && day(s.start) && day(s.end) && s.issues.every(issue)));
-    const active = await tr.activeSprint(project);
-    assert.ok(active.sprint && typeof active.sprint.name === 'string' && day(active.sprint.start) && day(active.sprint.end));
-    assert.ok(active.issues.length && active.issues.every(issue));
-    const asked = tr.stats.requests;
-    await tr.activeSprint(project);
-    assert.equal(tr.stats.requests, asked, 'asked again at once: from the cache');
-    assert.deepEqual(await tr.activeSprint(project, { fresh: true }), active);
-    assert.ok(tr.stats.requests > asked, 'fresh: asks the service');
+    if (tr.capabilities.sprints !== false) {
+      const sprints = await tr.sprints(project);
+      assert.ok(sprints.length && sprints.every(s => s.id != null && typeof s.name === 'string' && ['active', 'future', 'closed'].includes(s.state)
+        && day(s.start) && day(s.end) && s.issues.every(issue)));
+      const active = await tr.activeSprint(project);
+      assert.ok(active.sprint && typeof active.sprint.name === 'string' && day(active.sprint.start) && day(active.sprint.end));
+      assert.ok(active.issues.length && active.issues.every(issue));
+      const asked = tr.stats.requests;
+      await tr.activeSprint(project);
+      assert.equal(tr.stats.requests, asked, 'asked again at once: from the cache');
+      assert.deepEqual(await tr.activeSprint(project, { fresh: true }), active);
+      assert.ok(tr.stats.requests > asked, 'fresh: asks the service');
+    }
     const one = await tr.issue(key);
     assert.ok(issue(one) && typeof one.description === 'string');
     await assert.rejects(tr.issue(missing), e => Number.isInteger(e.status));
-    const choices = await tr.statusChoices(key);
-    assert.ok(choices.length && choices.every(c => typeof c.id === 'string' && typeof c.name === 'string' && typeof c.action === 'string' && CATEGORIES.includes(c.category)));
-    await tr.transition(key, choices[0].id);
+    if (tr.capabilities.writes !== false) {
+      const choices = await tr.statusChoices(key);
+      assert.ok(choices.length && choices.every(c => typeof c.id === 'string' && typeof c.name === 'string' && typeof c.action === 'string' && CATEGORIES.includes(c.category)));
+      await tr.transition(key, choices[0].id);
+    }
     const comments = await tr.comments(key);
     assert.ok(comments.length && comments.every(c => typeof c.text === 'string' && !Number.isNaN(Date.parse(c.createdAt))));
     if (tr.capabilities.inbox) {
       const mentions = await tr.mentions(project, '2026-01-01T00:00:00Z');
       assert.ok(mentions.length && mentions.every(m => ['id', 'key', 'title', 'text', 'url', 'at'].every(f => typeof m[f] === 'string') && m.at === new Date(m.at).toISOString()));
     }
-    await tr.addComment(key, '**Test results (HQ)**\n- passed');
+    if (tr.capabilities.writes !== false) await tr.addComment(key, '**Test results (HQ)**\n- passed');
     if (tr.capabilities.create) {
       const types = await tr.issueTypes(project);
       assert.ok(types.every(x => typeof x.id === 'string' && typeof x.name === 'string' && typeof x.subtask === 'boolean'));
-      for (const subtask of [true, false]) {
+      assert.ok(types.some(x => !x.subtask), 'at least one standalone issue type');
+      for (const subtask of new Set(types.map(x => x.subtask))) {
         const made = await tr.createIssue({ project, type: types.find(x => x.subtask === subtask).id, parent: subtask ? key : null, summary: 'New', description: '- a' });
         assert.ok(typeof made.key === 'string' && made.url === tr.browseUrl(made.key));
       }

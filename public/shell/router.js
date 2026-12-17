@@ -1,4 +1,4 @@
-export const WORKSPACES = ['today', 'sprint', 'notes', 'settings', 'setup'];
+export const WORKSPACES = ['product', 'today', 'sprint', 'notes', 'settings', 'setup'];
 
 const LEGACY_PAGES = ['questions', 'repos', 'standup', 'review', 'sessions', 'sync', 'usage', 'prs'];
 

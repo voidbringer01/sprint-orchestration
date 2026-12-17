@@ -17,8 +17,8 @@ const outcome = (prompt, mode) => /\[demo:(\w+)\]/.exec(prompt)?.[1] ?? configur
 const log = entry => appendFileSync(join(DIR, 'calls.jsonl'), JSON.stringify({ at: new Date().toISOString(), cwd: process.cwd(), pid: process.pid, args, ...entry }) + '\n');
 
 function headless(prompt) {
-  const how = outcome(prompt, 'headless');
-  log({ mode: 'headless', outcome: how, prompt });
+  const how = outcome(prompt, 'headless'), model = flag('--model') || 'the default model';
+  log({ mode: 'headless', outcome: how, model, prompt });
   const say = (o, code = 0) => { console.log(JSON.stringify({ type: 'result', ...o })); process.exitCode = code; };
   const first = prompt.split('\n').find(l => l.trim())?.trim().slice(0, 160) ?? '';
   if (how === 'budget') say({ is_error: true, subtype: 'error_max_budget_usd', total_cost_usd: 0.52, errors: ['Reached maximum budget ($0.5)'] }, 1);
@@ -28,7 +28,7 @@ function headless(prompt) {
   // Ends on its own too: HQ's run limit kills it, but not if HQ stopped first, and a live process locks its worktree.
   else if (how === 'hang') setTimeout(() => process.exit(1), 5 * 60_000);
   else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3,
-    result: `Fake Claude (Sprint HQ demo) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.` });
+    result: `Fake Claude (Sprint HQ demo, as ${model}) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.` });
 }
 
 const slug = p => p.replace(/[^A-Za-z0-9]/g, '-');
@@ -36,7 +36,7 @@ const branchOf = cwd => { try { return execFileSync('git', ['-C', cwd, 'rev-pars
 
 function interactive() {
   if (!PROJECTS) { console.error('CLAUDE_PROJECTS is not set.'); process.exit(1); }
-  const resumed = flag('--resume'), id = resumed ?? randomUUID(), cwd = process.cwd();
+  const resumed = flag('--resume'), id = resumed ?? flag('--session-id') ?? randomUUID(), cwd = process.cwd();
   if (!/^[0-9a-f-]{36}$/i.test(id)) { console.error(`Not a session id: ${id}`); process.exit(1); }
   const prompt = resumed ? null : args.filter((a, i) => !a.startsWith('--') && !args[i - 1]?.startsWith('--')).join(' ');
   const folder = join(PROJECTS, slug(cwd)), file = join(folder, `${id}.jsonl`);

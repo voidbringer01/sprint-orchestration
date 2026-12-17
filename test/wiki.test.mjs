@@ -23,7 +23,7 @@ before(async () => {
     if (p === '/wiki/rest/api/user/current') return json({ displayName: 'Ada' });
     if (p === '/wiki/rest/api/content/search') return json({ results: [{ id: '100', title: 'Payment spec', space: { key: 'DEMO', name: 'Demo space' }, _links: links({ id: 100 }) }], _links: { base: `${url}/wiki` } });
     if (p === '/wiki/api/v2/spaces') return json({ results: u.searchParams.get('keys') === 'DEMO' ? [{ id: '7', key: 'DEMO' }] : [] });
-    if (p === '/wiki/api/v2/pages' && req.method === 'GET') return json({ results: [...pages.values()].filter(x => x.title === u.searchParams.get('title')).map(x => ({ ...answer(x), _links: links(x) })), _links: { base: `${url}/wiki` } });
+    if (p === '/wiki/api/v2/pages' && req.method === 'GET') return json({ results: pages.values().filter(x => x.title === u.searchParams.get('title')).map(x => ({ ...answer(x), _links: links(x) })).toArray(), _links: { base: `${url}/wiki` } });
     if (p === '/wiki/api/v2/pages' && req.method === 'POST') {
       if (body.title === 'Never arrived') return req.socket.destroy();
       if ([...pages.values()].some(x => x.title === body.title)) return error(400, 'A page with this title already exists');

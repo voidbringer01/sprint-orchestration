@@ -51,9 +51,8 @@ Trackers plug in through `lib/tracker/index.mjs`:
 
 A code host (GitHub, GitLab, …) or CI server (GitHub Actions, …) plugs in the same way through `lib/code-host/index.mjs`
 or `lib/ci/index.mjs`. Its test also calls the conformance kit in `test/contracts/` with a fake server, as
-`test/bitbucket.test.mjs`, `test/github.test.mjs` and `test/jenkins.test.mjs` do. The services in `lib/services/` need no
-change; `lib/runtime/container.mjs` picks the code host (GitHub when its feature is on, else Bitbucket) and always builds
-Jenkins, so another one also needs a setting that picks it there.
+`test/bitbucket.test.mjs` and `test/jenkins.test.mjs` do. The services in `lib/services/` need no change; for now
+`lib/runtime/container.mjs` always builds Bitbucket and Jenkins, so a second one also needs a setting that picks it there.
 
 ## Pull requests
 

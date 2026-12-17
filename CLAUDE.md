@@ -7,9 +7,10 @@ that change the app itself. The per-project working rules that the app writes fo
 ## Run and test
 
 ```
-npm install        # one dependency: marked
+npm install        # one dependency: marked; oxlint is a dev dependency
 npm start          # http://127.0.0.1:4777
-npm test           # node --test, ~2 minutes; must stay green
+npm run lint       # oxlint + anti-slop rules (.oxlintrc.json), a few seconds
+npm test           # lint, then node --test, ~2 minutes; must stay green
 ```
 
 - Node 22+ (ES modules, `node --test`). Windows is the target: Windows Terminal, PowerShell 7, DPAPI.
@@ -39,10 +40,7 @@ lib/                       server-side modules, plain functions; one concern per
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
   setup.mjs                seeds a workspace from workspace-template/; syncMcp() keeps the sprint-hq entry of workspace/.mcp.json
   tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
-  code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs, github.mjs (the
-                           container builds GitHub when the `github` feature is on, else Bitbucket)
-  agent/                   agent port: index.mjs, Claude Code and GitHub Copilot CLI (CLI, background run args and
-                           answer); Settings → Claude sessions → Agent picks one for new sessions and background runs
+  code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs
   ci/                      CI port (jobs per repo, builds, failures): index.mjs, jenkins.mjs
   wiki/                    wiki port (search, read and write pages as Markdown): index.mjs, confluence.mjs (Cloud);
                            services/wiki.mjs: pages linked to a ticket, their copies for sessions
@@ -52,7 +50,7 @@ lib/                       server-side modules, plain functions; one concern per
   services/hooks.mjs       live session state from Claude Code hooks: scripts/hq-hook.mjs posts each event to /api/hooks
                            with the per-start secret in .config/hook.json; "Turn on" writes .config/claude-hooks.json,
                            which HQ passes to the sessions it starts (--settings); never writes the user's own settings
-  services/headless.mjs    background agent runs: `claude -p` / `copilot -p` with read-only tools in a ticket worktree, time and cost limits,
+  services/headless.mjs    background Claude runs: `claude -p` with read-only tools in a ticket worktree, time and cost limits,
                            results in workspace/runs/<id>.json; never give it a tool that writes, runs or posts
   prompts.mjs              the prompt texts for Claude sessions (pure); task presets are filled here from their .md texts
   context.mjs              the context file per ticket for sessions, context/<KEY>.md: limits, clipping, Markdown (pure);

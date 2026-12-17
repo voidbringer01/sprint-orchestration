@@ -4,7 +4,7 @@
 
 <h1 align="center">Sprint HQ</h1>
 
-<p align="center">Run a sprint with Claude Code: the plan, the repos, the sessions, the PRs and the builds of every ticket on one page.</p>
+<p align="center">Run a sprint with Claude Code, Codex and Copilot CLI: the plan, the repos, the sessions, the PRs and the builds of every ticket on one page.</p>
 
 <p align="center">
   <strong><a href="#install">Install</a></strong> ·
@@ -18,7 +18,7 @@
   <img src="./docs/screenshots/board.png" width="100%" alt="The Sprint HQ board: one row per ticket with its status in the plan and in Jira, each repo's stage from git, pull requests, Jenkins builds, the Claude sessions working on it with their cost against the ticket's budget, and its open questions." />
 </p>
 
-Sprint HQ is a local web app for running a sprint with several Claude Code sessions at once. Every ticket gets a
+Sprint HQ is a local web app for running a sprint with Claude Code, OpenAI Codex and GitHub Copilot CLI sessions side by side. Every ticket gets a
 Markdown plan in your workspace; HQ reads the plans, git in every repo the ticket touches, Jira, Bitbucket, Jenkins,
 Confluence and the Claude Code transcripts, and shows what each ticket needs from you next.
 
@@ -27,7 +27,7 @@ It runs on 127.0.0.1, on Windows (Windows Terminal, PowerShell 7, DPAPI for toke
 ## What you get
 
 - **One row per ticket**: the plan's status and Jira's, each repo's stage from git (planned → branch → commits →
-  pushed → merged), PRs with their reviews, builds, Claude sessions and open questions.
+  pushed → merged), PRs with their reviews, builds, agent sessions and open questions.
 - **Sessions you don't lose track of**: which Claude sessions are working, which wait for you and which sit on a
   permission prompt, live through Claude Code hooks.
 - **Plans as the contract**: Claude plans the sprint with you, works from the plan and writes its questions into it; you
@@ -48,7 +48,7 @@ It runs on 127.0.0.1, on Windows (Windows Terminal, PowerShell 7, DPAPI for toke
 | Windows 10 or 11 | DPAPI keeps your tokens encrypted |
 | [Node.js](https://nodejs.org) 22 or newer | the app |
 | Git | the state of your repos |
-| [Claude Code](https://claude.com/claude-code), or [GitHub Copilot CLI](https://docs.github.com/copilot/how-tos/copilot-cli) | the sessions HQ starts (Settings → Services → Claude sessions → Agent); HQ reads Claude Code transcripts |
+| [Claude Code](https://claude.com/claude-code), [OpenAI Codex](https://developers.openai.com/codex/cli/) or GitHub Copilot CLI | Interactive ticket sessions. Planning, plugin-based PR reviews and background jobs require Claude. |
 | Windows Terminal and PowerShell 7 | opening each session in a new Windows Terminal window |
 | A tracker MCP server in Claude Code (optional) | **Plan next sprint**, which reads the tickets through it |
 | The ponytail plugin for Claude Code (optional) | one of the two sessions of **Review with Claude** (`/ponytail-review`) |
@@ -76,12 +76,23 @@ Each one is optional and has its own switch in **Settings → Services**; withou
 
 | Service | What HQ does with it |
 | --- | --- |
+| GitHub Issues (GitHub.com) | pick issues, compare status, and optionally create issues, comment, close or reopen |
 | Jira Cloud or Data Center | board vs sprint, status changes, comments, new tickets, work log, the next sprint's tickets |
-| Bitbucket Cloud, or GitHub (github.com or Enterprise Server) | PRs per branch, reviews, comments and replies, creating and merging PRs; on GitHub also commit statuses and check runs (e.g. Actions) as builds |
+| GitHub.com or GitHub Enterprise Server | PRs, reviews, status checks, comments and merges. Resolved review threads can still appear. |
+| Bitbucket Cloud | PRs per branch, reviews, comments and replies, creating and merging PRs |
 | Jenkins | branch builds, why a build failed, starting the artifact or deploy job |
 | Confluence Cloud | pages linked to a ticket, publishing release info and test plans |
 | Claude Code | sessions, live state through hooks, background runs, HQ's tools over MCP |
-| GitHub Copilot CLI | sessions (`copilot -i`, plan mode with `--plan`), background runs (`copilot -p`, read-only tools), HQ's tools over MCP |
+| GitHub Copilot CLI | interactive ticket sessions with terminal status and shared worktree checks |
+
+In Settings → Services, enable **Code host** and select **Bitbucket** or **GitHub**. Set the Enterprise API URL first
+(https://your-server/api/v3), or leave it empty for GitHub.com. Save a code-host token for that server.
+The GitHub Issues tracker uses a separate token. Fork reviews fetch the PR ref and verify its commit.
+
+Enable **GitHub Copilot CLI** in Settings → Agent sessions after signing in locally. HQ finds `copilot` on PATH
+or uses the full path to `copilot.exe` in `HQ_COPILOT`. Choose an agent on each ticket or set a default. HQ tracks whether the Copilot terminal
+is open. It cannot resume a verified conversation or report Copilot usage. Planning, plugin reviews and
+background runs still use Claude Code.
 
 ## Try it on the demo
 
@@ -119,8 +130,8 @@ happens only when you confirm. Tokens are encrypted with DPAPI and never reach t
 
 Two things happen without a dialog, both inside your workspace: HQ keeps its own `sprint-hq` entry in the workspace's
 `.mcp.json`, and a Claude session may call HQ's tools, which Claude Code asks you about first; the only one that writes
-adds an open question to a plan. Background runs only read, stop after five minutes, and stay within $0.50 a run and
-$5 a day unless you change that.
+adds an open question to a plan. Background runs can only read files. They time out after five minutes, and you can
+stop them earlier from the ticket's Sessions tab. The default limits are $0.50 per run, $2 per ticket and $5 per day.
 
 ## Documentation
 

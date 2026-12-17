@@ -32,7 +32,7 @@ before(async () => {
   git('add', '.');
   git('commit', '-q', '-m', 'fixture');
   server = spawn(process.execPath, [APP], { env: serverEnv = { ...process.env, ...gitEnv, HQ_DIR: dir, PORT: String(PORT), CLAUDE_PROJECTS: join(dir, 'projects'),
-    HQ_CLAUDE: 'hq-test-no-such-claude-cli', // never launch a real terminal from tests
+    HQ_CODEX: 'hq-test-no-such-codex-cli', HQ_CLAUDE: 'hq-test-no-such-claude-cli', // never launch a real terminal from tests
     HQ_LEGACY_ENV: 'off', // nor call the real Bitbucket or Jenkins with tokens from the Windows environment
     HQ_FETCH_MINUTES: '0', // nor fetch the real repos
     HQ_SETTINGS: join(dir, '.config', 'settings.json'), // nor touch the app's own workspace settings
@@ -145,6 +145,12 @@ test('a dialog write goes into the event log once, and open pages get it; a refu
 test('start session: preview offers HQ folder + prompt with the ticket key; launch refused without CLI', async () => {
   const s = await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json();
   assert.equal(s.cli, null);
+  assert.equal(s.preferred, 'claude');
+  assert.deepEqual(s.agents.map(a => [a.id, a.ready]), [['claude', false], ['codex', false], ['copilot', false]]);
+  const launch = agent => post('/api/session', { key: '4109', agent, path: dir, task: 'review', prompt: 'review' });
+  assert.equal((await launch('unknown')).status, 400);
+  assert.equal((await launch('codex')).status, 409);
+  assert.equal((await post('/api/session', { key: '4109', path: dir + '-stale', prompt: 'test' })).status, 400);
   assert.equal(s.folders[0].path, dir);
   assert.match(s.prompt, /^DEMO-4109: /);
   assert.deepEqual(s.presets.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh']);
@@ -270,6 +276,28 @@ test('standup: plans committed after the date count as new; open questions by pe
   assert.match((await (await fetch(`${BASE}/api/standup?sprint=57&since=junk`)).json()).since, /^\d{4}-\d{2}-\d{2}$/);
 });
 
+test('global search finds ticket text, plans and conversation turns but excludes tool output and deleted sessions', async () => {
+  const search = async q => (await (await fetch(`${BASE}/api/search?sprint=57&q=${encodeURIComponent(q)}`)).json()).results;
+  assert.deepEqual(await search(' '), []);
+  assert.ok((await search('public holidays')).some(r => r.kind === 'Ticket' && r.link === '#/sprint/t/4123/plan'));
+  assert.ok((await search('payment_pending')).some(r => r.kind === 'Plan' && r.link === '#/sprint/t/4109/plan'));
+  const folder = join(dir, 'projects', 'search-test');
+  mkdirSync(folder);
+  try {
+    writeFileSync(join(folder, 'demo.jsonl'), [
+      { type: 'user', message: { content: 'Searchable user phrase' } },
+      { type: 'assistant', message: { content: [{ type: 'text', text: 'Searchable assistant phrase' }] } },
+      { type: 'user', message: { content: [{ type: 'tool_result', content: 'Searchable tool phrase' }] } },
+    ].map(m => JSON.stringify({ ...m, timestamp: '2026-12-02T09:00:00Z' })).join('\n') + '\n');
+    assert.ok((await search('user phrase')).some(r => r.link === '#/sprint/sessions/demo'));
+    assert.ok((await search('assistant phrase')).some(r => r.kind === 'Session'));
+    assert.deepEqual(await search('tool phrase'), []);
+    appendFileSync(join(folder, 'demo.jsonl'), JSON.stringify({ type: 'user', message: { content: 'Later searchable phrase' }, timestamp: '2026-12-02T09:05:00Z' }) + '\n');
+    assert.ok((await search('later searchable')).some(r => r.link === '#/sprint/sessions/demo'));
+  } finally { rmSync(folder, { recursive: true }); }
+  assert.deepEqual(await search('assistant phrase'), []);
+});
+
 test('palette lists tickets, open questions and repos; sprint review renders every ticket', async () => {
   const p = await (await fetch(`${BASE}/api/palette?sprint=57`)).json();
   assert.ok(p.tickets.some(t => t.key === 'DEMO-4122'));
@@ -344,6 +372,7 @@ test('a fresh workspace: no sessions without a sprint, and the setup wizard writ
       body: JSON.stringify({ instance: { projectKey: 'DEMO', reposRoot: root }, gitInit: false }) });
     assert.equal(r.status, 200);
     assert.equal(JSON.parse(readFileSync(join(fresh, '.config', 'hook.json'), 'utf8')).url, `${base}/api/hooks`);
+    assert.ok(existsSync(join(fresh, '.config', 'sessions')), 'sessions can start without a restart');
   } finally {
     second.kill();
     rmSync(root, { recursive: true, force: true });
@@ -465,6 +494,50 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.equal((await post('/api/prs/create', { key: '4109', repo: 0, from: 'x', to: 'develop', title: 'x' })).status, 409);
 });
 
+test('Product Today, search and read-only handoff respect workspace switches', async () => {
+  const ticket = '/api/product/ticket/DEMO-4122';
+  const get = path => fetch(BASE + path);
+  const board = read('sprint-57/README.md');
+  assert.equal((await get(ticket)).status, 404);
+  try {
+    assert.equal((await post('/api/settings', { features: { product: true } })).status, 200);
+    const today = await (await get('/api/today?workspace=product')).json();
+    assert.deepEqual(Object.keys(today.workspaces).sort(), ['notes', 'product']);
+    assert.deepEqual(today.recent, []);
+    assert.deepEqual(today.polls, []);
+    const results = await (await get('/api/search?workspace=product&q=DEMO-4122')).json();
+    assert.ok(results.results.every(r => r.kind === 'Note'));
+    assert.deepEqual(await (await get(ticket)).json(), { key: 'DEMO-4122', sprint: 57 });
+    assert.equal((await get('/api/product/ticket/OTHER-4122')).status, 404);
+    assert.equal((await post('/api/settings', { features: { sprint: false } })).status, 200);
+    assert.equal((await get(ticket)).status, 404);
+    cpSync(join(SRC, 'product'), join(dir, 'product'), { recursive: true });
+    const ideas = '/api/product/ideas';
+    const evidence = 'From a customer\n## Tickets\n> keep these lines';
+    const { id } = await (await post(ideas, { title: 'Export / orders', evidence, source: 'Email' })).json();
+    assert.match(id, /^export-orders-/);
+    const captured = await (await get(ideas + '/' + id)).json();
+    assert.equal(captured.idea.evidence, evidence);
+    assert.equal(captured.idea.stage, 'inbox');
+    assert.equal(captured.tracker.configured, false);
+    const sample = ideas + '/export-orders';
+    const { idea } = await (await get(sample)).json();
+    assert.equal(idea.open, 1);
+    const waiting = await (await get('/api/today?workspace=product')).json();
+    assert.ok(waiting.waiting.some(w => w.href === '#/product/idea/export-orders'));
+    const answer = { version: idea.version, index: 0, answer: 'Yes, include all pages.' };
+    assert.equal((await post(sample + '/answer', answer)).status, 200);
+    assert.equal((await post(sample + '/answer', answer)).status, 409);
+    const updated = await (await get(sample)).json();
+    assert.equal(updated.idea.stage, 'ready');
+    assert.equal((await post(sample + '/publish', { token: 'missing' })).status, 409);
+    assert.match(read('product/ideas/export-orders.md'), /Yes, include all pages/);
+    assert.equal(read('sprint-57/README.md'), board);
+  } finally {
+    await post('/api/settings', { features: { sprint: true, product: false } });
+  }
+});
+
 test('review: the findings of both review sessions are merged; a started review without findings is not listed', async () => {
   mkdirSync(join(dir, 'reviews'), { recursive: true });
   const at = f => join(dir, 'reviews', f);
@@ -485,8 +558,11 @@ test('review: the findings of both review sessions are merged; a started review 
 test('shell: settings round trip, today aggregates the workspaces, workspace routes and assets', async () => {
   const first = await (await fetch(BASE + '/api/settings')).json();
   assert.deepEqual([first.instance, first.workspaces, first.profile, first.workspace], [{}, {}, 'default', dir]);
-  assert.deepEqual(first.trackers, [{ id: 'jira', label: 'Jira' }]);
-  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, GITHUB_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, WIKI_TOKEN: null }, 'token state only, never a value');
+  assert.deepEqual(first.trackers.map(({ id, label }) => ({ id, label })), [{ id: 'jira', label: 'Jira' }, { id: 'github', label: 'GitHub Issues' }]);
+  assert.deepEqual(first.trackers[0].fields.map(f => f.path), ['tracker.url', 'tracker.user', 'tracker.board']);
+  assert.deepEqual(first.trackers[1].fields.map(f => f.path), ['tracker.url', 'tracker.access']);
+  assert.equal(first.trackers[1].secret.name, 'GITHUB_ISSUES_TOKEN');
+  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null }, 'token state only, never a value');
   const saved = await post('/api/settings', { workspaces: { gitfetch: { minutes: 5 } }, sprint: undefined });
   assert.equal(saved.status, 200);
   assert.equal((await (await fetch(BASE + '/api/settings')).json()).workspaces.gitfetch.minutes, 5);
@@ -548,16 +624,41 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
     assert.equal((await fetch(BASE + p)).status, 404, p);
 });
 
+test('GitHub settings require a new token and keep sprint planning local', async () => {
+  const tracker = { type: 'github', url: 'https://github.com/acme/app' };
+  const settings = await (await post('/api/settings', { features: { tracker: true }, workspaces: { tracker } })).json();
+  assert.equal(settings.workspaces.tracker.needsToken, true);
+  const saved = await (await post('/api/settings/secret', { name: 'GITHUB_ISSUES_TOKEN', value: 'gh-test-token' })).json();
+  assert.equal(saved.workspaces.tracker.needsToken, undefined);
+  assert.ok(!JSON.stringify(saved).includes('gh-test-token'));
+  const plan = await (await fetch(BASE + '/api/newsprint')).json();
+  assert.equal(plan.remoteSprints, false);
+  assert.deepEqual(plan.trackerSprints, []);
+  assert.match(plan.prompt, /which issue numbers/);
+  for (const prompt of [plan.prompt, (await (await fetch(BASE + '/api/newsprint?keys=DEMO-41,42')).json()).prompt,
+    (await (await fetch(BASE + '/api/addticket?sprint=57&keys=42')).json()).prompt]) {
+    assert.match(prompt, /gh issue view NUMBER --repo acme\/app --comments/);
+    assert.doesNotMatch(prompt, /GitHub MCP|gh-test-token/);
+  }
+  assert.equal((await post('/api/tracker/comment', { key: '4122', text: 'hi' })).status, 409);
+  const switched = await (await post('/api/settings', { workspaces: { tracker: { type: 'jira' } } })).json();
+  assert.equal(switched.workspaces.tracker.needsToken, true);
+  assert.equal(switched.workspaces.tracker.url, undefined);
+});
+
 test('setup: saves the instance, seeds the workspace without overwriting, keeps tokens in the git-ignored .config', async () => {
   writeFileSync(join(dir, 'REPOS.md.keep'), read('REPOS.md'));
   assert.equal((await post('/api/settings/setup', { instance: { projectKey: 'DEMO', reposRoot: join(dir, 'missing') } })).status, 400);
+  assert.equal((await post('/api/settings/setup', { mode: 'unknown', instance: { projectKey: 'DEMO', reposRoot: dir } })).status, 400);
   const r = await post('/api/settings/setup', {
+    mode: 'both',
     instance: { name: 'Ada Lovelace', projectKey: 'demo', reposRoot: dir, gitWorkspace: 'acme', baseBranch: 'main' },
-    tracker: { type: 'jira', url: 'https://acme.atlassian.net', user: 'ada@acme.test', token: 'jira-token' },
+    tracker: { type: 'jira', url: 'https://acme.atlassian.net', user: 'ada@acme.test', token: 123456 },
     jenkins: { url: '' },
   });
   assert.equal(r.status, 200);
   const s = await r.json();
+  assert.deepEqual([s.features.product, s.features.sprint], [true, true]);
   assert.deepEqual([s.instance.projectKey, s.instance.onboarded, s.features.tracker, s.features.jenkins, s.secrets.TRACKER_TOKEN], ['DEMO', true, true, false, 'file']);
   assert.ok(s.seeded.created.includes('CLAUDE.md') && s.seeded.created.includes('templates/ticket-plan.md') && !s.seeded.created.includes('REPOS.md'));
   assert.ok(!s.seeded.created.some(f => f.startsWith('templates/presets/')), 'built-in presets are read from the app, not copied');
@@ -569,7 +670,8 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.match(read('.gitignore'), /^wiki-cache\/$/m);
   assert.match(read('.gitignore'), /^context\/$/m);
   assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
-  assert.ok(!JSON.stringify(s).includes('jira-token'), 'the token never comes back');
+  assert.equal(s.workspaces.tracker.needsToken, undefined);
+  assert.ok(!JSON.stringify(s).includes('123456'), 'the token never comes back');
 });
 
 test('diff: a token in the repo origin URL never reaches the page', async () => {
@@ -606,6 +708,8 @@ test('background runs: the ticket has a list; a run needs a failed build in a wo
   const run = { id: '2026-12-01_DEMO-4122_ab', key: 'DEMO-4122', about: 'api Jenkins #1', startedAt: '2026-12-01T10:00:00.000Z', ok: true, result: 'x', costUsd: 0.1 };
   writeFileSync(join(dir, 'runs', `${run.id}.json`), JSON.stringify({ ...run, prompt: 'p' }));
   assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [run] });
+  assert.equal((await post('/api/run/stop', { key: '4122', sprint: 57 })).status, 400);
+  assert.equal((await post('/api/run/stop', { key: '4122', sprint: 57, id: run.id })).status, 409);
   assert.equal(git('status', '--porcelain', '--', 'runs'), '', 'runs are git-ignored');
 
   assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=triage&repo=99`)).status, 400);

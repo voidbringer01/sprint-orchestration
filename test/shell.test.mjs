@@ -4,14 +4,96 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
+import product, { hasSource } from '../public/ws/product/index.js';
+import { codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
+import { agentsCard, codeHostHtml } from '../public/shell/settings.js';
+import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
 import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
-import { inlineMd, md } from '../public/ws/sprint/core.js';
+import { boardChipState, inlineMd, linkedFilter, md } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
+
+test('Code host selects one provider, remembers it while off and preserves both configurations', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-provider-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const file = join(dir, 'settings.json');
+  const save = patch => saveSettings(patch, file);
+  const old = save({ features: { github: true, bitbucket: true },
+    workspaces: { bitbucket: { user: 'ada@example.com' }, github: { api: 'https://git.example.com/api/v3' } } });
+  const html = codeHostHtml(old);
+  assert.match(html, /<strong>Code host<\/strong>/);
+  assert.match(html, /value="github" selected/);
+  assert.match(html, /data-secret="GITHUB_HOST_TOKEN"/);
+  assert.doesNotMatch(html, /BITBUCKET_TOKEN|bitbucket.user/);
+  const off = save(codeHostPatch('github', false));
+  assert.equal(off.features.github || off.features.bitbucket, false);
+  assert.doesNotMatch(codeHostHtml(off), /data-secret/);
+  const restored = save(codeHostPatch(codeHostChoice(loadSettings(file)), true));
+  assert.match(codeHostHtml(restored), /git.example.com/);
+  const other = save(codeHostPatch('bitbucket', true));
+  assert.equal(other.features.github, false);
+  assert.match(codeHostHtml(other), /ada@example.com/);
+  assert.match(codeHostHtml(other), /data-secret="BITBUCKET_TOKEN"/);
+  assert.doesNotMatch(codeHostHtml(other), /GITHUB_HOST_TOKEN|github.api/);
+});
+
+test('Agent sessions offers enabled agents and keeps background limits with Claude Code', () => {
+  const s = { features: { claude: false, codex: true, copilot: true }, workspaces: { agents: { default: 'copilot' } } };
+  const html = agentsCard(s);
+  assert.match(html, /<h2>Agent sessions<\/h2>/);
+  assert.match(html, /value="copilot" selected/);
+  assert.doesNotMatch(html, /Claude sessions|claude.runUsd|value="claude"/);
+  s.features.claude = true;
+  assert.match(agentsCard(s), /data-path="claude.runUsd"/);
+});
+
+test('workspace choices scope routes, preserve existing switches and isolate project history', () => {
+  const values = new Map();
+  const storage = { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) };
+  const open = (mode, projectKey = 'DEMO') => navigation({ instance: { projectKey }, features: workspaceFeatures(mode) }, storage);
+  assert.equal(modeOf({}), 'development');
+  assert.equal(modeOf({ features: { sprint: false } }), 'shared');
+  const both = open('both');
+  assert.equal(both.resume(), '#/today');
+  assert.ok(both.enter('#/sprint/t/4122/plan'));
+  assert.ok(both.enter('#/product/draft'));
+  assert.ok(both.enter('#/notes'));
+  assert.equal(both.allowed('sprint'), false);
+  assert.equal(both.resume('development'), '#/sprint/t/4122/plan');
+  assert.equal(open('both').resume(), '#/product/draft');
+  assert.equal(open('both', 'OTHER').resume(), '#/today');
+  const pm = open('product');
+  assert.equal(pm.both, false);
+  assert.equal(pm.enter('#/sprint/t/4122'), false);
+  assert.equal(pm.resume(), '#/product');
+  assert.equal(open('development').enter('#/product'), false);
+});
+
+test('Product draft survives a switch and only links back from the matching ticket', async () => {
+  const fields = { '#idea-title': {}, '#idea-source': {}, '[data-act=save-idea]': {}, textarea: {}, '#product-key': {}, '[data-act=open-ticket]': {} };
+  const el = { querySelector: selector => fields[selector] };
+  let opened;
+  const ctx = {
+    both: true, settings: { instance: { projectKey: 'DEMO' } }, stale: () => false,
+    api: path => { assert.equal(path, '/api/product/ticket/DEMO-4122'); return { key: 'DEMO-4122', sprint: 57 }; },
+    openTicket: ticket => { opened = ticket; },
+  };
+  product.pages.draft(el, [], ctx);
+  assert.equal(hasSource('DEMO-4122'), false);
+  fields.textarea.oninput({ target: { value: 'Only filtered orders' } });
+  fields['#product-key'].oninput({ target: { value: 'demo-4122' } });
+  await fields['[data-act=open-ticket]'].onclick();
+  assert.deepEqual(opened, { key: 'DEMO-4122', sprint: 57 });
+  assert.equal(hasSource('DEMO-4122'), true);
+  assert.equal(hasSource('DEMO-4123'), false);
+  product.pages.draft(el, [], { ...ctx, both: false });
+  assert.match(el.innerHTML, /Only filtered orders/);
+  assert.doesNotMatch(el.innerHTML, /Open in Development/);
+});
 
 test('old hashes redirect into the Sprint workspace; workspace hashes stay', () => {
   assert.equal(legacyRedirect('#/'), '#/today');
@@ -167,7 +249,10 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.ok(Object.entries(fresh.features).every(([id, on]) => on === (id !== 'github')), 'every feature starts on, but GitHub');
+    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['product', 'github', 'copilot']);
+    for (const api of ['http://example.com', 'https://token@example.com', 'invalid', 'https://example.com/?a=b']) {
+      assert.throws(() => saveSettings({ workspaces: { github: { api } } }, file), /HTTPS GitHub API/);
+    }
     assert.deepEqual(fresh.profiles, [{ id: 'default', name: 'Default' }]);
     saveSettings({ workspaces: { tracker: { type: 'jira', url: 'https://x' } } }, file);
     saveSettings({ workspaces: { tracker: { board: 4 } } }, file);
@@ -278,6 +363,15 @@ test('agents: live sessions on open sprint tickets, needs-you oldest first, then
   assert.equal(others, 2);
 });
 
+test('board: a done ticket\'s last session never shows "waiting" in the sessions cell; launch states still show', () => {
+  assert.equal(boardChipState({ active: 0, state: 'waiting' }), 'idle');
+  assert.equal(boardChipState({ active: 0, state: 'approval' }), 'idle');
+  assert.equal(boardChipState({ active: 0, state: 'closed' }), 'closed');
+  assert.equal(boardChipState({ active: 1, state: 'opening' }), 'opening');
+  assert.equal(boardChipState({ active: 1, state: 'waiting' }), 'working');
+  assert.equal(boardChipState({ active: 0 }), 'idle');
+});
+
 test('agents: tokens and estimated cost today, from the per-day usage with usd', () => {
   const { cards } = agentCards([{ id: 'a', state: 'idle', lastAt: '2026-12-13T08:00', keys: [{ key: 'DEMO-1', onBoard: true, done: false }], usage: {
     '2026-12-13': { input: 1000, output: 181000, cacheWrite: 0, cacheRead: 0, usd: 1.2 },
@@ -306,4 +400,19 @@ test('Markdown from plans, sessions and reviews cannot run scripts: raw HTML is 
     for (const href of ['https://example.com/a?b=1&c=2', 'mailto:dev@example.com', '#/sprint/t/4118', 'DEMO-4118-release.md'])
       assert.match(md(`[go](${href})`), /<a href="[^"]+">go<\/a>/, href);
   } finally { delete globalThis.marked; }
+});
+
+test('a filter from a link applies to that visit only, and survives soft refreshes of it', () => {
+  const filter = { q: '', state: 'needs', other: 'kept' };
+  const fromLink = q => ({ q, state: 'all' });
+  linkedFilter(['demo%20id'], filter, fromLink);
+  assert.deepEqual(filter, { q: 'demo id', state: 'all', other: 'kept' });
+  const visit = ['abc'];
+  linkedFilter(visit, filter, fromLink);
+  filter.q = 'typed';
+  filter.other = 'changed';
+  linkedFilter(visit, filter, fromLink);
+  assert.equal(filter.q, 'typed');
+  linkedFilter([], filter, fromLink);
+  assert.deepEqual(filter, { q: '', state: 'needs', other: 'changed' });
 });

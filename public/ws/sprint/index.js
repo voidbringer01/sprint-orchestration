@@ -1,7 +1,7 @@
 import { state, tHref, kn, kanban as kanbanNow } from './core.js';
-import { isOn } from '../../shell/features.js';
+import { agentsOn, isOn } from '../../shell/features.js';
 import { board } from './board.js';
-import { ticket } from './ticket.js';
+import { linked, ticket } from './ticket.js';
 import { questionsPage, standupPage, reviewPage, sessionsPage, syncPage, reposPage, usagePage } from './pages.js';
 import { prsPage } from './prs.js';
 import { agentsPage } from './agents.js';
@@ -42,21 +42,22 @@ export default {
         { label: 'Standup', href: '#/sprint/standup' },
         { label: kanban(ctx) ? 'Delivered' : 'Sprint review', href: '#/sprint/review' },
         { label: 'Repos', href: '#/sprint/repos' },
-        ...isOn(ctx.settings, 'claude') ? [{ label: 'Agents', href: '#/sprint/agents' }, { label: 'Sessions', href: '#/sprint/sessions' }, { label: 'Claude usage', href: '#/sprint/usage' }] : [],
+        ...agentsOn(ctx.settings) ? [{ label: 'Agents', href: '#/sprint/agents' }, { label: 'Sessions', href: '#/sprint/sessions' }] : [],
+        ...isOn(ctx.settings, 'claude') ? [{ label: 'Claude usage', href: '#/sprint/usage' }] : [],
         { label: 'Sync', href: '#/sprint/sync' },
       ] },
       { label: 'My tickets', items: palette.tickets.map(t => ({ label: `${kn(t.key)} ${t.title}`, href: `#/sprint/t/${kn(t.key)}`, count: short(t.status) })) },
     ];
   },
-  pages: { board, t: ticket, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, repos: reposPage, agents: agentsPage, sessions: sessionsPage, sync: syncPage, usage: usagePage },
-  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', repos: 'Repos', agents: 'Agents', sessions: 'Claude sessions', sync: 'Sync', usage: 'Claude usage' },
+  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, repos: reposPage, agents: agentsPage, sessions: sessionsPage, sync: syncPage, usage: usagePage },
+  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', repos: 'Repos', agents: 'Agents', sessions: 'Sessions', sync: 'Sync', usage: 'Claude usage' },
   commands(ctx) {
     const go = hash => () => ctx.go(hash);
     return [
       ...palette.tickets.flatMap(t => [
         ...[['Timeline', 'timeline'], ['Changes', 'changes'], ['Repos', 'repos'], ['Sessions', 'sessions']].map(([v, tab]) =>
           ({ label: `${t.key} · ${v}`, hint: t.title, run: go(tHref(t.key, tab)) })),
-        ...isOn(ctx.settings, 'claude') ? [{ label: `Start Claude session · ${t.key}`, hint: t.title, run: () => sessionDialog({ key: t.key }) }] : [],
+        ...agentsOn(ctx.settings) ? [{ label: `Start session · ${t.key}`, hint: t.title, run: () => sessionDialog({ key: t.key }) }] : [],
       ]),
       ...kanban(ctx) ? [{ label: 'Add tickets to the board', run: () => addTicketDialog() }]
         : [{ label: 'Plan next sprint', run: () => newSprintDialog() }, { label: 'Add tickets to this sprint (scope change)', run: () => addTicketDialog() }],

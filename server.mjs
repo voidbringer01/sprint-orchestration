@@ -1,5 +1,6 @@
 // Sprint HQ server: sprint loading, file watchers, Claude launching, settings, and the composition of the services in
 // lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
+import { createAgents } from './lib/agents/index.mjs';
 import http from 'node:http';
 import { readFileSync, readdirSync, existsSync, writeFileSync, rmSync, watch } from 'node:fs';
 import { join, dirname, relative, resolve, extname, sep } from 'node:path';
@@ -11,16 +12,15 @@ import { flatPrompt } from './lib/edit.mjs';
 import { listSessions, warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
-import { isOn } from './public/shell/features.js';
+import { choices, workspaceFeatures, isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
 import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
-import { TRACKERS } from './lib/tracker/index.mjs';
+import { DEFAULT_TRACKER, trackerForms, trackerTokenName } from './lib/tracker/index.mjs';
 import { WIKIS } from './lib/wiki/index.mjs';
 import { workspaceDir, keyNum, fullKey, isKanban, sprintDir } from './lib/project.mjs';
-import { ensureBoard, ensureIgnored, mcpEntry, seedWorkspace, syncMcp } from './lib/setup.mjs';
-import { AGENTS, agentOf, copilotMcpConfig } from './lib/agent/index.mjs';
+import { ensureBoard, ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
@@ -32,6 +32,7 @@ import { createTicketViews } from './lib/services/ticket.mjs';
 import { createBoard } from './lib/services/board.mjs';
 import { createWorkflow } from './lib/services/workflow.mjs';
 import { createPrs, readJsonOr } from './lib/services/prs.mjs';
+import { issueLinks } from './lib/services/issue-import.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
 import { createWikiViews } from './lib/services/wiki.mjs';
 import { createContext } from './lib/services/context.mjs';
@@ -43,7 +44,8 @@ import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
 import { createWorklog } from './lib/services/worklog.mjs';
 import { hasCommit, repoDiff, worktreeNow } from './lib/git.mjs';
-import { notesFor } from './lib/ws/notes/routes.mjs';
+import { notesFor, noteEntries } from './lib/ws/notes/routes.mjs';
+import { createSearch } from './lib/services/search.mjs';
 import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
 import { parseKeys } from './lib/keys.mjs';
 
@@ -79,7 +81,7 @@ const { repoList, scans, dirty, ticketRepos, worktreeFor, startFetch } = gitRepo
 const remote = createRemote({ codeHost, ci, httpError });
 const presets = createPresets({ dir: join(HQ, 'templates', 'presets'), builtinDir: join(APP, 'workspace-template', 'templates', 'presets'), httpError });
 const { ciState, withRemotes, openPrComments, ciFailures } = remote;
-const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, claudeOn });
+const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, claudeOn, launches: since => agents.list(since) });
 
 const read = p => readFileSync(p, 'utf8');
 // The Kanban board is one folder; the routes still address it as sprint 1.
@@ -98,6 +100,7 @@ function readSprint(n) {
   const dir = join(HQ, sprintDir(n));
   const readme = existsSync(join(dir, 'README.md')) ? read(join(dir, 'README.md')) : '';
   const board = parseSprintReadme(readme);
+  const links = issueLinks(HQ);
   const tickets = board.tickets.map(t => {
     const file = join(dir, t.planFile ?? `${t.key}.md`);
     const md = existsSync(file) ? read(file) : null;
@@ -105,7 +108,7 @@ function readSprint(n) {
     // Plan paths outside the root (e.g. from before the root moved) point at the same repo under the root.
     if (plan) plan.repos = plan.repos.map(r => ({ ...r, planPath: r.path, path: resolveRepoPath(r.path, ROOT) }));
     const releaseFile = join(dir, `${t.key}-release.md`), testFile = join(dir, `${t.key}-test-plan.md`);
-    return { ...t, md, planPath: relative(HQ, file).replace(/\\/g, '/'), plan,
+    return { ...t, issueUrl: links[t.key], md, planPath: relative(HQ, file).replace(/\\/g, '/'), plan,
       releasePath: relative(HQ, releaseFile).replace(/\\/g, '/'), release: existsSync(releaseFile) ? read(releaseFile) : null,
       prPath: relative(HQ, join(dir, `${t.key}-pr.md`)).replace(/\\/g, '/'),
       testPlanPath: relative(HQ, testFile).replace(/\\/g, '/'), testPlan: existsSync(testFile) ? read(testFile) : null };
@@ -115,14 +118,13 @@ function readSprint(n) {
   return { n, readme, title: board.title, tickets, start, end };
 }
 
-// --- start agent sessions (Claude Code or GitHub Copilot CLI) ----------------
+// --- start Claude Code sessions --------------------------------------------
 const execFileP = promisify(execFile);
-const agentNow = () => agentOf(loadSettings());
-const agentCli = () => agentNow().cli();
+const CLAUDE = process.env.HQ_CLAUDE ?? 'claude';
 const LAUNCHER = join(APP, 'scripts', 'start-claude.ps1');
 
 /**
- * Absolute path of a command (where.exe), or null. HQ_CLAUDE / HQ_COPILOT may also be an absolute path.
+ * Absolute path of a command (where.exe), or null. HQ_CLAUDE may also be an absolute path.
  * npm puts an extensionless sh shim next to claude.cmd and where.exe lists it first; Windows can't run it.
  */
 async function which(cmd) {
@@ -143,32 +145,26 @@ async function sessionFolders(t) {
   ];
 }
 
-/** Copilot's MCP config with HQ's server, written for its session while HQ tools (MCP) are on; else null. */
-function copilotMcpFile() {
-  if (!isOn(loadSettings(), 'mcp')) return null;
-  const file = join(HQ, '.config', 'copilot-mcp.json');
-  writeFileSync(file, JSON.stringify(copilotMcpConfig('sprint-hq', mcpEntry(PORT)), null, 2));
-  return file;
-}
-
-/**
- * New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume) and the chosen
- * agent: Claude Code with the HQ hooks once turned on, or Copilot with HQ's MCP server. A resume is always Claude Code's:
- * the session list holds Claude Code transcripts.
- */
-async function openTerminal(cwd, title, args, agent = args[0] === '-Resume' ? AGENTS.claude : agentNow()) {
-  const [cli, wt, pwsh] = await Promise.all([which(agent.cli()), which('wt.exe'), which('pwsh.exe')]);
-  if (!cli) throw httpError(409, `${agent.cliName} not found — install it, then try again.`);
+/** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume), plus the HQ hooks once turned on. */
+async function openTerminal(cwd, title, args, agent) {
+  const [cli, wt, pwsh] = await Promise.all([agent?.cli ?? which(CLAUDE), which('wt.exe'), which('pwsh.exe')]);
+  if (!cli) throw httpError(409, 'Claude Code CLI not found — install it, then try again.');
   if (!wt) throw httpError(409, 'Windows Terminal (wt.exe) not found.');
-  const mcp = agent.id === 'copilot' ? copilotMcpFile() : null;
-  const extra = agent.id === 'copilot' ? ['-Agent', 'copilot', ...(mcp ? ['-McpConfig', mcp] : [])]
-    : existsSync(hooks.file) ? ['-Settings', hooks.file] : [];
-  spawn(wt, ['-w', 'new', 'new-tab', '--title', title, '-d', cwd,
-    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...extra, '-Claude', cli],
-  { detached: true, stdio: 'ignore', windowsHide: false }).unref();
+  const cliArgs = agent?.id === 'copilot' ? ['-Copilot', cli]
+    : agent?.id === 'codex'
+    ? ['-Codex', cli, ...(agent.demo ? ['-DemoScript', join(APP, 'scripts', 'demo', 'fake-codex.mjs')] : [])]
+    : [...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli];
+  const child = spawn(wt, ['-w', 'new', 'new-tab', '--title', title.replace(/[;\r\n]/g, ' ').slice(0, 120), '-d', cwd,
+    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...cliArgs],
+  { detached: true, stdio: 'ignore', windowsHide: false });
+  await new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('spawn', resolve);
+  });
+  child.unref();
 }
 
-/** New session with the chosen agent: `claude "<prompt>"` or `copilot -i "<prompt>"`. */
+/** New session: `claude "<prompt>"`. */
 async function launchClaude(cwd, rawPrompt, title, mode = null) {
   if (!claudeOn()) throw httpError(409, 'Claude sessions are turned off in Settings.');
   const prompt = flatPrompt(rawPrompt);
@@ -197,7 +193,7 @@ function nextSprint() {
 }
 
 /** What the prompt texts need to know about this instance and its services. */
-const promptContext = () => ({ hq: HQ, worktreeRoot: WORKTREE_ROOT, tracker: tracker()?.name ?? null, ci: ci().name, today: today() });
+const promptContext = () => ({ hq: HQ, worktreeRoot: WORKTREE_ROOT, tracker: tracker()?.name ?? null, planningRead: tracker()?.planningRead, ci: ci().name, today: today() });
 
 /** Wizard form → { n, start, end, keys, notes } (validated) + the planning prompt for Claude. */
 function sprintPlan(q) {
@@ -207,10 +203,11 @@ function sprintPlan(q) {
   if (!Number.isInteger(n) || n < 1 || n > 9999) throw httpError(400, 'Sprint number must be a whole number.');
   const start = date(q.start) ?? d.start, end = date(q.end) ?? d.end;
   const keys = parseKeys(q.keys);
-  const trackerSprint = String(q.trackerSprint ?? '').trim().slice(0, 100);
+  const remoteSprints = tracker()?.capabilities?.sprints !== false;
+  const trackerSprint = remoteSprints ? String(q.trackerSprint ?? '').trim().slice(0, 100) : '';
   const notes = String(q.notes ?? '').trim().slice(0, 2000);
-  const prompt = sprintPrompt({ n, start, end, keys, notes, trackerSprint, prev: d.prev }, promptContext());
-  return { n, start, end, keys, notes, trackerSprint, prev: d.prev, exists: sprints().includes(n), prompt };
+  const prompt = sprintPrompt({ n, start, end, keys, notes, trackerSprint, remoteSprints, prev: d.prev }, promptContext());
+  return { n, start, end, keys, notes, trackerSprint, remoteSprints, prev: d.prev, exists: sprints().includes(n), prompt };
 }
 
 // Auto-fetch while a page is open (only remote-tracking refs change; branches and working trees never do).
@@ -220,11 +217,11 @@ function fetchEvery(s = loadSettings()) {
 }
 // With or without a page open: changes are recorded while you are away.
 setInterval(() => {
-  if (Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
+  if (isOn(loadSettings(), 'sprint') && Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
 }, 60_000).unref();
 
-const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(), workspace: HQ,
-  trackers: Object.entries(TRACKERS).map(([id, t]) => ({ id, label: t.label })), wikis: Object.entries(WIKIS).map(([id, w]) => ({ id, label: w.label })) });
+const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(s.workspaces.github?.api), workspace: HQ,
+  trackers: trackerForms(), wikis: Object.entries(WIKIS).map(([id, w]) => ({ id, label: w.label })) });
 
 async function testService(feature) {
   await servicesReady;
@@ -238,20 +235,26 @@ async function setup(b) {
   const i = b.instance ?? {};
   if (!i.projectKey) throw httpError(400, 'A project key is needed.');
   if (!i.reposRoot || !existsSync(i.reposRoot)) throw httpError(400, `Repos folder ${i.reposRoot || '(empty)'} does not exist.`);
+  if (b.mode != null && !choices.some(([id]) => id === b.mode)) throw httpError(400, 'Unknown workspace.');
   const tr = b.tracker ?? {}, jk = b.jenkins ?? {}, bb = b.bitbucket ?? {};
-  const s = saveSettings({
+  const token = String(tr.token ?? '').trim();
+  const features = { tracker: !!tr.url, jenkins: !!jk.url, bitbucket: !!bb.token };
+  if (b.mode) Object.assign(features, workspaceFeatures(b.mode));
+  let s = saveSettings({
     instance: { ...i, onboarded: true },
     workspaces: {
-      tracker: { type: tr.type || 'jira', url: tr.url || null, user: tr.user || null, board: tr.board ? Number(tr.board) : null },
+      tracker: { type: tr.type || DEFAULT_TRACKER, url: tr.url || null, access: tr.access || null, user: tr.user || null, board: tr.board ? Number(tr.board) : null },
       jenkins: { url: jk.url || null, user: jk.user || null },
       bitbucket: { user: bb.user || null },
     },
-    features: { tracker: !!tr.url, jenkins: !!jk.url, bitbucket: !!bb.token },
+    features,
   });
   const seeded = seedWorkspace(HQ, s.instance, { gitInit: b.gitInit !== false });
   hooks.writeConfig();
-  for (const [name, value] of [['TRACKER_TOKEN', tr.token], ['JENKINS_TOKEN', jk.token], ['BITBUCKET_TOKEN', bb.token]])
+  agents.init();
+  for (const [name, value] of [[trackerTokenName(tr.type), token], ['JENKINS_TOKEN', jk.token], ['BITBUCKET_TOKEN', bb.token]])
     if (value) await secrets.set(name, String(value).trim());
+  if (token && s.workspaces.tracker.needsToken) s = saveSettings({}, undefined, trackerTokenName(tr.type));
   await applyServices(s);
   gitRepos.reset();
   sprintCache.clear();
@@ -293,6 +296,7 @@ function changed(kind, ms) {
   timers.set(kind, setTimeout(() => {
     timers.delete(kind);
     eventStats[kind] = Date.now();
+    if (!isOn(loadSettings(), 'sprint')) return;
     if (kind === 'git' || kind === 'remote') observer.run({ remote: true });
     else if (kind === 'sessions' || kind === 'plans') observer.run();
     for (const res of listeners) res.write(`data: ${JSON.stringify({ kind })}\n\n`);
@@ -341,14 +345,15 @@ const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: 
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
   ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
-  which, claude: agentCli, launchClaude, changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.state === 'working').map(s => s.cwd) });
-const trackerViews = createTrackerViews({ tracker, trackerName, trackerConfigured, httpError });
+  which, claude: CLAUDE, launchClaude, changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd) });
+const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
-servicesReady.then(() => observer.run({ remote: true }));
-const scheduler = createScheduler({ open: () => listeners.size > 0, jobs: [
+servicesReady.then(() => { if (isOn(loadSettings(), 'sprint')) observer.run({ remote: true }); });
+const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadSettings(), 'sprint'), jobs: [
   { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
-  ...createPolls({ currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci, trackerConfigured,
+  ...createPolls({ currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci,
+    trackerConfigured: () => trackerConfigured() && (tracker().capabilities?.sprints !== false || tracker().capabilities?.linkedIssues),
     trackerDrift: trackerViews.drift, prList: prs.prList, ticketRepos, withRemotes, changed: () => changed('remote', 0) }),
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
@@ -356,20 +361,43 @@ const wikiViews = createWikiViews({ hq: HQ, sprints, wiki: services.wiki, defaul
 const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
-const headless = createHeadless({ dir: join(HQ, 'runs'), agent: agentNow, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
+const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
   timeoutMs: Number(process.env.HQ_RUN_TIMEOUT_MS) || undefined,
-  limits: () => { const c = loadSettings().workspaces.claude; return { runUsd: Number(c?.runUsd ?? 0.5), dayUsd: Number(c?.dayUsd ?? 5) }; },
+  limits: () => {
+    const c = loadSettings().workspaces.claude ?? {};
+    return { runUsd: Number(c.runUsd ?? 0.5), dayUsd: Number(c.dayUsd ?? 5), runTicketUsd: Number(c.runTicketUsd ?? 2),
+      models: { triage: c.triageModel, suggest: c.suggestModel } };
+  },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError });
 const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
-  sessionsSince: async since => { if (!claudeOn()) return []; await warmSessions(since); return listSessions(since); } });
+  sessionsSince: async since => {
+    const activity = agents.activity(since);
+    if (!claudeOn()) return activity;
+    await warmSessions(since);
+    return [...listSessions(since), ...activity];
+  } });
 
+const agents = createAgents({
+  hq: HQ, enabled: id => isOn(loadSettings(), id), defaultAgent: () => loadSettings().workspaces.agents?.default,
+  codex: process.env.HQ_DEMO_CODEX === '1' ? async () => ({
+    ready: true, cli: process.execPath, demo: true, message: 'Simulated Codex · no account used',
+  }) : undefined,
+  probeClaude: async () => {
+    const cli = await which(CLAUDE);
+    return { cli, ready: !!cli, message: cli ? 'CLI installed' : 'Claude Code CLI not found. Install it or copy the prompt.' };
+  },
+  terminal: openTerminal, httpError, changed,
+});
+if (existsSync(HQ)) agents.init();
 const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError });
 
 const board = createBoard({ hq: HQ, events, httpError });
 
+const finder = createSearch({ sessionsSince: listSessions, notes: () => noteEntries(loadSettings()), claudeOn });
+
 const app = {
   CACHE_MS,
-  agentCli,
+  CLAUDE,
   HQ,
   REVIEWS: prs.REVIEWS,
   addTicketPlan: (sprint, q) => addTicketPlan(sprint, q, promptContext()),
@@ -391,6 +419,7 @@ const app = {
   events,
   fetchEvery,
   fetchJob: gitRepos.fetchJob,
+  agents,
   headless,
   hooks,
   httpError,
@@ -427,6 +456,11 @@ const app = {
   scanSize: gitRepos.scanSize,
   scans,
   sessionFolders,
+  sprintForKey: key => sprints().find(m => loadSprint(m).tickets.some(x => x.key === key)),
+  search: (query, n, product) => {
+    const sprint = !product && isOn(loadSettings(), 'sprint') && (n || sprints()[0]);
+    return finder.search(query, sprint ? loadSprint(sprint) : null);
+  },
   sessionPresets: (t, repos, build, failures, comments, pages, thread) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list() }, thread),
   sessionsByKey,
   settingsView,
@@ -470,7 +504,7 @@ async function resolveRoute(route, input, method) {
   const base = get ? { q: input } : { b: input };
   if (route.scope === 'none') return audited(route, base);
   const key = fullKey(get ? input.get('key') : input.key);
-  const withTicket = () => sprints().find(m => loadSprint(m).tickets.some(x => x.key === key));
+  const withTicket = () => app.sprintForKey(key);
   const n = Number(get ? input.get('sprint') : input.sprint) || (route.anySprint && withTicket()) || sprints()[0];
   if (get && !n) return route.noSprint ? route.noSprint() : { error: 'no sprint-<N> folder in ' + HQ };
   const sprint = loadSprint(n);
@@ -502,7 +536,7 @@ const apiGet = (path, params = {}) => {
 
 /** What workspace routes and summaries get from the server. */
 const workspaceCtx = (req, res) => ({
-  root: HQ, app: APP, settings: loadSettings(), get env() { return this.settings.env; },
+  root: HQ, app: APP, tracker, trackerConfigured, sprintForKey: app.sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
   json: (r, status, body) => r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)),
   readBody: () => readJson(req), api: apiGet,
   changed: kind => changed(kind, 0), httpError, req, res, launchClaude,
@@ -535,8 +569,14 @@ http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname === '/api/today') {
+      const ctx = workspaceCtx(req, res);
+      ctx.product = url.searchParams.get('workspace') === 'product' || !isOn(ctx.settings, 'sprint');
+      if (ctx.product) {
+        json(200, { ...await todayFor(ctx), recent: [], polls: [] });
+        return;
+      }
       const recent = await events.read({ since: new Date(Date.now() - 864e5).toISOString(), limit: 8 });
-      json(200, { ...await todayFor(workspaceCtx(req, res)), recent, polls: scheduler.status() });
+      json(200, { ...await todayFor(ctx), recent, polls: scheduler.status() });
       return;
     }
     const ws = await dispatchWorkspace(req, res, url.pathname, workspaceCtx(req, res));

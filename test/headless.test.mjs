@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHeadless } from '../lib/services/headless.mjs';
 import { suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
-import { AGENTS } from '../lib/agent/index.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const t = { key: 'DEMO-1', title: 'Export', plan: null };
@@ -50,7 +49,7 @@ test('a run: the prompt on stdin as it is, only read tools, the worktree as fold
   const d = await runs.draft(t, { kind: 'triage', repo: '0' });
   assert.deepEqual([d.configured, d.cli, d.about, d.url, d.spentToday, d.minutes], [true, true, 'Triage of api Acme CI #42', 'https://ci.example.com/42/', 0, 5]);
   const prompt = 'Why č → ✅ "this" & that?\n  %PATH% ^ |\n$(x) `y`';
-  const answer = 'Fake Claude (Sprint HQ demo) read the prompt in worktree. It starts: "Why č → ✅ "this" & that?"\n\nA real run would answer here.';
+  const answer = 'Fake Claude (Sprint HQ demo, as the default model) read the prompt in worktree. It starts: "Why č → ✅ "this" & that?"\n\nA real run would answer here.';
   const r = await finished(prompt);
   assert.deepEqual([r.ok, r.result, r.error, r.costUsd, r.commit, r.about], [true, answer, null, 0.12, 'abc123', 'Triage of api Acme CI #42']);
   assert.equal('prompt' in r, false, 'the list stays small');
@@ -65,30 +64,6 @@ test('a run: the prompt on stdin as it is, only read tools, the worktree as fold
   assert.deepEqual([runs.list('DEMO-10'), (await runs.draft(t, { kind: 'triage', repo: '0' })).spentToday], [[], 0.12], 'another ticket has none; today\'s cost counts');
   assert.equal((await finished('again')).ok, true, 'a build can be asked about again');
   assert.equal(runs.list('DEMO-1').length, 2);
-});
-
-test('Copilot: the prompt on stdin, only read tools, the plain answer kept; each run counts with its whole limit', async () => {
-  const fake = join(root, 'fake-copilot.cjs'), copilot = join(root, 'copilot.cmd');
-  writeFileSync(fake, `let input = '';
-process.stdin.setEncoding('utf8').on('data', d => { input += d; }).on('end', () => {
-  require('fs').writeFileSync(${JSON.stringify(join(root, 'copilot-call.json'))}, JSON.stringify({ args: process.argv.slice(2), prompt: input, cwd: process.cwd() }));
-  if (input.startsWith('[fail]')) { process.stderr.write('Error: not logged in'); process.exit(1); }
-  process.stdout.write('Copilot read: ' + input.split('\\n')[0] + '\\n');
-});`);
-  writeFileSync(copilot, `@"${process.execPath}" "${fake}" %*\r\n`);
-  const { runs, log, finished } = setup({ agent: () => AGENTS.copilot, which: async cmd => (cmd === 'copilot' ? copilot : null) });
-  const d = await runs.draft(t, { kind: 'triage', repo: '0' });
-  assert.deepEqual([d.cli, d.agent], [true, 'GitHub Copilot CLI']);
-  const r = await finished('Why "this" & that?\n%PATH%');
-  const call = JSON.parse(readFileSync(join(root, 'copilot-call.json'), 'utf8'));
-  assert.deepEqual([r.ok, r.result, r.costUsd, r.agent], [true, 'Copilot read: Why "this" & that?', 0.5, 'copilot']);
-  assert.equal(call.prompt, 'Why "this" & that?\n%PATH%', 'the prompt is never on the command line');
-  assert.deepEqual(call.args, ['-s', '--no-ask-user', '--disable-builtin-mcps', '--deny-tool', 'shell', '--deny-tool', 'write', '--available-tools', 'view', 'grep', 'glob']);
-  assert.equal(d.command, `copilot ${call.args.join(' ')}`);
-  const failed = await finished('[fail] now');
-  assert.deepEqual([failed.ok, failed.error, failed.costUsd], [false, 'Error: not logged in', 0.5]);
-  assert.equal(log.at(-1).kind, 'claude.run.failed');
-  await refused(setup({ agent: () => AGENTS.copilot, which: async () => null }).start('x'), 409, /^GitHub Copilot CLI not found/);
 });
 
 test('a run that gives no answer says why', async () => {
@@ -110,11 +85,57 @@ test('the time limit ends the CLI itself, not only the shell around it', async (
   assert.throws(() => process.kill(s.pid, 0), { code: 'ESRCH' });
 });
 
+test('the time limit ends the run even when taskkill fails', { timeout: 10000 }, async () => {
+  const path = process.env.PATH;
+  const { finished } = setup({ timeoutMs: 2000 });
+  process.env.PATH = '';
+  try {
+    const r = await finished('[demo:hang] no taskkill');
+    assert.deepEqual([r.ok, r.costUsd], [false, 0.5]);
+    assert.match(r.error, /^Stopped after/);
+  } finally {
+    process.env.PATH = path;
+    const { pid } = seen();
+    try { process.kill(pid); } catch { /* already gone */ }
+    // The shell around the CLI holds the worktree folder until it ends too.
+    for (let i = 0; i < 40; i++) {
+      try { process.kill(pid, 0); } catch { break; }
+      await new Promise(r => setTimeout(r, 50));
+    }
+    await new Promise(r => setTimeout(r, 300));
+  }
+});
+
+test('stop ends only the requested ticket run, saves the failure and charges its full limit', async () => {
+  const settings = { runUsd: 0.5, dayUsd: 5, runTicketUsd: 0.5 };
+  const { dir, runs, log, start } = setup({ timeoutMs: 10000, limits: () => settings });
+  const prompt = '[demo:hang] stop me';
+  const { id } = await start(prompt);
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline && (!existsSync(join(root, 'calls.jsonl')) || seen().prompt !== prompt)) await new Promise(r => setTimeout(r, 50));
+  const call = seen();
+  assert.equal(call.prompt, prompt);
+  settings.runUsd = 0.2;
+  await refused(runs.stop('DEMO-2', id), 409, /no longer running/);
+  const stopping = runs.stop(t.key, id);
+  await refused(runs.stop(t.key, id), 409, /Could not stop/);
+  assert.equal((await stopping).ok, true);
+  assert.throws(() => process.kill(call.pid, 0), { code: 'ESRCH' });
+  const r = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'));
+  assert.deepEqual([r.ok, r.error, r.costUsd, r.result], [false, 'Stopped by you', 0.5, null]);
+  assert.ok(r.finishedAt);
+  assert.deepEqual(log.map(e => e.kind), ['claude.run.failed']);
+  const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
+  assert.deepEqual([draft.spentToday, draft.spentTicket], [0.5, 0.5]);
+  assert.match(draft.blocked, /for DEMO-1/);
+  await refused(runs.stop(t.key, id), 409, /no longer running/);
+});
+
 test('an answer that cannot be saved is still announced, listed and counted', async () => {
   const { dir, runs, log, finished } = setup();
   writeFileSync(dir, 'a file where the folder should be');
   const r = await finished('x');
-  assert.deepEqual([r.ok, r.result.split('\n')[0]], [true, 'Fake Claude (Sprint HQ demo) read the prompt in worktree. It starts: "x"']);
+  assert.deepEqual([r.ok, r.result.split('\n')[0]], [true, 'Fake Claude (Sprint HQ demo, as the default model) read the prompt in worktree. It starts: "x"']);
   assert.match(log[0].text, /^Triage of api Acme CI #42 is ready \(not saved, so it is gone when HQ stops: /);
   assert.equal((await runs.draft(t, { kind: 'triage', repo: 0 })).spentToday, 0.12);
 });
@@ -192,6 +213,72 @@ test('a suggestion for a review comment: only for the pull request of the worktr
   assert.equal((await runs.draft(t, on(1))).outdated, false, 'own commits on top of it are said as unpushed ones');
   pr.source = 'feature/DEMO-1-part-2';
   await refused(runs.draft(t, on(1)), 409, /api #7 is for feature\/DEMO-1-part-2, and the worktree of DEMO-1 is on feature\/DEMO-1\./);
+});
+
+test('background runs reserve their original limit and charge the ticket across days', async () => {
+  const settings = { runUsd: 0.5, dayUsd: 5, runTicketUsd: 0.6 };
+  const { runs, start, dir, log, pr } = setup({ limits: () => settings });
+  const q = { kind: 'triage', repo: 0 };
+  await start('first');
+  settings.runUsd = 0.2;
+  await refused(start('second', { kind: 'suggest', repo: 'api-service', pr: 7, comment: 1, url: pr.url }), 409, /for DEMO-1/);
+  while (!log.length) await new Promise(r => setTimeout(r, 50));
+  const [file] = readdirSync(dir);
+  writeFileSync(join(dir, file.replace(/^\d{4}/, '2020')), readFileSync(join(dir, file)));
+  rmSync(join(dir, file));
+  settings.runUsd = 0.5;
+  const draft = await runs.draft(t, q);
+  assert.deepEqual([draft.spentTicket, draft.spentToday], [0.12, 0]);
+  assert.match(draft.blocked, /for DEMO-1/);
+  await refused(start('again'), 409, /for DEMO-1/);
+  assert.equal((await runs.draft({ ...t, key: 'DEMO-10' }, q)).spentTicket, 0);
+  settings.runUsd = 0.17;
+  settings.runTicketUsd = 0.29;
+  assert.equal((await runs.draft(t, q)).blocked, '', 'a run that fits exactly is allowed');
+  settings.runTicketUsd = 0;
+  await refused(start('off'), 409, /runs are turned off/);
+});
+
+test('models come from the allowed settings for each task and match the preview', async () => {
+  const models = { triage: 'haiku', suggest: 'sonnet' };
+  const { runs, start, finished } = setup({ limits: () => ({ runUsd: 0.5, dayUsd: 5, models }) });
+  const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
+  assert.equal(draft.runTicketUsd, 2);
+  assert.equal((await finished('triage')).model, 'haiku');
+  assert.equal(draft.command, `claude ${seen().args.join(' ')}`);
+  assert.match(draft.command, /--model haiku/);
+  const suggest = await runs.draft(t, { kind: 'suggest', repo: 'api-service', pr: 7, comment: 1 });
+  assert.match(suggest.command, /--model sonnet/);
+  await refused(start('old preview', { model: 'opus' }), 409, /settings changed/);
+  models.triage = 'haiku & echo';
+  assert.match((await runs.draft(t, { kind: 'triage', repo: 0 })).blocked, /valid model/, 'the dialog opens and says why');
+  await refused(start('invalid'), 409, /valid model/);
+});
+
+test('limits that are not numbers turn runs off without NaN, and runs from before the ticket limit do not count', async () => {
+  const { runs, dir } = setup({ limits: () => ({ runUsd: 0.5, dayUsd: Number('five'), runTicketUsd: 2 }) });
+  const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
+  assert.equal(draft.dayUsd, 0);
+  assert.match(draft.blocked, /runs are turned off/);
+  assert.doesNotMatch(draft.command, /NaN/);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, '2020-01-01_DEMO-1_old.json'), JSON.stringify({ key: 'DEMO-1', startedAt: '2020-01-01T10:00:00Z', costUsd: 1.9 }));
+  const fresh = setup({ dir, limits: () => ({ runUsd: 0.5, dayUsd: 5 }) });
+  assert.equal((await fresh.runs.draft(t, { kind: 'triage', repo: 0 })).spentTicket, 0);
+});
+
+test('a run still going after midnight counts toward the day it started', async () => {
+  const { runs, start } = setup({ timeoutMs: 10000 });
+  const { id } = await start('[demo:hang] overnight');
+  const realNow = Date.now;
+  Date.now = () => realNow() + 86_400_000;
+  try {
+    const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
+    assert.deepEqual([draft.spentToday, draft.spentTicket], [0, 0.5]);
+  } finally {
+    Date.now = realNow;
+  }
+  await runs.stop(t.key, id);
 });
 
 test('the day limit, and a CLI that is not there', async () => {

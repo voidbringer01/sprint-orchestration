@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { WORKFLOW_STEPS, evaluate, factsOf, workflowSteps } from '../lib/workflow.mjs';
 import { createWorkflow } from '../lib/services/workflow.mjs';
 import { loadAdapters } from '../lib/runtime/adapters.mjs';
+import { pickStep, workflowCard } from '../public/ws/sprint/workflow.js';
 
 const facts = (over = {}) => ({ key: 'DEMO-1', status: 'in progress', done: false, hasPlan: true, openQuestions: 0, testPlan: null, release: false, localBuildFailed: false, repos: [], ...over });
 const repo = (stage, pr = null, extra = {}) => ({ name: 'api', stage, dirty: 0, ci: null, pr, ...extra });
@@ -31,6 +32,20 @@ test('review has nothing to see: it is next after the commits until marked, then
   const w = evaluate(steps, f, { review: { state: 'done' } });
   assert.equal(w.current, 'testplan');
   assert.equal(w.steps.find(s => s.id === 'review').marked, 'done');
+});
+
+test('a step passed by later ones still shows what is wrong with it, not a check mark', () => {
+  const w = evaluate(steps, facts({ status: 'pr', testPlan: { passed: 2, failed: 1, pending: 1 }, repos: [repo('pushed', pr())] }));
+  assert.equal(w.steps.find(s => s.id === 'testplan').state, 'passed');
+  const html = workflowCard({ key: 'DEMO-1', workflow: w }, '1');
+  const node = /<li class="wf-step passed attn">[\s\S]*?<\/li>/.exec(html)?.[0] ?? '';
+  assert.match(node, /Test plan/);
+  assert.match(node, /needs a look/);
+  assert.doesNotMatch(node, />passed</);
+  pickStep('DEMO-1', 'testplan');
+  const panel = /<div class="wf-panel">[\s\S]*$/.exec(workflowCard({ key: 'DEMO-1', workflow: w }, '1'))[0];
+  assert.match(panel, /needs a look/);
+  assert.match(panel, /1 failing case/);
 });
 
 test('an open PR with comments and a red build: the fix loop with a subagent fix for each, earlier steps passed', () => {

@@ -1,20 +1,29 @@
+export const choices = [['development', 'Development'], ['product', 'Product'], ['both', 'Both (Product and Development)'], ['shared', 'Shared tools only']];
+export const workspaceFeatures = mode => ({
+  product: mode === 'product' || mode === 'both',
+  sprint: mode === 'development' || mode === 'both',
+});
+
 export const GROUPS = [
   { id: 'workspace', title: 'Workspaces', text: 'Off hides it everywhere (rail, Today, Ctrl K) and its server routes answer "turned off".' },
   { id: 'service', title: 'Services', text: 'Outside systems HQ calls. Off means no calls and no polling.' },
   { id: 'start', title: 'At start', text: 'What the Sprint HQ shortcut (scripts\\start-hq.ps1) opens besides the app.' },
 ];
 
+export const RUN_MODELS = [['', 'CLI default'], ['haiku', 'Haiku'], ['sonnet', 'Sonnet'], ['opus', 'Opus']];
+
 export const FEATURES = [
+  { id: 'product', group: 'workspace', label: 'Product', text: 'Product Today and ticket handoff.' },
   { id: 'sprint', group: 'workspace', label: 'Sprint', text: 'Sprint board, tickets, plans, PRs, standup and review from the workspace folder.' },
   { id: 'notes', group: 'workspace', label: 'Notes', text: 'Lists, topics, learning tracks and Quick add (workspace\\notes).' },
   { id: 'vault', group: 'workspace', needs: 'notes', label: 'Vault', text: 'Encrypted logins and tokens inside Notes (DPAPI, workspace\\.config\\vault.bin).' },
 
+  { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
+    fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
+    secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). A classic token needs the repo scope.' } },
   { id: 'bitbucket', group: 'service', label: 'Bitbucket', text: 'Pull requests, build links and PR reviews.',
     fields: [{ path: 'bitbucket.user', type: 'text', label: 'Atlassian account email', placeholder: 'leave empty for a repository / workspace access token' }],
     secret: { name: 'BITBUCKET_TOKEN', label: 'API token', help: 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest, and write:pullrequest to approve or decline (read:user for "requested from me").' } },
-  { id: 'github', group: 'service', label: 'GitHub', off: true, text: 'Pull requests, reviews and build results (commit statuses and check runs, e.g. GitHub Actions) on GitHub. When on, GitHub is the code host instead of Bitbucket.',
-    fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
-    secret: { name: 'GITHUB_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). A classic token needs the repo scope.' } },
   { id: 'jenkins', group: 'service', label: 'Jenkins', text: 'Build results and failure summaries per branch.',
     fields: [
       { path: 'jenkins.url', type: 'text', label: 'URL', placeholder: 'https://jenkins.example.com' },
@@ -23,14 +32,7 @@ export const FEATURES = [
     secret: { name: 'JENKINS_TOKEN', label: 'API token', help: 'Jenkins → your name → Security → API Token.' } },
   { id: 'gitfetch', group: 'service', label: 'Automatic git fetch', text: 'Fetches every repo of the sprint in the background.',
     fields: [{ path: 'gitfetch.minutes', type: 'number', label: 'Every (minutes)', placeholder: '15' }] },
-  { id: 'tracker', group: 'service', label: 'Issue tracker', text: 'Ticket status, board vs tracker sprint, posting release info and test results, next sprint\'s tickets.',
-    fields: [
-      { path: 'tracker.type', type: 'select', label: 'Tracker', options: [['jira', 'Jira (Cloud or Data Center)']], more: 'trackers' },
-      { path: 'tracker.url', type: 'text', label: 'URL', placeholder: 'https://tracker.example.com' },
-      { path: 'tracker.user', type: 'text', label: 'Account email', placeholder: 'leave empty for a tracker that needs only a token', help: 'Jira Cloud: the email of your Atlassian account. Jira Data Center: empty for a personal access token.' },
-      { path: 'tracker.board', type: 'number', label: 'Board id', placeholder: 'empty: the project\'s first scrum or Kanban board', help: 'Jira: the number in the board URL (…/boards/42).' },
-    ],
-    secret: { name: 'TRACKER_TOKEN', label: 'API token', help: 'Jira Cloud: id.atlassian.com → Security → API tokens. Jira Data Center: Profile → Personal Access Tokens.' } },
+  { id: 'tracker', group: 'service', label: 'Issue tracker', text: 'Ticket status, board vs tracker sprint, posting release info and test results, next sprint\'s tickets.' },
   { id: 'wiki', group: 'service', label: 'Wiki', text: 'Wiki pages linked to tickets; release info and test plans published as pages.',
     fields: [
       { path: 'wiki.type', type: 'select', label: 'Wiki', options: [['confluence', 'Confluence Cloud']], more: 'wikis' },
@@ -40,12 +42,15 @@ export const FEATURES = [
       { path: 'wiki.parent', type: 'text', label: 'Parent page for new pages', placeholder: 'page address; empty: no parent page', help: 'Confluence Cloud: empty puts new pages under the home page of the space.' },
     ],
     secret: { name: 'WIKI_TOKEN', label: 'API token', help: 'Confluence Cloud: id.atlassian.com → Security → API tokens, without scopes. The Jira Cloud token of the same account works here too.' } },
-  { id: 'claude', group: 'service', label: 'Claude sessions', text: 'Reads Claude Code transcripts (sessions, usage) and starts sessions from HQ, with Claude Code or GitHub Copilot CLI.',
+  { id: 'copilot', group: 'service', label: 'GitHub Copilot CLI', text: 'Interactive ticket sessions with terminal status. Sign in to Copilot CLI first. Resume, activity hooks and background runs are unavailable.' },
+  { id: 'codex', group: 'service', label: 'Codex', text: 'Start interactive ticket sessions with OpenAI Codex using your ChatGPT account or API key.' },
+  { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage. The background models and budgets below apply only to Claude Code.',
     fields: [
-      { path: 'claude.agent', type: 'select', label: 'Agent for new sessions and background runs', options: [['claude', 'Claude Code'], ['copilot', 'GitHub Copilot CLI']],
-        help: 'Copilot: sessions start with copilot -i, plan mode with --plan; background runs use copilot -p with only view, grep and glob. Copilot reports no dollar cost, so each of its runs counts with the whole limit per run. Live session state (hooks), the session list and resuming read Claude Code only.' },
       { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'A run (Triage on a failed build, Suggest fix on a PR comment) stops there. Amounts are API list prices, also with a subscription.' },
-      { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: '0 turns background runs off.' },
+      { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Counts saved runs across all days. Deleting run history resets the total.' },
+      { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: 'Setting any run limit to 0 turns background runs off.' },
+      { path: 'claude.triageModel', type: 'select', label: 'Model for Triage', options: RUN_MODELS },
+      { path: 'claude.suggestModel', type: 'select', label: 'Model for Suggest fix', options: RUN_MODELS },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'The ticket turns amber at 80 % and red above it; sessions still start. Estimated from tokens at API list prices, background runs included.' },
     ] },
   { id: 'mcp', group: 'service', needs: 'claude', label: 'HQ tools for Claude (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json: sessions started in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, and add an open question to the plan.' },
@@ -54,14 +59,35 @@ export const FEATURES = [
   { id: 'trackertab', group: 'start', needs: 'tracker', label: 'Tracker tab', text: 'Opens the issue tracker (its URL from Services → Issue tracker) next to HQ in the browser.' },
 ];
 
+export const AGENTS = {
+  claude: { name: 'Claude Code', resume: true, background: true, live: true },
+  codex: { name: 'Codex', resume: true, background: false, live: true },
+  copilot: { name: 'GitHub Copilot CLI', resume: false, background: false, live: false },
+};
+export const agentIds = Object.keys(AGENTS);
+export const agentsOn = settings => agentIds.some(id => isOn(settings, id));
+
+// Older profiles can have both switches on. Preserve GitHub precedence and remember the last choice while off.
+export const codeHostIds = ['bitbucket', 'github'];
+export function codeHostChoice(s) {
+  if (isOn(s, 'github')) return 'github';
+  if (isOn(s, 'bitbucket')) return 'bitbucket';
+  return s.workspaces.codehost?.type === 'github' ? 'github' : 'bitbucket';
+}
+
+export function codeHostPatch(type, on) {
+  return { features: { bitbucket: on && type === 'bitbucket', github: on && type === 'github' }, workspaces: { codehost: { type } } };
+}
+
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
+
+export const enabled = (features, id) => ['product', 'github', 'copilot'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);
   if (!f) return true;
-  const set = settings?.features?.[id];
-  return (set === undefined ? !f.off : set !== false) && (!f.needs || isOn(settings, f.needs));
+  return enabled(settings?.features, id) && (!f.needs || isOn(settings, f.needs));
 };
 
 export const valueAt = (workspaces, path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), workspaces);

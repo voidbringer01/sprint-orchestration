@@ -19,6 +19,8 @@ before(async () => {
     calls.push({ method: req.method, url: req.url, auth: req.headers.authorization, body: body && JSON.parse(body) });
     const json = (b, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(b));
     const u = req.url;
+    if (u.startsWith('/rest/api/2/search/jql?')) return json({ issues: [issue('PROJ-9', 'To Do', 'new')] });
+    if (u.startsWith('/rest/agile/1.0/issue/PROJ-9?')) return json({ fields: { status: { name: 'In progress' }, sprint: { name: 'Sprint 8', state: 'future' } } });
     if (u === '/rest/api/2/myself') return json({ displayName: 'Ada', accountId: 'acc-1', name: 'ada' });
     if (u.startsWith('/rest/agile/1.0/board?projectKeyOrId=PROJ')) return json({ values: [{ id: 42 }] });
     if (u.startsWith('/rest/agile/1.0/board?projectKeyOrId=NONE')) return json({ values: [] });
@@ -120,6 +122,18 @@ test('Jira: issue types of Cloud and Data Center; a sub-task and a bug as Jira g
   assert.deepEqual(calls.at(-1).body, { fields: { project: { key: 'PROJ' }, issuetype: { id: '10003' }, summary: 'Add the index', parent: { key: 'PROJ-1' } } });
   await j.createIssue({ project: 'PROJ', type: '10001', summary: 'Export fails', description: '**Steps**\n1. Open' });
   assert.deepEqual(calls.at(-1).body, { fields: { project: { key: 'PROJ' }, issuetype: { id: '10001' }, summary: 'Export fails', description: '*Steps*\n# Open' } });
+});
+
+test('Product searches Jira by summary, sends labels and reads delivery independently of assignee', async () => {
+  const j = createJira({ url, token: 't' });
+  assert.equal((await j.search('Export "orders"', 'PROJ'))[0].key, 'PROJ-9');
+  assert.equal(new URL(calls.at(-1).url, url).searchParams.get('jql'), 'project = "PROJ" AND summary ~ "Export" AND summary ~ "orders"');
+  await j.createIssue({ project: 'PROJ', type: '10001', summary: 'Export orders', labels: ['export'], description: '**Criteria**' });
+  const fields = calls.at(-1).body.fields;
+  assert.deepEqual(fields.labels, ['export']);
+  assert.equal(fields.description, '*Criteria*');
+  assert.equal(fields.sprint, undefined);
+  assert.deepEqual(await j.delivery('PROJ-9'), { status: 'In progress', sprint: 'Sprint 8' });
 });
 
 test('Jira: a refused write says why; one without an answer says to look first and clears the cache', async () => {

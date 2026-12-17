@@ -1,17 +1,19 @@
+import { home, navigation, projectStorage } from './workspaces.js';
+import product, { hasSource } from '../ws/product/index.js';
 import { parseHash } from './router.js';
-import { api, confirm, toast, icon, esc, skeleton, empty, button } from '../ui/kit.js';
-import { isOn } from './features.js';
+import { api, confirm, toast, icon, esc, skeleton } from '../ui/kit.js';
+import { agentsOn } from './features.js';
 import today from '../ws/today/index.js';
-import sprint from '../ws/sprint/index.js';
 import notes from '../ws/notes/index.js';
 import settings from './settings.js';
 import setup from './setup.js';
 import { setupPalette } from './palette.js';
 import { notify } from './notify.js';
 
-const WS = [today, sprint, notes];
+const WS = [today, product, notes];
+let nav, stream, sprintReady, currentMode, activationId = 0;
 const BOTTOM = [
-  { id: 'claude', title: 'Claude', href: '#/sprint/agents', icon: 'claude', needs: ['sprint', 'claude'] },
+  { id: 'agents', title: 'Agents', href: '#/sprint/agents', icon: 'claude', needs: ['sprint'] },
   { id: 'sync', title: 'Sync', href: '#/sprint/sync', icon: 'sync', needs: ['sprint'] },
   { id: 'settings', title: 'Settings', href: '#/settings', icon: 'settings' },
 ];
@@ -20,13 +22,24 @@ const $ = s => document.querySelector(s);
 
 const listeners = new Map();
 const state = { settings: {}, today: null, current: null };
-const live = () => WS.filter(w => w.id === 'today' || isOn(state.settings, w.id));
-const bottom = () => BOTTOM.filter(b => (b.needs ?? []).every(id => isOn(state.settings, id)));
+const live = () => WS.filter(w => nav.allowed(w.id));
+const bottom = () => BOTTOM.filter(b => (b.id !== 'agents' || agentsOn(state.settings)) && (b.needs ?? []).every(nav.allowed));
 
 const ctx = {
   api,
   confirm,
   toast,
+  get development() { return nav.active === 'development'; },
+  get both() { return nav.both; },
+  get storageKey() { return projectStorage(state.settings); },
+  get todayPath() { return nav.active === 'product' ? '/api/today?workspace=product' : '/api/today'; },
+  productSource: key => nav.both && hasSource(key),
+  openTicket(ticket) {
+    if (ticket.linked) return ctx.go('#/sprint/linked/' + ticket.key);
+    localStorage.setItem(ctx.storageKey + ':sprint', ticket.sprint);
+    if (ctx.development) ctx.emit('select-sprint', ticket.sprint);
+    ctx.go('#/sprint/t/' + ticket.key.split('-')[1]);
+  },
   get settings() { return state.settings; },
   go: hash => { location.hash = hash; },
   on(event, fn) { if (!listeners.has(event)) listeners.set(event, new Set()); listeners.get(event).add(fn); return () => listeners.get(event).delete(fn); },
@@ -41,8 +54,13 @@ const ctx = {
 };
 
 function paintRail(active) {
+  const picker = $('#workspace-switch');
+  picker.hidden = !nav.both || active === 'setup';
+  picker.innerHTML = ['product', 'development'].map(id =>
+    `<button type="button" data-mode="${id}" aria-pressed="${nav.active === id}">${id === 'product' ? 'Product' : 'Development'}</button>`).join('');
+  picker.onclick = e => { if (e.target.dataset.mode) ctx.go(nav.resume(e.target.dataset.mode)); };
   const link = w => `<a class="ws" href="${w.href ?? `#/${w.id}`}" ${w.id === active ? 'aria-current="page"' : ''}>${icon(w.icon ?? w.id)}<span>${esc(w.title)}</span></a>`;
-  $('#rail').innerHTML = `<a class="logo" href="#/today" aria-label="Sprint HQ home">S</a>${live().map(link).join('')}<span class="grow"></span>${bottom().map(link).join('')}`;
+  $('#rail').innerHTML = `<a class="logo" href="${home(nav.active)}" aria-label="Sprint HQ home">S</a>${live().map(link).join('')}<span class="grow"></span>${bottom().map(link).join('')}`;
 }
 
 let menuSeq = 0;
@@ -74,11 +92,52 @@ function markMenu() {
 
 function setTitle(text) { $('#tb-title').textContent = text ?? ''; }
 
+async function activate(mode) {
+  currentMode = mode;
+  state.today = null;
+  clearTimeout(todayTimer);
+  todaySeq++;
+  setJobs(false);
+  for (const id of ['sync', 'commit', 'waiting-all']) $('#' + id).hidden = true;
+  $('#jobs-btn').hidden = mode !== 'development';
+  $('#waiting-all').href = home(mode) + '/waiting';
+  $('#pq').placeholder = mode === 'development' ? 'Jump to a page, ticket, repo, note or action…' : 'Find a page, note or action…';
+  document.title = 'Sprint HQ';
+  stream?.close();
+  if (mode === 'development') {
+    const activation = ++activationId;
+    sprintReady ??= import('../ws/sprint/index.js').then(async ({ default: sprint }) => {
+      WS.splice(1, 0, sprint);
+      byId.set(sprint.id, sprint);
+      await sprint.init(ctx);
+    });
+    await sprintReady;
+    if (!ctx.development || activation !== activationId) return;
+    ctx.emit('development');
+    stream = new EventSource('/api/events');
+    stream.onmessage = e => {
+      if (!ctx.development) return;
+      const m = JSON.parse(e.data);
+      if (m.kind === 'event') ctx.emit('event', m.event); else ctx.emit('refresh', m.kind);
+    };
+  }
+  pollToday();
+}
+
 let pageSeq = 0;
 async function route() {
   const { ws, page, params, redirect } = parseHash(location.hash);
   if (redirect) { location.replace(redirect); return; }
   if (!state.settings.instance?.onboarded && ws !== 'setup') { location.replace('#/setup'); return; }
+  if (!nav.enter(location.hash)) {
+    toast('This workspace is unavailable. Check your workspace in Settings.', 'error');
+    location.replace(home(nav.active));
+    return;
+  }
+  const seq = ++pageSeq;
+  if (ws !== 'setup' && currentMode !== nav.active) await activate(nav.active);
+  else if (ctx.development) await sprintReady;
+  if (seq !== pageSeq) return;
   const w = byId.get(ws) ?? today;
   const switched = state.current !== w.id;
   state.current = w.id;
@@ -86,16 +145,15 @@ async function route() {
   paintRail(w.id);
   $('#tb-ws').textContent = w.title;
   if (switched) paintMenu(w); else markMenu();
-  const el = $('#ws');
-  if (w.id !== 'settings' && w.id !== 'setup' && !live().includes(w)) {
-    setTitle(w.title);
-    const profile = state.settings.profiles?.find(p => p.id === state.settings.profile)?.name ?? '';
-    el.innerHTML = `<div class="k-page">${empty(`${w.title} is turned off`, `It is off in the profile ${profile}. Turn it on in Settings.`, button('Open Settings', { href: '#/settings', tone: 'primary' }))}</div>`;
+  const el = document.createElement('div');
+  $('#ws').replaceChildren(el);
+  const pages = w.pages ?? {};
+  if (page && !Object.hasOwn(pages, page)) {
+    toast('Page unavailable. Opening the workspace home.', 'error');
+    location.replace(home(nav.active));
     return;
   }
-  const pages = w.pages ?? {};
-  const name = pages[page] ? page : Object.keys(pages)[0];
-  const seq = ++pageSeq;
+  const name = page || Object.keys(pages)[0];
   setTitle(w.pageTitles?.[name] ?? w.title);
   el.innerHTML = `<div class="k-page">${skeleton(5)}</div>`;
   try {
@@ -115,6 +173,10 @@ async function paletteItems() {
     for (const g of groups) for (const it of g.items) out.push({ kind: w.title, label: `${w.title} · ${it.label}`, run: () => ctx.go(it.href) });
     try { for (const c of await (w.commands?.(ctx) ?? [])) out.push({ kind: w.title, label: c.label, hint: c.hint, run: c.run }); } catch { /* skip */ }
   }
+  if (nav.both) {
+    const target = ctx.development ? 'product' : 'development';
+    out.push({ kind: 'Workspace', label: ctx.development ? 'Switch to Product' : 'Switch to Development', run: () => ctx.go(nav.resume(target)) });
+  }
   out.push({ kind: 'Settings', label: 'Settings', run: () => ctx.go('#/settings') });
   for (const p of state.settings.profiles ?? []) if (p.id !== state.settings.profile) out.push({ kind: 'Settings', label: `Profile: ${p.name}`, run: () => switchProfile(p.id) });
   return out;
@@ -131,7 +193,7 @@ async function pollToday() {
   todayTimer = setTimeout(pollToday, 20_000);
   const seq = ++todaySeq;
   let d;
-  try { d = await api('/api/today'); } catch { return; }
+  try { d = await api(ctx.todayPath); } catch { return; }
   if (seq !== todaySeq) return;
   state.today = d;
   const n = state.today.waiting.length;
@@ -173,16 +235,13 @@ async function init() {
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#jobs').hidden) setJobs(false); });
   try { state.settings = await api('/api/settings'); } catch { /* defaults */ }
   $('#avatar').textContent = (state.settings.instance?.name ?? '').split(/\s+/).filter(Boolean).map(p => p[0]).join('').slice(0, 2).toUpperCase() || '·';
-  setupPalette(paletteItems);
+  nav = navigation(state.settings, localStorage);
+  if (!location.hash || location.hash === '#/') history.replaceState(null, '', nav.resume());
+  setupPalette(paletteItems, () => nav.active);
   addEventListener('hashchange', route);
-  new EventSource('/api/events').onmessage = e => {
-    const m = JSON.parse(e.data);
-    if (m.kind === 'event') ctx.emit('event', m.event); else ctx.emit('refresh', m.kind);
-  };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ctx.emit('visible'); });
   if (state.settings.instance?.onboarded) await Promise.all(live().map(w => w.init?.(ctx)));
   await route();
-  pollToday();
 }
 
 init();
