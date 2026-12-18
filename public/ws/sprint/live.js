@@ -105,6 +105,8 @@ function onClick(e) {
     const run = {
       status: () => d.statusDialog(t, a.status),
       handover: () => d.handoverDialog(t),
+      decision: () => d.decisionDialog(t, state.current.decisions, !!a.learned),
+      learned: () => d.learnedDialog(),
       session: () => d.sessionDialog(t, a.preset),
       triage: () => d.runDialog(t, { kind: 'triage', repo: Number(a.repo) }),
       'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),

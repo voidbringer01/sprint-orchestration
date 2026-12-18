@@ -97,6 +97,15 @@ test('handover: one Markdown note from the ticket view, with plan steps, open qu
   assert.equal((await (await fetch(`${BASE}/api/handover?key=9999&sprint=57`)).json()).error !== undefined, true);
 });
 
+test('decisions: listed per repo, written only to a worktree of the ticket, learned notes only from the sprint', async () => {
+  assert.ok(Array.isArray((await (await fetch(`${BASE}/api/decisions?key=4033&sprint=57`)).json()).repos));
+  const r = await post('/api/decisions', { key: '4033', repo: 'no-such-repo', decision: 'Stream it' });
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /no worktree for DEMO-4033/);
+  assert.ok(Array.isArray((await (await fetch(`${BASE}/api/learned?sprint=57`)).json()).notes));
+  assert.equal((await post('/api/learned', { texts: ['Not a note of this sprint'] })).status, 400);
+});
+
 test('answer a question', async () => {
   const t = await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json();
   const q = t.plan.questions[1];
