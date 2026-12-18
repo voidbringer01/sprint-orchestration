@@ -5,6 +5,7 @@ const LEGACY_PAGES = ['questions', 'repos', 'standup', 'review', 'sessions', 'sy
 export function legacyRedirect(hash) {
   const [head, ...rest] = String(hash ?? '').replace(/^#\/?/, '').split('/');
   if (head === '') return '#/today';
+  if (head === 'sprint' && rest[0] === 'agents') return '#/sprint/sessions';
   if (WORKSPACES.includes(head)) return null;
   if (head === 't' && /^\d+$/.test(rest[0] ?? '')) return `#/sprint/t/${rest.join('/')}`;
   if (LEGACY_PAGES.includes(head)) return `#/sprint/${[head, ...rest].join('/')}`;

@@ -1,6 +1,6 @@
 import {
-  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, tLink, searchBox, seg, pageHead, emptyCard,
-  needsYou, sessionChip, sessionTitle, agentName, canResume, resumeLabel, copyResume, buildChip, tokChip, fmtTok, usageOf, pkey, kanban, linkedFilter,
+  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tLink, searchBox, pageHead, emptyCard,
+  sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter,
 } from './core.js';
 import { answerButton } from './ticket.js';
 import { pollTable } from '../../ui/kit.js';
@@ -71,59 +71,6 @@ export const reviewPage = page('review', async el => {
     <div class="k-card toolbar-card"><span class="muted small">${r.kanban ? 'Goal from each plan · done and started from the status changes HQ logged' : 'Goal from each plan · PRs and Jenkins from Bitbucket/Jenkins · commits from the ticket branches'}</span>
       <span class="spacer"></span>${copyBtn(r.markdown, 'Copy as Markdown', 'primary')}</div>
     <div class="k-card"><div class="md">${md(r.markdown)}</div></div></div>`;
-});
-
-const sessFilter = { agent: 'all', state: 'all', scope: 'sprint', q: '', hideDone: true };
-const SESS_STATES = { all: 'All', needs: 'Needs you', working: 'Working', idle: 'Idle' };
-const SESS_SCOPES = { sprint: 'Sprint tickets', other: 'Not on the board', all: 'All' };
-const dur = iso => ago(iso).replace(' ago', '');
-
-export const sessionsPage = page('sessions', async (el, params) => {
-  linkedFilter(params, sessFilter, q => ({ q, state: 'all', scope: 'all', hideDone: false }));
-  const { sessions, since } = await get('/api/sessions');
-  state.sessions = sessions;
-  el.innerHTML = `<div class="k-page wide">
-    ${pageHead('Sessions', '<span id="scount"></span>')}
-    <div class="k-card flush">
-      <div class="toolbar">${searchBox('sfilter', 'Filter by title, ticket, folder, reply', sessFilter.q)}
-        ${sessions.some(s => s.agent && s.agent !== 'claude') ? seg('agent', { all: 'All agents', claude: 'Claude', codex: 'Codex', copilot: 'Copilot' }, sessFilter.agent) : ''}
-        ${seg('state', SESS_STATES, sessFilter.state)}${seg('scope', SESS_SCOPES, sessFilter.scope)}
-        <label class="check"><input id="shidedone" type="checkbox" ${sessFilter.hideDone ? 'checked' : ''}> Hide done tickets</label></div>
-      <div class="k-table-box"><table class="k-table">
-        <thead><tr><th>State</th><th>Session</th><th>Ticket</th><th>Last reply</th><th><span class="sr-only">Actions</span></th></tr></thead>
-        <tbody id="srows"></tbody></table></div></div>
-    ${note(`Claude sessions and HQ-launched agent sessions ${kanban() && since ? `since ${esc(new Date(since).toLocaleString())}` : 'since the sprint started'}. Needs-you first, longest waiting at the top.`)}</div>`;
-  const paint = () => {
-    const f = sessFilter.q.toLowerCase();
-    const shown = sessions.filter(s =>
-      (sessFilter.agent === 'all' || sessFilter.agent === s.agent) &&
-      (sessFilter.state === 'all' || (sessFilter.state === 'needs' ? needsYou(s) : s.state === sessFilter.state))
-      && (sessFilter.scope === 'all' || (sessFilter.scope === 'sprint' ? s.keys.some(k => k.onBoard) : !s.keys.some(k => k.onBoard)))
-      && !(sessFilter.hideDone && s.keys.length && s.keys.every(k => k.done))
-      && (!f || [s.id, s.title, s.firstPrompt, s.lastText, s.cwd, s.gitBranch, ...s.keys.map(k => k.key)].join(' ').toLowerCase().includes(f)));
-    el.querySelector('#srows').innerHTML = shown.map(s => `<tr>
-      <td style="white-space:nowrap">${sessionChip(s)}${needsYou(s) ? `<div class="muted xs" style="margin-top:4px">for ${dur(s.lastAt)}</div>` : ''}</td>
-      <td style="min-width:260px"><b>${agentName(s)} · ${esc(sessionTitle(s))}</b>
-        <div class="muted mono xs">${esc(s.cwd ?? '')}</div>
-        <div class="chips">${s.entrypoint ? chip(s.entrypoint === 'claude-desktop' ? 'desktop' : s.entrypoint) : ''}${s.gitBranch ? chip(s.gitBranch, '', 'branch') : ''}
-          ${s.lastBuild ? buildChip(s.lastBuild) : ''}${tokChip(s.tokens)}<span class="muted xs">started ${ago(s.startedAt)}</span></div></td>
-      <td style="white-space:nowrap">${s.keys.map(k => (k.onBoard
-        ? `<a class="mono" href="${tHref(k.key, 'sessions')}">${esc(k.key)}</a>${k.done ? ' <span class="muted">(done)</span>' : ''}`
-        : `<span class="mono muted" title="not on this sprint's board">${esc(k.key)}</span>`)).join('<br>') || '<span class="muted">—</span>'}</td>
-      <td style="max-width:520px"><div class="quote sq">${esc(s.lastText ?? s.lastPrompt ?? '')}</div></td>
-      <td class="acts">${canResume(s) ? btn(resumeLabel(s), { act: 'resume-any', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
-        ${s.agent !== 'codex' && canResume(s) ? copyBtn(copyResume(s), 'Copy command') : ''}</td>
-    </tr>`).join('') || `<tr><td colspan="5"><div class="k-empty">No session matches${sessFilter.state === 'needs' ? ' — nothing is waiting for you' : ''}.</div></td></tr>`;
-    el.querySelector('#scount').textContent = `${shown.length} of ${sessions.length}`;
-  };
-  el.querySelector('#sfilter').oninput = e => { sessFilter.q = e.target.value; paint(); };
-  el.querySelector('#shidedone').onchange = e => { sessFilter.hideDone = e.target.checked; paint(); };
-  el.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => {
-    sessFilter[b.dataset.seg] = b.dataset.v;
-    el.querySelectorAll(`[data-seg="${b.dataset.seg}"]`).forEach(x => x.setAttribute('aria-pressed', x === b));
-    paint();
-  });
-  paint();
 });
 
 const when = ms => (ms ? `${new Date(ms).toDateString() === new Date().toDateString() ? time(ms) : new Date(ms).toLocaleString()} (${ago(new Date(ms).toISOString())})` : 'not yet');

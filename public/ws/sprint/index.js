@@ -2,9 +2,9 @@ import { state, tHref, kn, kanban as kanbanNow } from './core.js';
 import { agentsOn, isOn } from '../../shell/features.js';
 import { board } from './board.js';
 import { linked, ticket } from './ticket.js';
-import { questionsPage, standupPage, reviewPage, sessionsPage, syncPage, reposPage, usagePage } from './pages.js';
+import { questionsPage, standupPage, reviewPage, syncPage, reposPage, usagePage } from './pages.js';
 import { prsPage } from './prs.js';
-import { agentsPage } from './agents.js';
+import { sessionsPage } from './sessions.js';
 import { init, fetchNow, rescanNow } from './live.js';
 import { sessionDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
 
@@ -42,15 +42,15 @@ export default {
         { label: 'Standup', href: '#/sprint/standup' },
         { label: kanban(ctx) ? 'Delivered' : 'Sprint review', href: '#/sprint/review' },
         { label: 'Repos', href: '#/sprint/repos' },
-        ...agentsOn(ctx.settings) ? [{ label: 'Agents', href: '#/sprint/agents' }, { label: 'Sessions', href: '#/sprint/sessions' }] : [],
+        ...agentsOn(ctx.settings) ? [{ label: 'Sessions', href: '#/sprint/sessions' }] : [],
         ...isOn(ctx.settings, 'claude') ? [{ label: 'Claude usage', href: '#/sprint/usage' }] : [],
         { label: 'Sync', href: '#/sprint/sync' },
       ] },
       { label: 'My tickets', items: palette.tickets.map(t => ({ label: `${kn(t.key)} ${t.title}`, href: `#/sprint/t/${kn(t.key)}`, count: short(t.status) })) },
     ];
   },
-  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, repos: reposPage, agents: agentsPage, sessions: sessionsPage, sync: syncPage, usage: usagePage },
-  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', repos: 'Repos', agents: 'Agents', sessions: 'Sessions', sync: 'Sync', usage: 'Claude usage' },
+  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, repos: reposPage, sessions: sessionsPage, sync: syncPage, usage: usagePage },
+  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', repos: 'Repos', sessions: 'Sessions', sync: 'Sync', usage: 'Claude usage' },
   commands(ctx) {
     const go = hash => () => ctx.go(hash);
     return [

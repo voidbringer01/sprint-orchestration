@@ -10,6 +10,7 @@ import { agentsCard, codeHostHtml } from '../public/shell/settings.js';
 import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
+import { historyFilter } from '../public/ws/sprint/sessions.js';
 import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
 import { boardChipState, inlineMd, linkedFilter, md } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
@@ -341,7 +342,25 @@ test('sprint events: one summary for what happened while you were away', () => {
   assert.equal(s.tone, 'error');
 });
 
-test('agents: live sessions on open sprint tickets, needs-you oldest first, then working, then idle newest first', () => {
+test('Sessions routes keep Live, History and session IDs distinct across refreshes', () => {
+  assert.equal(legacyRedirect('#/sprint/agents'), '#/sprint/sessions');
+  assert.equal(historyFilter([]), null);
+  const saved = historyFilter(['view', 'history']);
+  const previous = { ...saved };
+  saved.agent = 'codex';
+  for (const id of ['history', 'view', 'needs', 'a%2Fb']) {
+    const params = [id];
+    const filter = historyFilter(params);
+    assert.deepEqual(filter, { agent: 'all', state: 'all', scope: 'all', q: decodeURIComponent(id), hideDone: false });
+    filter.q = 'edited';
+    assert.equal(historyFilter(params).q, 'edited');
+  }
+  assert.deepEqual(historyFilter(['view', 'needs']), { agent: 'all', state: 'needs', scope: 'all', q: '', hideDone: false });
+  assert.equal(historyFilter(['view', 'history']).agent, 'codex');
+  Object.assign(saved, previous);
+});
+
+test('Live shows waiting, approval and working sessions on open tickets even when inactive sessions used tokens today', () => {
   const tok = n => ({ input: 0, output: n, cacheWrite: 0, cacheRead: 0 });
   const k = (key, onBoard = true, done = false) => ({ key, onBoard, done });
   const s = (id, state, lastAt, keys, usage = {}) => ({ id, state, lastAt, keys, usage });
@@ -349,7 +368,8 @@ test('agents: live sessions on open sprint tickets, needs-you oldest first, then
   const { cards, others } = agentCards([
     s('idle-today', 'idle', '2026-12-13T08:00', [k('DEMO-1')], { '2026-12-13': tok(5), '2026-12-12': tok(100) }),
     s('idle-old', 'idle', '2026-12-13T09:00', [k('DEMO-1')], { '2026-12-12': tok(100) }),
-    s('working', 'working', '2026-12-13T07:00', [k('DEMO-2')]),
+    s('closed', 'closed', '2026-12-13T06:00', [k('DEMO-1')], { '2026-12-13': tok(5) }),
+    s('working', 'working', '2026-12-13T07:00', [k('DEMO-2')], { '2026-12-13': tok(5) }),
     s('approval', 'approval', '2026-12-13T06:00', [k('DEMO-1')]),
     s('wait-new', 'waiting', '2026-12-13T10:00', [k('DEMO-3', true, true), k('DEMO-2'), k('DEMO-1')]),
     s('wait-old', 'waiting', '2026-12-13T05:00', [k('DEMO-1')]),
@@ -357,9 +377,9 @@ test('agents: live sessions on open sprint tickets, needs-you oldest first, then
     s('off-board', 'approval', '2026-12-13T05:00', [k('DEMO-9', false)]),
     s('no-key', 'working', '2026-12-13T05:00', []),
   ], tickets, '2026-12-13');
-  assert.deepEqual(cards.map(c => c.s.id), ['wait-old', 'wait-new', 'approval', 'working', 'idle-today']);
+  assert.deepEqual(cards.map(c => c.s.id), ['wait-old', 'wait-new', 'approval', 'working']);
   assert.deepEqual([cards[1].key, cards[1].t.title, cards[1].other], ['DEMO-2', 'two', ['DEMO-1']]);
-  assert.equal(cards[4].today.total, 5);
+  assert.equal(cards[3].today.total, 5);
   assert.equal(others, 2);
 });
 
@@ -373,7 +393,7 @@ test('board: a done ticket\'s last session never shows "waiting" in the sessions
 });
 
 test('agents: tokens and estimated cost today, from the per-day usage with usd', () => {
-  const { cards } = agentCards([{ id: 'a', state: 'idle', lastAt: '2026-12-13T08:00', keys: [{ key: 'DEMO-1', onBoard: true, done: false }], usage: {
+  const { cards } = agentCards([{ id: 'a', state: 'working', lastAt: '2026-12-13T08:00', keys: [{ key: 'DEMO-1', onBoard: true, done: false }], usage: {
     '2026-12-13': { input: 1000, output: 181000, cacheWrite: 0, cacheRead: 0, usd: 1.2 },
     '2026-12-12': { input: 0, output: 5000, cacheWrite: 0, cacheRead: 0, usd: 9 },
   } }], [{ key: 'DEMO-1', title: 'one' }], '2026-12-13');

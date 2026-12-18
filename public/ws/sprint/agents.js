@@ -1,9 +1,9 @@
 import {
-  state, esc, chip, icon, btn, ago, get, page, tHref, pageHead, emptyCard, needsYou, sessionChip, sessionTitle, agentName, canResume, resumeLabel, copyResume, buildChip, fmtTok, usageOf,
+  esc, chip, icon, btn, ago, tHref, needsYou, sessionChip, sessionTitle, agentName, canResume, resumeLabel, copyResume, buildChip, fmtTok, usageOf,
 } from './core.js';
 import { remoteChips } from './render.js';
 
-const RANK = { waiting: 0, approval: 1, working: 2, idle: 3 };
+const RANK = { waiting: 0, approval: 1, working: 2 };
 const rank = s => RANK[s.state] ?? 4;
 
 export function agentCards(sessions, tickets, day) {
@@ -12,7 +12,7 @@ export function agentCards(sessions, tickets, day) {
   for (const s of sessions) {
     const today = usageOf(s.usage, day);
     const keys = s.keys.filter(k => k.onBoard && !k.done && byKey.has(k.key)).map(k => k.key);
-    if (keys.length && (!['idle', 'closed'].includes(s.state) || today.total)) cards.push({ s, t: byKey.get(keys[0]), key: keys[0], other: keys.slice(1), today });
+    if (keys.length && (needsYou(s) || s.state === 'working')) cards.push({ s, t: byKey.get(keys[0]), key: keys[0], other: keys.slice(1), today });
     else others.push(s);
   }
   cards.sort((a, b) => rank(a.s) - rank(b.s)
@@ -24,27 +24,17 @@ export const todayChip = t => (t.total ? `<span title="${esc(`output ${fmtTok(t.
 
 const copyBtn = (text, label) => `<button type="button" class="k-btn sm" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
 
-const card = ({ s, t, key, other, today }) => `<section class="k-card agent">
+export const sessionActions = s => `${canResume(s) ? btn(resumeLabel(s), { act: 'resume-any', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
+    ${s.agent !== 'codex' && canResume(s) ? copyBtn(copyResume(s), 'Copy command') : ''}`;
+
+export const card = ({ s, t, key, other, today }) => `<section class="k-card agent">
   <div class="agent-h">${sessionChip(s)}${needsYou(s) ? `<span class="muted xs">for ${ago(s.lastAt).replace(' ago', '')}</span>` : ''}
     <a class="mono" href="${tHref(key, 'sessions')}">${esc(key)}</a><b>${esc(t.title)}</b></div>
   <div class="muted small">${agentName(s)} · ${esc(sessionTitle(s))}</div>
   <div class="chips">${s.gitBranch ? chip(s.gitBranch, '', 'branch') : ''}${s.lastBuild ? buildChip(s.lastBuild) : ''}${todayChip(today)}</div>
   ${remoteChips(t.repos)}
   <div class="quote sq">${esc(s.lastText ?? s.lastPrompt ?? '')}</div>
-  <div class="k-row">${canResume(s) ? btn(resumeLabel(s), { act: 'resume-any', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
-    ${s.agent !== 'codex' && canResume(s) ? copyBtn(copyResume(s), 'Copy command') : ''}
+  <div class="k-row">${sessionActions(s)}
     <a class="k-btn sm" href="${tHref(key, 'sessions')}"><span>Open ticket</span></a>
     ${other.length ? `<span class="muted xs">also: ${other.map(k => `<a class="mono" href="${tHref(k, 'sessions')}">${esc(k)}</a>`).join(', ')}</span>` : ''}</div>
 </section>`;
-
-export const agentsPage = page('agents', async el => {
-  const [{ sessions }, board] = await Promise.all([get('/api/sessions'), get('/api/sprint')]);
-  state.sessions = sessions;
-  const { cards, others } = agentCards(sessions, board.tickets ?? [], new Date().toLocaleDateString('sv-SE'));
-  const need = cards.filter(c => needsYou(c.s)).length, working = cards.filter(c => c.s.state === 'working').length;
-  el.innerHTML = `<div class="k-page wide">
-    ${pageHead('Agents', `${need} need you · ${working} working`)}
-    ${cards.length ? `<div class="agent-grid">${cards.map(card).join('')}</div>` : emptyCard('No session on a sprint ticket is running or waiting.')}
-    ${others ? `<p class="muted small">${others} other session${others > 1 ? 's' : ''} need${others > 1 ? '' : 's'} you (no open ticket of this sprint) — <a href="#/sprint/sessions">Sessions page</a></p>` : ''}
-  </div>`;
-});

@@ -23,7 +23,7 @@ function kpis(d) {
     ${k(`${merged}/${pairs.length}`, 'repo tasks merged')}
     ${stuck ? `<a href="#/sprint" class="kpi attn" data-kpi="stuck" title="Why each one is stuck, the longest wait first"><div class="v">${stuck}</div><div class="l">ticket${stuck > 1 ? 's' : ''} stuck</div></a>` : ''}
     ${k(active, 'sessions working now', active && 'ok')}
-    ${k(waiting, 'sessions waiting for you', waiting && 'attn', '#/sprint/agents')}
+    ${k(waiting, 'sessions waiting for you', waiting && 'attn', '#/sprint/sessions')}
     ${failed ? k(failed, `ticket${failed > 1 ? 's' : ''} with a failed local build`, 'attn') : ''}
     ${k(open, 'open questions', open && 'attn', '#/sprint/questions')}
     ${k(dirty, 'repos with uncommitted work', dirty && 'attn')}

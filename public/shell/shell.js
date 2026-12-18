@@ -13,7 +13,7 @@ import { notify } from './notify.js';
 const WS = [today, product, notes];
 let nav, stream, sprintReady, currentMode, activationId = 0;
 const BOTTOM = [
-  { id: 'agents', title: 'Agents', href: '#/sprint/agents', icon: 'claude', needs: ['sprint'] },
+  { id: 'sessions', title: 'Sessions', href: '#/sprint/sessions', icon: 'claude', needs: ['sprint'] },
   { id: 'sync', title: 'Sync', href: '#/sprint/sync', icon: 'sync', needs: ['sprint'] },
   { id: 'settings', title: 'Settings', href: '#/settings', icon: 'settings' },
 ];
@@ -23,7 +23,7 @@ const $ = s => document.querySelector(s);
 const listeners = new Map();
 const state = { settings: {}, today: null, current: null };
 const live = () => WS.filter(w => nav.allowed(w.id));
-const bottom = () => BOTTOM.filter(b => (b.id !== 'agents' || agentsOn(state.settings)) && (b.needs ?? []).every(nav.allowed));
+const bottom = () => BOTTOM.filter(b => (b.id !== 'sessions' || agentsOn(state.settings)) && (b.needs ?? []).every(nav.allowed));
 
 const ctx = {
   api,

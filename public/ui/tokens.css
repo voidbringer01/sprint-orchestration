@@ -84,7 +84,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .k-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); }
 .k-tabs a, .k-tabs button { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent;
   background: none; color: var(--muted); font-size: 13.5px; cursor: pointer; text-decoration: none; }
-.k-tabs [aria-selected="true"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.k-tabs [aria-selected="true"], .k-tabs [aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
 
 .k-empty { padding: 32px 20px; text-align: center; color: var(--muted); }
 .k-empty h2 { margin: 0 0 6px; color: var(--text); font-size: 16px; }

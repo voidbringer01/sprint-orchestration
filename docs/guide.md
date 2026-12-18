@@ -166,20 +166,21 @@ Under **Settings → Agent sessions**, choose the default for new tickets. HQ re
 
 ### 5. Keep an eye on every session
 
-![Claude sessions](screenshots/sessions.png)
+**Sessions** opens on **Live**. Each open board ticket can have several sessions. A session linked to multiple tickets gets one card with links to each ticket. Waiting and approval requests appear before working sessions. Cards show the last reply, branch, pull request and build status, and today's usage when available.
 
-**Sessions** lists HQ-launched Codex sessions alongside Claude CLI and desktop sessions. Filter by agent, ticket or folder. Terminal open means the CLI was launched. Check terminal means HQ lost the status signal. A closed session says nothing about ticket completion.
+![Sessions with Live selected](screenshots/agents.png)
+
+If another session needs attention outside the open board tickets, **Review in History** shows all sessions that need you, including those on done tickets. Idle and closed sessions appear only in History.
+
+![Sessions with History selected](screenshots/sessions.png)
+
+**History** lists active and past conversations for the current sprint or Kanban time window. It includes HQ-launched Codex and Copilot sessions alongside Claude CLI and desktop sessions. Filter by agent, state or board membership, or search by ticket, folder or reply. Turn off **Hide done tickets** to include completed work. Switching to Live and back keeps your filters. Terminal open means the CLI was launched. Check terminal means HQ lost the status signal. A closed session says nothing about ticket completion.
 
 For exact Codex resume and turn updates, expand **Codex hooks for exact resume and live activity** under **Settings → Agent sessions**. Merge the displayed entries into your Codex hooks file and review the three HQ commands in `/hooks`. The optional hook records only the root session ID, state and turn times. Work log uses confirmed activity, excluding idle terminal time. Without a verified ID, **Open Codex history** lets you pick a chat in its original folder. Codex spend is excluded from Claude usage and budgets.
 
 Claude sessions use these states: *working now*, *waiting for
 you*, *approval?* (a tool call quiet for two minutes, usually a permission prompt) or *idle*. Each row shows the last
 reply, the branch, the last local build and the tokens used. **Resume** reopens the session in Windows Terminal.
-
-![Agents: the live sessions of this sprint](screenshots/agents.png)
-
-**Agents** is the short list: one card per live session on an open ticket of this sprint, the one waiting for you on
-top, with the ticket's pull request and CI state, the last local build, tokens today and the last reply.
 
 **Live session state** (Settings, under the Claude switch) adds Claude Code hooks: a session then tells HQ when it
 starts a turn, stops, or shows a permission prompt, and the state changes within a second — *needs approval* comes from
@@ -317,7 +318,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Jenkins**: per repo (Settings → Jenkins jobs per repo) a CI job (multibranch or one job), an artifact job (or "CI
   builds the artifact") and a deploy job, with parameters (`{branch}` = base branch). Branch build results, why a build
   failed, and starting the artifact or deploy job from the ticket's Repos tab.
-- **Standup**, **Sprint review**, **Questions** by person, **Repos**, **Agents**, **Sessions**, **Claude usage**, **Sync**.
+- **Standup**, **Sprint review**, **Questions** by person, **Repos**, **Sessions**, **Claude usage**, **Sync**.
 - **Notes**: lists, topics, learning and reviews, Quick add (Ctrl Shift A); ticket keys in an entry link to the ticket.
   **Vault**: DPAPI-encrypted logins and tokens with an audit log.
 - **Settings**: instance (project key, folders, branch naming), profiles with a switch per workspace and service, tokens
