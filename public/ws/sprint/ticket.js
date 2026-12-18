@@ -69,6 +69,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
         ${btn('Start session', { act: 'session', ic: 'bot', tone: 'primary' })}
         <span id="tracker-btn" style="display:contents"></span>
         ${btn('Set status', { act: 'status', ic: 'pencil' })}
+        ${btn('Handover', { act: 'handover', ic: 'copy' })}
         <span id="tracker-open" style="display:contents">${t.issueUrl || t.plan?.link ? `<a class="k-btn" href="${esc(t.issueUrl || t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
       </div>
     </div></div>

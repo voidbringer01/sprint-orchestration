@@ -88,6 +88,15 @@ test('set status writes plan + README row; stale expectation is a 409 and writes
   assert.equal((await post('/api/ticket/status', { key: '4122', status: 'shipped' })).status, 400);
 });
 
+test('handover: one Markdown note from the ticket view, with plan steps, open questions and repos', async () => {
+  const { markdown } = await (await fetch(`${BASE}/api/handover?key=4033&sprint=57`)).json();
+  assert.match(markdown, /^# Handover: DEMO-4033 Export a customer's data on request\n/);
+  assert.match(markdown, /## Plan steps\n\n1\. Export endpoint in customer-service\./);
+  assert.match(markdown, /- Q1 Which permission guards the export\?/);
+  assert.match(markdown, /### customer-service\n- Stage: /);
+  assert.equal((await (await fetch(`${BASE}/api/handover?key=9999&sprint=57`)).json()).error !== undefined, true);
+});
+
 test('answer a question', async () => {
   const t = await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json();
   const q = t.plan.questions[1];
