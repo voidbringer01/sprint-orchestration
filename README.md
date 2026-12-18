@@ -112,7 +112,7 @@ do. More in the [guide](./docs/guide.md#try-it-on-the-demo).
 <table>
   <tr>
     <td width="50%"><a href="./docs/guide.md#1-start-with-what-waits-on-you"><img src="./docs/screenshots/today.png" alt="Today: PRs to review, sessions waiting and open questions" /></a><br /><b>Today</b>: everything that waits on you</td>
-    <td width="50%"><a href="./docs/guide.md#5-keep-an-eye-on-every-session"><img src="./docs/screenshots/agents.png" alt="Agents: the live Claude sessions of the sprint" /></a><br /><b>Agents</b>: the live sessions, the one waiting first</td>
+    <td width="50%"><a href="./docs/guide.md#5-keep-an-eye-on-every-session"><img src="./docs/screenshots/agents.png" alt="Live agents: the sessions of the sprint, the one waiting first" /></a><br /><b>Agents</b>: the live sessions, the one waiting first, and every conversation to search</td>
   </tr>
   <tr>
     <td width="50%"><a href="./docs/guide.md#7-follow-prs-and-builds"><img src="./docs/screenshots/fix-build.png" alt="Starting a session to fix a failing build" /></a><br /><b>Fix failing build</b>: the failure is in the prompt</td>

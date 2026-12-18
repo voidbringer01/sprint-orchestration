@@ -1,7 +1,8 @@
 import { isOn } from '../../shell/features.js';
 import { state, kn, tHref, needsYou } from '../sprint/core.js';
 import { agentsPage } from '../sprint/agents.js';
-import { sessionsPage, usagePage } from '../sprint/pages.js';
+import { usagePage } from '../sprint/pages.js';
+import { sessionsPage } from '../sprint/sessions.js';
 
 let sessions = [];
 const TONE = { working: 'ok', waiting: 'attn', approval: 'attn', open: 'info', opening: 'info', failed: 'danger' };
