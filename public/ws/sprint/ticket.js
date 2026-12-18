@@ -8,7 +8,7 @@ import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { workflowCard } from './workflow.js';
 
-const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', checks: 'Checks', history: 'History', release: 'Release' };
+const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', release: 'Release' };
 
 export const linked = page('linked', async (el, [key]) => {
   if (!state.ctx.both) throw new Error('The Product handoff is unavailable in this workspace.');
@@ -88,6 +88,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'sessions') body = '<div id="runs"></div>' + sessionsList(t.sessions);
   if (tab === 'changes') body = changesPicker(t, repoIdx) + '<div id="jfail"></div><div id="diff"></div>';
   if (tab === 'history') body = '<div id="hist"></div>';
+  if (tab === 'decisions') body = '<div id="dec"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
   if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
@@ -116,6 +117,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'release' || tab === 'tests') wikiPublish(el, key, tab).catch(() => {});
   if (tab === 'sessions') await runsCard(el, key).catch(e => { if (e !== STALE) el.querySelector('#runs').innerHTML = emptyCard(`Could not read the background runs: ${esc(e.message)}`); });
   if (tab === 'history') await history(el, key);
+  if (tab === 'decisions') await decisionsTab(el, key);
   if (tab === 'timeline') await timelineTab(el, key);
 });
 
@@ -400,6 +402,22 @@ async function diff(el, key, idx) {
       <div class="k-card flush patch">${renderPatch(p.patch, label, p.files)}</div></div>`;
   };
   box.innerHTML = (part('w', d.working) + part('c', d.committed)) || emptyCard('No changes against the base branch.');
+}
+
+async function decisionsTab(el, key) {
+  const box = el.querySelector('#dec');
+  box.innerHTML = skel(2);
+  const { repos } = await get(`/api/decisions?key=${key}`);
+  state.current.decisions = repos;
+  const writable = repos.some(r => r.writable);
+  const actions = `<div class="chips" style="margin-bottom:12px">${writable ? btn('Add decision', { act: 'decision', ic: 'pencil', tone: 'primary', sm: true })
+    + btn('Add learned note', { act: 'decision', ic: 'pencil', sm: true, attrs: 'data-learned="1"' }) : ''}${btn('Learned notes to CLAUDE.md', { act: 'learned', ic: 'copy', sm: true })}</div>
+    ${writable ? '' : `<p class="muted">Decisions are kept in the repo they affect, next to the change. Create the ticket's worktree on the <a href="${tHref(key, 'repos')}">Repos</a> tab to add one.</p>`}`;
+  const entry = e => `<div class="q"><span class="st">${e.learned ? chip('learned', 'ok', 'check') : chip('decision', '', 'pencil')}</span>
+    <div class="txt"><div class="muted small">${esc(e.date)}</div><b>${esc(e.decision)}</b>
+    ${e.why ? `<div><span class="muted">Why:</span> ${esc(e.why)}</div>` : ''}${e.alternatives ? `<div><span class="muted">Alternatives:</span> ${esc(e.alternatives)}</div>` : ''}</div></div>`;
+  const cards = repos.filter(r => r.entries.length).map(r => `<div class="k-card"><div class="group-h">${esc(r.repo)}</div><div class="muted mono small">${esc(r.file)}</div>${r.entries.map(entry).join('')}</div>`).join('');
+  box.innerHTML = actions + (cards || emptyCard('No decisions or learned notes for this ticket yet.'));
 }
 
 async function history(el, key) {

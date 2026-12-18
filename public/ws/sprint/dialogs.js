@@ -237,6 +237,43 @@ export async function handoverDialog(t) {
   });
 }
 
+export function decisionDialog(t, repos, learned) {
+  const writable = (repos ?? []).filter(r => r.writable);
+  if (!writable.length) return;
+  const form = dialog({
+    title: `${learned ? 'Learned note' : 'Decision'} · ${t.key}`, confirm: learned ? 'Add note' : 'Add decision',
+    body: `${fld('Repo', `<select name="repo">${writable.map(r => `<option value="${esc(r.repo)}">${esc(r.repo)}</option>`).join('')}</select>`)}
+      ${learned
+        ? fld('What was learned <span class="muted">(one line, the way it should read in CLAUDE.md)</span>', '<input name="decision" required maxlength="300">')
+        : `${fld('Decision', '<input name="decision" required maxlength="300">')}
+          ${fld('Why', '<textarea name="why" rows="3" maxlength="2000"></textarea>')}
+          ${fld('Alternatives <span class="muted">(what you did not choose)</span>', '<textarea name="alternatives" rows="2" maxlength="2000"></textarea>')}`}
+      ${hint(`Appends to <code id="dec-file">${esc(writable[0].file)}</code> in the ticket's worktree. It is not committed: it goes into the branch with your next commit.`)}`,
+    run: async f => {
+      await post('/api/decisions', { key: kn(t.key), repo: f.get('repo'), learned, decision: f.get('decision'), why: f.get('why'), alternatives: f.get('alternatives') });
+      return learned ? 'Learned note added' : 'Decision added';
+    },
+  });
+  form.elements.repo.addEventListener('change', e => { form.querySelector('#dec-file').textContent = writable.find(r => r.repo === e.target.value).file; });
+}
+
+export async function learnedDialog() {
+  let l;
+  try { l = await get('/api/learned'); } catch (e) { return fail(e); }
+  if (!l.notes.length) return toast(`No new learned notes in sprint ${state.n}: every one is already in CLAUDE.md.`);
+  const form = dialog({
+    title: 'Learned notes to CLAUDE.md', confirm: 'Add to CLAUDE.md',
+    body: `<div class="quote mono" style="max-height:50vh" tabindex="0">${l.heading ? `<div>+ ${esc('## Learned')}</div><div>+</div>` : ''}${l.notes.map(n =>
+      `<label style="display:flex;gap:8px;align-items:baseline"><input type="checkbox" name="texts" value="${esc(n.text)}" checked><span>+ - ${esc(n.text)} <span class="muted">(${esc(n.key)}, ${esc(n.repo)})</span></span></label>`).join('')}</div>
+      ${hint(`Adds the ticked lines under <code>## Learned</code> in <code>${esc(l.path)}</code>${l.heading ? ', a new section at the end' : ''}. Sessions started in the workspace read that file.`)}`,
+    run: async f => {
+      const r = await post('/api/learned', { texts: f.getAll('texts') });
+      return `Added ${r.added} note${r.added === 1 ? '' : 's'} to CLAUDE.md`;
+    },
+  });
+  form.addEventListener('change', () => { form.querySelector('[type=submit]').disabled = !form.querySelector('[name=texts]:checked'); });
+}
+
 function livePrompt(form, names, query) {
   const ta = form.elements.prompt;
   let edited = false, timer;
