@@ -1,5 +1,6 @@
+import { agentsOn } from '../../shell/features.js';
 import { issuePicker } from './issue-picker.js';
-import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, pkey } from './core.js';
+import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
 
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
 const hint = html => `<p class="hint muted">${html}</p>`;
@@ -240,6 +241,33 @@ function livePrompt(form, names, query) {
   };
   for (const n of names.fields) form.elements[n].addEventListener('input', refresh);
   return ta;
+}
+
+export async function newWorkDialog() {
+  let repos;
+  try { ({ repos } = await get('/api/settings/repos')); } catch (e) { return fail(e); }
+  const first = !state.n;
+  const agents = agentsOn(state.ctx.settings);
+  dialog({
+    title: 'New work', confirm: 'Create work',
+    body: `${hint(first ? 'This will use Kanban for this workspace. No sprint dates or tracker needed.' : 'Saved locally on the selected board. Nothing is posted to a tracker.')}
+      ${fld('Title', '<input name="title" required maxlength="160" autofocus placeholder="Add dark mode">')}
+      ${fld('What do you want to build?', '<textarea name="description" required maxlength="20000" rows="6" placeholder="Describe the goal, constraints and how you’ll know it works."></textarea>')}
+      ${repos.length ? `<fieldset><legend>Repositories (optional)</legend><div style="max-height:140px;overflow:auto">${repos.map(r =>
+        `<label class="drow"><input type="checkbox" name="repos" value="${esc(r.path)}"> ${esc(r.label || r.folder)} <small class="muted">${esc(r.path)}</small></label>`).join('')}</div></fieldset>` : ''}
+      ${agents ? fld('Next step', '<select name="task"><option value="local-plan">Plan first</option><option value="implement">Start implementation</option><option value="">Save for later</option></select>') +
+        hint('Review the prompt and choose your agent before starting a session.') : hint('Enable an agent in Settings to start a session later.')}`,
+    run: async f => {
+      const title = f.get('title').trim(), description = f.get('description').trim();
+      if (!title || !description) throw new Error('Enter a title and description.');
+      if (first) await state.ctx.saveSettings({ instance: { method: 'kanban' } });
+      const { key, n } = await post('/api/local-work', { sprint: first ? 1 : state.n, title, description, repos: f.getAll('repos') });
+      if (first) state.ctx.emit('select-sprint', n);
+      state.newWork = { key, task: f.get('task') };
+      location.hash = tHref(key);
+      return `Created ${key}`;
+    },
+  });
 }
 
 export async function newSprintDialog() {

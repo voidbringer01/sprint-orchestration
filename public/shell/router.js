@@ -9,7 +9,7 @@ export function legacyRedirect(hash) {
   if (head === '') return '#/today';
   if (head === 'sprint' && AGENT_PAGES.includes(rest[0])) return agentsHash(rest);
   if (WORKSPACES.includes(head)) return null;
-  if (head === 't' && /^\d+$/.test(rest[0] ?? '')) return `#/sprint/t/${rest.join('/')}`;
+  if (head === 't' && /^L?\d+$/.test(rest[0] ?? '')) return `#/sprint/t/${rest.join('/')}`;
   if (AGENT_PAGES.includes(head)) return agentsHash([head, ...rest]);
   if (LEGACY_PAGES.includes(head)) return `#/sprint/${[head, ...rest].join('/')}`;
   return '#/today';

@@ -86,7 +86,7 @@ function liveUpdate(kind) {
     : v.name === 'agents' ? ['sessions', 'git', 'remote'].includes(kind)
     : v.name === 'board' && kind !== 'reviews';
   if (!fits) return;
-  if (busy()) { livePending = kind; return; }
+  if (state.newWork?.opening || busy()) { livePending = kind; return; }
   livePending = null;
   rerender();
 }
@@ -108,6 +108,7 @@ function onClick(e) {
       triage: () => d.runDialog(t, { kind: 'triage', repo: Number(a.repo) }),
       'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),
       'run-stop': () => d.stopRunDialog(state.current.runs.find(r => r.id === a.id)),
+      newwork: () => d.newWorkDialog(),
       newsprint: () => d.newSprintDialog(),
       addticket: () => d.addTicketDialog(a.keys),
       tidy: () => d.tidyDialog(state.board),
@@ -176,6 +177,7 @@ export async function init(ctx) {
   const select = $('#sprint');
   ctx.on('select-sprint', n => {
     state.n = n;
+    for (const el of [select, ...select.labels]) el.hidden = ctx.settings?.instance?.method === 'kanban';
     if (!ns.includes(n)) ns.unshift(n);
     fillSprints(ns);
     ctx.refreshMenu();

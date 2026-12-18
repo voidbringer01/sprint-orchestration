@@ -5,6 +5,7 @@ export { esc, toast };
 
 export const state = {
   n: null,
+  newWork: null,
   ctx: null,
   current: { ticket: null, questions: new Map(), review: null, changes: null },
   filters: { board: '', repos: '', reposAll: false, answered: false },

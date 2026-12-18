@@ -55,7 +55,7 @@ const trackerChip = key => {
 function driftCard(g) {
   if (g?.supported === false) return '';
   const n = esc(g?.name ?? 'the issue tracker');
-  if (!g || g.configured === false) return `<div class="k-card toolbar-card"><span class="muted">No issue tracker connected: set it up in <a href="#/settings/services">Settings → Services → Issue tracker</a>. The board then checks itself against your active sprint, or your Kanban board.</span></div>`;
+  if (!g || g.configured === false) return '';
   if (g.error) return `<div class="k-card toolbar-card">${chip(g.name, 'attn', 'warn')}<span class="muted">${esc(g.error)}</span></div>`;
   const { missing, extra, status, unavailable = [] } = g.drift;
   if (g.linked) {
@@ -116,14 +116,11 @@ function rows(tickets) {
 
 export const board = page('board', async el => {
   const d = await get('/api/sprint');
-  if (d.noSprint && d.method === 'kanban') {
-    el.innerHTML = `<div class="k-page">${pageHead('No board yet')}<div class="k-card"><div class="k-empty">The Kanban board is <code>board/README.md</code> in <code>${esc(d.hq)}</code>.
-      Saving <a href="#/settings/project">Settings → Project</a> creates it with an empty ticket table.</div></div></div>`;
-    return;
-  }
+  const newWork = btn('New work', { act: 'newwork', ic: 'pencil', tone: 'primary' });
   if (d.noSprint) {
-    el.innerHTML = `<div class="k-page">${pageHead('No sprint yet')}<div class="k-card"><div class="k-empty">Plans live in <code>sprint-&lt;N&gt;/</code> folders in <code>${esc(d.hq)}</code>.
-      Choose tickets for the board and set the sprint dates.<div style="margin-top:12px">${btn('Plan the first sprint', { act: 'newsprint', ic: 'bot', tone: 'primary' })}</div></div></div></div>`;
+    el.innerHTML = `<div class="k-page">${pageHead('Start your board')}<div class="k-card"><div class="k-empty">
+      Describe a feature to start a continuous Kanban board without a tracker.
+      <div style="margin-top:12px">${newWork} ${d.method === 'kanban' ? '' : btn('Plan the first sprint', { act: 'newsprint', ic: 'bot' })}</div></div></div></div>`;
     return;
   }
   state.board = d;
@@ -135,7 +132,7 @@ export const board = page('board', async el => {
   if (!filters[statusFilter]) statusFilter = 'open';
   el.innerHTML = `<div class="k-page wide">
     ${pageHead(name, dates ? `<span class="mono">${esc(dates)}</span>` : '',
-      `${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}${d.method === 'kanban' ? '' : btn('Plan next sprint', { act: 'newsprint', ic: 'bot', tone: 'primary' })}`)}
+      `${newWork}${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}${d.method === 'kanban' ? '' : btn('Plan next sprint', { act: 'newsprint', ic: 'bot' })}`)}
     ${kpis(d)}
     <div id="tracker-drift"></div>
     ${hiddenCard(d)}

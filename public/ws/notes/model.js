@@ -3,7 +3,7 @@ export const setLinkKey = key => { if (/^[A-Z][A-Z0-9_]{0,9}$/.test(key ?? '')) 
 
 export function linksIn(text) {
   const out = new Map();
-  for (const m of String(text ?? '').matchAll(new RegExp(`\\b(${linkKey}-(\\d+))\\b`, 'g')))
+  for (const m of String(text ?? '').matchAll(new RegExp(`\\b(${linkKey}-(L?\\d+))\\b`, 'g')))
     out.set(m[1], { kind: 'ticket', key: m[1], href: `#/sprint/t/${m[2]}` });
   return [...out.values()];
 }

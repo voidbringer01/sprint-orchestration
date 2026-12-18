@@ -1015,3 +1015,35 @@ test('Kanban: a file where the board folder goes does not break saving settings'
     rmSync(join(dir, 'board'), { force: true });
   }
 });
+
+test('local work shares a sprint and starts a Kanban board without a tracker', async () => {
+  const get = path => fetch(BASE + path).then(r => r.json());
+  const brief = { title: 'Dark | mode', description: 'Respect OS preferences.\n## Repositories\nAllow overrides.' };
+  assert.equal((await post('/api/local-work', { ...brief, description: ' ' })).status, 400);
+  assert.equal((await post('/api/local-work', { ...brief, repos: ['unknown'] })).status, 400);
+  const before = await get('/api/sprint?sprint=57');
+  assert.deepEqual(await (await post('/api/local-work', brief)).json(), { key: 'DEMO-L1', n: 57 });
+  const after = await get('/api/sprint?sprint=57');
+  assert.deepEqual(after.tickets.map(t => t.key), [...before.tickets.map(t => t.key), 'DEMO-L1']);
+  const ticket = await get('/api/ticket?key=L1&sprint=57');
+  assert.equal(ticket.plan.key, 'DEMO-L1');
+  assert.equal(ticket.plan.title, brief.title);
+  assert.equal(ticket.plan.link, null);
+  assert.match(ticket.md, /Allow overrides/);
+  const { presets } = await get('/api/session?key=L1&sprint=57');
+  assert.match(presets.find(p => p.id === 'local-plan').prompt, /Stop for approval/);
+  assert.match(presets.find(p => p.id === 'implement').prompt, /Implement the brief/);
+  assert.equal((await post('/api/ticket/status', { key: 'L1', status: 'in progress' })).status, 200);
+  assert.match(read('sprint-57/README.md'), /DEMO-L1.*in progress/);
+  assert.equal((await get('/api/tracker/ticket?key=L1')).local, true);
+  try {
+    assert.equal((await post('/api/settings', { instance: { method: 'kanban' }, features: { tracker: false } })).status, 200);
+    const { repos } = await get('/api/settings/repos');
+    const paths = repos.slice(0, 1).map(r => r.path);
+    assert.deepEqual(await (await post('/api/local-work', { ...brief, sprint: 1, repos: paths })).json(), { key: 'DEMO-L2', n: 1 });
+    assert.equal((await get('/api/sprint')).tickets[0].key, 'DEMO-L2');
+    assert.deepEqual((await get('/api/ticket?key=L2')).plan.repos.map(r => r.path), paths);
+  } finally {
+    await post('/api/settings', { instance: { method: 'scrum' } });
+  }
+});

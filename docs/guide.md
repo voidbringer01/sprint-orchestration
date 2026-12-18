@@ -63,6 +63,14 @@ the export ticket. The demo uses a simulated Jira.
 
 The screenshots use the made-up `DEMO` project: none of the tickets, repos or people are real.
 
+### Start from a feature description
+
+Choose **Board → New work**, enter a title and describe the outcome you want. Select any repositories you already know about. You can leave the issue tracker disconnected. If you have no sprint, creating your first item switches the workspace to a continuous Kanban board. Otherwise HQ uses the selected board.
+
+HQ saves a Markdown plan and a **Local** row. For example, `DEMO-L1` can sit alongside imported `DEMO-1`. The two have separate plans, branches and sessions. Tracker comparisons, updates and work logs skip local work.
+
+With an agent enabled, choose **Plan first** to ask for an implementation plan and wait for approval, **Start implementation** to work directly from your brief, or **Save for later**. Review the prompt and choose an agent before launching. Cancelling the launch leaves the work on your board.
+
 ### 1. Start with what waits on you
 
 ![Today: what waits on you](screenshots/today.png)
