@@ -264,6 +264,9 @@ function writeEvents(ws) {
     .flatMap(([n, from, to]) => [status(from, `DEMO-${n}`, 'in progress'), status(to, `DEMO-${n}`, 'done')]);
   const events = [...past,
     status(10, 'DEMO-4109', 'in progress'), status(7, 'DEMO-4109', 'done'),
+    pr(9 * 24, 'pr.opened', 'DEMO-4109', 'orders-service', 212, ' opened'),
+    pr(8 * 24, 'pr.approved', 'DEMO-4109', 'orders-service', 212, ' approved (1)'),
+    pr(7.5 * 24, 'pr.merged', 'DEMO-4109', 'orders-service', 212, ' merged'),
     status(9, 'DEMO-4094', 'in progress'), status(3, 'DEMO-4094', 'PR'),
     status(5 / 24, 'DEMO-4033', 'in progress'), status(5 / 24, 'DEMO-4122', 'in progress'),
     pr(4 * 24, 'pr.opened', 'DEMO-4094', 'notification-service', 41, ' opened'),

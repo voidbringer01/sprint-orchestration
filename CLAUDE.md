@@ -65,6 +65,8 @@ lib/                       server-side modules, plain functions; one concern per
                            by workspace/templates/presets/<id>.md
   handover.mjs             a ticket's handover note as Markdown from the ticket view: status, progress, questions,
                            repos, PRs, builds (pure; no Claude)
+  flow.mjs                 flow metrics from the event log: per ticket working, waiting for a first review and in review,
+                           per sprint the medians of done tickets (pure); services/flow.mjs reads the events, the Flow page shows them
   decisions.mjs            a ticket's decision log, docs/decisions/<KEY>.md in each repo it changes, and its learned notes as
                            a ## Learned section of the workspace CLAUDE.md (pure); services/decisions.mjs reads and writes them
   worklog.mjs              pure: a day's sessions and commits → time per ticket; services/worklog.mjs reads them, and posts
@@ -121,7 +123,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

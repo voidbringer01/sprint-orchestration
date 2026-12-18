@@ -106,6 +106,21 @@ test('decisions: listed per repo, written only to a worktree of the ticket, lear
   assert.equal((await post('/api/learned', { texts: ['Not a note of this sprint'] })).status, 400);
 });
 
+test('flow: a logged status move and PR make the ticket measured; the others are listed as not measured', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const ago = d => new Date(Date.now() - d * 864e5).toISOString();
+  mkdirSync(join(dir, 'events'), { recursive: true });
+  appendFileSync(join(dir, 'events', `${month}.jsonl`), [
+    { at: ago(3), kind: 'hq.ticket.status', key: 'DEMO-4061', text: 'Status → in progress' },
+    { at: ago(2), kind: 'pr.opened', key: 'DEMO-4061', repo: 'api-gateway', text: 'api-gateway PR #1 opened' },
+  ].map(e => JSON.stringify(e)).join('\n') + '\n');
+  const f = await (await fetch(`${BASE}/api/flow?sprint=57`)).json();
+  const t = f.tickets.find(x => x.key === 'DEMO-4061');
+  assert.ok(t.working >= 0 && t.age >= t.working && t.pickup != null && t.review === undefined);
+  assert.ok(f.unmeasured.includes('DEMO-4109'));
+  assert.deepEqual(f.sprints.map(s => s.n), [57]);
+});
+
 test('answer a question', async () => {
   const t = await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json();
   const q = t.plan.questions[1];

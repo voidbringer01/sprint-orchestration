@@ -47,7 +47,7 @@ function personMessage(g) {
 }
 
 let standupSince = '';
-const reportTabs = active => `<nav class="k-tabs" role="tablist">${[['standup', 'Standup'], ['review', kanban() ? 'Delivered' : 'Sprint review']].map(([k, v]) =>
+const reportTabs = active => `<nav class="k-tabs" role="tablist">${[['standup', 'Standup'], ['review', kanban() ? 'Delivered' : 'Sprint review'], ['flow', 'Flow']].map(([k, v]) =>
   `<a role="tab" href="#/sprint/${k}" aria-selected="${k === active}">${v}</a>`).join('')}</nav>`;
 
 export const standupPage = page('standup', async el => {
@@ -71,6 +71,32 @@ export const reviewPage = page('review', async el => {
     <div class="k-card toolbar-card"><span class="muted small">${r.kanban ? 'Goal from each plan · done and started from the status changes HQ logged' : 'Goal from each plan · PRs and Jenkins from Bitbucket/Jenkins · commits from the ticket branches'}</span>
       <span class="spacer"></span>${copyBtn(r.markdown, 'Copy as Markdown', 'primary')}</div>
     <div class="k-card"><div class="md">${md(r.markdown)}</div></div></div>`;
+});
+
+const PHASE = { working: 'Working', pickup: 'Waiting for review', review: 'In review' };
+const days = d => (d == null ? '<span class="muted">—</span>' : `${d} d`);
+
+export const flowPage = page('flow', async el => {
+  const f = await get('/api/flow');
+  const board = kanban() ? 'board' : 'sprint';
+  const table = (cols, rows) => `<div class="k-table-box"><table class="k-table"><thead><tr>${cols.map(c => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  const waits = Object.values(PHASE);
+  const sprintRows = f.sprints.map(s => `<tr><td title="${esc(s.title)}">${kanban() ? 'Board' : `Sprint ${s.n}`}</td><td>${s.done} of ${s.tickets}</td>
+    ${['working', 'pickup', 'review', 'cycle'].map(k => `<td>${days(s.median[k])}</td>`).join('')}</tr>`).join('');
+  const ticketRows = f.tickets.map(t => `<tr><td style="min-width:14em">${tLink(t.key)}<div class="muted small">${esc(t.title)}</div></td>
+    ${Object.keys(PHASE).map(k => `<td>${days(t[k])}</td>`).join('')}
+    <td>${t.cycle != null ? days(t.cycle) : `${days(t.age)} <span class="muted">so far</span>`}</td>
+    <td>${t.biggest.days ? `${PHASE[t.biggest.phase]} (${days(t.biggest.days)})` : '<span class="muted">—</span>'}</td></tr>`).join('');
+  el.innerHTML = `<div class="k-page">${reportTabs('flow')}
+    ${pageHead('Flow', 'where tickets wait: working, waiting for a first review, in review')}
+    <div class="k-card"><h2>Medians per ${board}</h2>${f.sprints.some(s => s.done)
+      ? table([kanban() ? 'Board' : 'Sprint', 'Done', ...waits, 'Cycle'], sprintRows)
+      : '<p class="muted">No done ticket that HQ saw start yet.</p>'}</div>
+    <div class="k-card"><h2>This ${board}, slowest first</h2>${f.tickets.length
+      ? table(['Ticket', ...waits, 'Cycle', 'Biggest wait'], ticketRows)
+      : `<p class="muted">HQ has not seen a ticket of this ${board} start yet.</p>`}
+      ${f.unmeasured.length ? note(`Not measured, because HQ never saw them move to in progress: ${f.unmeasured.map(tLink).join(', ')}.`) : ''}</div>
+    ${note('These describe how work moves, not how well anyone works. Days are workdays (weekends left out), from the status changes and PR events HQ logged while it was running. Medians count done tickets only. Nothing here leaves this machine.')}</div>`;
 });
 
 const when = ms => (ms ? `${new Date(ms).toDateString() === new Date().toDateString() ? time(ms) : new Date(ms).toLocaleString()} (${ago(new Date(ms).toISOString())})` : 'not yet');
