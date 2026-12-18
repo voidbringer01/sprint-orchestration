@@ -39,7 +39,14 @@ function repo(p, name, base, remotes) {
   mkdirSync(p, { recursive: true });
   git(p, ['init', '-q', '-b', base]);
   commit(p, 'README.md', `# ${name}\n`, 'Initial import', day(-71));
-  commit(p, 'pom.xml', `<project><artifactId>${name}</artifactId></project>\n`, 'Build setup', day(-23, '10:00'));
+  if (name === 'web-app') {
+    const scripts = {
+      test: 'node -e "console.log(\'Running export tests\'); setTimeout(() => console.log(\'3 tests passed\'), 1200)"',
+      lint: 'node -e "console.error(\'Demo lint failure: unused variable\'); process.exitCode = 1"',
+      build: 'node -e "const timer = setInterval(() => console.log(\'Building export assets...\'), 1000); setTimeout(() => clearInterval(timer), 45000)"',
+    };
+    commit(p, 'package.json', JSON.stringify({ name, private: true, scripts }, null, 2), 'Build setup', day(-23, '10:00'));
+  } else commit(p, 'pom.xml', `<project><artifactId>${name}</artifactId></project>\n`, 'Build setup', day(-23, '10:00'));
   git(p, ['remote', 'add', 'origin', `https://bitbucket.org/acme/${name}.git`]);
   // HQ reads the configured URL (acme/<repo>); git fetches and pushes the bare repo (pushInsteadOf beats a global one), never bitbucket.org.
   for (const key of ['insteadOf', 'pushInsteadOf']) git(p, ['config', `url.${join(remotes, 'acme').replace(/\\/g, '/')}/.${key}`, 'https://bitbucket.org/acme/']);

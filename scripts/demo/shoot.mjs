@@ -30,6 +30,11 @@ export const SHOTS = [
   { name: 'ticket', hash: '#/sprint/t/4033', h: 1000 },
   { name: 'answer', hash: '#/sprint/t/4033', h: 1000,
     steps: [click('button', 'Answer'), fill('textarea[name=answer]', 'Reuse customer.read for now; a separate customer.export permission comes with DEMO-4150.')] },
+  { name: 'local-tasks', hash: '#/sprint/t/4033/repos', w: 1680, h: 1250, steps: [
+    click('.task-controls button:enabled', 'Run task'), click('#k-dialog button[type=submit]', 'Run'),
+    until(`() => document.querySelector('.task-log')?.innerText.includes('exit 0')`, 'local test run'),
+    "document.querySelector('.task-log').scrollIntoView({block:'nearest'})",
+  ] },
   { name: 'ticket-repos', hash: '#/sprint/t/4094/repos', w: 1680, h: 1150 },
   { name: 'fix-build', hash: '#/sprint/t/4094', steps: [click('button', 'Fix the failing build with subagents')] },
   { name: 'test-plan', hash: '#/sprint/t/4094/tests', h: 1500 },

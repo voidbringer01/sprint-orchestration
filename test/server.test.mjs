@@ -52,6 +52,17 @@ test('POSTs from other sites are refused', async () => {
   assert.equal((await post('/api/refresh', {})).status, 200);
 });
 
+test('local tasks require an existing ticket, a server-side preview and same-origin confirmation', async () => {
+  const res = await fetch(BASE + '/api/tasks?sprint=57&key=4033');
+  assert.equal(res.status, 200);
+  assert.ok((await res.json()).repos.length > 0);
+  assert.equal((await post('/api/tasks/run', { key: '4033', repo: 0, command: 'npm run build' })).status, 400);
+  assert.equal((await post('/api/tasks/run', { key: '4033', repo: 0, task: 'build', fingerprint: 'stale' })).status, 409);
+  assert.equal((await post('/api/tasks/stop', { key: '4033', id: 'missing' })).status, 404);
+  assert.equal((await post('/api/tasks/run', { key: '4033' }, { 'content-type': 'application/json' })).status, 403);
+  assert.equal((await fetch(BASE + '/api/tasks/output?sprint=57&key=4033&id=missing')).status, 404);
+});
+
 test('a character split across two chunks of a request arrives whole', async () => {
   const body = Buffer.from(JSON.stringify({ renameProfile: 'Work ✅' })), at = body.indexOf('✅') + 1;
   const status = await new Promise((done, fail) => {
@@ -955,6 +966,8 @@ test('Kanban: one board folder, old done tickets hidden, tidied into the monthly
   try {
     assert.equal((await post('/api/settings', { instance: { method: 'kanban', keepDoneDays: 14 } })).status, 200);
     assert.deepEqual(await (await fetch(BASE + '/api/sprints')).json(), [1]);
+    const tasks = await (await fetch(BASE + '/api/tasks?sprint=1&key=4122')).json();
+    assert.ok(tasks.repos.length > 0);
     const add = await (await fetch(`${BASE}/api/addticket?sprint=1`)).json();
     assert.deepEqual([add.dir, add.method], ['board', 'kanban'], 'the Add tickets dialog names the folder the session writes');
     assert.equal((await kpost('/api/ticket/status', { key: '4122', status: 'in progress', expect: null })).status, 200);

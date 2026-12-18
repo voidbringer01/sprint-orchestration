@@ -24,6 +24,7 @@ import { ensureBoard, ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.
 import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
+import { createTasks } from './lib/services/tasks.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
 import { createRemote } from './lib/services/remote.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
@@ -395,7 +396,17 @@ const board = createBoard({ hq: HQ, events, httpError });
 
 const finder = createSearch({ sessionsSince: listSessions, notes: () => noteEntries(loadSettings()), claudeOn });
 
+const tasks = createTasks({ ticketRepos, repoList, redact: services.redact, notify(message) {
+  const packet = 'data: ' + JSON.stringify(message) + '\n\n';
+  for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);
+} });
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
+  await tasks.shutdown();
+  process.exit(0);
+});
+
 const app = {
+  tasks,
   CACHE_MS,
   CLAUDE,
   HQ,
