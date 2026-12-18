@@ -26,6 +26,8 @@ It runs on 127.0.0.1, on Windows (Windows Terminal, PowerShell 7, DPAPI for toke
 
 ## What you get
 
+- **[Local repository tasks](./docs/guide.md#run-a-local-test-lint-or-build)** let you run npm scripts and Maven goals in a ticket worktree, follow output and stop a running task from the Repos tab.
+
 - **One row per ticket**: the plan's status and Jira's, each repo's stage from git (planned → branch → commits →
   pushed → merged), PRs with their reviews, builds, agent sessions and open questions.
 - **Sessions you don't lose track of**: which Claude sessions are working, which wait for you and which sit on a

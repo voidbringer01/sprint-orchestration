@@ -115,9 +115,11 @@ async function activate(mode) {
     if (!ctx.development || activation !== activationId) return;
     ctx.emit('development');
     stream = new EventSource('/api/events');
+    stream.onopen = () => ctx.emit('task', {});
     stream.onmessage = e => {
       if (!ctx.development) return;
       const m = JSON.parse(e.data);
+      if (m.kind === 'task') { ctx.emit('task', m); return; }
       if (m.kind === 'event') ctx.emit('event', m.event); else ctx.emit('refresh', m.kind);
     };
   }

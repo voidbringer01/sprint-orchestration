@@ -1,3 +1,4 @@
+import { taskEvent } from './tasks.js';
 import { state, toast, icon, notify, currentPage, rerender, inSprint, tHref, post, kn } from './core.js';
 import * as d from './dialogs.js';
 import { notification, awaySummary, NOTIFY_KINDS } from './events.js';
@@ -195,6 +196,7 @@ export async function init(ctx) {
     const box = inSprint() && ($('#ws #filter') ?? $('#ws #rfilter') ?? $('#ws #sfilter') ?? $('#ws #prfilter'));
     if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') && box) { e.preventDefault(); box.focus(); }
   });
+  ctx.on('task', taskEvent);
   ctx.on('refresh', liveUpdate);
   ctx.on('event', onEvent);
   addEventListener('pagehide', () => { if (ctx.development) localStorage.setItem(SEEN, new Date().toISOString()); });

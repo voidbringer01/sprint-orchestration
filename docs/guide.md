@@ -220,6 +220,29 @@ The **Repos** tab shows each repo's branch, how far it is ahead of or behind the
 commit, the Bitbucket PR with its reviews and comments, and the branch's last Jenkins build. From here you can create
 worktrees and start the artifact or deploy job.
 
+#### Run a local test, lint or build
+
+On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
+
+![Local test result and console on the Repos tab](screenshots/local-tasks.png)
+
+- For npm projects, HQ reads the root `package.json`. It prefers `test:ci` over `test` and offers `lint` and `build` when present. Angular, React, TypeScript and Fastify use the same rule. Use a one-shot script for watch-based tools. Tasks have no interactive input.
+- For a root `pom.xml`, HQ offers `mvn -B test` and `mvn -B package`. Package can run the tests again. HQ prefers the worktree's `mvnw.cmd` over Maven on PATH.
+- To override detection, add **Test**, **Lint** and **Build** columns to the repository table in `REPOS.md`. A blank cell detects the command. A dash disables it. For a mixed project, specify the command for any ambiguous task.
+
+| Repo | Path | Base | What it is | Test | Lint | Build |
+| --- | --- | --- | --- | --- | --- | --- |
+| web | `C:\code\web` | main | Frontend | `npm run test:ci` | | `npm run build:prod` |
+| orders | `C:\code\orders` | main | API | | `mvn -B checkstyle:check` | `mvn -B verify` |
+
+Overrides accept a named npm script or a Maven goal (test, package, verify or plugin:goal) with optional -B. Use an npm script for additional flags. HQ passes a limited build environment and skips the user npm configuration. Install dependencies separately if your registry needs credentials.
+
+One task can run per repository across its worktrees. **Stop** asks for confirmation and ends the process tree. HQ also attempts to stop tasks after 30 minutes. Navigation leaves tasks running. Reopen Repos to see the latest result per ticket and repository until HQ restarts. The console keeps up to 256 KiB per run with an 8 MiB total limit. Avoid printing secrets. HQ masks known integration tokens, but other sensitive output can still appear. Only action summaries enter the timeline. Local tasks leave Jenkins status and workflow steps unchanged.
+
+Try **DEMO-4033 → Repos → web-app** in the demo. Test passes, Lint fails intentionally and Build runs for 45 seconds so you can try Stop.
+
+#### Create a PR or investigate a build
+
 A pushed branch without an open PR has **Create PR**: the dialog starts with the title and description the **PR
 description** session wrote to `<KEY>-pr.md`, the repo's base branch, and the reviewers: the default ones and the
 owners of the changed files in `CODEOWNERS`. Change what you want, then create it.
