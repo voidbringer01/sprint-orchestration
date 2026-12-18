@@ -1,0 +1,167 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
+import { EventEmitter, once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import { parseReposMd } from '../lib/parse.mjs';
+import { checkout, discover } from '../lib/services/task-commands.mjs';
+import { capture, createTasks } from '../lib/services/tasks.mjs';
+
+const temporary = t => {
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'HQ task test ')));
+  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 4 }));
+  return root;
+};
+const pkg = (cwd, scripts) => writeFileSync(join(cwd, 'package.json'), JSON.stringify({ scripts }));
+const ticket = { key: 'DEMO-123' };
+
+test('task discovery respects optional REPOS.md columns and script names', t => {
+  const cwd = temporary(t);
+  const md = '| Repo | Path | Base | What it is | Test | Lint | Build |\n|---|---|---|---|---|---|---|\n| demo | `C:\\code\\demo` | main | web | `npm run test:ci` | - | |';
+  const [row] = parseReposMd(md);
+  assert.deepEqual(row.tasks, { test: 'npm run test:ci', lint: '-', build: '' });
+  pkg(cwd, { test: 'watch', 'test:ci': 'once', lint: 'check', build: 'compile' });
+  const detected = discover({ cwd });
+  assert.deepEqual(detected.choices.map(c => c.command), ['npm run test:ci', 'npm run lint', 'npm run build']);
+  const choices = discover({ cwd }, row.tasks).choices;
+  assert.deepEqual(choices.map(c => c.source), ['REPOS.md', 'package.json']);
+  assert.equal(choices[0].script, 'test:ci: once');
+  for (const test of ['npm run test & whoami', 'npm run --silent', 'npm run ../../other', 'npm run missing', 'cmd.exe']) {
+    const d = discover({ cwd }, { test });
+    assert.ok(d.issues.length);
+    assert.ok(!d.choices.some(c => c.id === 'test'));
+  }
+});
+
+test('Maven wrapper takes precedence, mixed roots need an explicit choice and invalid manifests stay isolated', t => {
+  const cwd = temporary(t);
+  writeFileSync(join(cwd, 'pom.xml'), '<project/>');
+  assert.equal(discover({ cwd }, {}, () => null).choices.length, 0);
+  writeFileSync(join(cwd, 'mvnw.cmd'), '@echo off');
+  const mvn = discover({ cwd });
+  assert.deepEqual(mvn.choices.map(c => c.id), ['test', 'build']);
+  assert.match(mvn.choices[0].command, /mvnw.cmd" -B test$/);
+  pkg(cwd, { test: 'one' });
+  assert.deepEqual(discover({ cwd }).choices.map(c => c.id), ['build']);
+  writeFileSync(join(cwd, 'package.json'), '{');
+  const result = discover({ cwd }, { lint: 'mvn -B checkstyle:check' });
+  assert.equal(result.choices.length, 3);
+  assert.match(result.issues[0], /package.json/);
+});
+
+test('streaming strips terminal escapes and redacts credentials split across UTF-8 reads', async () => {
+  const stream = new PassThrough();
+  let text = '';
+  capture(stream, s => { text += s; }, s => s.replaceAll('sample-key', '[redacted]'));
+  const bytes = Buffer.from('✅ \x1b[31msample-key\x1b[0m\nend');
+  for (const b of bytes) stream.write(Buffer.from([b]));
+  stream.end();
+  await once(stream, 'end');
+  assert.equal(text, '✅ [redacted]\nend');
+});
+
+function fixture(t) {
+  const root = temporary(t);
+  const path = join(root, 'main'), cwd = join(root, 'ticket tree'), branch = 'feature/DEMO-123';
+  const git = (...args) => execFileSync('git', args, { windowsHide: true });
+  git('init', '-q', '-b', 'main', path);
+  git('-C', path, '-c', 'user.name=demo', '-c', 'user.email=demo@example.com', 'commit', '-qm', 'initial', '--allow-empty');
+  git('-C', path, 'worktree', 'add', '-q', '-b', branch, cwd);
+  pkg(cwd, { test: 'node -v' });
+  const r = { name: 'demo', path, scan: { commonDir: path }, state: { branch, worktree: cwd } };
+  const events = [];
+  const options = { ticketRepos: async () => [r], repoList: () => [], notify: e => events.push(e), redact: s => s };
+  return { r, cwd, path, events, options };
+}
+
+function fake() {
+  return Object.assign(new EventEmitter(), { pid: 123, stdout: new PassThrough(), stderr: new PassThrough() });
+}
+
+test('task lock, stale preview, cursor recovery, cancellation and ticket ownership', async t => {
+  const { r, path, cwd, options, events } = fixture(t);
+  await assert.rejects(checkout({ ...r, state: { worktree: path, branch: 'main' } }));
+  await assert.rejects(checkout({ ...r, state: { ...r.state, branch: 'other' } }));
+  const child = fake();
+  let calls = 0;
+  const tasks = createTasks({ ...options, tail: 8, start: () => { calls++; return child; }, kill: async pid => {
+    assert.equal(pid, child.pid);
+    child.emit('close', 1);
+    return true;
+  } });
+  const preview = async () => ({ repo: 0, task: 'test', fingerprint: (await tasks.list(ticket)).repos[0].choices[0].fingerprint });
+  const stale = await preview();
+  pkg(cwd, { test: 'node --version' });
+  await assert.rejects(tasks.run(ticket, stale), { status: 409 });
+  const b = await preview();
+  const attempts = await Promise.allSettled([tasks.run(ticket, b), tasks.run(ticket, b)]);
+  const run = attempts.find(a => a.status === 'fulfilled').value;
+  assert.equal(attempts.find(a => a.status === 'rejected').reason.status, 409);
+  assert.equal(calls, 1);
+  assert.equal(tasks.busy(cwd), true);
+  await assert.rejects(tasks.run({ key: 'DEMO-456' }, b), { status: 409 });
+  await assert.rejects(tasks.cleanup(path, () => assert.fail()), { status: 409 });
+  assert.throws(() => tasks.output({ key: 'DEMO-456' }, run.id, 0), { status: 404 });
+  await assert.rejects(tasks.cancel(ticket, { id: run.id, repo: 'other' }), { status: 409 });
+  child.stdout.write('one\n');
+  const first = tasks.output(ticket, run.id, 0);
+  child.stderr.write('two\n');
+  assert.equal(tasks.output(ticket, run.id, first.cursor).text, 'two\n');
+  child.stdout.write('xyz\n');
+  const out = tasks.output(ticket, run.id, 0);
+  assert.equal(out.reset, true);
+  assert.equal(out.text, 'two\nxyz\n');
+  assert.equal((await tasks.cancel(ticket, run)).state, 'stopped');
+  assert.equal(tasks.busy(cwd), false);
+  await tasks.cleanup(path, async () => assert.rejects(tasks.run(ticket, b), { status: 409 }));
+  await delay(140);
+  assert.equal(events.at(-1).state, 'stopped');
+  assert.ok(events.every(e => !('text' in e)));
+});
+
+test('failed launch releases lock, timeout keeps it until close and a new run replaces old output', async t => {
+  const { options } = fixture(t);
+  let attempt = 0;
+  const child = fake();
+  const tasks = createTasks({ ...options, timeoutMs: 10, start() {
+    if (!attempt++) throw new Error('launch failed');
+    return child;
+  }, kill: async () => true });
+  const b = { repo: 0, task: 'test', fingerprint: (await tasks.list(ticket)).repos[0].choices[0].fingerprint };
+  const failed = await tasks.run(ticket, b);
+  assert.equal(failed.state, 'failed');
+  const run = await tasks.run(ticket, b);
+  assert.throws(() => tasks.output(ticket, failed.id, 0), { status: 404 });
+  await delay(40);
+  assert.equal(tasks.output(ticket, run.id, 0).state, 'stopping');
+  await assert.rejects(tasks.run(ticket, b), { status: 409 });
+  child.emit('close', 1);
+  assert.equal(tasks.output(ticket, run.id, 0).state, 'timed out');
+});
+
+test('Windows wrapper receives only fixed arguments in the worktree, with no HQ environment', { skip: process.platform !== 'win32' }, async t => {
+  const { options, cwd } = fixture(t);
+  writeFileSync(join(cwd, 'pom.xml'), '<project/>');
+  const wrapper = join(cwd, 'mvnw.cmd');
+  const script = '@echo off\r\nif defined HQ_PROJECT_KEY exit /b 2\r\necho %cd%\r\necho %*\r\nexit /b 7\r\n';
+  writeFileSync(wrapper, script);
+  const tasks = createTasks(options);
+  const preview = async () => (await tasks.list(ticket)).repos[0].choices.find(c => c.id === 'build');
+  const b = { repo: 0, task: 'build', fingerprint: (await preview()).fingerprint };
+  writeFileSync(wrapper, script + 'rem edited\r\n');
+  await assert.rejects(tasks.run(ticket, b), { status: 409 });
+  const run = await tasks.run(ticket, { ...b, fingerprint: (await preview()).fingerprint });
+  let result;
+  for (let i = 0; i < 100; i++) {
+    result = tasks.output(ticket, run.id, 0);
+    if (result.ended) break;
+    await delay(50);
+  }
+  assert.equal(result.code, 7, JSON.stringify(result));
+  assert.ok(result.text.includes('ticket tree'));
+  assert.match(result.text, /-B package/);
+});

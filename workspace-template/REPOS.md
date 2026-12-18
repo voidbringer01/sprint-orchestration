@@ -5,5 +5,7 @@
 
 **Base branch = `{{BASE}}`** unless a row says otherwise.
 
-| Repo | Path | Base | What it is |
-|---|---|---|---|
+Optional task columns apply to **Ticket → Repos → Run task**. A blank cell detects a root npm script (test:ci before test, lint, build) or Maven (test, package). Use a dash to disable a task. Set an explicit command for mixed projects. Supported forms are `npm run test:ci`, `mvn -B verify` and `mvn -B checkstyle:check`. Maven accepts test, package, verify or a plugin:goal, with optional -B. Review the worktree and run only trusted projects.
+
+| Repo | Path | Base | What it is | Test | Lint | Build |
+|---|---|---|---|---|---|---|

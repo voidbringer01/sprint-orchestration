@@ -6,10 +6,11 @@
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.ico" sizes="any">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="dark light">
+<script>document.documentElement.dataset.theme = localStorage.getItem('hq-theme') || 'dark';</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Roboto+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/ui/tokens.css">
 <link rel="stylesheet" href="/ws/sprint/sprint.css">
 <link rel="stylesheet" href="/shell/shell.css">
@@ -19,9 +20,9 @@
   <nav class="rail" id="rail" aria-label="Workspaces"></nav>
   <aside class="secmenu" id="secmenu" aria-label="Section menu">
     <div class="m-title" id="m-title"></div>
-    <div class="m-context"><span id="m-context"></span>
-      <span id="sprint-pick" hidden><label class="sr-only" for="sprint">Sprint</label><select id="sprint"></select></span>
-    </div>
+    <div class="m-pick" id="sprint-pick" hidden><label class="sr-only" for="sprint">Sprint</label><select id="sprint"></select></div>
+    <div class="m-context" id="m-context"></div>
+    <div class="m-progress" id="m-progress" hidden><i></i></div>
     <div class="m-primary" id="m-primary" hidden></div>
     <nav id="m-groups" aria-label="Pages"></nav>
   </aside>

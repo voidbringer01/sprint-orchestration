@@ -177,11 +177,13 @@ export function agentsCard(s, status) {
       <p class="k-meta">Planning, paired PR reviews, background runs and usage estimates require Claude Code.</p>` });
 }
 
+const themeCard = () => card({ title: 'Appearance', body: `<label class="k-field">Theme, for this browser<select id="set-theme" style="max-width: 240px">
+  ${[['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => `<option value="${v}" ${globalThis.document?.documentElement.dataset.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` });
 const features = (s, ...ids) => ids.map(id => featureHtml(s, byId.get(id))).join('');
 const profile = s => s.profiles.find(p => p.id === s.profile)?.name ?? '';
 const sections = [
-  { id: 'general', title: 'General', text: 'Profile, name, workspace mode, Notes and Vault',
-    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + card({ title: 'Shared tools', body: features(s, 'notes', 'vault') }) },
+  { id: 'general', title: 'General', text: 'Profile, name, workspace mode, theme, Notes and Vault',
+    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault') }) },
   { id: 'project', title: 'Project', text: 'Scrum or Kanban, project key, branches and repository folders',
     render: projectCards },
   { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',
@@ -289,6 +291,7 @@ function page(el, section, ctx) {
       await save({ workspaces: { jenkins: { repos: all } } }, `Saved ${folder}`);
       return;
     }
+    if (t.id === 'set-theme') { localStorage.setItem('hq-theme', t.value); document.documentElement.dataset.theme = t.value; return; }
     if (t.id === 'set-notify') { t.checked = await setNotify(t.checked); if (!t.checked) toast('Notifications off'); return; }
     if (t.id === 'set-mode') {
       const mode = t.value;

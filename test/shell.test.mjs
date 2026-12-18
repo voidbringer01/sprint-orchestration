@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import product, { hasSource } from '../public/ws/product/index.js';
-import { FEATURE_IDS, codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
+import { FEATURE_IDS, agentIds, codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
 import settingsWorkspace, { INSTANCE, agentsCard, codeHostHtml } from '../public/shell/settings.js';
 import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
 import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
-import { boardChipState, inlineMd, linkedFilter, md } from '../public/ws/sprint/core.js';
+import { boardChipState, inlineMd, linkedFilter, md, menuTickets } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
@@ -179,6 +179,19 @@ test('workspace choices scope routes, preserve existing switches and isolate pro
   assert.equal(open('development').enter('#/product'), false);
 });
 
+test('Agents is a Development workspace, there only while an agent is turned on', () => {
+  const values = new Map();
+  const storage = { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) };
+  const open = (mode, agents) => navigation({ instance: { projectKey: 'DEMO' }, features: { ...workspaceFeatures(mode), ...Object.fromEntries(agentIds.map(id => [id, agents])) } }, storage);
+  assert.equal(open('development', true).allowed('agents'), true);
+  assert.equal(open('development', false).allowed('agents'), false);
+  assert.equal(open('product', true).allowed('agents'), false);
+  const both = open('both', true);
+  assert.ok(both.enter('#/agents/sessions'));
+  assert.equal(both.active, 'development');
+  assert.equal(open('both', true).resume('development'), '#/agents/sessions');
+});
+
 test('Product draft survives a switch and only links back from the matching ticket', async () => {
   const fields = { '#idea-title': {}, '#idea-source': {}, '[data-act=save-idea]': {}, textarea: {}, '#product-key': {}, '[data-act=open-ticket]': {} };
   const el = { querySelector: selector => fields[selector] };
@@ -206,10 +219,16 @@ test('old hashes redirect into the Sprint workspace; workspace hashes stay', () 
   assert.equal(legacyRedirect(''), '#/today');
   assert.equal(legacyRedirect('#/t/4118/plan'), '#/sprint/t/4118/plan');
   assert.equal(legacyRedirect('#/t/4118/changes/2'), '#/sprint/t/4118/changes/2');
-  for (const p of ['questions', 'repos', 'standup', 'review', 'sessions', 'sync', 'usage']) assert.equal(legacyRedirect(`#/${p}`), `#/sprint/${p}`);
+  for (const p of ['questions', 'repos', 'standup', 'review', 'sync']) assert.equal(legacyRedirect(`#/${p}`), `#/sprint/${p}`);
+  assert.equal(legacyRedirect('#/sessions/demo'), '#/agents/sessions/demo');
+  assert.equal(legacyRedirect('#/usage'), '#/agents/usage');
+  assert.equal(legacyRedirect('#/sprint/agents'), '#/agents');
+  assert.equal(legacyRedirect('#/sprint/sessions/fix%20login'), '#/agents/sessions/fix%20login');
+  assert.equal(legacyRedirect('#/sprint/usage'), '#/agents/usage');
+  assert.equal(legacyRedirect('#/sprint/sync'), null);
   assert.equal(legacyRedirect('#/prs/reporting-service/439'), '#/sprint/prs/reporting-service/439');
   assert.equal(legacyRedirect('#/nonsense'), '#/today');
-  for (const h of ['#/today', '#/sprint', '#/notes/list/x', '#/settings', '#/setup']) assert.equal(legacyRedirect(h), null);
+  for (const h of ['#/today', '#/sprint', '#/agents', '#/agents/usage', '#/notes/list/x', '#/settings', '#/setup']) assert.equal(legacyRedirect(h), null);
   assert.equal(legacyRedirect('#/orders/order/WS-1'), '#/today');
 });
 
@@ -521,4 +540,23 @@ test('a filter from a link applies to that visit only, and survives soft refresh
   assert.equal(filter.q, 'typed');
   linkedFilter([], filter, fromLink);
   assert.deepEqual(filter, { q: '', state: 'needs', other: 'changed' });
+});
+
+test('sprint menu: tickets in progress first, then PR, blocked, planned; done kept apart; status as a dot with its words', () => {
+  const { open, done } = menuTickets([
+    { key: 'DEMO-4109', title: 'Order stuck at payment', status: 'Done' },
+    { key: 'DEMO-4123', title: 'Edit holidays', status: 'planned' },
+    { key: 'DEMO-4200', title: 'Parked idea', status: 'parked' },
+    { key: 'DEMO-4094', title: 'Event consumer', status: 'PR — waiting for review' },
+    { key: 'DEMO-4150', title: 'Flaky import', status: 'blocked' },
+    { key: 'DEMO-4033', title: 'Export customer data', status: 'in progress' },
+  ]);
+  assert.deepEqual(open.map(i => [i.label, i.dot, i.hint]), [
+    ['4033 Export customer data', 'progress', 'in progress'],
+    ['4094 Event consumer', 'info', 'PR'],
+    ['4150 Flaky import', 'danger', 'blocked'],
+    ['4123 Edit holidays', '', 'planned'],
+    ['4200 Parked idea', '', 'parked'],
+  ]);
+  assert.deepEqual(done.map(i => [i.href, i.dot]), [['#/sprint/t/4109', 'ok']]);
 });

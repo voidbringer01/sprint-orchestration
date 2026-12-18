@@ -2,7 +2,6 @@ import { home, navigation, projectStorage } from './workspaces.js';
 import product, { hasSource } from '../ws/product/index.js';
 import { parseHash } from './router.js';
 import { api, confirm, toast, icon, esc, skeleton } from '../ui/kit.js';
-import { agentsOn } from './features.js';
 import today from '../ws/today/index.js';
 import notes from '../ws/notes/index.js';
 import settings from './settings.js';
@@ -13,7 +12,6 @@ import { notify } from './notify.js';
 const WS = [today, product, notes];
 let nav, stream, sprintReady, currentMode, activationId = 0;
 const BOTTOM = [
-  { id: 'agents', title: 'Agents', href: '#/sprint/agents', icon: 'claude', needs: ['sprint'] },
   { id: 'sync', title: 'Sync', href: '#/sprint/sync', icon: 'sync', needs: ['sprint'] },
   { id: 'settings', title: 'Settings', href: '#/settings', icon: 'settings' },
 ];
@@ -23,7 +21,7 @@ const $ = s => document.querySelector(s);
 const listeners = new Map();
 const state = { settings: {}, today: null, current: null };
 const live = () => WS.filter(w => nav.allowed(w.id));
-const bottom = () => BOTTOM.filter(b => (b.id !== 'agents' || agentsOn(state.settings)) && (b.needs ?? []).every(nav.allowed));
+const bottom = () => BOTTOM.filter(b => (b.needs ?? []).every(nav.allowed));
 
 const ctx = {
   api,
@@ -59,7 +57,9 @@ function paintRail(active) {
   picker.innerHTML = ['product', 'development'].map(id =>
     `<button type="button" data-mode="${id}" aria-pressed="${nav.active === id}">${id === 'product' ? 'Product' : 'Development'}</button>`).join('');
   picker.onclick = e => { if (e.target.dataset.mode) ctx.go(nav.resume(e.target.dataset.mode)); };
-  const link = w => `<a class="ws" href="${w.href ?? `#/${w.id}`}" ${w.id === active ? 'aria-current="page"' : ''}>${icon(w.icon ?? w.id)}<span>${esc(w.title)}</span></a>`;
+  const current = bottom().find(b => location.hash.startsWith(b.href))?.id ?? active;
+  const badge = w => w.badge?.(ctx) ? '<i class="badge" aria-hidden="true"></i><span class="sr-only">, needs you</span>' : '';
+  const link = w => `<a class="ws" href="${w.href ?? `#/${w.id}`}" ${w.id === current ? 'aria-current="page"' : ''}>${icon(w.icon ?? w.id)}<span>${esc(w.title)}</span>${badge(w)}</a>`;
   $('#rail').innerHTML = `<a class="logo" href="${home(nav.active)}" aria-label="Sprint HQ home">S</a>${live().map(link).join('')}<span class="grow"></span>${bottom().map(link).join('')}`;
 }
 
@@ -67,18 +67,48 @@ let menuSeq = 0;
 async function paintMenu(w) {
   const seq = ++menuSeq;
   $('#m-title').textContent = w.title;
+  $('#m-title').hidden = w.id === 'sprint';
   $('#m-context').textContent = typeof w.context === 'function' ? w.context(ctx) : (w.context ?? '');
   $('#sprint-pick').hidden = w.id !== 'sprint';
+  paintProgress(w);
   $('#m-primary').hidden = !w.primary;
   if (w.primary) $('#m-primary').innerHTML = `<a class="k-btn primary" href="${esc(w.primary.href)}">${icon('plus', 16)}${esc(w.primary.label)}</a>`;
   let groups;
   try { groups = await (w.menu?.(ctx) ?? []); } catch (e) { console.error(`[${w.id}] menu failed:`, e); groups = []; }
   if (seq !== menuSeq) return;
   $('#m-context').textContent = typeof w.context === 'function' ? w.context(ctx) : (w.context ?? '');
-  $('#m-groups').innerHTML = groups.map(g => `<div class="m-group">${esc(g.label)}</div>${g.items.map(it =>
-    `<a class="m-item" href="${esc(it.href)}" data-href="${esc(it.href)}"><span class="lbl">${esc(it.label)}</span>${it.count != null && it.count !== ''
-      ? `<span class="count ${it.warn ? 'warn' : ''}">${esc(it.count)}</span>` : ''}</a>`).join('')}`).join('');
+  paintProgress(w);
+  $('#m-groups').innerHTML = groups.map(g => group(w, g)).join('');
   markMenu();
+}
+
+function paintProgress(w) {
+  const done = w.progress?.();
+  $('#m-progress').hidden = done == null;
+  if (done != null) $('#m-progress i').style.width = `${Math.round(done * 100)}%`;
+}
+
+const foldKey = (w, g) => `${ctx.storageKey}:fold:${w.id}:${g.label}`;
+
+function group(w, g) {
+  const items = g.items.map(item).join('');
+  if (!g.fold) return `<div class="m-group">${esc(g.label)}</div>${items}`;
+  const closed = (localStorage.getItem(foldKey(w, g)) ?? (g.closed ? '1' : '0')) === '1';
+  return `<button type="button" class="m-group fold" data-fold="${esc(foldKey(w, g))}" aria-expanded="${!closed}"><span>${esc(g.label)}${g.count ? ` · ${esc(g.count)}` : ''}</span>${icon('chevron', 14)}</button>
+    <div class="m-items" ${closed ? 'hidden' : ''}>${items}</div>`;
+}
+
+const item = it => `<a class="m-item" href="${esc(it.href)}" data-href="${esc(it.href)}"${it.hint ? ` title="${esc(it.hint)}"` : ''}>${it.dot != null
+  ? `<i class="m-dot ${esc(it.dot)}" aria-hidden="true"></i>` : it.icon ? icon(it.icon, 16) : ''}<span class="lbl">${esc(it.label)}</span>${it.hint ? `<span class="sr-only">, ${esc(it.hint)}</span>` : ''}${it.count != null && it.count !== ''
+  ? `<span class="count ${it.warn ? 'warn' : ''}">${esc(it.count)}</span>` : ''}</a>`;
+
+function toggleFold(e) {
+  const b = e.target.closest('[data-fold]');
+  if (!b) return;
+  const open = b.getAttribute('aria-expanded') !== 'true';
+  b.setAttribute('aria-expanded', open);
+  b.nextElementSibling.hidden = !open;
+  localStorage.setItem(b.dataset.fold, open ? '0' : '1');
 }
 
 function markMenu() {
@@ -106,18 +136,20 @@ async function activate(mode) {
   stream?.close();
   if (mode === 'development') {
     const activation = ++activationId;
-    sprintReady ??= import('../ws/sprint/index.js').then(async ({ default: sprint }) => {
-      WS.splice(1, 0, sprint);
-      byId.set(sprint.id, sprint);
+    sprintReady ??= Promise.all([import('../ws/sprint/index.js'), import('../ws/agents/index.js')]).then(async ([{ default: sprint }, { default: agents }]) => {
+      WS.splice(1, 0, sprint, agents);
+      for (const w of [sprint, agents]) byId.set(w.id, w);
       await sprint.init(ctx);
     });
     await sprintReady;
     if (!ctx.development || activation !== activationId) return;
     ctx.emit('development');
     stream = new EventSource('/api/events');
+    stream.onopen = () => ctx.emit('task', {});
     stream.onmessage = e => {
       if (!ctx.development) return;
       const m = JSON.parse(e.data);
+      if (m.kind === 'task') { ctx.emit('task', m); return; }
       if (m.kind === 'event') ctx.emit('event', m.event); else ctx.emit('refresh', m.kind);
     };
   }
@@ -206,6 +238,7 @@ async function pollToday() {
   $('#jobs-btn .lbl').textContent = running ? `${running} job${running > 1 ? 's' : ''}` : 'Jobs';
   $('#jobs-icon').innerHTML = running ? `<span class="spin" style="display:inline-flex;color:var(--green)">${icon('spinner', 14)}</span>` : '';
   if (!$('#jobs').hidden) paintJobs();
+  if (state.current) paintRail(state.current);
   ctx.emit('today', state.today);
 }
 
@@ -232,6 +265,7 @@ async function init() {
   };
   $('#jobs-btn').onclick = () => setJobs($('#jobs').hidden);
   $('#jobs-close').onclick = () => setJobs(false);
+  $('#m-groups').onclick = toggleFold;
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#jobs').hidden) setJobs(false); });
   try { state.settings = await api('/api/settings'); } catch { /* defaults */ }
   $('#avatar').textContent = (state.settings.instance?.name ?? '').split(/\s+/).filter(Boolean).map(p => p[0]).join('').slice(0, 2).toUpperCase() || '·';

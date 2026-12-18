@@ -1,3 +1,4 @@
+import { mountTasks } from './tasks.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
@@ -87,6 +88,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'history') body = '<div id="hist"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
+  if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
   if (state.ctx.both) {
     const origin = el.querySelector('#product-origin');
     state.ctx.api('/api/product/source/' + encodeURIComponent(t.key)).then(({ id }) => {
@@ -251,7 +253,7 @@ function reposTable(t, key) {
       s.error && chip(s.error, 'danger', 'warn'),
     ].filter(Boolean).join('');
     return `<tr class="${r.note ? 'has-note' : ''}">
-      <td><b>${esc(r.name)}</b><div class="muted mono xs">${esc(r.path)}</div>${flags ? `<div class="chips">${flags}</div>` : ''}</td>
+      <td><b>${esc(r.name)}</b><div class="muted mono xs">${esc(r.path)}</div>${flags ? `<div class="chips">${flags}</div>` : ''}<div class="task-controls" data-task-repo="${i}"></div></td>
       <td>${stageLabel(s.stage)}${stepper(s.stage)}</td>
       <td class="mono">${s.branch ? `${esc(s.branch)}<div class="muted xs">${[s.hasLocal && 'local', s.hasRemote && 'origin'].filter(Boolean).join(' + ')}</div>` : '<span class="muted">—</span>'}
         ${s.others?.length ? `<div class="muted xs">also: ${esc(s.others.join(', '))}</div>` : ''}</td>
@@ -274,6 +276,7 @@ function reposTable(t, key) {
     <div class="k-card flush"><div class="k-table-box"><table class="k-table">
     <thead><tr><th>Repo</th><th>Stage</th><th>Branch</th><th>Bitbucket · Jenkins</th><th>Base · ahead/behind</th><th>Worktree</th><th>Last commit</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>${rows || '<tr><td colspan="8"><div class="k-empty">No repos for this ticket yet.</div></td></tr>'}</tbody></table></div></div>
+    <div class="task-logs"></div>
     ${jobsCard(t)}`;
 }
 
