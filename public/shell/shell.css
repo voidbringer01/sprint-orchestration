@@ -19,23 +19,43 @@
 .rail a.ws:hover { background: var(--raised); color: var(--text); }
 .rail a.ws[aria-current="page"] { background: var(--accent-bg); color: var(--accent); }
 .rail .grow { flex: 1; }
+.rail a.ws { position: relative; }
+.rail a.ws .badge { position: absolute; top: 7px; right: 13px; width: 8px; height: 8px; border-radius: 50%; background: var(--amber); box-shadow: 0 0 0 2px var(--rail); }
 
 .secmenu { position: sticky; top: 0; height: 100vh; overflow-y: auto; width: 232px; flex: 0 0 232px; background: var(--menu);
-  border-right: 1px solid var(--line); padding: 22px 12px; display: flex; flex-direction: column; gap: 2px; }
+  border-right: 1px solid var(--line); padding: 22px 12px; display: flex; flex-direction: column; gap: 1px; }
 .secmenu .m-title { padding: 0 10px 2px; font-size: 17px; font-weight: 600; }
+.secmenu .m-pick select { max-width: 100%; min-height: 32px; margin: -4px 0 0; padding: 0 6px; border: 0; border-radius: 8px; background: transparent;
+  color: var(--text); font-size: 17px; font-weight: 600; cursor: pointer; }
+.secmenu .m-pick select:hover { background: var(--raised); }
+.secmenu .m-pick option { font-size: 14px; font-weight: 400; background: var(--card); }
 .secmenu .m-context { padding: 0 10px 16px; font-size: 12.5px; color: var(--muted); }
-.secmenu .m-context select { width: 100%; min-height: 36px; margin-top: 8px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-strong);
-  background: var(--input); color: var(--text); }
+.secmenu .m-progress { height: 3px; margin: -8px 10px 16px; border-radius: 3px; background: var(--raised); overflow: hidden; }
+.secmenu .m-progress i { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
 .secmenu .m-primary { margin: 0 4px 14px; }
 .secmenu .m-primary .k-btn { width: 100%; }
-.secmenu .m-group { padding: 16px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-.secmenu a.m-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 10px; border-radius: 9px;
+.secmenu .m-group { padding: 20px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.secmenu .m-group:first-child { padding-top: 4px; }
+.secmenu .m-group.fold { display: flex; align-items: center; justify-content: space-between; width: 100%; border: 0; background: none; cursor: pointer; text-align: left; }
+.secmenu .m-group.fold:hover { color: var(--text); }
+.secmenu .m-group.fold svg { transition: transform .15s; }
+.secmenu .m-group.fold[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.secmenu .m-items { display: flex; flex-direction: column; gap: 1px; }
+.secmenu a.m-item { display: flex; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: 9px;
   font-size: 13.5px; color: var(--text-2); text-decoration: none; }
+.secmenu a.m-item > svg { flex: none; color: var(--muted); }
 .secmenu a.m-item:hover { background: var(--raised); color: var(--text); }
 .secmenu a.m-item[aria-current="page"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
-.secmenu a.m-item .lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.secmenu .count { flex: none; white-space: nowrap; font-size: 12px; font-weight: 500; padding: 1px 8px; border-radius: 999px; background: var(--raised); color: var(--muted); }
-.secmenu .count.warn { background: var(--amber-bg); color: var(--amber); }
+.secmenu a.m-item[aria-current="page"] > svg { color: var(--accent); }
+.secmenu a.m-item .lbl { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.secmenu .m-dot { flex: none; width: 8px; height: 8px; margin: 0 4px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.secmenu .m-dot.progress { background: var(--accent); border-color: var(--accent); }
+.secmenu .m-dot.ok { background: var(--green); border-color: var(--green); }
+.secmenu .m-dot.info { background: var(--blue); border-color: var(--blue); }
+.secmenu .m-dot.attn { background: var(--amber); border-color: var(--amber); }
+.secmenu .m-dot.danger { background: var(--red); border-color: var(--red); }
+.secmenu .count { flex: none; white-space: nowrap; font-size: 12px; font-weight: 500; padding: 1px 4px; color: var(--muted); }
+.secmenu .count.warn { padding: 1px 8px; border-radius: 999px; background: var(--amber-bg); color: var(--amber); }
 
 .main-col { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
 .topbar { position: sticky; top: 0; z-index: var(--z-shell); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;

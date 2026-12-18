@@ -22,9 +22,9 @@ const loaded = until(`() => { const m = document.querySelector('main');
   return m && m.innerText.trim().length > 80 && !document.querySelector('main .k-skel'); }`, 'the page to load');
 
 export const SHOTS = [
-  { name: 'sessions', hash: '#/sprint/sessions', steps: [click('button, a', 'All')] },
-  { name: 'agents', hash: '#/sprint/agents' },
-  { name: 'usage', hash: '#/sprint/usage', h: 1000 },
+  { name: 'sessions', hash: '#/agents/sessions', steps: [click('button, a', 'All')] },
+  { name: 'agents', hash: '#/agents' },
+  { name: 'usage', hash: '#/agents/usage', h: 1000 },
   { name: 'board', hash: '#/sprint', w: 1680, h: 1250 },
   { name: 'today', hash: '#/today' },
   { name: 'ticket', hash: '#/sprint/t/4033', h: 1000 },
