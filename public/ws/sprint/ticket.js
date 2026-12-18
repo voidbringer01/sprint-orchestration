@@ -251,6 +251,7 @@ function reposTable(t, key) {
       s.dirty && chip(`${s.dirty} uncommitted`, 'attn', 'pencil'),
       s.unpushed && chip(`${s.unpushed} unpushed`, 'attn'),
       s.error && chip(s.error, 'danger', 'warn'),
+      ...(r.conflicts ?? []).map(c => `<span title="${esc(`${c.branch} conflicts in:\n${c.files.join('\n')}`)}">${chip(`conflicts with ${c.key} (${c.files.length} file${c.files.length > 1 ? 's' : ''})`, 'danger', 'warn')}</span>`),
     ].filter(Boolean).join('');
     return `<tr class="${r.note ? 'has-note' : ''}">
       <td><b>${esc(r.name)}</b><div class="muted mono xs">${esc(r.path)}</div>${flags ? `<div class="chips">${flags}</div>` : ''}<div class="task-controls" data-task-repo="${i}"></div></td>

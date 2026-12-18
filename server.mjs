@@ -463,6 +463,8 @@ const app = {
   reviewName: prs.reviewName,
   root: () => ROOT,
   runCiJob: remote.runCiJob,
+  branchConflicts: gitRepos.branchConflicts,
+  lastConflicts: gitRepos.lastConflicts,
   scanAt: gitRepos.scanAt,
   scanSize: gitRepos.scanSize,
   scans,
