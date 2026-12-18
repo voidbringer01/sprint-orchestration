@@ -4,7 +4,7 @@ import { modeOf } from './workspaces.js';
 
 const STEPS = [
   { title: 'Project', text: 'Who you are and how the project names tickets and branches.', fields: [
-    ['mode', 'Workspace', '', 'Choose the tools to show. You can change this in Settings.', false, 'select', choices],
+    ['mode', 'Workspace', '', 'Choose the tools to show. You can change this in Settings → General.', false, 'select', choices],
     ['instance.name', 'Your name', 'Ada Lovelace'],
     ['instance.method', 'How you work', '', 'Scrum: one folder per sprint. Kanban: one continuous board, board/README.md.', false, 'select', [['scrum', 'Scrum (sprints)'], ['kanban', 'Kanban (one board)']]],
     ['instance.projectKey', 'Project key', 'PROJ', 'The prefix of your tickets: PROJ-123.', true],
@@ -22,7 +22,7 @@ const STEPS = [
   { title: 'Issue tracker', tracker: true, text: 'Tickets, sprint status and comments. Optional: leave the URL empty to skip.', fields: [
     ['tracker.type', 'Tracker', '', '', false, 'select'],
   ] },
-  { title: 'Jenkins', text: 'Build results and jobs. Optional: leave the URL empty to skip. The jobs of each repo are set later in Settings.', fields: [
+  { title: 'Jenkins', text: 'Build results and jobs. Optional: leave the URL empty to skip. The jobs of each repo are set later in Settings → Builds.', fields: [
     ['jenkins.url', 'URL', 'https://jenkins.example.com'],
     ['jenkins.user', 'User ID', 'the /user/<id>/ part of your Jenkins profile URL'],
     ['jenkins.token', 'API token', '', 'Jenkins → your name → Security → API Token.', false, 'password'],

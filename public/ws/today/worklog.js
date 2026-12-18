@@ -24,7 +24,7 @@ export function workLogDialog(ctx) {
   confirm({
     title: 'Log work', confirmLabel: 'Log work', body: `${field('Day', `<input type="date" name="day" value="${now}" max="${now}" required>`)}<div data-rows></div>`,
     run: async () => {
-      if (!draft?.supported) { if (draft && !draft.configured) ctx.go('#/settings'); return true; }
+      if (!draft?.supported) { if (draft && !draft.configured) ctx.go('#/settings/services'); return true; }
       const rows = cards().filter(el => !el.dataset.saved && el.querySelector('[name=on]').checked);
       const saved = () => cards().filter(el => el.dataset.saved).length;
       if (!rows.length && !saved()) throw new Error('Tick at least one ticket.');

@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import product, { hasSource } from '../public/ws/product/index.js';
-import { codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
-import { agentsCard, codeHostHtml } from '../public/shell/settings.js';
+import { FEATURE_IDS, codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
+import settingsWorkspace, { INSTANCE, agentsCard, codeHostHtml } from '../public/shell/settings.js';
 import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
@@ -16,6 +16,112 @@ import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
+
+const sectionIds = ['general', 'project', 'services', 'builds', 'agents', 'presets', 'automation', 'notifications', 'advanced'];
+
+function settingsView(id, features = {}, overrides = {}) {
+  const requests = [], handlers = {}, updates = [];
+  const el = {
+    addEventListener(event, fn) { handlers[event] = fn; },
+    querySelector(selector) { return { set innerHTML(html) { updates.push([selector, html]); } }; },
+  };
+  const settings = {
+    profiles: [{ id: 'demo', name: 'Demo' }], profile: 'demo', features, workspaces: {},
+    trackers: [{ id: 'demo', label: 'Demo', fields: [] }], secrets: { JENKINS_TOKEN: 'environment' },
+  };
+  const ctx = {
+    settings, toast: () => {}, stale: () => false, on: () => () => {},
+    api(path) { requests.push(path); return new Promise(() => {}); },
+    ...overrides,
+  };
+  settingsWorkspace.pages[id](el, [], ctx);
+  return { el, requests, handlers, updates };
+}
+
+test('Settings index and sidebar link to the same sections in route order', () => {
+  const { el, requests } = settingsView('index');
+  const links = sectionIds.map(id => '#/settings/' + id);
+  assert.deepEqual(Object.keys(settingsWorkspace.pages), ['index', ...sectionIds]);
+  assert.deepEqual([...el.innerHTML.matchAll(/href="([^"]+)"/g)].map(m => m[1]), links);
+  assert.deepEqual(settingsWorkspace.menu()[0].items, [{ label: 'All settings', href: '#/settings' },
+    ...sectionIds.map((id, i) => ({ label: settingsWorkspace.pageTitles[id], href: links[i] }))]);
+  assert.match(el.innerHTML, /Tokens available to import/);
+  assert.doesNotMatch(el.innerHTML, /JENKINS_TOKEN|<input|<select/);
+  assert.deepEqual(requests, []);
+  for (const mode of ['development', 'product', 'both']) {
+    const nav = navigation({ features: workspaceFeatures(mode) }, { getItem: () => 'product' });
+    const active = nav.active;
+    for (const link of links) {
+      assert.ok(nav.enter(link));
+      assert.equal(nav.active, active);
+    }
+  }
+});
+
+test('Settings assigns each field and feature once and loads only section data', t => {
+  const browser = new EventTarget();
+  t.after(() => { delete globalThis.window; });
+  globalThis.window = browser;
+  const expected = {
+    general: ['notes', 'vault'], project: [], services: ['tracker', 'wiki', 'bitbucket'],
+    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'mcp'], presets: [],
+    automation: ['gitfetch', 'claudeapp', 'trackertab'], advanced: [],
+  };
+  const endpoints = {
+    agents: ['/api/agents', '/api/hooks'], presets: ['/api/settings/presets'],
+    builds: ['/api/settings/repos'], automation: ['/api/polls'],
+  };
+  const fields = [], switches = [];
+  let off = 0;
+  for (const [id, ids] of Object.entries(expected)) {
+    const { el, requests } = settingsView(id, {}, { on: () => () => { off++; } });
+    const html = el.innerHTML;
+    assert.ok(html.includes('<h1>' + settingsWorkspace.pageTitles[id] + '</h1>'));
+    assert.deepEqual(requests, endpoints[id] ?? []);
+    assert.deepEqual([...html.matchAll(/data-feature="([^"]+)"/g)].map(m => m[1]), ids);
+    fields.push(...[...html.matchAll(/data-instance="([^"]+)"/g)].map(m => m[1]));
+    switches.push(...ids);
+    if (id === 'general') assert.match(html, /id="set-mode"/);
+    if (id === 'services') assert.match(html, /value="github"/);
+  }
+  browser.dispatchEvent(new Event('hashchange'));
+  assert.equal(off, 1);
+  assert.deepEqual(fields.sort(), INSTANCE.map(f => f.key).sort());
+  assert.deepEqual([...switches, 'product', 'sprint', 'github'].sort(), [...FEATURE_IDS].sort());
+  const presets = settingsView('presets', { claude: false, codex: false, copilot: false });
+  assert.deepEqual(presets.requests, []);
+  assert.match(presets.el.innerHTML, /href="#\/settings\/agents"/);
+  assert.deepEqual(settingsView('agents', { claude: false }).requests, ['/api/agents']);
+});
+
+test('Builds loads jobs when enabled and ignores late responses after navigation', async () => {
+  const features = { jenkins: false };
+  const disabled = settingsView('builds', features);
+  assert.deepEqual(disabled.requests, []);
+  assert.match(disabled.el.innerHTML, /data-feature="jenkins"/);
+  const view = settingsView('builds', features, {
+    saveSettings: async patch => {
+      assert.deepEqual(patch, { features: { jenkins: true } });
+      return { features: patch.features, profiles: [], workspaces: {} };
+    },
+  });
+  const pending = Promise.withResolvers();
+  let stale = false;
+  const late = settingsView('builds', {}, { api: () => pending.promise, stale: () => stale });
+  stale = true;
+  pending.resolve({ repos: [{ folder: 'example' }] });
+  await pending.promise;
+  assert.deepEqual(late.updates, []);
+  const loaded = settingsView('builds', {}, { api: async () => ({ repos: [{ folder: 'example' }] }) });
+  await Promise.resolve();
+  assert.equal(loaded.updates[0][0], '#set-jobs');
+  assert.match(loaded.updates[0][1], /data-repo="example"/);
+  await view.handlers.change({ target: {
+    matches: selector => selector === '[data-switch]', checked: true,
+    closest: () => ({ dataset: { feature: 'jenkins' } }),
+  } });
+  assert.deepEqual(view.requests, ['/api/settings/repos']);
+});
 
 test('Code host selects one provider, remembers it while off and preserves both configurations', t => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-provider-'));

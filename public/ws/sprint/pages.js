@@ -162,7 +162,7 @@ export const syncPage = page('sync', async el => {
         ['Status', running ? `running — ${f.done} of ${f.total} done` : f.finishedAt ? (failed.length ? `${failed.length} of ${f.total} failed` : `all ${f.total} fetched`) : 'not run since the app started'],
         ['Last run', f.finishedAt ? `${when(f.finishedAt)} · took ${Math.round((f.finishedAt - f.startedAt) / 1000)} s · ${f.auto ? 'automatic' : 'started by you'}` : running ? `started ${when(f.startedAt)}` : 'not yet'],
         failed.length && ['Failed', failed.map(x => `<b>${esc(x.repo)}</b>: <span class="mono">${esc(String(x.error).split('\n')[0].slice(0, 160))}</span>`).join('<br>')],
-        ['Automatic', f.every ? `every ${f.every} min while a page is open (Settings → Automatic git fetch, or <code>HQ_FETCH_MINUTES</code>)` : 'off (Settings → Automatic git fetch, or <code>HQ_FETCH_MINUTES=0</code>)'],
+        ['Automatic', f.every ? `every ${f.every} min while a page is open (Settings → Automation → Automatic git fetch, or <code>HQ_FETCH_MINUTES</code>)` : 'off (Settings → Automation → Automatic git fetch, or <code>HQ_FETCH_MINUTES=0</code>)'],
       ],
     })}
     ${card({

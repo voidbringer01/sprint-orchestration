@@ -72,8 +72,8 @@ export function jenkinsPill(rm, configured) {
     return pill(b.url, DOT[b.state] ?? '', label, `Jenkins ${b.name}: ${WORD[b.state] ?? b.state} ${ago(b.at)}`);
   }
   if (j) return pill(j.job, '', l?.error ? 'status error' : l?.none ? 'no build yet' : 'branch job',
-    l?.error ?? (l?.none ? 'Jenkins has no build of this branch yet' : configured ? 'Jenkins branch job' : 'Jenkins branch job — build status needs Jenkins (Settings → Services)'));
-  return pill(null, '', 'no pipeline', 'No CI job set for this repo (Settings > Jenkins jobs per repo)');
+    l?.error ?? (l?.none ? 'Jenkins has no build of this branch yet' : configured ? 'Jenkins branch job' : 'Jenkins branch job — build status needs Jenkins (Settings → Builds)'));
+  return pill(null, '', 'no pipeline', 'No CI job set for this repo (Settings → Builds → Jenkins jobs per repo)');
 }
 
 export function remoteCell(r, t) {
