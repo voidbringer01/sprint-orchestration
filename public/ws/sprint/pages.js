@@ -166,10 +166,19 @@ function worktreeCell(wts) {
     ? `<details class="wt"><summary class="muted" style="font-weight:500">${detached.length} detached worktree(s)</summary>${detached.map(row).join('')}</details>` : '');
 }
 
+function conflictsBody(c) {
+  if (!c) return note('Not checked yet. The check merges each pair of unmerged ticket branches of a repo in memory, without touching a worktree or a branch.');
+  const bad = c.pairs.filter(p => p.files?.length || p.error);
+  if (!c.pairs.length) return note('No repo has two unmerged ticket branches.');
+  if (!bad.length) return note(`${c.pairs.length} pair${c.pairs.length > 1 ? 's' : ''} checked: all merge cleanly.`);
+  return bad.map(p => `<div class="wt"><b>${esc(p.repo)}</b> ${tLink(p.a.key)} ↔ ${tLink(p.b.key)}
+    ${p.error ? chip(p.error, 'danger', 'warn') : `${chip(`${p.files.length} file${p.files.length > 1 ? 's' : ''} conflict`, 'danger', 'warn')}<div class="muted mono xs">${p.files.map(esc).join('<br>')}</div>`}</div>`).join('');
+}
+
 export const reposPage = page('repos', async (el, params) => {
   linkedFilter(params, state.filters, repos => ({ repos, reposAll: true }));
   el.innerHTML = `<div class="k-page"><p class="muted" role="status">Scanning every repo and worktree in REPOS.md — first load takes a few seconds…</p></div>`;
-  const { rows } = await get('/api/repos');
+  const { rows, conflicts } = await get('/api/repos');
   const { filters } = state;
   const paint = () => {
     const f = filters.repos.toLowerCase();
@@ -186,6 +195,9 @@ export const reposPage = page('repos', async (el, params) => {
   };
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Repositories', '<span id="rcount"></span>')}
+    <div class="k-card"><div class="toolbar"><b>Branch conflicts</b><span class="spacer"></span>
+      ${btn('Check branch conflicts', { ic: 'branch', sm: true, attrs: 'id="rconflicts"' })}</div>
+      <div id="rconflicts-body" role="status">${conflictsBody(conflicts)}</div></div>
     <div class="k-card flush">
       <div class="toolbar">${searchBox('rfilter', 'Filter by repo, branch, ticket', filters.repos)}
         <label class="check"><input id="rall" type="checkbox" ${filters.reposAll ? 'checked' : ''}> Show all of REPOS.md</label></div>
@@ -195,6 +207,13 @@ export const reposPage = page('repos', async (el, params) => {
     ${note('Default view hides repos with no sprint ticket, no worktree and a clean main clone. Create a worktree from a ticket\'s Repos tab.')}</div>`;
   el.querySelector('#rfilter').oninput = e => { filters.repos = e.target.value; paint(); };
   el.querySelector('#rall').onchange = e => { filters.reposAll = e.target.checked; paint(); };
+  el.querySelector('#rconflicts').onclick = async ({ currentTarget: b }) => {
+    const out = el.querySelector('#rconflicts-body');
+    b.disabled = true;
+    out.innerHTML = note('Checking…');
+    try { out.innerHTML = conflictsBody(await get('/api/repos/conflicts')); } catch (err) { out.innerHTML = chip(err.message, 'danger', 'warn'); }
+    finally { b.disabled = false; }
+  };
   paint();
 });
 

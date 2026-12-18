@@ -89,6 +89,12 @@ function buildRepos({ ws, repos, worktrees, remotes }) {
   const web = join(worktrees, 'DEMO-4033-web-app');
   git(at('web-app'), ['worktree', 'add', '-q', '-b', 'feature/DEMO-4033', web, 'develop']);
   commit(web, 'src/customer/ExportButton.tsx', 'export const ExportButton = () => null;\n', 'DEMO-4033 Export button on the customer page', day(-1, '16:00'));
+  commit(web, 'src/routes.tsx', "export const routes = ['/customers/:id/export'];\n", 'DEMO-4033 Route to the export page', day(-1, '16:30'));
+  // Both add src/routes.tsx: Check branch conflicts on the Repos page has a pair to show.
+  p = at('web-app');
+  git(p, ['checkout', '-q', '-b', 'feature/DEMO-4123']);
+  commit(p, 'src/routes.tsx', "export const routes = ['/holidays/:id/edit'];\n", 'DEMO-4123 Routes to edit and delete a holiday', hoursAgo(5));
+  git(p, ['checkout', '-q', 'develop']);
 
   git(at('billing-service'), ['worktree', 'add', '-q', join(worktrees, 'DEMO-4094-billing-service'), 'feature/DEMO-4094']);
 

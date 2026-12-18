@@ -5,7 +5,7 @@ import { mkdtempSync, existsSync, writeFileSync, rmSync, realpathSync, readFileS
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRepoState } from '../lib/services/repos.mjs';
-import { worktreePlan, cleanupPlan, scanRepo, repoState, worktreeNow, hasCommit, myCommits, git, clearGitCache, readWorktrees, originUrl, normPath } from '../lib/git.mjs';
+import { worktreePlan, cleanupPlan, scanRepo, repoState, worktreeNow, hasCommit, myCommits, git, clearGitCache, readWorktrees, originUrl, normPath, mergeConflicts } from '../lib/git.mjs';
 
 const ROOT = 'C:\\nonexistent-hq-test\\_worktrees';
 const scan = (branches = {}, worktrees = {}, baseRef = 'origin/develop') =>
@@ -134,6 +134,45 @@ test('scheduled fetch: pages hear about moved refs and failures, not about nothi
     assert.deepEqual(await fetched(repos.autoFetch), ['fetch,git', 2, 0, 1], 'one broken repo is reported, not a failed run');
     rmSync(join(dir, 'web-origin'), { recursive: true, force: true });
     await assert.rejects(repos.autoFetch(), /No repo could be fetched\. (api|web): /);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('branch conflicts: pairs of unmerged ticket branches per repo, the files they clash in, kept until a branch moves', async () => {
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), 'hq-conflicts-')));
+  const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@localhost', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@localhost' };
+  const g = (cwd, ...args) => execFileSync('git', ['-C', cwd, ...args], { env, stdio: 'pipe' }).toString();
+  const repo = join(dir, 'repos', 'api');
+  const branch = (k, file, text) => {
+    g(repo, 'checkout', '-q', '-B', `feature/DEMO-${k}`, 'develop');
+    writeFileSync(join(repo, file), text);
+    g(repo, 'add', '.'); g(repo, 'commit', '-qm', `DEMO-${k}`);
+  };
+  try {
+    g(dir, 'init', '-q', '-b', 'develop', join(dir, 'origin'));
+    g(join(dir, 'origin'), 'commit', '-q', '--allow-empty', '-m', 'base');
+    g(dir, 'clone', '-q', join(dir, 'origin'), repo);
+    branch(1, 'a.txt', 'one\n');
+    branch(2, 'a.txt', 'two\n');
+    branch(3, 'b.txt', 'three\n');
+    g(repo, 'checkout', '-q', 'develop');
+    assert.deepEqual(await mergeConflicts(repo, 'feature/DEMO-1', 'feature/DEMO-3'), []);
+
+    const repos = createRepoState({ hq: join(dir, 'hq'), root: () => join(dir, 'repos'), worktreeRoot: () => join(dir, '_worktrees'), cacheMs: 90_000, changed: () => {}, httpError: () => new Error() });
+    const tickets = [1, 2, 3, 4].map(k => ({ key: `DEMO-${k}`, plan: { repos: [{ name: 'api', path: repo }] } }));
+    assert.equal(await repos.lastConflicts(), null, 'not checked yet');
+    const { pairs } = await repos.branchConflicts(tickets);
+    assert.deepEqual(pairs.map(p => [p.a.key, p.b.key, p.files]),
+      [['DEMO-1', 'DEMO-2', ['a.txt']], ['DEMO-1', 'DEMO-3', []], ['DEMO-2', 'DEMO-3', []]], 'DEMO-4 has no branch');
+    const hint = async k => (await repos.ticketRepos(tickets[k - 1]))[0].conflicts;
+    assert.deepEqual(await hint(2), [{ key: 'DEMO-1', branch: 'feature/DEMO-1', files: ['a.txt'] }]);
+    assert.deepEqual(await hint(3), []);
+
+    branch(1, 'a.txt', 'two\n');
+    g(repo, 'checkout', '-q', 'develop');
+    repos.reset();
+    assert.deepEqual(await hint(2), [], 'DEMO-1 moved: the old answer no longer holds');
+    assert.deepEqual((await repos.lastConflicts()).pairs.map(p => [p.a.key, p.b.key]), [['DEMO-2', 'DEMO-3']]);
+    assert.deepEqual((await repos.branchConflicts(tickets)).pairs.map(p => p.files.length), [0, 0, 0]);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
