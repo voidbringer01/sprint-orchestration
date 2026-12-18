@@ -1,9 +1,10 @@
 import { button, card, chip, empty, esc, field } from '../../ui/kit.js';
+import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { isOn } from '../../shell/features.js';
 
 const base = '/api/product/ideas';
 const href = idea => '#/product/idea/' + idea.id;
-const stages = { inbox: 'Inbox', 'shaped': 'Shaped', ready: 'Ready', pushed: 'Pushed', dropped: 'Dropped' };
+const stages = { inbox: 'Inbox', 'shaped': 'Shaped', ready: 'Ready', pushed: 'Pushed', linked: 'In Development', dropped: 'Dropped' };
 const info = { problem: 'Problem', who: 'Who', success: 'Success measure', scope: 'Out of scope', risk: 'Risk', impact: 'Code impact' };
 const text = value => `<div class="idea-text">${esc(value)}</div>`;
 const head = (title, meta, actions = '') => `<div class="k-page-head"><div><h1>${esc(title)}</h1><p>${esc(meta)}</p></div><div class="k-row">${actions}</div></div>`;
@@ -19,7 +20,7 @@ function listPage(title, render) {
   return async (el, _, ctx) => {
     const { ideas, tracker } = await ctx.api(base);
     if (ctx.stale()) return;
-    el.innerHTML = `<div class="k-page">${head(title, ctx.settings.instance.projectKey, button('Refresh', { act: 'refresh' }))}${render(ideas, tracker)}</div>`;
+    el.innerHTML = `<div class="k-page">${head(title, ctx.settings.instance.projectKey, button('Refresh', { act: 'refresh' }))}${render(ideas, tracker, ctx)}</div>`;
     el.querySelector('[data-act=refresh]').onclick = () => dispatchEvent(new Event('hashchange'));
   };
 }
@@ -38,10 +39,10 @@ export const questions = listPage('Open questions', ideas => {
   return rows.length ? card({ title: 'Needs an answer', flush: true, body: rows.join('') }) : empty('All caught up', 'No unanswered questions.');
 });
 
-export const tickets = listPage('Tickets', (ideas, tracker) => {
+export const tickets = listPage('Tickets', (ideas, tracker, ctx) => {
   const rows = ideas.flatMap(i => i.dropped ? [] : i.tickets.map(t =>
-    row(i, (t.key ? t.key + ' · ' : '') + t.title, i.title + ' · ' + (t.key ? 'View delivery' : t.findings.some(f => f.level === 'error') ? 'Needs work' : 'Review draft'))));
-  return trackerHelp(tracker) + (rows.length ? card({ title: 'Drafts and linked tickets', flush: true, body: rows.join('') }) : empty('No tickets yet', 'Open an idea to draft its first ticket.'));
+    row(i, (t.key ? t.key + ' · ' : '') + t.title, i.title + ' · ' + (t.local ? 'Local work' : t.key ? 'View delivery' : ctx.both && !tracker.supported ? 'Draft' : t.findings.some(f => f.level === 'error') ? 'Needs work' : 'Review draft'))));
+  return (ctx.both ? '' : trackerHelp(tracker)) + (rows.length ? card({ title: 'Drafts and linked tickets', flush: true, body: rows.join('') }) : empty('No tickets yet', 'Open an idea to draft its first ticket.'));
 });
 
 const input = (label, key, value = '', rows = 0) => field(label, rows
@@ -60,11 +61,12 @@ function ticketCard(t, n, ctx, tracker, dropped) {
   if (t.key) {
     if (ctx.both) actions.push(act('Open in Development', 'open', n));
   } else {
+    if (ctx.both && !dropped) actions.push(act('Build locally', 'build', n, 'primary'));
     actions.push(act('Edit draft', 'ticket', n), act('Remove', 'remove', n));
     if (!dropped && tracker.supported && !t.findings.some(f => f.level === 'error')) actions.push(act('Review and push', 'review', n, 'primary'));
   }
-  const status = t.key ? `<div class="k-meta" data-delivery="${n}">${tracker.supported ? 'Checking delivery…' : 'Delivery unavailable'}</div>` :
-    t.findings.map(f => `<div>${chip(f.level, f.level === 'error' ? 'red' : 'amber')} ${esc(f.text)}</div>`).join('') || chip('Ready to review', 'green');
+  const status = t.local ? chip('Local work', 'green') : t.key ? `<div class="k-meta" data-delivery="${n}">${tracker.supported ? 'Checking delivery…' : 'Delivery unavailable'}</div>` :
+    !tracker.supported && ctx.both ? '' : t.findings.map(f => `<div>${chip(f.level, f.level === 'error' ? 'red' : 'amber')} ${esc(f.text)}</div>`).join('') || chip('Ready to review', 'green');
   return card({ title: (t.key ? t.key + ' · ' : '') + t.title, meta: [t.type, t.size].filter(Boolean).join(' · '),
     body: `<div class="idea-form">${text(t.story)}${text(t.criteria)}${status}<div class="k-row">${actions.join('')}</div></div>` });
 }
@@ -73,6 +75,7 @@ function renderIdea(i, tracker, ctx) {
   const published = i.tickets.some(t => t.key);
   let actions = act('Refresh', 'refresh');
   if (!published) {
+    if (ctx.both && !i.dropped && !i.tickets.length) actions += act('Build locally', 'build', 0, 'primary');
     actions += act(i.dropped ? 'Restore' : 'Drop idea', 'drop');
     if (isOn(ctx.settings, 'claude') && !i.dropped) actions += act('Shape with Claude', 'shape', 0, 'primary');
   }
@@ -84,8 +87,8 @@ function renderIdea(i, tracker, ctx) {
     card({ title: 'Evidence', body: text(i.evidence) }) +
     card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
     card({ title: 'Questions', action: act('Add question', 'question'), flush: true, body: answers || '<div class="k-list-row">No open questions</div>' }) +
-    head('Tickets', 'Each ticket is reviewed separately.', act('Add draft', 'ticket', i.tickets.length)) +
-    trackerHelp(tracker) + i.tickets.map((t, n) => ticketCard(t, n, ctx, tracker, i.dropped)).join('');
+    head('Tickets', ctx.both ? 'Build each draft separately. Publishing checks only apply to tracker tickets.' : 'Each ticket is reviewed separately.', act('Add draft', 'ticket', i.tickets.length)) +
+    (ctx.both ? '' : trackerHelp(tracker)) + i.tickets.map((t, n) => ticketCard(t, n, ctx, tracker, i.dropped)).join('');
 }
 
 async function review(ctx, post, index) {
@@ -101,8 +104,44 @@ async function review(ctx, post, index) {
   });
 }
 
+function brief(idea, draft) {
+  const parts = [draft?.story || idea.problem || idea.evidence];
+  if (draft?.repos.length) parts.push('Repositories: ' + draft.repos.join(', '));
+  for (const [key, label] of Object.entries(info)) {
+    if (idea[key] && idea[key] !== parts[0]) parts.push(label + '\n' + idea[key]);
+  }
+  for (const q of idea.questions) parts.push(q.question + '\n' + (q.answer || 'Unanswered'));
+  return parts.join('\n\n');
+}
+
+async function buildLocally(ctx, idea, post, index) {
+  const draft = idea.tickets[index];
+  const [sprints, { repos }] = await Promise.all([ctx.api('/api/sprints'), ctx.api('/api/settings/repos')]);
+  if (ctx.stale()) return null;
+  const target = sprints.length && ctx.settings.instance.method !== 'kanban'
+    ? field('Destination', `<select name="sprint">${sprints.map(n => `<option value="${n}">Sprint ${n}</option>`).join('')}</select>`) : '';
+  const form = localWorkForm(ctx.settings, repos, !sprints.length, {
+    title: draft?.title ?? idea.title, description: brief(idea, draft), criteria: draft?.criteria ?? '', selected: draft?.repos,
+  });
+  const result = await ctx.confirm({
+    title: 'Build locally', confirmLabel: 'Create local work',
+    body: `<div class="idea-form">${target}${form}</div>`,
+    run: async f => {
+      const fields = await localWorkFields(ctx, f, Number(f.get('sprint')) || sprints[0]);
+      const ticket = await post('build', { ...fields, criteria: f.get('criteria'), index: draft ? index : null });
+      return { ticket, task: f.get('task') };
+    },
+  });
+  if (!result || ctx.stale()) return null;
+  ctx.toast('Created ' + result.ticket.key);
+  if (!result.task) return true;
+  ctx.openTicket(result.ticket, result.task);
+  return null;
+}
+
 async function actionFor(ctx, i, action, index) {
   const post = (name, fields) => ctx.api(base + '/' + i.id + '/' + name, { body: { version: i.version, ...fields } });
+  if (action === 'build') return buildLocally(ctx, i, post, index);
   if (action === 'open') {
     const t = await ctx.api('/api/product/ticket/' + i.tickets[index].key);
     if (!ctx.stale()) ctx.openTicket(t);

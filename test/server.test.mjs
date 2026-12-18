@@ -1047,3 +1047,45 @@ test('local work shares a sprint and starts a Kanban board without a tracker', a
     await post('/api/settings', { instance: { method: 'scrum' } });
   }
 });
+
+test('Product builds an idea or individual drafts locally without a tracker', async () => {
+  const get = path => fetch(BASE + path).then(r => r.json());
+  const create = async title => {
+    const { id } = await (await post('/api/product/ideas', { title, evidence: 'Original request' })).json();
+    return '/api/product/ideas/' + id;
+  };
+  const fields = { title: 'Export results', description: 'CSV for selected rows', criteria: 'Only selected rows appear', index: null };
+  try {
+    await post('/api/settings', { features: { product: true, sprint: true, tracker: false } });
+    const path = await create('Export');
+    const { idea } = await get(path);
+    const request = { ...fields, version: idea.version };
+    const result = await (await post(path + '/build', request)).json();
+    assert.equal(result.sprint, 57);
+    assert.match(result.key, /^DEMO-L\d+$/);
+    assert.equal((await post(path + '/build', request)).status, 409);
+    const saved = (await get(path)).idea;
+    assert.equal(saved.stage, 'linked');
+    assert.equal(saved.tickets[0].local, true);
+    assert.equal(saved.tickets[0].key, result.key);
+    assert.equal((await get('/api/product/source/' + result.key)).id, idea.id);
+    assert.deepEqual(await get('/api/product/ticket/' + result.key), result);
+    assert.match(read('sprint-57/' + result.key + '.md'), /CSV for selected rows[^]*## Acceptance criteria\s+Only selected rows appear/);
+    assert.equal((await post(path + '/build', { ...request, version: saved.version, index: 0 })).status, 409);
+
+    const multi = await create('Reports');
+    const change = async (action, data) => post(multi + '/' + action, { version: (await get(multi)).idea.version, ...data });
+    for (const index of [0, 1]) assert.equal((await change('ticket', { index, title: 'Part ' + index })).status, 200);
+    assert.equal((await change('build', fields)).status, 409);
+    for (const index of [1, 0]) assert.equal((await change('build', { ...fields, index, title: 'Part ' + index })).status, 200);
+    const drafts = (await get(multi)).idea.tickets;
+    assert.equal(new Set(drafts.map(t => t.key)).size, 2);
+    assert.ok(drafts.every(t => t.local && !t.target));
+    const disabled = await create('Disabled');
+    const version = (await get(disabled)).idea.version;
+    await post('/api/settings', { features: { sprint: false } });
+    assert.equal((await post(disabled + '/build', { ...fields, version })).status, 409);
+  } finally {
+    await post('/api/settings', { features: { product: false, sprint: true } });
+  }
+});

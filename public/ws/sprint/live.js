@@ -175,6 +175,7 @@ export async function init(ctx) {
   state.ctx = ctx;
   const ns = await fetch('/api/sprints').then(r => r.json()).catch(() => []);
   const select = $('#sprint');
+  ctx.on('local-work', item => { state.newWork = item; });
   ctx.on('select-sprint', n => {
     state.n = n;
     for (const el of [select, ...select.labels]) el.hidden = ctx.settings?.instance?.method === 'kanban';

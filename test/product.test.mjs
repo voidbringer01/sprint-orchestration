@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { addLocalWork } from '../lib/services/issue-import.mjs';
 import { readyCheck } from '../lib/ready.mjs';
 import { handle } from '../lib/ws/product/routes.mjs';
 import { inspect, readIdea } from '../lib/ws/product/ideas.mjs';
@@ -60,4 +61,18 @@ test('shaping launches in HQ, publishing uses the exact reviewed snapshot once a
   assert.equal(linked.sprint, null);
   assert.equal(linked.description, 'Reviewed ticket');
   assert.equal(sent.length, 1);
+});
+
+test('a failed Product link rolls back the new local plan and board row', t => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-product-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, 'sprint-57');
+  cpSync(new URL('./fixtures/hq/sprint-57', import.meta.url), dir, { recursive: true });
+  const board = () => readFileSync(join(dir, 'README.md'), 'utf8');
+  const before = board();
+  assert.throws(() => addLocalWork(root, 57, { title: 'Export', description: 'Selected orders' }, [], () => {
+    throw new Error('Idea changed');
+  }), /Idea changed/);
+  assert.equal(board(), before);
+  assert.equal(existsSync(join(dir, 'DEMO-L1.md')), false);
 });
