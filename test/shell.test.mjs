@@ -5,18 +5,124 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import product, { hasSource } from '../public/ws/product/index.js';
-import { codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
-import { agentsCard, codeHostHtml } from '../public/shell/settings.js';
+import { FEATURE_IDS, agentIds, codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
+import settingsWorkspace, { INSTANCE, agentsCard, codeHostHtml } from '../public/shell/settings.js';
 import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
 import { historyFilter } from '../public/ws/sprint/sessions.js';
 import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
-import { boardChipState, inlineMd, linkedFilter, md } from '../public/ws/sprint/core.js';
+import { boardChipState, inlineMd, linkedFilter, md, menuTickets } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
+
+const sectionIds = ['general', 'project', 'services', 'builds', 'agents', 'presets', 'automation', 'notifications', 'advanced'];
+
+function settingsView(id, features = {}, overrides = {}) {
+  const requests = [], handlers = {}, updates = [];
+  const el = {
+    addEventListener(event, fn) { handlers[event] = fn; },
+    querySelector(selector) { return { set innerHTML(html) { updates.push([selector, html]); } }; },
+  };
+  const settings = {
+    profiles: [{ id: 'demo', name: 'Demo' }], profile: 'demo', features, workspaces: {},
+    trackers: [{ id: 'demo', label: 'Demo', fields: [] }], secrets: { JENKINS_TOKEN: 'environment' },
+  };
+  const ctx = {
+    settings, toast: () => {}, stale: () => false, on: () => () => {},
+    api(path) { requests.push(path); return new Promise(() => {}); },
+    ...overrides,
+  };
+  settingsWorkspace.pages[id](el, [], ctx);
+  return { el, requests, handlers, updates };
+}
+
+test('Settings index and sidebar link to the same sections in route order', () => {
+  const { el, requests } = settingsView('index');
+  const links = sectionIds.map(id => '#/settings/' + id);
+  assert.deepEqual(Object.keys(settingsWorkspace.pages), ['index', ...sectionIds]);
+  assert.deepEqual([...el.innerHTML.matchAll(/href="([^"]+)"/g)].map(m => m[1]), links);
+  assert.deepEqual(settingsWorkspace.menu()[0].items, [{ label: 'All settings', href: '#/settings' },
+    ...sectionIds.map((id, i) => ({ label: settingsWorkspace.pageTitles[id], href: links[i] }))]);
+  assert.match(el.innerHTML, /Tokens available to import/);
+  assert.doesNotMatch(el.innerHTML, /JENKINS_TOKEN|<input|<select/);
+  assert.deepEqual(requests, []);
+  for (const mode of ['development', 'product', 'both']) {
+    const nav = navigation({ features: workspaceFeatures(mode) }, { getItem: () => 'product' });
+    const active = nav.active;
+    for (const link of links) {
+      assert.ok(nav.enter(link));
+      assert.equal(nav.active, active);
+    }
+  }
+});
+
+test('Settings assigns each field and feature once and loads only section data', t => {
+  const browser = new EventTarget();
+  t.after(() => { delete globalThis.window; });
+  globalThis.window = browser;
+  const expected = {
+    general: ['notes', 'vault'], project: [], services: ['tracker', 'wiki', 'bitbucket'],
+    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'mcp'], presets: [],
+    automation: ['gitfetch', 'claudeapp', 'trackertab'], advanced: [],
+  };
+  const endpoints = {
+    agents: ['/api/agents', '/api/hooks'], presets: ['/api/settings/presets'],
+    builds: ['/api/settings/repos'], automation: ['/api/polls'],
+  };
+  const fields = [], switches = [];
+  let off = 0;
+  for (const [id, ids] of Object.entries(expected)) {
+    const { el, requests } = settingsView(id, {}, { on: () => () => { off++; } });
+    const html = el.innerHTML;
+    assert.ok(html.includes('<h1>' + settingsWorkspace.pageTitles[id] + '</h1>'));
+    assert.deepEqual(requests, endpoints[id] ?? []);
+    assert.deepEqual([...html.matchAll(/data-feature="([^"]+)"/g)].map(m => m[1]), ids);
+    fields.push(...[...html.matchAll(/data-instance="([^"]+)"/g)].map(m => m[1]));
+    switches.push(...ids);
+    if (id === 'general') assert.match(html, /id="set-mode"/);
+    if (id === 'services') assert.match(html, /value="github"/);
+  }
+  browser.dispatchEvent(new Event('hashchange'));
+  assert.equal(off, 1);
+  assert.deepEqual(fields.sort(), INSTANCE.map(f => f.key).sort());
+  assert.deepEqual([...switches, 'product', 'sprint', 'github'].sort(), [...FEATURE_IDS].sort());
+  const presets = settingsView('presets', { claude: false, codex: false, copilot: false });
+  assert.deepEqual(presets.requests, []);
+  assert.match(presets.el.innerHTML, /href="#\/settings\/agents"/);
+  assert.deepEqual(settingsView('agents', { claude: false }).requests, ['/api/agents']);
+});
+
+test('Builds loads jobs when enabled and ignores late responses after navigation', async () => {
+  const features = { jenkins: false };
+  const disabled = settingsView('builds', features);
+  assert.deepEqual(disabled.requests, []);
+  assert.match(disabled.el.innerHTML, /data-feature="jenkins"/);
+  const view = settingsView('builds', features, {
+    saveSettings: async patch => {
+      assert.deepEqual(patch, { features: { jenkins: true } });
+      return { features: patch.features, profiles: [], workspaces: {} };
+    },
+  });
+  const pending = Promise.withResolvers();
+  let stale = false;
+  const late = settingsView('builds', {}, { api: () => pending.promise, stale: () => stale });
+  stale = true;
+  pending.resolve({ repos: [{ folder: 'example' }] });
+  await pending.promise;
+  assert.deepEqual(late.updates, []);
+  const loaded = settingsView('builds', {}, { api: async () => ({ repos: [{ folder: 'example' }] }) });
+  await Promise.resolve();
+  assert.equal(loaded.updates[0][0], '#set-jobs');
+  assert.match(loaded.updates[0][1], /data-repo="example"/);
+  await view.handlers.change({ target: {
+    matches: selector => selector === '[data-switch]', checked: true,
+    closest: () => ({ dataset: { feature: 'jenkins' } }),
+  } });
+  assert.deepEqual(view.requests, ['/api/settings/repos']);
+});
 
 test('Code host selects one provider, remembers it while off and preserves both configurations', t => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-provider-'));
@@ -68,12 +174,25 @@ test('workspace choices scope routes, preserve existing switches and isolate pro
   assert.equal(open('both').resume(), '#/product/draft');
   assert.equal(open('both', 'OTHER').resume(), '#/today');
   values.set([...values.keys()].find(k => k.endsWith(':development')), '#/sprint/agents');
-  assert.equal(open('both').resume('development'), '#/sprint/sessions');
+  assert.equal(open('both').resume('development'), '#/agents');
   const pm = open('product');
   assert.equal(pm.both, false);
   assert.equal(pm.enter('#/sprint/t/4122'), false);
   assert.equal(pm.resume(), '#/product');
   assert.equal(open('development').enter('#/product'), false);
+});
+
+test('Agents is a Development workspace, there only while an agent is turned on', () => {
+  const values = new Map();
+  const storage = { getItem: k => values.get(k), setItem: (k, v) => values.set(k, v) };
+  const open = (mode, agents) => navigation({ instance: { projectKey: 'DEMO' }, features: { ...workspaceFeatures(mode), ...Object.fromEntries(agentIds.map(id => [id, agents])) } }, storage);
+  assert.equal(open('development', true).allowed('agents'), true);
+  assert.equal(open('development', false).allowed('agents'), false);
+  assert.equal(open('product', true).allowed('agents'), false);
+  const both = open('both', true);
+  assert.ok(both.enter('#/agents/sessions'));
+  assert.equal(both.active, 'development');
+  assert.equal(open('both', true).resume('development'), '#/agents/sessions');
 });
 
 test('Product draft survives a switch and only links back from the matching ticket', async () => {
@@ -103,10 +222,16 @@ test('old hashes redirect into the Sprint workspace; workspace hashes stay', () 
   assert.equal(legacyRedirect(''), '#/today');
   assert.equal(legacyRedirect('#/t/4118/plan'), '#/sprint/t/4118/plan');
   assert.equal(legacyRedirect('#/t/4118/changes/2'), '#/sprint/t/4118/changes/2');
-  for (const p of ['questions', 'repos', 'standup', 'review', 'sessions', 'sync', 'usage']) assert.equal(legacyRedirect(`#/${p}`), `#/sprint/${p}`);
+  for (const p of ['questions', 'repos', 'standup', 'review', 'sync']) assert.equal(legacyRedirect(`#/${p}`), `#/sprint/${p}`);
+  assert.equal(legacyRedirect('#/sessions/demo'), '#/agents/sessions/demo');
+  assert.equal(legacyRedirect('#/usage'), '#/agents/usage');
+  assert.equal(legacyRedirect('#/sprint/agents'), '#/agents');
+  assert.equal(legacyRedirect('#/sprint/sessions/fix%20login'), '#/agents/sessions/fix%20login');
+  assert.equal(legacyRedirect('#/sprint/usage'), '#/agents/usage');
+  assert.equal(legacyRedirect('#/sprint/sync'), null);
   assert.equal(legacyRedirect('#/prs/reporting-service/439'), '#/sprint/prs/reporting-service/439');
   assert.equal(legacyRedirect('#/nonsense'), '#/today');
-  for (const h of ['#/today', '#/sprint', '#/notes/list/x', '#/settings', '#/setup']) assert.equal(legacyRedirect(h), null);
+  for (const h of ['#/today', '#/sprint', '#/agents', '#/agents/usage', '#/notes/list/x', '#/settings', '#/setup']) assert.equal(legacyRedirect(h), null);
   assert.equal(legacyRedirect('#/orders/order/WS-1'), '#/today');
 });
 
@@ -344,10 +469,8 @@ test('sprint events: one summary for what happened while you were away', () => {
   assert.equal(s.tone, 'error');
 });
 
-test('Sessions routes keep Live, History and session IDs distinct across refreshes', () => {
-  assert.equal(legacyRedirect('#/sprint/agents'), '#/sprint/sessions');
-  assert.equal(historyFilter([]), null);
-  const saved = historyFilter(['view', 'history']);
+test('All sessions keeps its own filters apart from search and attention links across refreshes', () => {
+  const saved = historyFilter([]);
   const previous = { ...saved };
   saved.agent = 'codex';
   try {
@@ -359,7 +482,7 @@ test('Sessions routes keep Live, History and session IDs distinct across refresh
       assert.equal(historyFilter(params).q, 'edited');
     }
     assert.deepEqual(historyFilter(['view', 'needs']), { agent: 'all', state: 'needs', scope: 'all', q: '', hideDone: false });
-    assert.equal(historyFilter(['view', 'history']).agent, 'codex');
+    assert.equal(historyFilter([]).agent, 'codex');
   } finally {
     Object.assign(saved, previous);
   }
@@ -440,4 +563,23 @@ test('a filter from a link applies to that visit only, and survives soft refresh
   assert.equal(filter.q, 'typed');
   linkedFilter([], filter, fromLink);
   assert.deepEqual(filter, { q: '', state: 'needs', other: 'changed' });
+});
+
+test('sprint menu: tickets in progress first, then PR, blocked, planned; done kept apart; status as a dot with its words', () => {
+  const { open, done } = menuTickets([
+    { key: 'DEMO-4109', title: 'Order stuck at payment', status: 'Done' },
+    { key: 'DEMO-4123', title: 'Edit holidays', status: 'planned' },
+    { key: 'DEMO-4200', title: 'Parked idea', status: 'parked' },
+    { key: 'DEMO-4094', title: 'Event consumer', status: 'PR — waiting for review' },
+    { key: 'DEMO-4150', title: 'Flaky import', status: 'blocked' },
+    { key: 'DEMO-4033', title: 'Export customer data', status: 'in progress' },
+  ]);
+  assert.deepEqual(open.map(i => [i.label, i.dot, i.hint]), [
+    ['4033 Export customer data', 'progress', 'in progress'],
+    ['4094 Event consumer', 'info', 'PR'],
+    ['4150 Flaky import', 'danger', 'blocked'],
+    ['4123 Edit holidays', '', 'planned'],
+    ['4200 Parked idea', '', 'parked'],
+  ]);
+  assert.deepEqual(done.map(i => [i.href, i.dot]), [['#/sprint/t/4109', 'ok']]);
 });

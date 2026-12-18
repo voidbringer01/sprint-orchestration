@@ -1,6 +1,7 @@
-import { isOn } from './features.js';
+import { agentsOn, isOn } from './features.js';
 import { parseHash } from './router.js';
 
+const DEVELOPMENT = ['today', 'sprint', 'agents'];
 export const modeOf = s => isOn(s, 'product') ? (isOn(s, 'sprint') ? 'both' : 'product') : (isOn(s, 'sprint') ? 'development' : 'shared');
 export const home = mode => mode === 'product' ? '#/product' : '#/today';
 export const projectStorage = s => 'hq:' + JSON.stringify([s.workspace, s.instance?.projectKey, s.profile]);
@@ -12,17 +13,18 @@ export function navigation(settings, storage) {
   let active = both ? storage.getItem(prefix + ':active') : mode;
   if (both && active !== 'product') active = 'development';
   const allowed = id => id === 'today' ? active !== 'product' : id === 'sprint' ? active === 'development'
+    : id === 'agents' ? active === 'development' && agentsOn(settings)
     : id === 'product' ? active === 'product' : isOn(settings, id);
   function resume(target = active) {
     if (!both) return home(active);
     const hash = storage.getItem(prefix + ':' + target);
     const { ws, redirect } = parseHash(hash);
-    return (target === 'product' ? ws === 'product' : ws === 'today' || ws === 'sprint') ? redirect ?? hash : home(target);
+    return (target === 'product' ? ws === 'product' : DEVELOPMENT.includes(ws)) ? redirect ?? hash : home(target);
   }
   function enter(hash) {
     const { ws, redirect } = parseHash(hash);
     if (redirect) return false;
-    const target = ws === 'product' ? 'product' : ws === 'sprint' || ws === 'today' ? 'development' : null;
+    const target = ws === 'product' ? 'product' : DEVELOPMENT.includes(ws) ? 'development' : null;
     if (both && target) active = target;
     if (!allowed(ws)) return false;
     if (both && target) {

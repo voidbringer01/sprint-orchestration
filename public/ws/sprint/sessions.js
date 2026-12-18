@@ -1,16 +1,8 @@
 import {
-  state, esc, chip, ago, get, page, tHref, searchBox, seg, pageHead, emptyCard, needsYou, sessionChip,
+  state, esc, chip, ago, get, page, tHref, searchBox, seg, pageHead, needsYou, sessionChip,
   sessionTitle, agentName, buildChip, tokChip, kanban,
 } from './core.js';
-import { agentCards, card, sessionActions } from './agents.js';
-
-const liveUrl = '#/sprint/sessions';
-const historyUrl = liveUrl + '/view/history';
-const heading = (live, subtitle) => `${pageHead('Sessions', subtitle)}
-  <nav class="k-tabs" aria-label="Session views">
-    <a href="${liveUrl}"${live ? ' aria-current="page"' : ''}>Live</a>
-    <a href="${historyUrl}"${live ? '' : ' aria-current="page"'}>History</a>
-  </nav>`;
+import { sessionActions } from './agents.js';
 
 const savedFilter = { agent: 'all', state: 'all', scope: 'sprint', q: '', hideDone: true };
 const visits = new WeakMap();
@@ -18,8 +10,7 @@ const decoded = text => { try { return decodeURIComponent(text); } catch { retur
 
 // A soft refresh reuses the route params. Keep linked searches separate from the user's History filters.
 export function historyFilter(params) {
-  if (!params[0]) return null;
-  if (params[0] === 'view' && params[1] === 'history') return savedFilter;
+  if (!params[0]) return savedFilter;
   if (!visits.has(params)) {
     const needs = params[0] === 'view' && params[1] === 'needs';
     visits.set(params, {
@@ -31,19 +22,9 @@ export function historyFilter(params) {
 }
 
 export const sessionsPage = page('sessions', async (el, params) => {
-  const filter = historyFilter(params);
-  const [{ sessions, since }, board] = await Promise.all([get('/api/sessions'), filter ? null : get('/api/sprint')]);
+  const { sessions, since } = await get('/api/sessions');
   state.sessions = sessions;
-  if (filter) return renderHistory(el, sessions, since, filter);
-
-  const { cards, others } = agentCards(sessions, board.tickets ?? [], new Date().toLocaleDateString('sv-SE'));
-  const need = cards.filter(c => needsYou(c.s)).length;
-  const working = cards.filter(c => c.s.state === 'working').length;
-  el.innerHTML = `<div class="k-page wide">
-    ${heading(true, `${need} ${need === 1 ? 'needs' : 'need'} you · ${working} working`)}
-    ${others ? `<p class="muted small">${others} other session${others === 1 ? ' needs' : 's need'} you outside open board tickets. <a href="${liveUrl}/view/needs">Review in History</a></p>` : ''}
-    ${cards.length ? `<div class="agent-grid">${cards.map(card).join('')}</div>` : emptyCard(`No active sessions on open board tickets. <a href="${historyUrl}">Browse history</a>`)}
-  </div>`;
+  renderHistory(el, sessions, since, historyFilter(params));
 });
 
 const SESS_STATES = { all: 'All', needs: 'Needs you', working: 'Working', idle: 'Idle' };
@@ -52,7 +33,7 @@ const dur = iso => ago(iso).replace(' ago', '');
 
 function renderHistory(el, sessions, since, sessFilter) {
   el.innerHTML = `<div class="k-page wide">
-    ${heading(false, '<span id="scount"></span>')}
+    ${pageHead('All sessions', '<span id="scount"></span>')}
     <div class="k-card flush">
       <div class="toolbar">${searchBox('sfilter', 'Filter by title, ticket, folder, reply', sessFilter.q)}
         ${sessions.some(s => s.agent && s.agent !== 'claude') ? seg('agent', { all: 'All agents', claude: 'Claude', codex: 'Codex', copilot: 'Copilot' }, sessFilter.agent) : ''}

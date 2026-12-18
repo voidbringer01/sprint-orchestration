@@ -3,9 +3,26 @@
 What each page does, how the demo works, and where HQ keeps its files. The [README](../README.md) has the short
 version and how to install it.
 
+## Find a setting
+
+Open **Settings** from the rail or Ctrl+K. Choose a section from the list or sidebar. On a narrow screen, open the menu or use **All settings** to return to the list. Each section has its own address, so you can bookmark it or use Back and Forward.
+
+![Settings index with nine sections](screenshots/settings.png)
+
+- **General** lets you manage profiles, your name, workspace mode, Notes and Vault. Use **Run setup again** here to reopen the wizard.
+- **Project** contains board rules, the project key, branch naming and local folders. These fields and your name apply to every profile.
+- **Services** connects your tracker, wiki and code host. Import Windows tokens here if offered. **Builds** connects Jenkins and maps jobs to repositories.
+- **Agents** manages coding tools, budgets and hooks. **Task presets** edits the prompts offered when starting a session.
+- **Automation** controls Git fetch and startup apps and shows the latest automatic checks. **Notifications** controls desktop alerts in this browser.
+- **Advanced** shows the stored profile fields in a read-only view.
+
+Most fields save when you leave them. For a token, use **Save token**, then **Test**. Changing your profile or workspace reloads HQ.
+
+![Project settings for the board, repositories and branches](screenshots/settings-project.png)
+
 ## Choose a workspace
 
-In setup or **Settings → Workspace**, choose the tools for the current profile. Existing installations
+In setup or **Settings → General → Workspace**, choose the tools for the current profile. Existing installations
 keep Development enabled if Sprint was on. Profiles that had Sprint off keep **Shared tools only**.
 Changing this choice reloads HQ. It leaves projects, plans, service credentials and access permissions alone.
 
@@ -158,7 +175,7 @@ task presets: implement, write and run the test plan, review, PR description, fi
 release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
 of your own there becomes an extra task. Choose Claude Code or Codex. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
 
-Under **Settings → Agent sessions**, choose the default for new tickets. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates both agents.
+Under **Settings → Agents**, choose the default for new tickets. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates both agents.
 
 **Start with Codex** or **Start with Claude Code** on a session opens a new conversation. Review the handoff and add notes before starting. It references the plan and ticket context. Previous messages stay in the original conversation. HQ links new launches to tickets even when you edit the first line.
 
@@ -166,23 +183,23 @@ Under **Settings → Agent sessions**, choose the default for new tickets. HQ re
 
 ### 5. Keep an eye on every session
 
-**Sessions** opens on **Live**. Each open board ticket can have several sessions. A session linked to multiple tickets gets one card with links to each ticket. Waiting and approval requests appear before working sessions. Cards show the last reply, branch, pull request and build status, and today's usage when available.
+The **Agents** workspace opens on **Live agents**. Each open board ticket can have several sessions. A session linked to multiple tickets gets one card with links to each ticket. Waiting and approval requests appear before working sessions. Cards show the last reply, branch, pull request and build status, and today's usage when available.
 
-![Sessions with Live selected](screenshots/agents.png)
+![Live agents](screenshots/agents.png)
 
-If another session needs attention outside the open board tickets, **Review in History** shows all sessions that need you, including those on done tickets. Idle and closed sessions appear only in History.
+If another session needs attention outside the open board tickets, **Show them in All sessions** lists every session that needs you, including those on done tickets. Idle and closed sessions appear only in **All sessions**.
 
-![Sessions with History selected](screenshots/sessions.png)
+![All sessions](screenshots/sessions.png)
 
-**History** lists active and past conversations for the current sprint or Kanban time window. It includes HQ-launched Codex and Copilot sessions alongside Claude CLI and desktop sessions. Filter by agent, state or board membership, or search by ticket, folder or reply. Turn off **Hide done tickets** to include completed work. Switching to Live and back keeps your filters. Terminal open means the CLI was launched. Check terminal means HQ lost the status signal. A closed session says nothing about ticket completion.
+**All sessions** lists active and past conversations for the current sprint or Kanban time window. It includes HQ-launched Codex and Copilot sessions alongside Claude CLI and desktop sessions. Filter by agent, state or board membership, or search by ticket, folder or reply. Turn off **Hide done tickets** to include completed work. Your filters stay when you leave and come back; a search or attention link applies only to that visit. Terminal open means the CLI was launched. Check terminal means HQ lost the status signal. A closed session says nothing about ticket completion.
 
-For exact Codex resume and turn updates, expand **Codex hooks for exact resume and live activity** under **Settings → Agent sessions**. Merge the displayed entries into your Codex hooks file and review the three HQ commands in `/hooks`. The optional hook records only the root session ID, state and turn times. Work log uses confirmed activity, excluding idle terminal time. Without a verified ID, **Open Codex history** lets you pick a chat in its original folder. Codex spend is excluded from Claude usage and budgets.
+For exact Codex resume and turn updates, expand **Codex hooks for exact resume and live activity** under **Settings → Agents**. Merge the displayed entries into your Codex hooks file and review the three HQ commands in `/hooks`. The optional hook records only the root session ID, state and turn times. Work log uses confirmed activity, excluding idle terminal time. Without a verified ID, **Open Codex history** lets you pick a chat in its original folder. Codex spend is excluded from Claude usage and budgets.
 
 Claude sessions use these states: *working now*, *waiting for
 you*, *approval?* (a tool call quiet for two minutes, usually a permission prompt) or *idle*. Each row shows the last
 reply, the branch, the last local build and the tokens used. **Resume** reopens the session in Windows Terminal.
 
-**Live session state** (Settings, under the Claude switch) adds Claude Code hooks: a session then tells HQ when it
+**Live session state** (Settings → Agents) adds Claude Code hooks: a session then tells HQ when it
 starts a turn, stops, or shows a permission prompt, and the state changes within a second — *needs approval* comes from
 the prompt itself, and a long build stays *working*. Sessions HQ starts get the hooks automatically; for sessions you
 start yourself, the card has a snippet for your own `~/.claude/settings.json`.
@@ -190,10 +207,10 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 ![Claude usage per day, ticket and session](screenshots/usage.png)
 
 **Claude usage** adds up the tokens per day, ticket and session. The board row and the ticket page show a ticket's tokens
-with their cost at the API list prices; with a budget per ticket (Settings → Agent sessions → Claude Code) that chip turns
+with their cost at the API list prices; with a budget per ticket (Settings → Agents → Claude Code) that chip turns
 amber at 80 % of it and red above it, and sessions still start.
 
-**Background runs** have separate limits. Under **Settings → Agent sessions → Claude Code**, choose a model for
+**Background runs** have separate limits. Under **Settings → Agents → Claude Code**, choose a model for
 **Triage** and another for **Suggest fix**, or leave either at the CLI default. Before you start, the dialog shows
 the model and the remaining budgets at API list prices.
 
@@ -220,6 +237,29 @@ The **Questions** page groups all open questions by person, which is handy befor
 The **Repos** tab shows each repo's branch, how far it is ahead of or behind the base branch, its worktree and last
 commit, the Bitbucket PR with its reviews and comments, and the branch's last Jenkins build. From here you can create
 worktrees and start the artifact or deploy job.
+
+#### Run a local test, lint or build
+
+On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
+
+![Local test result and console on the Repos tab](screenshots/local-tasks.png)
+
+- For npm projects, HQ reads the root `package.json`. It prefers `test:ci` over `test` and offers `lint` and `build` when present. Angular, React, TypeScript and Fastify use the same rule. Use a one-shot script for watch-based tools. Tasks have no interactive input.
+- For a root `pom.xml`, HQ offers `mvn -B test` and `mvn -B package`. Package can run the tests again. HQ prefers the worktree's `mvnw.cmd` over Maven on PATH.
+- To override detection, add **Test**, **Lint** and **Build** columns to the repository table in `REPOS.md`. A blank cell detects the command. A dash disables it. For a mixed project, specify the command for any ambiguous task.
+
+| Repo | Path | Base | What it is | Test | Lint | Build |
+| --- | --- | --- | --- | --- | --- | --- |
+| web | `C:\code\web` | main | Frontend | `npm run test:ci` | | `npm run build:prod` |
+| orders | `C:\code\orders` | main | API | | `mvn -B checkstyle:check` | `mvn -B verify` |
+
+Overrides accept a named npm script or a Maven goal (test, package, verify or plugin:goal) with optional -B. Use an npm script for additional flags. HQ passes a limited build environment and skips the user npm configuration. Install dependencies separately if your registry needs credentials.
+
+One task can run per repository across its worktrees. **Stop** asks for confirmation and ends the process tree. HQ also attempts to stop tasks after 30 minutes. Navigation leaves tasks running. Reopen Repos to see the latest result per ticket and repository until HQ restarts. The console keeps up to 256 KiB per run with an 8 MiB total limit. Avoid printing secrets. HQ masks known integration tokens, but other sensitive output can still appear. Only action summaries enter the timeline. Local tasks leave Jenkins status and workflow steps unchanged.
+
+Try **DEMO-4033 → Repos → web-app** in the demo. Test passes, Lint fails intentionally and Build runs for 45 seconds so you can try Stop.
+
+#### Create a PR or investigate a build
 
 A pushed branch without an open PR has **Create PR**: the dialog starts with the title and description the **PR
 description** session wrote to `<KEY>-pr.md`, the repo's base branch, and the reviewers: the default ones and the
@@ -303,7 +343,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):
   Claude reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
   answer is on the ticket's Sessions tab. The run can only read files and stops after five minutes or at its cost limit.
-- **HQ tools for Claude** (Settings → Services, on by default): HQ registers itself in the workspace's `.mcp.json`, next to
+- **HQ tools for Claude** (Settings → Agents, on by default): HQ registers itself in the workspace's `.mcp.json`, next to
   any servers already there. A Claude session started in the HQ folder can then read a ticket, its plan, open questions,
   PR comments and the last failed build, and add an open question to the plan (it shows in the inbox). Claude Code asks
   once before it starts the project's server. HQ must be running; turning the switch off removes only its entry.
@@ -315,10 +355,10 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   The Release and Test plan tabs publish their text as a page, or update the page published before, after a preview.
 - **Bitbucket**: PRs per ticket branch, review state, create a PR with description and reviewers,
   approve / request changes / decline, merge, PR list with reviews, the changes of a PR with its open comments, replies.
-- **Jenkins**: per repo (Settings → Jenkins jobs per repo) a CI job (multibranch or one job), an artifact job (or "CI
+- **Jenkins**: per repo (Settings → Builds) a CI job (multibranch or one job), an artifact job (or "CI
   builds the artifact") and a deploy job, with parameters (`{branch}` = base branch). Branch build results, why a build
   failed, and starting the artifact or deploy job from the ticket's Repos tab.
-- **Standup**, **Sprint review**, **Questions** by person, **Repos**, **Sessions**, **Claude usage**, **Sync**.
+- **Standup**, **Sprint review**, **Questions** by person, **Repos**, **Agents**, **Sessions**, **Claude usage**, **Sync**.
 - **Notes**: lists, topics, learning and reviews, Quick add (Ctrl Shift A); ticket keys in an entry link to the ticket.
   **Vault**: DPAPI-encrypted logins and tokens with an audit log.
 - **Settings**: instance (project key, folders, branch naming), profiles with a switch per workspace and service, tokens

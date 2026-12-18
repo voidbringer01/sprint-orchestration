@@ -1,3 +1,4 @@
+import { mountTasks } from './tasks.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
@@ -87,6 +88,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'history') body = '<div id="hist"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
+  if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
   if (state.ctx.both) {
     const origin = el.querySelector('#product-origin');
     state.ctx.api('/api/product/source/' + encodeURIComponent(t.key)).then(({ id }) => {
@@ -148,7 +150,7 @@ async function wikiCard(el, key) {
   box.innerHTML = `<div class="k-card-head"><h2>Wiki pages</h2>${w.configured ? btn('Link a page', { act: 'wiki-link', sm: true }) : ''}</div>${
     w.error ? `<p class="attn-text small" role="alert">${esc(w.error)}</p>` : `${w.pages.map(p => `<div class="aside-row"><div class="grow">${ext(p.url, esc(p.title))}${p.kind ? `<div class="muted small">${PUBLISHED[p.kind]} published from HQ</div>` : ''}</div>
       ${btn('Unlink', { act: 'wiki-unlink', sm: true, attrs: `data-id="${esc(p.id)}" aria-label="Unlink ${esc(p.title)}"` })}</div>`).join('')}${
-      !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
+      !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings/services">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
 }
 
 async function trackerInfo(el, key, t) {
@@ -178,7 +180,7 @@ async function trackerInfo(el, key, t) {
   el.querySelector('#tests-posted')?.insertAdjacentHTML('beforeend', posted('tests', 'Results'));
 }
 
-/** Jenkins jobs set for the ticket's repos (Settings > Jenkins jobs per repo): links, and starting the artifact or deploy job. */
+/** Jenkins jobs set for the ticket's repos (Settings → Builds → Jenkins jobs per repo): links, and starting the artifact or deploy job. */
 function jobsCard(t) {
   const withJobs = t.repos.map((r, i) => ({ r, i })).filter(x => x.r.jobs);
   if (!withJobs.length) return '';
@@ -189,7 +191,7 @@ function jobsCard(t) {
       ${t.jenkins && r.jobs.artifact ? btn('Build artifact', { act: 'jenkins-run', ic: 'jenkins', sm: true, attrs: `data-repo="${i}" data-kind="artifact"` }) : ''}</td>
     <td>${link(r.jobs.deploy, 'Deploy')}${t.jenkins && r.jobs.deploy ? btn('Deploy', { act: 'jenkins-run', ic: 'jenkins', sm: true, attrs: `data-repo="${i}" data-kind="deploy"` }) : ''}</td></tr>`).join('');
   return `<div class="k-card flush" style="margin-top:16px"><div class="k-card-head" style="padding:14px 18px 0"><h2>Jenkins jobs</h2>
-    <span class="k-meta">set per repo in <a href="#/settings">Settings</a>${t.jenkins ? '' : ' · add a Jenkins user and token there to start jobs'}</span></div>
+    <span class="k-meta">set per repo in <a href="#/settings/builds">Settings → Builds</a>${t.jenkins ? '' : ' · add a Jenkins user and token there to start jobs'}</span></div>
     <div class="k-table-box"><table class="k-table"><thead><tr><th>Repo</th><th>CI</th><th>Artifact</th><th>Deploy</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
@@ -251,7 +253,7 @@ function reposTable(t, key) {
       s.error && chip(s.error, 'danger', 'warn'),
     ].filter(Boolean).join('');
     return `<tr class="${r.note ? 'has-note' : ''}">
-      <td><b>${esc(r.name)}</b><div class="muted mono xs">${esc(r.path)}</div>${flags ? `<div class="chips">${flags}</div>` : ''}</td>
+      <td><b>${esc(r.name)}</b><div class="muted mono xs">${esc(r.path)}</div>${flags ? `<div class="chips">${flags}</div>` : ''}<div class="task-controls" data-task-repo="${i}"></div></td>
       <td>${stageLabel(s.stage)}${stepper(s.stage)}</td>
       <td class="mono">${s.branch ? `${esc(s.branch)}<div class="muted xs">${[s.hasLocal && 'local', s.hasRemote && 'origin'].filter(Boolean).join(' + ')}</div>` : '<span class="muted">—</span>'}
         ${s.others?.length ? `<div class="muted xs">also: ${esc(s.others.join(', '))}</div>` : ''}</td>
@@ -274,6 +276,7 @@ function reposTable(t, key) {
     <div class="k-card flush"><div class="k-table-box"><table class="k-table">
     <thead><tr><th>Repo</th><th>Stage</th><th>Branch</th><th>Bitbucket · Jenkins</th><th>Base · ahead/behind</th><th>Worktree</th><th>Last commit</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>${rows || '<tr><td colspan="8"><div class="k-empty">No repos for this ticket yet.</div></td></tr>'}</tbody></table></div></div>
+    <div class="task-logs"></div>
     ${jobsCard(t)}`;
 }
 

@@ -4,12 +4,6 @@ export const workspaceFeatures = mode => ({
   sprint: mode === 'development' || mode === 'both',
 });
 
-export const GROUPS = [
-  { id: 'workspace', title: 'Workspaces', text: 'Off hides it everywhere (rail, Today, Ctrl K) and its server routes answer "turned off".' },
-  { id: 'service', title: 'Services', text: 'Outside systems HQ calls. Off means no calls and no polling.' },
-  { id: 'start', title: 'At start', text: 'What the Sprint HQ shortcut (scripts\\start-hq.ps1) opens besides the app.' },
-];
-
 export const RUN_MODELS = [['', 'CLI default'], ['haiku', 'Haiku'], ['sonnet', 'Sonnet'], ['opus', 'Opus']];
 
 export const FEATURES = [

@@ -1,28 +1,32 @@
-import { state, tHref, kn, kanban as kanbanNow } from './core.js';
-import { agentsOn, isOn } from '../../shell/features.js';
+import { state, tHref, kanban as kanbanNow, menuTickets } from './core.js';
+import { agentsOn } from '../../shell/features.js';
 import { board } from './board.js';
 import { linked, ticket } from './ticket.js';
-import { questionsPage, standupPage, reviewPage, syncPage, reposPage, usagePage } from './pages.js';
+import { questionsPage, standupPage, reviewPage, syncPage, reposPage } from './pages.js';
 import { prsPage } from './prs.js';
-import { sessionsPage } from './sessions.js';
 import { init, fetchNow, rescanNow } from './live.js';
 import { sessionDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
 
 let palette = { tickets: [], questions: [], repos: [], aliases: [] };
 const kanban = ctx => ctx.settings?.instance?.method === 'kanban';
-const short = s => String(s ?? 'planned').split(/\s+[—–-]\s+/)[0].trim();
 const fmt = iso => new Date(`${iso}T00:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
+const DAY = 86_400_000;
+const sprintDates = () => (String(palette.title ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? []).slice(0, 2);
 
 function context() {
   if (kanbanNow()) return state.n ? 'Kanban board' : 'No board';
-  const dates = String(palette.title ?? '').match(/\d{4}-\d{2}-\d{2}/g) ?? [];
-  const parts = [state.n ? `Sprint ${state.n}` : 'No sprint'];
-  if (dates.length >= 2) {
-    parts.push(`${fmt(dates[0])} – ${fmt(dates[1])}`);
-    const left = Math.ceil((new Date(`${dates[1]}T23:59:59`) - Date.now()) / 86_400_000);
-    parts.push(left > 0 ? `${left} day${left > 1 ? 's' : ''} left` : 'ended');
-  }
-  return parts.join(' · ');
+  if (!state.n) return 'No sprint';
+  const [from, to] = sprintDates();
+  if (!to) return '';
+  const left = Math.ceil((new Date(`${to}T23:59:59`) - Date.now()) / DAY);
+  return `${fmt(from)} – ${fmt(to)} · ${left > 0 ? `${left} day${left > 1 ? 's' : ''} left` : 'ended'}`;
+}
+
+function progress() {
+  const [from, to] = sprintDates();
+  if (kanbanNow() || !to) return null;
+  const start = new Date(`${from}T00:00:00`), end = new Date(`${to}T00:00:00`).getTime() + DAY;
+  return Math.min(1, Math.max(0, (Date.now() - start) / (end - start)));
 }
 
 export default {
@@ -30,27 +34,29 @@ export default {
   title: 'Sprint',
   icon: 'sprint',
   context,
+  progress,
   init,
   async menu(ctx) {
     palette = await ctx.api(`/api/palette?sprint=${state.n ?? ''}`).catch(() => palette);
     const open = palette.questions.length;
+    const tickets = menuTickets(palette.tickets);
     return [
-      { label: 'Sprint', items: [
-        { label: 'Board', href: '#/sprint', count: palette.tickets.length || null },
-        { label: 'Questions', href: '#/sprint/questions', count: open || null, warn: open > 0 },
-        { label: 'Pull requests', href: '#/sprint/prs' },
-        { label: 'Standup', href: '#/sprint/standup' },
-        { label: kanban(ctx) ? 'Delivered' : 'Sprint review', href: '#/sprint/review' },
-        { label: 'Repos', href: '#/sprint/repos' },
-        ...agentsOn(ctx.settings) ? [{ label: 'Sessions', href: '#/sprint/sessions' }] : [],
-        ...isOn(ctx.settings, 'claude') ? [{ label: 'Claude usage', href: '#/sprint/usage' }] : [],
-        { label: 'Sync', href: '#/sprint/sync' },
+      { label: 'Overview', items: [
+        { label: 'Board', href: '#/sprint', icon: 'board', count: palette.tickets.length || null },
+        { label: 'Questions', href: '#/sprint/questions', icon: 'question', count: open || null, warn: open > 0 },
+        { label: 'Pull requests', href: '#/sprint/prs', icon: 'pr' },
       ] },
-      { label: 'My tickets', items: palette.tickets.map(t => ({ label: `${kn(t.key)} ${t.title}`, href: `#/sprint/t/${kn(t.key)}`, count: short(t.status) })) },
+      { label: 'My tickets', fold: true, items: tickets.open },
+      ...tickets.done.length ? [{ label: 'Done', fold: true, closed: true, count: tickets.done.length, items: tickets.done }] : [],
+      { label: kanban(ctx) ? 'Board tools' : 'Sprint tools', items: [
+        { label: 'Standup', href: '#/sprint/standup', icon: 'standup' },
+        { label: kanban(ctx) ? 'Delivered' : 'Sprint review', href: '#/sprint/review', icon: 'review' },
+        { label: 'Repositories', href: '#/sprint/repos', icon: 'repo' },
+      ] },
     ];
   },
-  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, repos: reposPage, sessions: sessionsPage, sync: syncPage, usage: usagePage },
-  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', repos: 'Repos', sessions: 'Sessions', sync: 'Sync', usage: 'Claude usage' },
+  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, repos: reposPage, sync: syncPage },
+  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', repos: 'Repositories', sync: 'Sync' },
   commands(ctx) {
     const go = hash => () => ctx.go(hash);
     return [

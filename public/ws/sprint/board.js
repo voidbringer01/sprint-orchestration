@@ -23,7 +23,7 @@ function kpis(d) {
     ${k(`${merged}/${pairs.length}`, 'repo tasks merged')}
     ${stuck ? `<a href="#/sprint" class="kpi attn" data-kpi="stuck" title="Why each one is stuck, the longest wait first"><div class="v">${stuck}</div><div class="l">ticket${stuck > 1 ? 's' : ''} stuck</div></a>` : ''}
     ${k(active, 'sessions working now', active && 'ok')}
-    ${k(waiting, 'sessions waiting for you', waiting && 'attn', '#/sprint/sessions')}
+    ${k(waiting, 'sessions waiting for you', waiting && 'attn', '#/agents')}
     ${failed ? k(failed, `ticket${failed > 1 ? 's' : ''} with a failed local build`, 'attn') : ''}
     ${k(open, 'open questions', open && 'attn', '#/sprint/questions')}
     ${k(dirty, 'repos with uncommitted work', dirty && 'attn')}
@@ -55,7 +55,7 @@ const trackerChip = key => {
 function driftCard(g) {
   if (g?.supported === false) return '';
   const n = esc(g?.name ?? 'the issue tracker');
-  if (!g || g.configured === false) return `<div class="k-card toolbar-card"><span class="muted">No issue tracker connected: set it up in <a href="#/settings">Settings → Services → Issue tracker</a>. The board then checks itself against your active sprint, or your Kanban board.</span></div>`;
+  if (!g || g.configured === false) return `<div class="k-card toolbar-card"><span class="muted">No issue tracker connected: set it up in <a href="#/settings/services">Settings → Services → Issue tracker</a>. The board then checks itself against your active sprint, or your Kanban board.</span></div>`;
   if (g.error) return `<div class="k-card toolbar-card">${chip(g.name, 'attn', 'warn')}<span class="muted">${esc(g.error)}</span></div>`;
   const { missing, extra, status, unavailable = [] } = g.drift;
   if (g.linked) {
@@ -118,7 +118,7 @@ export const board = page('board', async el => {
   const d = await get('/api/sprint');
   if (d.noSprint && d.method === 'kanban') {
     el.innerHTML = `<div class="k-page">${pageHead('No board yet')}<div class="k-card"><div class="k-empty">The Kanban board is <code>board/README.md</code> in <code>${esc(d.hq)}</code>.
-      Saving <a href="#/settings">Settings</a> creates it with an empty ticket table.</div></div></div>`;
+      Saving <a href="#/settings/project">Settings → Project</a> creates it with an empty ticket table.</div></div></div>`;
     return;
   }
   if (d.noSprint) {

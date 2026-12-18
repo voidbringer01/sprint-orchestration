@@ -1,6 +1,6 @@
 # One Sessions page with Live and History
 
-Plan for [#85](https://github.com/voidbringer01/sprint-orchestration/issues/85). Proposed behavior for review.
+Plan for [#85](https://github.com/voidbringer01/sprint-orchestration/issues/85). Shipped inside the Agents workspace (#113): its menu entries **Live agents** and **All sessions** are the Live and History views, so the page has no tabs of its own.
 
 ## What changes for the user
 
@@ -19,11 +19,11 @@ If sessions outside open board tickets need attention, show a count and a **Revi
 
 | Hash | Destination |
 | --- | --- |
-| `#/sprint/sessions` | Live |
-| `#/sprint/sessions/view/history` | History with the user's filters |
-| `#/sprint/sessions/view/needs` | History with the attention filters for this visit |
-| `#/sprint/sessions/<text>` | History filtered by the decoded search text or session ID across all agents and tickets |
-| `#/sprint/agents` | Redirect to Live, replacing the old history entry |
+| `#/agents` | Live |
+| `#/agents/sessions` | History with the user's filters |
+| `#/agents/sessions/view/needs` | History with the attention filters for this visit |
+| `#/agents/sessions/<text>` | History filtered by the decoded search text or session ID across all agents and tickets |
+| `#/sprint/agents`, `#/sprint/sessions/…` | Redirect to the `#/agents` pages, replacing the old history entry |
 
 Global search already uses a single segment after `sessions`. Use two segments for view routes so IDs such as `history` or `view` still work. Keep normal History filters while switching views. Apply link overrides once per visit so refreshes preserve edits and leaving restores the prior filters. Keep ticket-level Sessions tabs and notification links unchanged.
 

@@ -1,5 +1,5 @@
 import {
-  esc, chip, icon, btn, ago, tHref, needsYou, sessionChip, sessionTitle, agentName, canResume, resumeLabel, copyResume, buildChip, fmtTok, usageOf,
+  state, esc, chip, icon, btn, ago, get, page, tHref, pageHead, emptyCard, needsYou, sessionChip, sessionTitle, agentName, canResume, resumeLabel, copyResume, buildChip, fmtTok, usageOf,
 } from './core.js';
 import { remoteChips } from './render.js';
 
@@ -27,7 +27,7 @@ const copyBtn = (text, label) => `<button type="button" class="k-btn sm" data-co
 export const sessionActions = s => `${canResume(s) ? btn(resumeLabel(s), { act: 'resume-any', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
     ${s.agent !== 'codex' && canResume(s) ? copyBtn(copyResume(s), 'Copy command') : ''}`;
 
-export const card = ({ s, t, key, other, today }) => `<section class="k-card agent">
+const card = ({ s, t, key, other, today }) => `<section class="k-card agent">
   <div class="agent-h">${sessionChip(s)}${needsYou(s) ? `<span class="muted xs">for ${ago(s.lastAt).replace(' ago', '')}</span>` : ''}
     <a class="mono" href="${tHref(key, 'sessions')}">${esc(key)}</a><b>${esc(t.title)}</b></div>
   <div class="muted small">${agentName(s)} · ${esc(sessionTitle(s))}</div>
@@ -38,3 +38,15 @@ export const card = ({ s, t, key, other, today }) => `<section class="k-card age
     <a class="k-btn sm" href="${tHref(key, 'sessions')}"><span>Open ticket</span></a>
     ${other.length ? `<span class="muted xs">also: ${other.map(k => `<a class="mono" href="${tHref(k, 'sessions')}">${esc(k)}</a>`).join(', ')}</span>` : ''}</div>
 </section>`;
+
+export const agentsPage = page('agents', async el => {
+  const [{ sessions }, board] = await Promise.all([get('/api/sessions'), get('/api/sprint')]);
+  state.sessions = sessions;
+  const { cards, others } = agentCards(sessions, board.tickets ?? [], new Date().toLocaleDateString('sv-SE'));
+  const need = cards.filter(c => needsYou(c.s)).length, working = cards.filter(c => c.s.state === 'working').length;
+  el.innerHTML = `<div class="k-page wide">
+    ${pageHead('Agents', `${need} need you · ${working} working`)}
+    ${others ? `<p class="muted small">${others} other session${others === 1 ? ' needs' : 's need'} you outside open board tickets. <a href="#/agents/sessions/view/needs">Show them in All sessions</a></p>` : ''}
+    ${cards.length ? `<div class="agent-grid">${cards.map(card).join('')}</div>` : emptyCard('No session on an open board ticket is waiting or working. <a href="#/agents/sessions">Browse all sessions</a>')}
+  </div>`;
+});

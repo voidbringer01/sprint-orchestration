@@ -27,6 +27,21 @@ export const STAGE_HELP = {
   pushed: 'on origin, not merged', merged: 'in origin base branch, or its Bitbucket PR is merged', error: 'repo not readable',
 };
 export const STATUSES = ['planned', 'in progress', 'PR', 'done', 'blocked'];
+const MENU_ORDER = ['in progress', 'pr', 'blocked', 'planned'];
+const MENU_TONE = { 'in progress': 'progress', pr: 'info', blocked: 'danger', done: 'ok' };
+const shortStatus = s => String(s ?? 'planned').split(/\s+[—–-]\s+/)[0].trim();
+
+export function menuTickets(tickets) {
+  const rows = tickets.map(t => {
+    const status = shortStatus(t.status), key = status.toLowerCase();
+    return { t, status, key, rank: MENU_ORDER.includes(key) ? MENU_ORDER.indexOf(key) : MENU_ORDER.length };
+  });
+  const item = r => ({ label: `${kn(r.t.key)} ${r.t.title}`, href: `#/sprint/t/${kn(r.t.key)}`, dot: MENU_TONE[r.key] ?? '', hint: r.status });
+  return {
+    open: rows.filter(r => r.key !== 'done').sort((a, b) => a.rank - b.rank).map(item),
+    done: rows.filter(r => r.key === 'done').map(item),
+  };
+}
 export const JENKINS_RED = ['FAILURE', 'UNSTABLE', 'ABORTED'];
 
 const ICONS = {
@@ -120,7 +135,7 @@ export const usageChip = u => {
 };
 
 const linkedParams = new WeakSet(), beforeLink = new Map();
-// A link such as #/sprint/sessions/<text> filters that visit only; a soft refresh passes the same params, so apply once.
+// A link such as #/agents/sessions/<text> filters that visit only; a soft refresh passes the same params, so apply once.
 export function linkedFilter(params, filter, fromLink) {
   if (linkedParams.has(params)) return;
   linkedParams.add(params);
@@ -153,7 +168,7 @@ export async function post(path, body = {}) {
 
 export const $ = s => view?.el.querySelector(s);
 export const $$ = s => [...(view?.el.querySelectorAll(s) ?? [])];
-export const inSprint = () => /^#\/sprint(\/|$)/.test(location.hash);
+export const inSprint = () => /^#\/(sprint|agents)(\/|$)/.test(location.hash);
 
 export const page = (name, fn) => async (el, params) => {
   view = { name, fn, el, params };

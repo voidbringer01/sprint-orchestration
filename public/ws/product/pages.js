@@ -12,7 +12,7 @@ const row = (idea, title, meta) => `<a class="k-list-row" href="${href(idea)}"><
 const trackerHelp = tracker => tracker.supported ? '' : card({
   title: tracker.configured ? 'This tracker does not support Product publishing' : 'Connect an issue tracker',
   body: 'Configure Jira in Settings → Services → Issue tracker to publish and follow tickets.',
-  action: button('Settings', { href: '#/settings' }),
+  action: button('Settings', { href: '#/settings/services' }),
 });
 
 function listPage(title, render) {
