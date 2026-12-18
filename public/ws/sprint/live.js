@@ -104,6 +104,7 @@ function onClick(e) {
     const a = act.dataset, t = state.current.ticket;
     const run = {
       status: () => d.statusDialog(t, a.status),
+      handover: () => d.handoverDialog(t),
       session: () => d.sessionDialog(t, a.preset),
       triage: () => d.runDialog(t, { kind: 'triage', repo: Number(a.repo) }),
       'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),

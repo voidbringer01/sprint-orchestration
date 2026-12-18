@@ -226,6 +226,17 @@ export function runResultDialog(r) {
   });
 }
 
+export async function handoverDialog(t) {
+  let h;
+  try { h = await get(`/api/handover?key=${kn(t.key)}`); } catch (e) { return fail(e); }
+  dialog({
+    title: `Handover · ${t.key}`, confirm: 'Copy Markdown', cancel: 'Close',
+    body: `<div class="quote mono" style="max-height:60vh" tabindex="0">${esc(h.markdown)}</div>
+      ${hint('Written from the plan, git, the code host and CI as they are now. Nothing was posted or saved.')}`,
+    run: async () => { await navigator.clipboard.writeText(h.markdown); return 'Handover copied'; },
+  });
+}
+
 function livePrompt(form, names, query) {
   const ta = form.elements.prompt;
   let edited = false, timer;
