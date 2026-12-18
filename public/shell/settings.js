@@ -174,6 +174,8 @@ async function page(el, _params, ctx) {
       ${card({ title: 'Automatic checks', meta: 'What HQ asks for by itself while a page is open. After a failure it waits longer, up to an hour; saving a setting or token ends that.', flush: true, body: `<div id="set-polls">${pollTable(polls)}</div>` })}
       ${hooksCard(s, hooks)}${jobsCard(s, repos)}
       ${presetsCard(s, presets)}
+      ${card({ title: 'Appearance', body: `<label class="k-field">Theme, for this browser<select id="set-theme" style="max-width: 240px">
+        ${[['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => `<option value="${v}" ${document.documentElement.dataset.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` })}
       ${card({ title: 'Notifications', body: `<label class="s-head"><input type="checkbox" id="set-notify" ${isNotifyOn() ? 'checked' : ''}>
         <span>Desktop notifications while this tab is in the background (waiting sessions, build results, finished fetches). This browser only.</span></label>` })}
       <details class="k-card s-raw"><summary>All fields of this profile as stored</summary><pre class="mono">${esc(JSON.stringify(s.workspaces ?? {}, null, 2))}</pre></details>
@@ -212,6 +214,7 @@ async function page(el, _params, ctx) {
       await save({ workspaces: { jenkins: { repos: all } } }, `Saved ${folder}`);
       return;
     }
+    if (t.id === 'set-theme') { localStorage.setItem('hq-theme', t.value); document.documentElement.dataset.theme = t.value; return; }
     if (t.id === 'set-notify') { t.checked = await setNotify(t.checked); if (!t.checked) toast('Notifications off'); return; }
     if (t.id === 'set-mode') {
       const mode = t.value;

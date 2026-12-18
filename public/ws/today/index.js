@@ -6,15 +6,15 @@ const CARDS = [['notes', 'Tasks'], ['sprint', 'Sprint']];
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
-const itemButton = (label, act, w) => button(label, { act, size: 'sm', attrs: `data-id="${esc(w.id)}" data-title="${esc(w.title)}" data-since="${esc(w.since)}"` });
+const itemButton = (label, act, w, tone = '') => button(label, { act, tone, size: 'sm', attrs: `data-id="${esc(w.id)}" data-title="${esc(w.title)}" data-since="${esc(w.since)}"` });
 
-function waitingList(items, actions = w => itemButton('Snooze', 'wait-snooze', w) + itemButton('Done', 'wait-done', w)) {
+function waitingList(items, actions = w => itemButton('Snooze', 'wait-snooze', w, 'ghost') + itemButton('Done', 'wait-done', w, 'ghost')) {
   if (!items.length) return empty('Nothing is waiting on you', 'Items that need your attention show up here.');
   return items.map(w => `<div class="k-list-row">
     ${chip(w.label ?? w.kind, KIND_TONE[w.kind] ?? '')}
     <div class="k-grow"><div class="k-title">${esc(w.title)}</div><div class="k-meta">${esc([w.blocksOthers ? 'blocks others' : null, w.meta, ago(w.since)].filter(Boolean).join(' · '))}</div></div>
-    ${w.link ? button(w.action ?? 'Open', { href: w.link, size: 'sm', attrs: /^https?:/.test(w.link) ? 'target="_blank" rel="noopener"' : '' }) : ''}
-    ${actions(w)}</div>`).join('');
+    <div class="k-row-acts">${w.link ? button(w.action ?? 'Open', { href: w.link, size: 'sm', attrs: /^https?:/.test(w.link) ? 'target="_blank" rel="noopener"' : '' }) : ''}
+    ${actions(w)}</div></div>`).join('');
 }
 
 function recentList(events = []) {
