@@ -33,7 +33,7 @@ import { createTicketViews } from './lib/services/ticket.mjs';
 import { createBoard } from './lib/services/board.mjs';
 import { createWorkflow } from './lib/services/workflow.mjs';
 import { createPrs, readJsonOr } from './lib/services/prs.mjs';
-import { issueLinks } from './lib/services/issue-import.mjs';
+import { addLocalWork, issueLinks } from './lib/services/issue-import.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
 import { createWikiViews } from './lib/services/wiki.mjs';
 import { createContext } from './lib/services/context.mjs';
@@ -550,6 +550,12 @@ const workspaceCtx = (req, res) => ({
   root: HQ, app: APP, tracker, trackerConfigured, sprintForKey: app.sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
   json: (r, status, body) => r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)),
   readBody: () => readJson(req), api: apiGet,
+  createLocalWork(n, fields, link) {
+    const result = addLocalWork(HQ, n, fields, repoList(), link);
+    sprintCache.clear();
+    changed('plans', 0);
+    return result;
+  },
   changed: kind => changed(kind, 0), httpError, req, res, launchClaude,
 });
 

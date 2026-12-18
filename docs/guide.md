@@ -47,7 +47,7 @@ Opening a ticket never creates or schedules work. A missing key leaves the draft
    It reads project code and updates the brief, questions and drafts in that file. Use **Refresh** after it
    finishes. You can also use **Edit brief**, **Add question** and **Add draft** manually.
 3. Answer open questions and check each ticket. Include a story, Given/When/Then criteria, a size, repositories
-   and code impact. Split XL tickets. Warnings allow review. Errors block creation.
+   and code impact. Split XL tickets. Warnings allow review. Errors block tracker publishing.
 4. With Jira connected in **Settings → Services**, choose **Review and push**. Check possible duplicates,
    destination, issue type, summary, description and labels. Only **Create ticket** sends the reviewed ticket.
    The original evidence stays local unless you include it in a published field. Review each draft separately.
@@ -56,12 +56,26 @@ Opening a ticket never creates or schedules work. A missing key leaves the draft
    A separate developer can pick it up from Jira with the existing sprint planning workflow. HQ lists issues
    assigned to that developer in the selected sprint.
 
+### Build an idea locally
+
+Enable **Both** workspaces. On an idea without drafts, choose **Build locally** to create one item. To split an idea, use **Add draft** for each part and choose **Build locally** on each draft. You can build before the draft meets the requirements for tracker publishing.
+
+Review the title, brief and repositories. Choose an existing sprint or use the continuous board. With no sprint, the dialog explains the switch to Kanban. **Plan first** and **Start implementation** open the session preview in Development. **Save for later** keeps you in Product. Use **Open in Development** and **Open Product idea** to move between the linked files. The plan captures the brief as submitted. Later edits to the idea do not rewrite it or publish anything.
+
 Try the demo with **Product → Questions → Include every matching page?**. Answer the question and review
 the export ticket. The demo uses a simulated Jira.
 
 ## Using Development day to day
 
 The screenshots use the made-up `DEMO` project: none of the tickets, repos or people are real.
+
+### Start from a feature description
+
+Choose **Board → New work**, enter a title and describe the outcome you want. Select any repositories you already know about. You can leave the issue tracker disconnected. If you have no sprint, creating your first item switches the workspace to a continuous Kanban board. Otherwise HQ uses the selected board.
+
+HQ saves a Markdown plan and a **Local** row. For example, `DEMO-L1` can sit alongside imported `DEMO-1`. The two have separate plans, branches and sessions. Tracker comparisons, updates and work logs skip local work.
+
+With an agent enabled, choose **Plan first** to ask for an implementation plan and wait for approval, **Start implementation** to work directly from your brief, or **Save for later**. Review the prompt and choose an agent before launching. Cancelling the launch leaves the work on your board.
 
 ### 1. Start with what waits on you
 

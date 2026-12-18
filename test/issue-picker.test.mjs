@@ -46,8 +46,13 @@ test('GitHub picker imports page two once and preserves the source across restar
   for (const ref of ['#42 heading', '# 42', 'elsewhere/app#42', 'https://github.com/acme/other/issues/42', '9']) assert.ok((await lookup(ref)).error);
   const sprint = { num: 1, start: '2026-12-01', end: '2026-12-14', repository, issues: [42, 42] };
   assert.equal((await (await post('newsprint', sprint)).json()).added, 1);
+  const local = await post('local-work', { sprint: 1, title: 'Local feature', description: 'Add shortcuts' });
+  assert.deepEqual(await local.json(), { key: 'HQ-L1', n: 1 });
   await stop();
   await start();
+  assert.deepEqual((await get('sprint')).tickets.map(t => t.key), ['HQ-42', 'HQ-L1']);
+  assert.equal((await get('ticket?key=L1')).plan.link, null);
+  assert.equal((await get('tracker/ticket?key=L1')).local, true);
   const url = 'https://github.com/acme/app/issues/42';
   const ticket = await get('ticket?key=42');
   assert.equal(ticket.title, 'Read | comments');

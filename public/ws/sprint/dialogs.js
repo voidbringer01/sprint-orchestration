@@ -1,5 +1,6 @@
+import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
-import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, pkey } from './core.js';
+import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
 
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
 const hint = html => `<p class="hint muted">${html}</p>`;
@@ -240,6 +241,23 @@ function livePrompt(form, names, query) {
   };
   for (const n of names.fields) form.elements[n].addEventListener('input', refresh);
   return ta;
+}
+
+export async function newWorkDialog() {
+  let repos;
+  try { ({ repos } = await get('/api/settings/repos')); } catch (e) { return fail(e); }
+  const first = !state.n;
+  dialog({
+    title: 'New work', confirm: 'Create work',
+    body: localWorkForm(state.ctx.settings, repos, first),
+    run: async f => {
+      const { key, n } = await post('/api/local-work', await localWorkFields(state.ctx, f, state.n));
+      if (first) state.ctx.emit('select-sprint', n);
+      state.newWork = { key, task: f.get('task') };
+      location.hash = tHref(key);
+      return `Created ${key}`;
+    },
+  });
 }
 
 export async function newSprintDialog() {

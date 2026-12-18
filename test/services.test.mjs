@@ -135,7 +135,14 @@ test('tracker views: with the Kanban method the board is compared with the track
     activeSprint: async () => ({ sprint: { name: 'S1' }, issues: [] }) };
   const views = createTrackerViews({ tracker: () => tracker, trackerName: () => tracker.name, trackerConfigured: () => true, httpError });
   const sprint = { tickets: [{ key: 'DEMO-1', title: 't', status: 'done' }, { key: 'DEMO-2', title: 'u', status: 'in progress' }] };
-  assert.equal((await views.drift(sprint)).sprint.name, 'S1');
+  const local = { key: 'DEMO-L2', title: 'Local feature', status: 'planned' };
+  sprint.tickets.push(local);
+  assert.deepEqual(await views.ticket(local), { local: true, configured: false });
+  await assert.rejects(views.comment(local, 'test'), /Local work/);
+  await assert.rejects(views.transition(local, 'done'), /Local work/);
+  const scrum = await views.drift(sprint);
+  assert.equal(scrum.sprint.name, 'S1');
+  assert.ok(!scrum.drift.extra.some(t => t.key === local.key));
   setInstance({ projectKey: 'DEMO', method: 'kanban', keepDoneDays: 7 });
   try {
     assert.match((await views.drift(sprint)).error, /Acme Issues cannot read a Kanban board/);

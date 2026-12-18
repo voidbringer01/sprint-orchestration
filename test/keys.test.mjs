@@ -3,6 +3,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { keysIn, leadingKey, keyRegex, parseKeys } from '../lib/keys.mjs';
 
+test('local and imported keys have distinct branch, session and import identities', () => {
+  assert.deepEqual(keysIn('feature/DEMO-L1 demo-l1 DEMO-1'), ['L1', '1']);
+  assert.equal(leadingKey('demo-l1: start'), 'L1');
+  assert.equal(keyRegex('DEMO-1').test('DEMO-L1'), false);
+  assert.equal(keyRegex('DEMO-L1').test('DEMO-L10'), false);
+  assert.deepEqual(parseKeys('DEMO-L1 DEMO-1'), ['DEMO-1']);
+});
+
 test('keysIn: every mention once, in order, any case, in branches and paths', () => {
   assert.deepEqual(keysIn('DEMO-12 then demo-7, DEMO-12 again'), ['12', '7']);
   assert.deepEqual(keysIn('feature/DEMO-4094'), ['4094']);

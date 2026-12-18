@@ -32,10 +32,11 @@ const ctx = {
   get storageKey() { return projectStorage(state.settings); },
   get todayPath() { return nav.active === 'product' ? '/api/today?workspace=product' : '/api/today'; },
   productSource: key => nav.both && hasSource(key),
-  openTicket(ticket) {
+  openTicket(ticket, task) {
     if (ticket.linked) return ctx.go('#/sprint/linked/' + ticket.key);
     localStorage.setItem(ctx.storageKey + ':sprint', ticket.sprint);
     if (ctx.development) ctx.emit('select-sprint', ticket.sprint);
+    else state.handoff = { ...ticket, task };
     ctx.go('#/sprint/t/' + ticket.key.split('-')[1]);
   },
   get settings() { return state.settings; },
@@ -143,6 +144,11 @@ async function activate(mode) {
     });
     await sprintReady;
     if (!ctx.development || activation !== activationId) return;
+    if (state.handoff) {
+      ctx.emit('select-sprint', state.handoff.sprint);
+      if (state.handoff.task) ctx.emit('local-work', state.handoff);
+      state.handoff = null;
+    }
     ctx.emit('development');
     stream = new EventSource('/api/events');
     stream.onopen = () => ctx.emit('task', {});

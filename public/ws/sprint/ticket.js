@@ -1,3 +1,4 @@
+import { sessionDialog } from './dialogs.js';
 import { mountTasks } from './tasks.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
@@ -25,7 +26,7 @@ export const linked = page('linked', async (el, [key]) => {
 });
 
 export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
-  if (!/^\d+$/.test(key ?? '')) { location.replace('#/sprint'); return; }
+  if (!/^L?\d+$/.test(key ?? '')) { location.replace('#/sprint'); return; }
   const tab = TABS[tabArg] ? tabArg : 'plan';
   const repoIdx = idxArg != null ? Number(idxArg) : undefined;
   const t = await get(`/api/ticket?key=${key}`);
@@ -103,6 +104,11 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
     if (idx >= 0 && t.repos[idx]?.state.branch) await diff(el, key, idx);
     else el.querySelector('#diff').innerHTML = emptyCard('No repo has a branch for this ticket yet — nothing to review.');
   }
+  if (state.newWork?.key === t.key) {
+    const { task } = state.newWork;
+    state.newWork.opening = true;
+    try { if (task) await sessionDialog(t, task); } finally { state.newWork = null; }
+  }
   trackerInfo(el, key, t).catch(() => {});
   linksStrip(el, key).catch(() => {});
   if (tab === 'plan') wikiCard(el, key).catch(() => {});
@@ -157,6 +163,7 @@ async function trackerInfo(el, key, t) {
   state.current.tracker = null;
   const g = await get(`/api/tracker/ticket?key=${key}`);
   state.current.tracker = g;
+  if (g.local) { el.querySelector('#tracker-chip').innerHTML = chip('Local'); return; }
   if (!g.configured || !el.isConnected) return;
   const c = el.querySelector('#tracker-chip');
   if (c) c.outerHTML = g.error ? `<span title="${esc(g.error)}">${chip(`${g.name} unavailable`, 'attn', 'warn')}</span>`

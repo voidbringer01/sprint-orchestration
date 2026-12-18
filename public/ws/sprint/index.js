@@ -5,7 +5,7 @@ import { linked, ticket } from './ticket.js';
 import { questionsPage, standupPage, reviewPage, syncPage, reposPage } from './pages.js';
 import { prsPage } from './prs.js';
 import { init, fetchNow, rescanNow } from './live.js';
-import { sessionDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
+import { sessionDialog, newWorkDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
 
 let palette = { tickets: [], questions: [], repos: [], aliases: [] };
 const kanban = ctx => ctx.settings?.instance?.method === 'kanban';
@@ -65,6 +65,7 @@ export default {
           ({ label: `${t.key} · ${v}`, hint: t.title, run: go(tHref(t.key, tab)) })),
         ...agentsOn(ctx.settings) ? [{ label: `Start session · ${t.key}`, hint: t.title, run: () => sessionDialog({ key: t.key }) }] : [],
       ]),
+      { label: 'New work', run: newWorkDialog },
       ...kanban(ctx) ? [{ label: 'Add tickets to the board', run: () => addTicketDialog() }]
         : [{ label: 'Plan next sprint', run: () => newSprintDialog() }, { label: 'Add tickets to this sprint (scope change)', run: () => addTicketDialog() }],
       { label: 'Fetch all now', hint: 'git fetch, every repo', run: () => fetchNow() },
