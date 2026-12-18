@@ -68,7 +68,7 @@ const home = livePage((d, ctx) => {
   return `<div class="k-page">
     <div class="k-page-head">
       <div><h1>${greeting()}</h1><p>${n ? `${n} thing${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for you` : 'Nothing waits for you'} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
-      ${ctx.development ? `<div class="k-row">${button('Log work', { act: 'log-work' })}${button('Standup report', { href: '#/sprint/standup' })}${button('Sessions', { href: '#/sprint/sessions', tone: 'primary' })}</div>` : ''}
+      ${ctx.development ? `<div class="k-row">${button('Log work', { act: 'log-work' })}${button('Standup report', { href: '#/sprint/standup' })}${button('Sessions', { href: '#/agents/sessions', tone: 'primary' })}</div>` : ''}
     </div>
     ${card({ title: 'Waiting on you', meta: 'Blockers first · then oldest · in this workspace', flush: true, body: waitingList(d.waiting) })}
     ${ctx.development ? card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) }) : ''}

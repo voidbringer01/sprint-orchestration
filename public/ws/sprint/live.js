@@ -73,6 +73,7 @@ function liveUpdate(kind) {
   if (!state.ctx.development) return;
   if (kind === 'reviews') checkReviews();
   if (kind === 'plans') { refreshCommit(); state.ctx.refreshMenu?.(); }
+  if (kind === 'sessions' && location.hash.startsWith('#/agents')) state.ctx.refreshMenu?.();
   if (kind === 'fetch' || kind === 'git') pollJob();
   if (kind === 'fetch') return;
   const v = currentPage();
