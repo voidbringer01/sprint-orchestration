@@ -41,6 +41,7 @@ import { createObserver } from './lib/services/observer.mjs';
 import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
 import { createDecisions } from './lib/services/decisions.mjs';
+import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
 import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
@@ -361,6 +362,7 @@ const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadS
 setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
 const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci });
+const flow = createFlow({ events, sprints, loadSprint });
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
@@ -432,6 +434,7 @@ const app = {
   eventStats,
   events,
   fetchEvery,
+  flow,
   fetchJob: gitRepos.fetchJob,
   agents,
   headless,

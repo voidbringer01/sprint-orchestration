@@ -2,7 +2,7 @@ import { state, tHref, kanban as kanbanNow, menuTickets } from './core.js';
 import { agentsOn } from '../../shell/features.js';
 import { board } from './board.js';
 import { linked, ticket } from './ticket.js';
-import { questionsPage, standupPage, reviewPage, syncPage, reposPage } from './pages.js';
+import { questionsPage, standupPage, reviewPage, flowPage, syncPage, reposPage } from './pages.js';
 import { prsPage } from './prs.js';
 import { init, fetchNow, rescanNow } from './live.js';
 import { sessionDialog, newWorkDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
@@ -51,12 +51,13 @@ export default {
       { label: kanban(ctx) ? 'Board tools' : 'Sprint tools', items: [
         { label: 'Standup', href: '#/sprint/standup', icon: 'standup' },
         { label: kanban(ctx) ? 'Delivered' : 'Sprint review', href: '#/sprint/review', icon: 'review' },
+        { label: 'Flow', href: '#/sprint/flow', icon: 'history' },
         { label: 'Repositories', href: '#/sprint/repos', icon: 'repo' },
       ] },
     ];
   },
-  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, repos: reposPage, sync: syncPage },
-  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', repos: 'Repositories', sync: 'Sync' },
+  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, flow: flowPage, repos: reposPage, sync: syncPage },
+  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', flow: 'Flow', repos: 'Repositories', sync: 'Sync' },
   commands(ctx) {
     const go = hash => () => ctx.go(hash);
     return [
