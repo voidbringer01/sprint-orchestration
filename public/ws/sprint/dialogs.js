@@ -101,7 +101,7 @@ Additional notes: `;
     title: `Start session · ${t.key}`, confirm: 'Start',
     body: `<div class="drow" role="radiogroup" aria-label="Agent"><b>Agent</b>
       ${choices.length > 1 ? choices.map(a => `<label class="k-btn"><input type="radio" name="agent" value="${a.id}" ${a === selected ? 'checked' : ''}> ${a.name}</label>`).join('') :
-        `${choices[0]?.name ?? 'None enabled'} · <span class="muted">Manage agents in Settings → Agent sessions</span>`}
+        `${choices[0]?.name ?? 'None enabled'} · <span class="muted">Manage agents in Settings → Agents</span>`}
       <button type="button" class="k-btn sm" id="ss-check">Check again</button></div>
       <p class="hint" id="ss-status" role="status"></p>
       ${from ? hint('New conversation. Only the prompt and accessible files carry over. Previous messages stay with ' + agentName(from) + '.') : ''}
@@ -182,7 +182,7 @@ export async function runDialog(t, what) {
   const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
   let r;
   try { r = await get(`/api/run?key=${key}&${new URLSearchParams(what)}`); } catch (e) { return fail(e); }
-  if (!r.configured) return fail(new Error('Enable Claude Code in Settings → Agent sessions.'));
+  if (!r.configured) return fail(new Error('Enable Claude Code in Settings → Agents.'));
   const local = [r.unpushed && `${r.unpushed} unpushed commit${r.unpushed > 1 ? 's' : ''}`, r.dirty && `${r.dirty} uncommitted change${r.dirty > 1 ? 's' : ''}`].filter(Boolean);
   const form = dialog({
     title: r.about, confirm: 'Start in the background',
@@ -590,7 +590,7 @@ export function tidyDialog(b) {
     title: 'Tidy the board', confirm: `Archive ${b.hidden.length} ticket${b.hidden.length > 1 ? 's' : ''}`,
     body: `<p>Moves the rows of the done tickets hidden from the board to <code>${esc(b.archiveFile)}</code>. Their plan files stay where they are.</p>
       <ul class="muted">${b.hidden.map(h => `<li><b>${esc(h.key)}</b> ${esc(h.title)}</li>`).join('')}</ul>
-      ${hint(`Hidden: done, and neither set to done nor a plan change in the last ${b.keepDoneDays} days (Settings → This instance). Nothing is committed: Commit plans does that.`)}`,
+      ${hint(`Hidden: done, and neither set to done nor a plan change in the last ${b.keepDoneDays} days (Settings → Project). Nothing is committed: Commit plans does that.`)}`,
     run: async () => {
       const r = await post('/api/board/tidy', { keys: b.hidden.map(h => h.key) });
       return `Archived ${r.keys.length} ticket${r.keys.length > 1 ? 's' : ''} to ${r.file}`;
@@ -664,7 +664,7 @@ export function wikiUnlinkDialog(t, id) {
 export function jenkinsRunDialog(t, idx, kind) {
   const r = t.repos[idx];
   const job = r?.jobs?.[kind];
-  if (!job) return fail(new Error(`No ${kind} job for ${r?.name ?? 'this repo'}: Settings > Jenkins jobs per repo.`));
+  if (!job) return fail(new Error(`No ${kind} job for ${r?.name ?? 'this repo'}: Settings → Builds → Jenkins jobs per repo.`));
   const base = String(r.state.baseRef ?? '').replace(/^origin\//, '');
   const word = kind === 'artifact' ? 'Build artifact' : 'Deploy';
   dialog({

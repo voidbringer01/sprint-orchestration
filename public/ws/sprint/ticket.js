@@ -150,7 +150,7 @@ async function wikiCard(el, key) {
   box.innerHTML = `<div class="k-card-head"><h2>Wiki pages</h2>${w.configured ? btn('Link a page', { act: 'wiki-link', sm: true }) : ''}</div>${
     w.error ? `<p class="attn-text small" role="alert">${esc(w.error)}</p>` : `${w.pages.map(p => `<div class="aside-row"><div class="grow">${ext(p.url, esc(p.title))}${p.kind ? `<div class="muted small">${PUBLISHED[p.kind]} published from HQ</div>` : ''}</div>
       ${btn('Unlink', { act: 'wiki-unlink', sm: true, attrs: `data-id="${esc(p.id)}" aria-label="Unlink ${esc(p.title)}"` })}</div>`).join('')}${
-      !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
+      !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings/services">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
 }
 
 async function trackerInfo(el, key, t) {
@@ -180,7 +180,7 @@ async function trackerInfo(el, key, t) {
   el.querySelector('#tests-posted')?.insertAdjacentHTML('beforeend', posted('tests', 'Results'));
 }
 
-/** Jenkins jobs set for the ticket's repos (Settings > Jenkins jobs per repo): links, and starting the artifact or deploy job. */
+/** Jenkins jobs set for the ticket's repos (Settings → Builds → Jenkins jobs per repo): links, and starting the artifact or deploy job. */
 function jobsCard(t) {
   const withJobs = t.repos.map((r, i) => ({ r, i })).filter(x => x.r.jobs);
   if (!withJobs.length) return '';
@@ -191,7 +191,7 @@ function jobsCard(t) {
       ${t.jenkins && r.jobs.artifact ? btn('Build artifact', { act: 'jenkins-run', ic: 'jenkins', sm: true, attrs: `data-repo="${i}" data-kind="artifact"` }) : ''}</td>
     <td>${link(r.jobs.deploy, 'Deploy')}${t.jenkins && r.jobs.deploy ? btn('Deploy', { act: 'jenkins-run', ic: 'jenkins', sm: true, attrs: `data-repo="${i}" data-kind="deploy"` }) : ''}</td></tr>`).join('');
   return `<div class="k-card flush" style="margin-top:16px"><div class="k-card-head" style="padding:14px 18px 0"><h2>Jenkins jobs</h2>
-    <span class="k-meta">set per repo in <a href="#/settings">Settings</a>${t.jenkins ? '' : ' · add a Jenkins user and token there to start jobs'}</span></div>
+    <span class="k-meta">set per repo in <a href="#/settings/builds">Settings → Builds</a>${t.jenkins ? '' : ' · add a Jenkins user and token there to start jobs'}</span></div>
     <div class="k-table-box"><table class="k-table"><thead><tr><th>Repo</th><th>CI</th><th>Artifact</th><th>Deploy</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 

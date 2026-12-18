@@ -1,6 +1,6 @@
-import { esc, card, field, toast, chip, button, api, pollTable } from '../ui/kit.js';
+import { esc, icon, card, field, toast, chip, button, api, pollTable } from '../ui/kit.js';
 import { notifyOn as isNotifyOn, setNotify } from './notify.js';
-import { agentIds, agentsOn, choices, codeHostChoice, codeHostIds, codeHostPatch, workspaceFeatures, FEATURES, GROUPS, isOn, valueAt, parseField, showField } from './features.js';
+import { agentIds, agentsOn, choices, codeHostChoice, codeHostIds, codeHostPatch, workspaceFeatures, FEATURES, isOn, valueAt, parseField, showField } from './features.js';
 import { modeOf } from './workspaces.js';
 
 const SOURCE = { file: ['Saved, encrypted', 'green'], environment: ['In the Windows environment', 'amber'], null: ['Not set', ''] };
@@ -78,17 +78,33 @@ function profileCard(s) {
     ${button('Delete', { act: 'delete-profile', size: 'sm', tone: 'danger', attrs: s.profiles.length < 2 ? 'disabled' : '' })}</div>` });
 }
 
-const importCard = s => Object.values(s.secrets ?? {}).includes('environment') ? card({ title: 'Tokens still in the Windows environment', body: `<p class="k-meta" style="margin:0 0 10px">
+const hasImport = s => Object.values(s.secrets ?? {}).includes('environment');
+const importCard = s => hasImport(s) ? card({ title: 'Tokens still in the Windows environment', body: `<p class="k-meta" style="margin:0 0 10px">
   HQ still reads some tokens from your Windows user environment, stored there as plain text. Move them into the DPAPI-encrypted token file
   (workspace\\.config\\secrets.bin). The Bitbucket / Jenkins user and URL move into this profile's fields.</p>${button('Move into the encrypted file', { act: 'import', tone: 'primary', size: 'sm' })}` }) : '';
 
-function instanceCard(s) {
+function instanceFields(s, fields) {
   const i = s.instance ?? {};
-  return card({ title: 'This instance', meta: `Workspace: ${esc(s.workspace ?? '')} — plans, notes, settings and tokens live there (git-ignored by the app).`,
-    action: button('Run setup again', { href: '#/setup', size: 'sm' }),
-    body: `<div class="s-fields">${INSTANCE.map(x => field(x.label, `${x.options
+  return `<div class="s-fields s-instance">${fields.map(x => field(x.label, `${x.options
       ? `<select data-instance="${x.key}">${x.options.map(([v, l]) => `<option value="${v}" ${(i[x.key] ?? x.options[0][0]) === v ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`
-      : `<input data-instance="${x.key}" value="${esc(i[x.key] ?? '')}" placeholder="${esc(x.placeholder ?? '')}" autocomplete="off">`}${x.help ? `<span class="s-help">${esc(x.help)}</span>` : ''}`)).join('')}</div>` });
+      : `<input data-instance="${x.key}" value="${esc(i[x.key] ?? '')}" placeholder="${esc(x.placeholder ?? '')}" autocomplete="off">`}${x.help ? `<span class="s-help">${esc(x.help)}</span>` : ''}`)).join('')}</div>`;
+}
+
+function instanceCard(s) {
+  return card({
+    title: 'This instance',
+    meta: `Workspace: ${esc(s.workspace ?? '')}`,
+    action: button('Run setup again', { href: '#/setup', size: 'sm' }),
+    body: instanceFields(s, INSTANCE.filter(x => x.key === 'name')),
+  });
+}
+
+function projectCards(s) {
+  const board = ['method', 'keepDoneDays', 'wipLimit', 'projectKey'];
+  const boardFields = INSTANCE.filter(x => board.includes(x.key));
+  const repoFields = INSTANCE.filter(x => x.key !== 'name' && !board.includes(x.key));
+  return card({ title: 'Board', body: instanceFields(s, boardFields) }) +
+    card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) });
 }
 
 function jobsCard(s, repos) {
@@ -134,6 +150,18 @@ function presetsCard(s, data) {
       <tbody>${data.presets.map(row).join('')}</tbody></table></div>` });
 }
 
+function agentStatus(status, id) {
+  const a = status?.agents.find(agent => agent.id === id);
+  return `<div class="s-row"><span class="k-meta" title="${esc(a?.cli ?? '')}">${esc(a?.message ?? 'Checking CLI…')}</span>
+          ${a?.login ? button('Sign in to Codex', { act: 'agent-login', size: 'sm' }) : ''}</div>`;
+}
+
+function codexHooks(s, status) {
+  return isOn(s, 'codex') && status?.codexHooks ? `<details><summary>Codex hooks for exact resume and live activity</summary>
+        <p class="k-meta">Merge these hooks into <code>~/.codex/hooks.json</code> and review them in Codex before starting a session. HQ records the session ID and turn times. Without hooks, use Open Codex history.</p>
+        <pre class="mono">${esc(JSON.stringify(status.codexHooks, null, 2))}</pre></details>` : '';
+}
+
 export function agentsCard(s, status) {
   const agents = agentIds.map(id => byId.get(id));
   const enabled = agents.filter(f => isOn(s, f.id));
@@ -141,59 +169,108 @@ export function agentsCard(s, status) {
     body: `${enabled.length > 1 ? field('Default agent', `<select data-path="agents.default" data-type="select">
       ${enabled.map(f => `<option value="${f.id}" ${s.workspaces.agents?.default === f.id ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>`) : ''}
       ${agents.map(f => {
-        const a = status?.agents.find(a => a.id === f.id);
-        return featureHtml(s, f) + (isOn(s, f.id) ? `<div class="s-row"><span class="k-meta" title="${esc(a?.cli ?? '')}">${esc(a?.message ?? 'Checking CLI…')}</span>
-          ${a?.login ? button('Sign in to Codex', { act: 'agent-login', size: 'sm' }) : ''}</div>` : '');
+        return featureHtml(s, f) + (isOn(s, f.id) ? `<div id="status-${f.id}">${agentStatus(status, f.id)}</div>` : '');
       }).join('')}
       <div class="s-row">${button('Check again', { act: 'check-agents', size: 'sm' })}
         <a href="https://developers.openai.com/codex/cli/" target="_blank" rel="noopener">Codex setup</a></div>
-      ${isOn(s, 'codex') && status?.codexHooks ? `<details><summary>Codex hooks for exact resume and live activity</summary>
-        <p class="k-meta">Merge these hooks into <code>~/.codex/hooks.json</code> and review them in Codex before starting a session. HQ records the session ID and turn times. Without hooks, use Open Codex history.</p>
-        <pre class="mono">${esc(JSON.stringify(status.codexHooks, null, 2))}</pre></details>` : ''}
+      <div id="codex-hooks">${codexHooks(s, status)}</div>
       <p class="k-meta">Planning, paired PR reviews, background runs and usage estimates require Claude Code.</p>` });
 }
 
-async function page(el, _params, ctx) {
+const themeCard = () => card({ title: 'Appearance', body: `<label class="k-field">Theme, for this browser<select id="set-theme" style="max-width: 240px">
+  ${[['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => `<option value="${v}" ${globalThis.document?.documentElement.dataset.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` });
+const features = (s, ...ids) => ids.map(id => featureHtml(s, byId.get(id))).join('');
+const profile = s => s.profiles.find(p => p.id === s.profile)?.name ?? '';
+const sections = [
+  { id: 'general', title: 'General', text: 'Profile, name, workspace mode, theme, Notes and Vault',
+    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault') }) },
+  { id: 'project', title: 'Project', text: 'Scrum or Kanban, project key, branches and repository folders',
+    render: projectCards },
+  { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',
+    render: s => importCard(s) + card({ title: 'Connections', meta: 'Turn off a service to stop requests and polling.',
+      body: features(s, 'tracker', 'wiki') + codeHostHtml(s) }) },
+  { id: 'builds', title: 'Builds', text: 'Jenkins connection and jobs for each repository',
+    render: (s, data) => card({ body: features(s, 'jenkins') }) + `<div id="set-jobs">${jobsCard(s, data.repos)}</div>` },
+  { id: 'agents', title: 'Agents', text: 'Claude Code, Codex, Copilot, budgets and live session hooks',
+    render: (s, data) => agentsCard(s, data.status) + card({ body: features(s, 'mcp') }) + `<div id="set-hooks">${hooksCard(s, data.hooks)}</div>` },
+  { id: 'presets', title: 'Task presets', text: 'Edit, reset or remove prompts for new sessions',
+    render: (s, data) => agentsOn(s) ? presetsCard(s, data.presets) : card({ body: 'Enable an agent in <a href="#/settings/agents">Agents</a> to edit task presets.' }) },
+  { id: 'automation', title: 'Automation', text: 'Automatic Git fetch, background checks and startup apps',
+    render: (s, data) => card({ body: features(s, 'gitfetch') }) +
+      card({ title: 'Automatic checks', meta: 'After a failure, checks slow down for up to an hour. Saving a setting or token resets the delay.',
+        flush: true, body: `<div id="set-polls">${pollTable(data.polls)}</div>` }) +
+      card({ title: 'At startup', meta: 'Choose what the Sprint HQ shortcut opens alongside the app.', body: features(s, 'claudeapp', 'trackertab') }) },
+  { id: 'notifications', title: 'Notifications', text: 'Desktop alerts for waiting sessions, builds and fetches',
+    render: () => card({ body: `<label class="s-head"><input type="checkbox" id="set-notify" ${isNotifyOn() ? 'checked' : ''}>
+      <span>Show desktop notifications when this tab is in the background. This applies only to this browser.</span></label>` }) },
+  { id: 'advanced', title: 'Advanced', text: 'View the stored fields of this profile',
+    render: s => `<section class="k-card s-raw"><strong>Stored profile fields</strong><pre class="mono">${esc(JSON.stringify(s.workspaces ?? {}, null, 2))}</pre></section>` },
+];
+
+function indexPage(el, _params, ctx) {
+  const s = ctx.settings;
+  const showImport = hasImport(s);
+  el.innerHTML = `<div class="k-page s-index">
+    <div class="k-page-head"><div><h1>Settings</h1><p>Profile · ${esc(profile(s))}</p></div></div>
+    <nav class="k-card flush" aria-label="Settings sections">${sections.map(({ id, title, text }) =>
+      `<a class="k-list-row" href="#/settings/${id}"><div class="k-grow"><strong>${esc(title)}</strong><div class="k-meta">${esc(text)}</div></div>
+        ${id === 'services' && showImport ? chip('Tokens available to import', 'amber') : ''}${icon('chevron', 16)}</a>`).join('')}</nav>
+  </div>`;
+}
+
+function page(el, section, ctx) {
   let current = ctx.settings;
-  let status;
-  const checkAgents = () => ctx.api('/api/agents').then(r => { status = r; paint(); }, e => toast(e.message, 'error'));
-  checkAgents();
-  let repos = null, polls = [], hooks = null, presets = null;
-  ctx.api('/api/settings/repos').then(r => { repos = r.repos; paint(); }, () => { repos = []; paint(); });
-  const loadHooks = () => ctx.api('/api/hooks').then(h => { hooks = h; paint(); }, () => {});
-  loadHooks();
-  if (agentsOn(current)) ctx.api('/api/settings/presets').then(r => { presets = r; paint(); }, e => toast(e.message, 'error'));
+  const data = { polls: [] };
   const paint = () => {
-    const s = current;
-    el.innerHTML = `<div class="k-page s-page">
-      <div class="k-page-head"><div><h1>Settings</h1><p>Stored in workspace\\.config\\settings.json, git-ignored. Changes save at once.</p></div></div>
-      ${workspaceCard(s)}${instanceCard(s)}${profileCard(s)}${importCard(s)}
-      ${agentsCard(s, status)}
-      ${GROUPS.map(g => card({ title: g.title, meta: esc(g.text), body: (g.id === 'service' ? codeHostHtml(s) : '') +
-        FEATURES.filter(f => f.group === g.id && !['product', 'sprint', ...agentIds, ...codeHostIds].includes(f.id)).map(f => featureHtml(s, f)).join('') })).join('')}
-      ${card({ title: 'Automatic checks', meta: 'What HQ asks for by itself while a page is open. After a failure it waits longer, up to an hour; saving a setting or token ends that.', flush: true, body: `<div id="set-polls">${pollTable(polls)}</div>` })}
-      ${hooksCard(s, hooks)}${jobsCard(s, repos)}
-      ${presetsCard(s, presets)}
-      ${card({ title: 'Appearance', body: `<label class="k-field">Theme, for this browser<select id="set-theme" style="max-width: 240px">
-        ${[['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => `<option value="${v}" ${document.documentElement.dataset.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` })}
-      ${card({ title: 'Notifications', body: `<label class="s-head"><input type="checkbox" id="set-notify" ${isNotifyOn() ? 'checked' : ''}>
-        <span>Desktop notifications while this tab is in the background (waiting sessions, build results, finished fetches). This browser only.</span></label>` })}
-      <details class="k-card s-raw"><summary>All fields of this profile as stored</summary><pre class="mono">${esc(JSON.stringify(s.workspaces ?? {}, null, 2))}</pre></details>
+    if (ctx.stale()) return;
+    el.innerHTML = `<div class="k-page s-page s-section">
+      <a href="#/settings">← All settings</a>
+      <div class="k-page-head"><div><h1>${esc(section.title)}</h1>
+        <p>Profile · ${esc(profile(current))}${section.id === 'advanced' ? ' · Read only' : ' · Changes save automatically unless a Save button is shown.'}</p></div></div>
+      ${section.render(current, data)}
     </div>`;
   };
-  const loadPolls = async () => {
-    polls = await ctx.api('/api/polls').catch(() => polls);
-    const box = el.querySelector('#set-polls');
-    if (box && !ctx.stale()) box.innerHTML = pollTable(polls);
+  const update = (selector, html) => {
+    const box = el.querySelector(selector);
+    if (box && !ctx.stale()) box.innerHTML = html;
   };
-  const off = ctx.on('today', () => { if (ctx.stale()) off(); else loadPolls(); });
+  const load = async (path, apply, selector) => {
+    try {
+      const result = await ctx.api(path);
+      if (!ctx.stale()) apply(result);
+    } catch (e) {
+      if (ctx.stale()) return;
+      if (selector) update(selector, `<p class="k-meta" role="alert">${esc(e.message)}</p>`);
+      else toast(e.message, 'error');
+    }
+  };
+  const checkAgents = () => load('/api/agents', status => {
+    data.status = status;
+    for (const id of agentIds) update('#status-' + id, agentStatus(status, id));
+    update('#codex-hooks', codexHooks(current, status));
+  });
+  const loadHooks = () => load('/api/hooks', hooks => {
+    data.hooks = hooks;
+    update('#set-hooks', hooksCard(current, hooks));
+  }, '#set-hooks');
+  const loadRepos = () => load('/api/settings/repos', ({ repos }) => {
+    data.repos = repos;
+    update('#set-jobs', jobsCard(current, repos));
+  }, '#set-jobs');
+  const loadPolls = () => load('/api/polls', polls => {
+    data.polls = polls;
+    update('#set-polls', pollTable(polls));
+  }, '#set-polls');
   const save = async (patch, message, reload = false) => {
     try {
       current = await ctx.saveSettings(patch);
       if (reload) { location.reload(); return; }
-      if (message) toast(message);
+      if (message) ctx.toast(message);
+      if (ctx.stale()) return;
       paint();
-      loadPolls();
+      if (patch.renameProfile) ctx.refreshMenu();
+      if (section.id === 'automation') loadPolls();
+      if (patch.features?.jenkins && !data.repos) loadRepos();
     } catch (e) { toast(e.message, 'error'); paint(); }
   };
   const nameDialog = (title, label, value, run) => ctx.confirm({
@@ -252,6 +329,7 @@ async function page(el, _params, ctx) {
     const act = e.target.closest('[data-act]')?.dataset.act;
     if (!act) return;
     const s = current;
+    const { hooks, presets } = data;
     if (act === 'check-agents') await checkAgents();
     if (act === 'agent-login') {
       try { await api('/api/agents/login', { body: {} }); toast('Finish sign-in in Terminal, then check again.'); }
@@ -306,9 +384,26 @@ async function page(el, _params, ctx) {
     }
   });
   paint();
-  loadPolls();
+  if (section.id === 'agents') {
+    checkAgents();
+    if (isOn(current, 'claude')) loadHooks();
+  }
+  if (section.id === 'builds' && isOn(current, 'jenkins')) loadRepos();
+  if (section.id === 'presets' && agentsOn(current)) {
+    load('/api/settings/presets', presets => { data.presets = presets; paint(); }, '.s-section .k-card');
+  }
+  if (section.id === 'automation') {
+    loadPolls();
+    const off = ctx.on('today', loadPolls);
+    window.addEventListener('hashchange', off, { once: true });
+  }
 }
 
-export default { id: 'settings', title: 'Settings', icon: 'settings',
-  context: ctx => `Profile: ${ctx.settings.profiles?.find(p => p.id === ctx.settings.profile)?.name ?? ''}`,
-  menu: () => [], pages: { general: page }, pageTitles: { general: 'Settings' } };
+export default {
+  id: 'settings', title: 'Settings', icon: 'settings',
+  context: ctx => 'Profile: ' + profile(ctx.settings),
+  menu: () => [{ label: 'Sections', items: [{ label: 'All settings', href: '#/settings' },
+    ...sections.map(({ id, title }) => ({ label: title, href: '#/settings/' + id }))] }],
+  pages: { index: indexPage, ...Object.fromEntries(sections.map(section => [section.id, (el, _params, ctx) => page(el, section, ctx)])) },
+  pageTitles: { index: 'Overview', ...Object.fromEntries(sections.map(({ id, title }) => [id, title])) },
+};

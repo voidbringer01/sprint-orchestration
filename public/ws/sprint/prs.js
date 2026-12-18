@@ -11,7 +11,7 @@ const findingChips = r => (r.findings
   : chip('no findings', 'ok', 'check'));
 const reviewHref = (repo, id) => `#/sprint/prs/${encodeURIComponent(repo)}/${id}`;
 const changesHref = (repo, id) => `${reviewHref(repo, id)}/changes`;
-const needsBitbucket = () => emptyCard('Needs a code host: turn on Bitbucket or GitHub and add a token in <a href="#/settings">Settings → Services</a>.');
+const needsBitbucket = () => emptyCard('Needs a code host: turn on Bitbucket or GitHub and add a token in <a href="#/settings/services">Settings → Services</a>.');
 const decisionButtons = (name = '') => [['approve', 'Approve', 'check'], ['request-changes', 'Request changes', 'warn'], ['decline', 'Decline', '']]
   .map(([decision, label, ic]) => btn(label, { act: 'pr-decide', ic, sm: true, attrs: `data-decision="${decision}"${name ? ` data-name="${esc(name)}"` : ''}` })).join('');
 

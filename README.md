@@ -74,7 +74,7 @@ pwsh -File scripts\install-shortcut.ps1
 
 ### Connect your services
 
-Each one is optional and has its own switch in **Settings → Services**; without it, its pages say how to set it up.
+Open **Settings → Services** for the issue tracker, wiki and code host. Configure Jenkins in **Builds** and coding tools in **Agents**. Each integration is optional.
 
 | Service | What HQ does with it |
 | --- | --- |
@@ -91,7 +91,7 @@ In Settings → Services, enable **Code host** and select **Bitbucket** or **Git
 (https://your-server/api/v3), or leave it empty for GitHub.com. Save a code-host token for that server.
 The GitHub Issues tracker uses a separate token. Fork reviews fetch the PR ref and verify its commit.
 
-Enable **GitHub Copilot CLI** in Settings → Agent sessions after signing in locally. HQ finds `copilot` on PATH
+Enable **GitHub Copilot CLI** in Settings → Agents after signing in locally. HQ finds `copilot` on PATH
 or uses the full path to `copilot.exe` in `HQ_COPILOT`. Choose an agent on each ticket or set a default. HQ tracks whether the Copilot terminal
 is open. It cannot resume a verified conversation or report Copilot usage. Planning, plugin reviews and
 background runs still use Claude Code.
