@@ -14,6 +14,7 @@ const heading = (live, subtitle) => `${pageHead('Sessions', subtitle)}
 
 const savedFilter = { agent: 'all', state: 'all', scope: 'sprint', q: '', hideDone: true };
 const visits = new WeakMap();
+const decoded = text => { try { return decodeURIComponent(text); } catch { return text; } };
 
 // A soft refresh reuses the route params. Keep linked searches separate from the user's History filters.
 export function historyFilter(params) {
@@ -23,7 +24,7 @@ export function historyFilter(params) {
     const needs = params[0] === 'view' && params[1] === 'needs';
     visits.set(params, {
       agent: 'all', state: needs ? 'needs' : 'all', scope: 'all',
-      q: needs ? '' : decodeURIComponent(params[0]), hideDone: false,
+      q: needs ? '' : decoded(params[0]), hideDone: false,
     });
   }
   return visits.get(params);

@@ -17,7 +17,7 @@ export function navigation(settings, storage) {
     if (!both) return home(active);
     const hash = storage.getItem(prefix + ':' + target);
     const { ws, redirect } = parseHash(hash);
-    return !redirect && (target === 'product' ? ws === 'product' : ws === 'today' || ws === 'sprint') ? hash : home(target);
+    return (target === 'product' ? ws === 'product' : ws === 'today' || ws === 'sprint') ? redirect ?? hash : home(target);
   }
   function enter(hash) {
     const { ws, redirect } = parseHash(hash);

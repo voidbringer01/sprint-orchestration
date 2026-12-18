@@ -67,6 +67,8 @@ test('workspace choices scope routes, preserve existing switches and isolate pro
   assert.equal(both.resume('development'), '#/sprint/t/4122/plan');
   assert.equal(open('both').resume(), '#/product/draft');
   assert.equal(open('both', 'OTHER').resume(), '#/today');
+  values.set([...values.keys()].find(k => k.endsWith(':development')), '#/sprint/agents');
+  assert.equal(open('both').resume('development'), '#/sprint/sessions');
   const pm = open('product');
   assert.equal(pm.both, false);
   assert.equal(pm.enter('#/sprint/t/4122'), false);
@@ -348,16 +350,19 @@ test('Sessions routes keep Live, History and session IDs distinct across refresh
   const saved = historyFilter(['view', 'history']);
   const previous = { ...saved };
   saved.agent = 'codex';
-  for (const id of ['history', 'view', 'needs', 'a%2Fb']) {
-    const params = [id];
-    const filter = historyFilter(params);
-    assert.deepEqual(filter, { agent: 'all', state: 'all', scope: 'all', q: decodeURIComponent(id), hideDone: false });
-    filter.q = 'edited';
-    assert.equal(historyFilter(params).q, 'edited');
+  try {
+    for (const [id, q] of [['history', 'history'], ['view', 'view'], ['needs', 'needs'], ['a%2Fb', 'a/b'], ['100%', '100%']]) {
+      const params = [id];
+      const filter = historyFilter(params);
+      assert.deepEqual(filter, { agent: 'all', state: 'all', scope: 'all', q, hideDone: false });
+      filter.q = 'edited';
+      assert.equal(historyFilter(params).q, 'edited');
+    }
+    assert.deepEqual(historyFilter(['view', 'needs']), { agent: 'all', state: 'needs', scope: 'all', q: '', hideDone: false });
+    assert.equal(historyFilter(['view', 'history']).agent, 'codex');
+  } finally {
+    Object.assign(saved, previous);
   }
-  assert.deepEqual(historyFilter(['view', 'needs']), { agent: 'all', state: 'needs', scope: 'all', q: '', hideDone: false });
-  assert.equal(historyFilter(['view', 'history']).agent, 'codex');
-  Object.assign(saved, previous);
 });
 
 test('Live shows waiting, approval and working sessions on open tickets even when inactive sessions used tokens today', () => {
