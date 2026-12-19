@@ -191,7 +191,7 @@ async function trackerInfo(el, key, t) {
   el.querySelector('#tests-posted')?.insertAdjacentHTML('beforeend', posted('tests', 'Results'));
 }
 
-/** Jenkins jobs set for the ticket's repos (Settings → Builds → Jenkins jobs per repo): links, and starting the artifact or deploy job. */
+/** CI jobs set for the ticket's repos (Settings → Builds → CI jobs per repo): links, and starting the artifact or deploy job. */
 function jobsCard(t) {
   const withJobs = t.repos.map((r, i) => ({ r, i })).filter(x => x.r.jobs);
   if (!withJobs.length) return '';
@@ -201,8 +201,8 @@ function jobsCard(t) {
     <td>${r.jobs.ciBuildsArtifact ? '<span class="muted">by CI</span>' : link(r.jobs.artifact, 'Artifact')}
       ${t.jenkins && r.jobs.artifact ? btn('Build artifact', { act: 'jenkins-run', ic: 'jenkins', sm: true, attrs: `data-repo="${i}" data-kind="artifact"` }) : ''}</td>
     <td>${link(r.jobs.deploy, 'Deploy')}${t.jenkins && r.jobs.deploy ? btn('Deploy', { act: 'jenkins-run', ic: 'jenkins', sm: true, attrs: `data-repo="${i}" data-kind="deploy"` }) : ''}</td></tr>`).join('');
-  return `<div class="k-card flush" style="margin-top:16px"><div class="k-card-head" style="padding:14px 18px 0"><h2>Jenkins jobs</h2>
-    <span class="k-meta">set per repo in <a href="#/settings/builds">Settings → Builds</a>${t.jenkins ? '' : ' · add a Jenkins user and token there to start jobs'}</span></div>
+  return `<div class="k-card flush" style="margin-top:16px"><div class="k-card-head" style="padding:14px 18px 0"><h2>CI jobs</h2>
+    <span class="k-meta">set per repo in <a href="#/settings/builds">Settings → Builds</a>${t.jenkins ? '' : ' · configure CI access to start jobs'}</span></div>
     <div class="k-table-box"><table class="k-table"><thead><tr><th>Repo</th><th>CI</th><th>Artifact</th><th>Deploy</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
@@ -286,7 +286,7 @@ function reposTable(t, key) {
   return `${merged > 1 ? `<div class="k-card toolbar-card"><span>${merged} repos are merged and still have a worktree.</span><span class="spacer"></span>
       ${btn(`Clean up merged worktrees (${merged})`, { act: 'cleanup', ic: 'folder', sm: true })}</div>` : ''}
     <div class="k-card flush"><div class="k-table-box"><table class="k-table">
-    <thead><tr><th>Repo</th><th>Stage</th><th>Branch</th><th>Bitbucket · Jenkins</th><th>Base · ahead/behind</th><th>Worktree</th><th>Last commit</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <thead><tr><th>Repo</th><th>Stage</th><th>Branch</th><th>Code host · CI</th><th>Base · ahead/behind</th><th>Worktree</th><th>Last commit</th><th><span class="sr-only">Actions</span></th></tr></thead>
     <tbody>${rows || '<tr><td colspan="8"><div class="k-empty">No repos for this ticket yet.</div></td></tr>'}</tbody></table></div></div>
     <div class="task-logs"></div>
     ${jobsCard(t)}`;
@@ -371,12 +371,12 @@ async function jenkinsFailure(el, key, idx) {
   if (!f) { box.innerHTML = ''; return; }
   const what = [f.stages.length && `stage “${f.stages.join(', ')}”`, f.failCount && `${f.failCount} failing test${f.failCount > 1 ? 's' : ''}`].filter(Boolean).join(' · ');
   box.innerHTML = `<div class="k-card jfail">
-    <h3 class="sec" style="margin-top:0"><i class="dot danger" aria-hidden="true"></i>${icon('jenkins')} Jenkins #${last.number} ${esc(WORD[last.state] ?? last.state)} ${ago(last.at)}${what ? ` — ${esc(what)}` : ''}</h3>
+    <h3 class="sec" style="margin-top:0"><i class="dot danger" aria-hidden="true"></i>${icon('jenkins')} ${esc(last.name ?? 'CI')} #${last.number} ${esc(WORD[last.state] ?? last.state)} ${ago(last.at)}${what ? ` — ${esc(what)}` : ''}</h3>
     ${f.tests.length ? `<div class="lbl">Failing tests</div><ul class="mono files-list">${f.tests.map(x =>
       `<li><b>${esc(x.name)}</b>${x.error ? `<div class="muted">${esc(x.error)}</div>` : ''}</li>`).join('')}</ul>` : ''}
-    ${f.errors.length ? `<div class="lbl" style="margin-top:12px">Error lines in the log</div><pre class="cmd mono jlog">${esc(f.errors.join('\n'))}</pre>` : ''}
-    <details style="margin-top:10px" ${f.errors.length || f.tests.length ? '' : 'open'}><summary>Last ${f.tail.split('\n').length} log lines</summary><pre class="cmd mono jlog">${esc(f.tail)}</pre></details>
-    <div class="t-actions" style="margin-top:12px"><a class="k-btn sm" href="${esc(last.url)}" target="_blank" rel="noopener">Open build in Jenkins ${icon('ext', 'sm')}</a>
+    ${f.errors.length ? `<div class="lbl" style="margin-top:12px">${last.workflow ? 'Failed steps' : 'Error lines in the log'}</div><pre class="cmd mono jlog">${esc(f.errors.join('\n'))}</pre>` : ''}
+    <details ${f.tail ? '' : 'hidden'} style="margin-top:10px" ${f.errors.length || f.tests.length ? '' : 'open'}><summary>Last ${f.tail.split('\n').length} log lines</summary><pre class="cmd mono jlog">${esc(f.tail)}</pre></details>
+    <div class="t-actions" style="margin-top:12px"><a class="k-btn sm" href="${esc(last.url)}" target="_blank" rel="noopener">Open build ${icon('ext', 'sm')}</a>
       ${btn('Fix in session', { act: 'session', ic: 'bot', sm: true, tone: 'amber', attrs: 'data-preset="fixbuild"' })}
       ${btn('Triage · Claude', { act: 'triage', ic: 'search', sm: true, attrs: `data-repo="${idx}" title="Claude reads the code in the background and says why the build failed"` })}</div>
   </div>`;
@@ -466,7 +466,7 @@ async function timelineTab(el, key) {
         <span class="muted small">${last ? `${fresh} new since you last looked (${ago(last)})` : 'First visit: nothing marked new'}</span></div>
       <div class="k-table-box"><table class="k-table"><tbody>${rows || '<tr><td><div class="k-empty">Nothing here yet.</div></td></tr>'}</tbody></table></div></div>
       <p class="muted small">Plan edits from the HQ git log · commits on the ticket branches not yet in base · pushes from this clone's reflog ·
-        PR events and Jenkins runs from Bitbucket/Jenkins (with tokens) · Sessions linked to the ticket · from the event log:
+        PR events and CI runs (with tokens) · Sessions linked to the ticket · from the event log:
         sessions that waited for you, local builds, tracker status and what you did in HQ.</p>`;
     box.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => { tlKind = b.dataset.v; paint(); });
   };

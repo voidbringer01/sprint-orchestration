@@ -7,6 +7,21 @@ import { join } from 'node:path';
 import { createContainer } from '../lib/runtime/container.mjs';
 import { projectKey, branchConfig } from '../lib/project.mjs';
 
+test('Actions shares only the active GitHub origin token and never falls back to Jenkins', async () => {
+  const c = createContainer({ legacyEnv: {}, secrets: secrets({ 'GITHUB_HOST_TOKEN@https://api.github.com': 'shared', JENKINS_TOKEN: 'j' }) });
+  const ws = { ci: { type: 'actions' }, jenkins: { user: 'ada' } };
+  await c.rebuild(settings({ github: true, jenkins: false }, ws));
+  assert.equal(c.ci().name, 'GitHub Actions');
+  assert.ok(c.ci().configured());
+  await c.rebuild(settings({ github: true }, { ...ws, github: { api: 'https://enterprise.example/api/v3' } }));
+  assert.equal(c.ci().configured(), false);
+  await c.rebuild(settings({ github: false }, ws));
+  assert.equal(c.ci().configured(), false);
+  await c.rebuild(settings({}, { ...ws, ci: { type: 'jenkins' } }));
+  assert.equal(c.ci().name, 'Jenkins');
+  assert.ok(c.ci().configured());
+});
+
 const settings = (features = {}, workspaces = {}) => ({ instance: { projectKey: 'DEMO', bugPrefix: 'fix/' }, features, workspaces });
 const secrets = tokens => ({ load: async () => tokens });
 

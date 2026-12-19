@@ -107,7 +107,39 @@ function projectCards(s) {
     card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) });
 }
 
+const usesActions = s => s.workspaces.ci?.type === 'actions';
+const buildsOn = s => isOn(s, usesActions(s) ? 'github' : 'jenkins');
+
+function buildsCard(s) {
+  const provider = fieldHtml(s, { fields: [{ path: 'ci.type', type: 'select', label: 'CI provider',
+    options: [['jenkins', 'Jenkins'], ['actions', 'GitHub Actions']] }] });
+  const connected = isOn(s, 'github') && s.secrets?.GITHUB_HOST_TOKEN;
+  return card({ body: provider + (usesActions(s) ? `<p class="k-meta">
+    ${connected ? 'Using the GitHub token' : 'Enable GitHub and save a token'} in <a href="#/settings/services">Settings → Services</a>.
+    Grant Actions read access for runs and failed steps. Starting a workflow also requires Actions write access.</p>`
+    : features(s, 'jenkins')) });
+}
+
+function actionsCard(s, repos) {
+  const title = 'GitHub Actions workflows';
+  if (!repos?.length) return card({ title, body: repos ? 'No local repositories found.' : 'Loading repositories…' });
+  const rows = repos.map(({ folder, workflows = [] }, i) => {
+    const j = s.workspaces.actions?.repos?.[folder] ?? {};
+    const input = (key, label, placeholder, file = true) => `<input data-job="${key}" aria-label="${label} for ${esc(folder)}"
+      ${file ? `list="workflows-${i}"` : ''} value="${esc(j[key] ?? '')}" placeholder="${esc(placeholder)}" autocomplete="off">`;
+    const dispatch = kind => input(kind, kind + ' workflow', kind + '.yml') +
+      input(kind + 'Params', kind + ' inputs', '{"target":"test"}', false);
+    return `<tr data-repo="${esc(folder)}"><td><b>${esc(folder)}</b><datalist id="workflows-${i}">
+      ${workflows.map(file => `<option value="${esc(file)}"></option>`).join('')}</datalist></td>
+      <td>${input('ci', 'CI workflow', 'All workflows')}</td><td>${dispatch('artifact')}</td><td>${dispatch('deploy')}</td></tr>`;
+  });
+  return card({ title, flush: true, meta: 'HQ reads the GitHub origin and checks all workflows on the branch head. To narrow CI, choose a local workflow or type its filename. Optional artifact and deploy workflows must support workflow_dispatch on the base branch. Inputs are plain JSON. Use {branch} for the base branch and keep secrets in GitHub.',
+    body: `<div class="k-table-box"><table class="k-table s-jobs"><thead><tr><th>Repo</th><th>CI</th><th>Artifact · inputs</th><th>Deploy · inputs</th></tr></thead>
+      <tbody>${rows.join('')}</tbody></table></div>` });
+}
+
 function jobsCard(s, repos) {
+  if (usesActions(s)) return buildsOn(s) ? actionsCard(s, repos) : '';
   if (!isOn(s, 'jenkins')) return '';
   const jobs = s.workspaces.jenkins?.repos ?? {};
   if (!repos) return card({ title: 'Jenkins jobs per repo', body: '<p class="k-meta">Loading repos…</p>' });
@@ -189,8 +221,8 @@ const sections = [
   { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',
     render: s => importCard(s) + card({ title: 'Connections', meta: 'Turn off a service to stop requests and polling.',
       body: features(s, 'tracker', 'wiki') + codeHostHtml(s) }) },
-  { id: 'builds', title: 'Builds', text: 'Jenkins connection and jobs for each repository',
-    render: (s, data) => card({ body: features(s, 'jenkins') }) + `<div id="set-jobs">${jobsCard(s, data.repos)}</div>` },
+  { id: 'builds', title: 'Builds', text: 'Jenkins jobs or GitHub Actions workflows',
+    render: (s, data) => buildsCard(s) + `<div id="set-jobs">${jobsCard(s, data.repos)}</div>` },
   { id: 'agents', title: 'Agents', text: 'Claude Code, Codex, Copilot, budgets and live session hooks',
     render: (s, data) => agentsCard(s, data.status) + card({ body: features(s, 'mcp') }) + `<div id="set-hooks">${hooksCard(s, data.hooks)}</div>` },
   { id: 'presets', title: 'Task presets', text: 'Edit, reset or remove prompts for new sessions',
@@ -270,7 +302,8 @@ function page(el, section, ctx) {
       paint();
       if (patch.renameProfile) ctx.refreshMenu();
       if (section.id === 'automation') loadPolls();
-      if (patch.features?.jenkins && !data.repos) loadRepos();
+      if (patch.workspaces?.ci && buildsOn(current)) loadRepos();
+      else if (patch.features?.jenkins && !data.repos) loadRepos();
     } catch (e) { toast(e.message, 'error'); paint(); }
   };
   const nameDialog = (title, label, value, run) => ctx.confirm({
@@ -283,12 +316,24 @@ function page(el, section, ctx) {
     const t = e.target;
     if (t.matches('[data-instance]')) { await save({ instance: { [t.dataset.instance]: t.value } }, 'Saved', ['projectKey', 'method'].includes(t.dataset.instance)); return; }
     if (t.matches('[data-job]')) {
-      const all = structuredClone(current.workspaces.jenkins?.repos ?? {});
+      const vendor = usesActions(current) ? 'actions' : 'jenkins';
+      if (vendor === 'actions' && t.value.trim()) {
+        try {
+          if (t.dataset.job.endsWith('Params')) {
+            const inputs = JSON.parse(t.value);
+            if (!inputs || typeof inputs !== 'object' || Array.isArray(inputs) ||
+              Object.values(inputs).some(v => !['string', 'boolean', 'number'].includes(typeof v))) throw new Error();
+          } else if (!/^[^/\\]+\.ya?ml$/i.test(t.value.trim())) {
+            toast('Enter a workflow filename such as ci.yml', 'error'); t.focus(); return;
+          }
+        } catch { toast('Use a JSON object with string, number or boolean inputs', 'error'); t.focus(); return; }
+      }
+      const all = structuredClone(current.workspaces[vendor]?.repos ?? {});
       const folder = t.closest('[data-repo]').dataset.repo;
       const j = all[folder] ?? {};
       j[t.dataset.job] = t.type === 'checkbox' ? t.checked : t.value.trim();
       all[folder] = Object.fromEntries(Object.entries(j).filter(([, v]) => v !== ''));
-      await save({ workspaces: { jenkins: { repos: all } } }, `Saved ${folder}`);
+      await save({ workspaces: { [vendor]: { repos: all } } }, `Saved ${folder}`);
       return;
     }
     if (t.id === 'set-theme') { localStorage.setItem('hq-theme', t.value); document.documentElement.dataset.theme = t.value; return; }
@@ -388,7 +433,7 @@ function page(el, section, ctx) {
     checkAgents();
     if (isOn(current, 'claude')) loadHooks();
   }
-  if (section.id === 'builds' && isOn(current, 'jenkins')) loadRepos();
+  if (section.id === 'builds' && buildsOn(current)) loadRepos();
   if (section.id === 'presets' && agentsOn(current)) {
     load('/api/settings/presets', presets => { data.presets = presets; paint(); }, '.s-section .k-card');
   }

@@ -106,6 +106,22 @@ test('Settings assigns each field and feature once and loads only section data',
   assert.deepEqual(settingsView('agents', { claude: false }).requests, ['/api/agents']);
 });
 
+test('Builds suggests local workflows and keeps Actions settings separate from Jenkins', async () => {
+  const settings = { features: { github: true }, workspaces: { ci: { type: 'actions' }, jenkins: { repos: { api: { ci: 'job/api' } } } }, profiles: [] };
+  const view = settingsView('builds', {}, {
+    settings, api: async () => ({ repos: [{ folder: 'api', workflows: ['test.yml'] }] }),
+    saveSettings: async patch => {
+      assert.deepEqual(patch, { workspaces: { actions: { repos: { api: { ci: 'test.yml' } } } } });
+      return settings;
+    },
+  });
+  await Promise.resolve();
+  assert.match(view.updates[0][1], /option value="test.yml"/);
+  assert.doesNotMatch(view.el.innerHTML, /JENKINS_TOKEN|job\/api/);
+  await view.handlers.change({ target: { matches: s => s === '[data-job]', dataset: { job: 'ci' }, value: 'test.yml',
+    closest: () => ({ dataset: { repo: 'api' } }) } });
+});
+
 test('Builds loads jobs when enabled and ignores late responses after navigation', async () => {
   const features = { jenkins: false };
   const disabled = settingsView('builds', features);

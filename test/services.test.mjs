@@ -70,7 +70,7 @@ test('remote service: any code host and CI behind the ports', async () => {
 
   await assert.rejects(remote.runCiJob(repos[0], 'deploy'), e => e.status === 409 && /no origin base branch/.test(e.message));
   assert.deepEqual(await remote.runCiJob(repo('feature/DEMO-1', { baseRef: 'origin/main' }), 'deploy'), { queued: 'q/1', repo: 'api', branch: 'main' });
-  assert.deepEqual(runs.at(-1), ['api', 'deploy', 'main']);
+  assert.deepEqual(runs.at(-1), ['api', 'deploy', 'main', repos[0].state.origin]);
 });
 
 test('context file: every section from the readers; a part that fails or is not set up still gives a file', async t => {
