@@ -1,3 +1,4 @@
+import { agentPicker, agentRadios } from '../../ui/agents.js';
 import { changesFiles } from './runs.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
@@ -102,8 +103,7 @@ Additional notes: `;
   const form = dialog({
     title: `Start session · ${t.key}`, confirm: 'Start',
     body: `<div class="drow" role="radiogroup" aria-label="Agent"><b>Agent</b>
-      ${choices.length > 1 ? choices.map(a => `<label class="k-btn"><input type="radio" name="agent" value="${a.id}" ${a === selected ? 'checked' : ''}> ${a.name}</label>`).join('') :
-        `${choices[0]?.name ?? 'None enabled'} · <span class="muted">Manage agents in Settings → Agents</span>`}
+      ${agentRadios(choices, selected)}
       <button type="button" class="k-btn sm" id="ss-check">Check again</button></div>
       <p class="hint" id="ss-status" role="status"></p>
       ${from ? hint('New conversation. Only the prompt and accessible files carry over. Previous messages stay with ' + agentName(from) + '.') : ''}
@@ -112,7 +112,7 @@ Additional notes: `;
         ${fld('Start in', `<select name="folder">${s.folders.map((f, i) => `<option value="${i}" ${f.path === (retry?.path ?? from?.cwd) ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>`)}</div>
       <p class="hint muted" id="ss-when">${esc(initial.when)}</p>
       <div id="ss-conflict"></div>
-      <div id="ss-budget">${budgetNote(t.key, s.usage)}</div>
+      ${budgetNote(t.key, s.usage)}
       ${fld('Prompt', `<textarea name="prompt" rows="8" required maxlength="8000">${esc(retry?.prompt ?? initial.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('ss-copy')}${hint('Opens Windows Terminal. Review file access and permissions there.')}</div>
       ${pagesNote(s.pages)}${contextNote(s.context)}`,
@@ -141,9 +141,8 @@ Additional notes: `;
   const ta = form.elements.prompt;
   function paint() {
     form.querySelector('#ss-check').hidden = selected.ready;
-    form.querySelector('#ss-status').textContent = selected.message + (selected.id === 'codex' && form.elements.preset.value === 'refresh' ? ' Check that your tracker MCP is configured in Codex.' : '');
+    form.querySelector('#ss-status').textContent = selected.message + (selected.id !== 'claude' && form.elements.preset.value === 'refresh' ? ` Check that your tracker MCP is configured in ${agentName({ agent: selected.id })}.` : '');
     form.querySelector('[type=submit]').textContent = selected.ready ? 'Start ' + selected.name : 'Copy prompt';
-    form.querySelector('#ss-budget').hidden = selected.id !== 'claude';
     form.querySelector('#ss-copy').hidden = !selected.ready;
   }
   function conflict() {
@@ -184,25 +183,33 @@ export async function runDialog(t, what) {
   const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
   let r;
   try { r = await get(`/api/run?key=${key}&${new URLSearchParams(what)}`); } catch (e) { return fail(e); }
-  if (!r.configured) return fail(new Error('Enable Claude Code in Settings → Agents.'));
+  if (!r.configured) return fail(new Error('Turn on an agent and background runs in Settings → Agents.'));
   const local = [r.unpushed && `${r.unpushed} unpushed commit${r.unpushed > 1 ? 's' : ''}`, r.dirty && `${r.dirty} uncommitted change${r.dirty > 1 ? 's' : ''}`].filter(Boolean);
+  const picker = agentPicker(r);
   const form = dialog({
     title: r.about, confirm: 'Start in the background',
-    body: `${r.cli ? '' : '<p class="hint attn-text">Claude Code CLI not found (<code>npm install -g @anthropic-ai/claude-code</code>).</p>'}
-      ${local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')} that the ${what.kind === 'triage' ? 'build did' : 'pull request does'} not have. Claude reads the files as they are now.</p>` : ''}
-      ${r.outdated ? `<p class="hint attn-text">${what.kind === 'triage' ? 'The branch on origin' : 'The pull request'} has commits that the worktree does not have. Pull them first, or Claude reads older files.</p>` : ''}
+    body: `${picker.html}
+      ${local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')} that the ${what.kind === 'triage' ? 'build did' : 'pull request does'} not have. The agent reads the files as they are now.</p>` : ''}
+      ${r.outdated ? `<p class="hint attn-text">${what.kind === 'triage' ? 'The branch on origin' : 'The pull request'} has commits that the worktree does not have. Pull them first, or the agent reads older files.</p>` : ''}
       ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
-      <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal">${esc(r.command)}</pre>
-      ${hint(`Model · ${esc(r.model || 'CLI default')} · Up to ${usd(r.runUsd)} per run · ${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
+      <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal" id="run-command"></pre>
+      ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
       ${budgetNote(t.key, r.usage, 'Its sessions and background runs count together.')}
-      ${r.blocked ? `<p class="hint attn-text">${esc(r.blocked)}</p>` : ''}
-      ${hint(`Claude can only read files in that folder. It cannot change, run or post anything. It stops after ${r.minutes} minutes or at the run limit. The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
+      <p class="hint attn-text" id="run-blocked"></p>
+      ${hint(`The agent can only read files. It cannot change or post anything. <span id="run-stop"></span> The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
     run: async f => {
-      await post('/api/run', { key, ...what, url: r.url, model: r.model, runUsd: r.runUsd, prompt: f.get('prompt') });
+      await post('/api/run', { key, ...what, agent: picker.agent.id, url: r.url, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
       return `${r.about} started: HQ tells you when it is ready`;
     },
   });
-  form.querySelector('[type=submit]').disabled = !r.cli || !!r.blocked;
+  picker.bind(form, a => {
+    form.querySelector('#run-command').textContent = a.command;
+    form.querySelector('#run-model').textContent = a.model || 'CLI default';
+    form.querySelector('#run-blocked').textContent = a.blocked;
+    form.querySelector('#run-stop').textContent = a.stopsAtLimit ? `It stops after ${r.minutes} minutes or at the run limit.`
+      : `It stops after ${r.minutes} minutes. ${a.name} cannot stop at an amount and reports no cost, so the whole run limit counts.`;
+    form.querySelector('[type=submit]').disabled = !a.ready || !!a.blocked;
+  });
 }
 
 export function stopRunDialog(r) {
@@ -310,34 +317,47 @@ export async function newWorkDialog() {
   });
 }
 
+const startLabel = a => (a?.ready ? `Start ${a.name}` : 'Copy prompt');
+const PLAN_START = { claude: 'in plan mode', codex: 'with a read-only sandbox: approve its writes there', copilot: 'where you approve each write' };
+/** Binds the agent choice of a planning dialog: its button and what starts. Importing issues needs no agent and keeps its own button text. */
+function planAgent(form, choice, hq) {
+  choice.bind(form, a => {
+    if (!form.querySelector('[data-prompt]').disabled) form.querySelector('[type=submit]').textContent = startLabel(a);
+    form.querySelector('[data-plan-hint]').textContent = a?.ready ? `Opens ${a.name} in Windows Terminal in the workspace folder, ${PLAN_START[a.id]}.`
+      : `No agent to start here, so paste the prompt into a new agent session in ${hq}, in its plan mode if it has one.`;
+  });
+}
+
 export async function newSprintDialog() {
   let s;
   try { s = await get('/api/newsprint'); } catch (e) { return fail(e); }
+  const agentChoice = agentPicker(s);
   const form = dialog({
-    title: s.issueRepo ? 'Plan a new sprint' : 'Plan a new sprint with Claude', confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
+    title: s.issueRepo ? 'Plan a new sprint' : 'Plan a new sprint with an agent', confirm: startLabel(agentChoice.agent),
     body: `<div class="dgrid three">
         ${fld('Sprint', `<input name="num" type="number" min="1" value="${s.n}" required>`)}
         ${fld('Start', `<input name="start" type="date" value="${s.start}" required>`)}
         ${fld('End', `<input name="end" type="date" value="${s.end}" required>`)}</div>
       <fieldset data-prompt style="border:0;margin:0;padding:0;min-width:0">
+      ${agentChoice.html}
       ${trackerSprintField(s)}
       ${fld(s.remoteSprints === false ? 'Tickets for this local sprint' : `Tickets <span class="muted">(optional — empty: every ticket assigned to you in that ${esc(s.tracker)} sprint)</span>`, `<input name="keys" placeholder="${pkey()}-123, 124 …">`)}
       <input type="hidden" name="trackerSprint" value="">
       ${fld('Extra instructions <span class="muted">(optional)</span>', '<input name="notes" maxlength="2000" placeholder="e.g. skip 4061, it moves to the next sprint">')}
-      <p class="hint attn-text" id="ns-exists" ${s.exists ? '' : 'hidden'}>${icon('warn', 'sm')} <code>sprint-${s.n}</code> already exists — Claude will add to it.</p>
+      <p class="hint attn-text" id="ns-exists" ${s.exists ? '' : 'hidden'}>${icon('warn', 'sm')} <code>sprint-${s.n}</code> already exists — the agent will add to it.</p>
       ${fld('Prompt <span class="muted">(edit freely; your edits stop the fields above from rewriting it)</span>', `<textarea name="prompt" rows="9" required maxlength="8000">${esc(s.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('ns-copy')}
-        ${hint(s.cli
-          ? `Opens Windows Terminal in the workspace folder running <code>claude --permission-mode plan "&lt;prompt&gt;"</code>: it researches read-only (${esc(s.tracker)}, Explore subagents per repo) and shows you the board and plans to approve before writing. See the prompt for how Claude reads the tickets.`
-          : `Claude Code CLI not found, so paste the prompt into a new Claude session started in <code>${esc(s.hq)}</code> (desktop app or CLI), in Plan mode.`)}</div></fieldset>`,
+        <p class="hint muted" data-plan-hint></p></div>
+        ${hint(`It researches first (${esc(s.tracker)}, the code of each repo) and shows you the board and plans to approve before writing. See the prompt for how the agent reads the tickets.`)}</fieldset>`,
     run: async f => {
       const imported = await picker?.(f);
       if (imported) return imported;
-      if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }
-      await post('/api/newsprint', { num: Number(f.get('num')), prompt: f.get('prompt') });
+      if (!agentChoice.agent?.ready) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into an agent session in ${s.hq}`; }
+      await post('/api/newsprint', { agent: agentChoice.agent.id, num: Number(f.get('num')), prompt: f.get('prompt') });
       return `Sprint ${f.get('num')} planning session opened in Windows Terminal`;
     },
   });
+  planAgent(form, agentChoice, s.hq);
   const picker = issuePicker(form, s, true);
   const fields = ['num', 'start', 'end', 'keys', 'notes', 'trackerSprint'];
   const pick = form.querySelector('[name="pickSprint"]');
@@ -361,30 +381,33 @@ export async function newSprintDialog() {
 export async function addTicketDialog(keys) {
   let s;
   try { s = await get('/api/addticket'); } catch (e) { return fail(e); }
+  const agentChoice = agentPicker(s);
   const form = dialog({
-    title: s.method === 'kanban' ? 'Add tickets to the board' : `Add tickets to Sprint ${s.n}`, confirm: s.cli ? 'Open in Windows Terminal' : 'Copy prompt',
-    body: `<fieldset data-prompt style="border:0;margin:0;padding:0;min-width:0">${fld('Tickets', `<input name="keys" required placeholder="${pkey()}-123, 124 …">`)}
+    title: s.method === 'kanban' ? 'Add tickets to the board' : `Add tickets to Sprint ${s.n}`, confirm: startLabel(agentChoice.agent),
+    body: `<fieldset data-prompt style="border:0;margin:0;padding:0;min-width:0">${agentChoice.html}${fld('Tickets', `<input name="keys" required placeholder="${pkey()}-123, 124 …">`)}
       ${fld('Extra instructions <span class="muted">(optional)</span>', '<input name="notes" maxlength="2000" placeholder="e.g. only the backend part, the GUI comes next sprint">')}
       <p class="hint attn-text" id="at-on" hidden></p>
       ${fld('Prompt <span class="muted">(edit freely; your edits stop the fields above from rewriting it)</span>', `<textarea name="prompt" rows="12" required maxlength="8000">${esc(s.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('at-copy')}
-        ${hint(`Starts <code>claude --permission-mode plan</code> in the workspace folder: it reads the tickets from ${esc(s.tracker ?? 'the tracker')}, analyses each repo with Explore subagents,
-          and shows you the board rows, plans and ${s.method === 'kanban' ? 'board' : 'sprint'} impact to approve before it writes <code>${esc(s.dir)}/</code>. Pasting into the desktop app instead? Pick Plan mode there first.`)}</div></fieldset>`,
+        <p class="hint muted" data-plan-hint></p></div>
+        ${hint(`It reads the tickets from ${esc(s.tracker ?? 'the tracker')}, analyses each repo,
+          and shows you the board rows, plans and ${s.method === 'kanban' ? 'board' : 'sprint'} impact to approve before it writes <code>${esc(s.dir)}/</code>. Pasting into a desktop app instead? Pick its plan mode first, if it has one.`)}</fieldset>`,
     run: async f => {
       const imported = await picker?.(f);
       if (imported) return imported;
-      if (!s.cli) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into a Claude session in ${s.hq}`; }
-      await post('/api/addticket', { keys: f.get('keys'), prompt: f.get('prompt') });
-      return 'Claude session opened in Windows Terminal — the board shows the ticket once its row is written';
+      if (!agentChoice.agent?.ready) { await navigator.clipboard.writeText(f.get('prompt')); return `Prompt copied — paste it into an agent session in ${s.hq}`; }
+      await post('/api/addticket', { agent: agentChoice.agent.id, keys: f.get('keys'), prompt: f.get('prompt') });
+      return `${agentChoice.agent.name} opened in Windows Terminal — the board shows the ticket once its row is written`;
     },
   });
+  planAgent(form, agentChoice, s.hq);
   const picker = issuePicker(form, s);
   const on = form.querySelector('#at-on');
   const ta = livePrompt(form, {
     fields: ['keys', 'notes'],
     after: r => {
       on.hidden = !r.onBoard.length;
-      on.textContent = `${r.onBoard.join(', ')} ${r.onBoard.length > 1 ? 'are' : 'is'} already on the board — Claude will only refresh ${r.onBoard.length > 1 ? 'their plans' : 'its plan'}.`;
+      on.textContent = `${r.onBoard.join(', ')} ${r.onBoard.length > 1 ? 'are' : 'is'} already on the board — the agent will only refresh ${r.onBoard.length > 1 ? 'their plans' : 'its plan'}.`;
     },
   }, () => `/api/addticket?${new URLSearchParams({ keys: form.elements.keys.value, notes: form.elements.notes.value, sprint: s.n })}`);
   copyButton(form.querySelector('#at-copy'), () => ta.value, 'Copy prompt');
@@ -469,21 +492,24 @@ export async function commitDialog() {
     title: 'Commit plan changes', confirm: `Commit ${h.files.length} file${h.files.length > 1 ? 's' : ''}`,
     body: `<ul class="mono flist">${h.files.map(f => `<li>${chip(f.code)} ${esc(f.file)}</li>`).join('')}</ul>
       ${fld('Message', `<input name="message" value="${esc(h.message)}" required maxlength="200">`)}
-      ${hint('Commits only plan files (sprint folders, ref, templates, REPOS.md, CLAUDE.md) in the HQ repo. Nothing is pushed.')}`,
+      ${hint('Commits only plan files (sprint folders, ref, templates, REPOS.md, CLAUDE.md, AGENTS.md) in the HQ repo. Nothing is pushed.')}`,
     run: async f => { const r = await post('/api/hq/commit', { files: h.files.map(x => x.file), message: f.get('message') }); return `Committed ${r.hash}`; },
   });
 }
 
-export function reviewPrDialog(p) {
+export async function reviewPrDialog(p) {
   if (!p) return;
-  dialog({
-    title: `Review with Claude · ${p.repo} #${p.id}`, confirm: 'Start 2 sessions',
-    body: `<p><b>${esc(p.title)}</b><br><span class="muted">${esc(p.author.name)} · <span class="mono">${esc(p.source)} → ${esc(p.destination)}</span></span></p>
-      <p>Fetches both branches, checks the PR head out in <code>${esc(state.prs?.worktrees ?? 'the worktrees folder')}\\review-${esc(p.name)}</code> and opens two Claude sessions there
+  let picker;
+  try { picker = agentPicker(await get('/api/agents')); } catch (e) { fail(e); return; }
+  const form = dialog({
+    title: `Review with agent · ${p.repo} #${p.id}`, confirm: 'Start 2 sessions',
+    body: `${picker.html}<p><b>${esc(p.title)}</b><br><span class="muted">${esc(p.author.name)} · <span class="mono">${esc(p.source)} → ${esc(p.destination)}</span></span></p>
+      <p>Fetches both branches, checks the PR head out in <code>${esc(state.prs?.worktrees ?? 'the worktrees folder')}\\review-${esc(p.name)}</code> and opens two sessions there
         in Windows Terminal: <b>ponytail-review</b> and <b>code-review</b>, both on <code>origin/${esc(p.destination)}...HEAD</code>.
         Talk the findings through in each session. Nothing is posted to the pull request.</p>`,
-    run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
+    run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id, agent: picker.agent.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
   });
+  picker.bind(form, a => { form.querySelector('[type=submit]').disabled = !a?.ready; });
 }
 
 /** The reviewer list of the dialog; `picked` = what you ticked or unticked yourself (uuid → checked). */

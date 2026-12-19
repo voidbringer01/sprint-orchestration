@@ -1,4 +1,4 @@
-import { isOn } from '../../shell/features.js';
+import { agentsOn } from '../../shell/features.js';
 import { state, kn, tHref, needsYou } from '../sprint/core.js';
 import { agentsPage } from '../sprint/agents.js';
 import { usagePage } from '../sprint/pages.js';
@@ -16,7 +16,7 @@ function context() {
 export default {
   id: 'agents',
   title: 'Agents',
-  icon: 'claude',
+  icon: 'agents',
   context,
   badge: ctx => ctx.today?.waiting?.some(w => w.kind === 'session'),
   async menu(ctx) {
@@ -28,12 +28,12 @@ export default {
         { label: 'Live agents', href: '#/agents', icon: 'live', count: active.length || null, warn: active.some(needsYou) },
         { label: 'All sessions', href: '#/agents/sessions', icon: 'history' },
       ] },
-      ...isOn(ctx.settings, 'claude') ? [{ label: 'Insights', items: [{ label: 'Claude usage', href: '#/agents/usage', icon: 'usage' }] }] : [],
+      ...agentsOn(ctx.settings) ? [{ label: 'Insights', items: [{ label: 'Agent usage', href: '#/agents/usage', icon: 'usage' }] }] : [],
       ...active.length ? [{ label: 'Active sessions', items: active.map(s => ({
         label: `${kn(s.key)} ${s.title.startsWith(s.key) ? s.title.slice(s.key.length).replace(/^[\s:·–-]+/, '') : s.title}`, href: tHref(s.key, 'sessions'), dot: TONE[s.state] ?? '', hint: s.state,
       })) }] : [],
     ];
   },
   pages: { agents: agentsPage, sessions: sessionsPage, usage: usagePage },
-  pageTitles: { agents: 'Live agents', sessions: 'All sessions', usage: 'Claude usage' },
+  pageTitles: { agents: 'Live agents', sessions: 'All sessions', usage: 'Agent usage' },
 };

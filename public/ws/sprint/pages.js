@@ -53,7 +53,7 @@ const reportTabs = active => `<nav class="k-tabs" role="tablist">${[['standup', 
 export const standupPage = page('standup', async el => {
   const s = await get(`/api/standup?since=${standupSince}`);
   el.innerHTML = `<div class="k-page">${reportTabs('standup')}
-    ${pageHead('Standup report', 'plans, ticket branches and Claude sessions since the date')}
+    ${pageHead('Standup report', 'plans, ticket branches and agent sessions since the date')}
     <div class="k-card toolbar-card">
       <label class="k-row small">Since <input id="since" type="date" class="k-input" value="${esc(s.since)}"></label>
       <span class="spacer"></span>${copyBtn(s.markdown, 'Copy as Markdown', 'primary')}
@@ -151,7 +151,7 @@ export const syncPage = page('sync', async el => {
     ${remote('Jenkins', s.jenkins, `Last build of each ticket branch's CI job at <a href="${esc(s.jenkins.url)}" target="_blank" rel="noopener">${esc(s.jenkins.url)}</a>, and why a build failed.`)}
     ${card({
       dot: w.plans?.active && w.sessions?.active ? 'ok' : 'danger', title: 'Live updates',
-      what: 'Watches plan files and Claude session transcripts; open pages repaint as soon as something changes.',
+      what: 'Watches plan files and agent session transcripts; open pages repaint as soon as something changes.',
       rows: [
         ['Plans', w.plans?.active ? `watching <span class="mono">${esc(w.plans.dir)}</span> · last change ${when(ev.plans)}` : `not watching: ${esc(w.plans?.error ?? '?')}`],
         ['Sessions', w.sessions?.active ? `watching <span class="mono">${esc(w.sessions.dir)}</span> · last change ${when(ev.sessions)}` : `not watching: ${esc(w.sessions?.error ?? '?')}`],
@@ -170,7 +170,7 @@ export const syncPage = page('sync', async el => {
     })}
     ${card({
       dot: s.plans.changed.length ? 'attn' : 'ok', title: 'Plan commits (HQ repo)', action: action('commit', 'Commit plans…', 'pencil', !s.plans.changed.length),
-      what: 'Commits changed plan files (sprint folders, ref, templates, REPOS.md, CLAUDE.md) in this HQ repo — never pushed.',
+      what: 'Commits changed plan files (sprint folders, ref, templates, REPOS.md, CLAUDE.md, AGENTS.md) in this HQ repo — never pushed.',
       rows: [
         ['Changed now', s.plans.changed.length ? s.plans.changed.map(x => `<span class="mono">${esc(x)}</span>`).join('<br>') : 'nothing to commit'],
         ['Last commit', s.plans.lastCommit ? `<span class="mono">${esc(s.plans.lastCommit.hash)}</span> ${esc(s.plans.lastCommit.subject)} · ${when(Date.parse(s.plans.lastCommit.date))}` : '—'],
@@ -270,7 +270,7 @@ export const usagePage = page('usage', async el => {
         ${usageDay ? `<button type="button" class="k-btn sm" data-day="">Whole sprint</button>` : '<span class="muted small">click a day to see its tickets and sessions</span>'}</div>
         ${tbl(`<th>Day</th>${TOK_HEAD}${RUNS_HEAD}`, days.map(d =>
           `<tr class="row" data-day="${d}" aria-selected="${d === usageDay}"><td class="mono" style="white-space:nowrap">${d === usageDay ? `<b>${esc(d)}</b>` : esc(d)}</td>${tokCells(usageOf(u.usage, d))}${runsCell(runsUsd(u.runs, d))}</tr>`).join('')
-          || `<tr><td colspan="6"><div class="k-empty">No Claude usage since ${esc(u.since)}.</div></td></tr>`)}</div>
+          || `<tr><td colspan="6"><div class="k-empty">No agent usage since ${esc(u.since)}.</div></td></tr>`)}</div>
       <div class="k-card flush"><div class="toolbar"><b>Per ticket</b>${on}</div>
         ${tbl(`<th>Ticket</th><th class="num">Sessions</th>${TOK_HEAD}${RUNS_HEAD}`,
           tickets.map(t => `<tr><td>${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td><td class="num">${t.sessions}</td>${tokCells(t.x)}${runsCell(t.runs)}</tr>`).join('')
@@ -278,12 +278,13 @@ export const usagePage = page('usage', async el => {
       <div class="k-card flush"><div class="toolbar"><b>Per session</b>${on}</div>
         ${tbl(`<th>Session</th><th>Ticket</th>${TOK_HEAD}`, sessions.slice(0, 60).map(s => `<tr><td><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted mono xs">${esc(s.cwd ?? '')} · ${ago(s.lastAt)}</div></td>
           <td style="white-space:nowrap">${s.keys.map(k => (k.onBoard ? tLink(k.key) : `<span class="mono muted">${esc(k.key)}</span>`)).join('<br>') || '<span class="muted">—</span>'}</td>${tokCells(s.x)}</tr>`).join(''))}</div>
-      ${note(`Tokens from the Claude Code transcripts (CLI and desktop, subagents included) since ${esc(u.since)}.
+      ${note(`Tokens from the Claude Code, Codex and Copilot transcripts (CLI and desktop, subagents included) since ${esc(u.since)}.
+        Copilot writes its tokens when a session ends.
         Cache reads are the conversation re-read on every turn and cost a fraction of fresh input; output and fresh input weigh most.
-        A session linked to two tickets counts for both. Background runs report a cost, not tokens, so they have their own column;
-        one that was stopped or crashed counts with its whole limit.`)}`;
+        A session linked to two tickets counts for both. Background runs have their own column: Claude Code reports a cost.
+        A run of another agent, or one that was stopped or crashed, counts with its whole limit.`)}`;
   };
-  el.innerHTML = `<div class="k-page wide">${pageHead('Claude usage', 'per day, ticket and session')}<div id="ubody" class="stack"></div></div>`;
+  el.innerHTML = `<div class="k-page wide">${pageHead('Agent usage', 'per day, ticket and session')}<div id="ubody" class="stack"></div></div>`;
   el.querySelector('#ubody').onclick = e => { const r = e.target.closest('[data-day]'); if (r) { usageDay = r.dataset.day === usageDay ? '' : r.dataset.day; paint(); } };
   paint();
 });

@@ -10,6 +10,6 @@ $s.TargetPath = $shell
 $s.Arguments = "-NoLogo -NoProfile -ExecutionPolicy Bypass -File `"$App\scripts\start-hq.ps1`""
 $s.WorkingDirectory = $App
 $s.IconLocation = "$App\public\favicon.ico,0"
-$s.Description = 'Start Sprint HQ (app + browser, optional Claude app and tracker tab). Ctrl+C in its window stops it.'
+$s.Description = 'Start Sprint HQ (app + browser, optional agent apps and tracker tab). Ctrl+C in its window stops it.'
 $s.Save()
 Write-Host "Shortcut: $lnk"

@@ -64,7 +64,7 @@ test('PowerShell keeps Claude hook settings, plan mode, session ID and exact res
   writeFileSync(cli, 'ConvertTo-Json -InputObject $args -Compress');
   writeFileSync(prompt, 'DEMO-123: verify this ticket');
 
-  const run = args => JSON.parse(execFileSync('pwsh.exe', ['-NoProfile', '-File', 'scripts/start-claude.ps1',
+  const run = args => JSON.parse(execFileSync('pwsh.exe', ['-NoProfile', '-File', 'scripts/start-agent.ps1',
     '-Claude', cli, '-Settings', 'hooks.json', ...args], { timeout: 15000 }).toString());
 
   assert.deepEqual(run(['-SessionId', id, '-PromptFile', prompt, '-PermissionMode', 'plan']),
@@ -117,7 +117,7 @@ test('request retries, shared folder confirmation, explicit links and agent iden
   hook({ hook_event_name: 'UserPromptSubmit', agent_id: 'child' });
   hook({ hook_event_name: 'SessionStart', source: 'fork', session_id: randomUUID() });
   const restored = init();
-  const views = createSessionViews({ hq, claudeOn: () => true, launches: restored.list });
+  const views = createSessionViews({ hq, agentOn: () => true, launches: restored.list });
   const sprint = { tickets: [{ key: 'DEMO-123' }] };
   const rows = views.sessionsByKey(sprint).get('123');
   assert.equal(rows.length, 2);
@@ -185,21 +185,21 @@ test('PowerShell launches fake Codex with exact text and records exit', { skip: 
   const prompt = join(hq, 'draft.prompt'), status = join(hq, 'draft.status');
   writeFileSync(prompt, 'DEMO-123: "test" 100% ; $HOME\nsecond line');
 
-  const out = execFileSync('pwsh.exe', ['-NoProfile', '-File', 'scripts/start-claude.ps1', '-Codex', process.execPath,
+  const out = execFileSync('pwsh.exe', ['-NoProfile', '-File', 'scripts/start-agent.ps1', '-Codex', process.execPath,
     '-DemoScript', resolve('scripts/demo/fake-codex.mjs'), '-StatusFile', status, '-PromptFile', prompt],
-  { env: { ...process.env, HQ_DEMO_CODEX: '1' }, input: '/exit\n', timeout: 12000 }).toString();
+  { env: { ...process.env, HQ_DEMO_AGENTS: '1', CODEX_SESSIONS: join(hq, 'codex') }, input: '/exit\n', timeout: 12000 }).toString();
 
   assert.match(out, /"test" 100% ; \$HOME\r?\nsecond line/);
   assert.equal(JSON.parse(readFileSync(status)).state, 'closed');
 });
 
-test('Copilot uses shared launch records, retries and worktree conflicts without pretending it can resume', async t => {
+test('Copilot uses shared launch records, retries and worktree conflicts and resumes the conversation ID HQ picked', async t => {
   const { start, agents, calls, init, status } = setup(t, { copilot: async () => ({ ready: true, cli: 'copilot.exe' }) });
   const requestId = randomUUID();
   await Promise.all([1, 2].map(() => start({ agent: 'copilot', requestId })));
   assert.equal(calls.length, 1);
   assert.equal(calls[0].a.cli, 'copilot.exe');
-  assert.equal(calls[0].args.includes('-SessionId'), false);
+  assert.deepEqual(calls[0].args.slice(-2), ['-SessionId', requestId]);
   status(0, 'open');
   const [row] = agents.list(0);
   assert.equal(row.id, 'copilot:' + requestId);
@@ -209,8 +209,12 @@ test('Copilot uses shared launch records, retries and worktree conflicts without
   const restored = init();
   assert.equal((await restored.options('DEMO-123')).preferred, 'copilot');
   const [closed] = restored.list(0);
-  assert.equal(canResume(closed), false);
-  await assert.rejects(restored.resume(closed), /no verified conversation/);
+  assert.equal(canResume(closed), true);
+  await restored.resume(closed);
+  assert.deepEqual(calls[1].args.slice(-2), ['-Resume', requestId]);
+  const old = { ...closed, native: undefined };
+  assert.equal(canResume(old), false, 'launched before HQ picked the ID');
+  await assert.rejects(restored.resume(old), /no verified conversation/);
 });
 
 test('PowerShell passes the Copilot prompt as one interactive argument and records exit', { skip: process.platform !== 'win32' }, t => {
@@ -219,7 +223,7 @@ test('PowerShell passes the Copilot prompt as one interactive argument and recor
   const text = 'DEMO-1: "quoted" 100% ; $HOME\nsecond line';
   writeFileSync(prompt, text);
   writeFileSync(cli, 'ConvertTo-Json -Compress -InputObject $args\nexit 0');
-  const out = execFileSync('pwsh.exe', ['-NoProfile', '-File', 'scripts/start-claude.ps1', '-Copilot', cli,
+  const out = execFileSync('pwsh.exe', ['-NoProfile', '-File', 'scripts/start-agent.ps1', '-Copilot', cli,
     '-StatusFile', status, '-PromptFile', prompt], { timeout: 12000 });
   assert.deepEqual(JSON.parse(out), ['-i', text]);
   assert.equal(JSON.parse(readFileSync(status)).state, 'closed');

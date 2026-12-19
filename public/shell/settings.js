@@ -57,11 +57,11 @@ function featureHtml(s, f) {
     f = { ...f, text: provider.text ?? f.text, secret: provider.secret,
       fields: [{ path: 'tracker.type', type: 'select', label: 'Tracker', options }, ...provider.fields] };
   }
-  const parentOff = f.needs && !isOn(s, f.needs);
+  const needs = [f.needs ?? []].flat(), parentOff = needs.length > 0 && !needs.some(id => isOn(s, id));
   const on = isOn(s, f.id);
   return `<div class="s-feat" data-feature="${f.id}">
     <label class="s-head"><input type="checkbox" data-switch ${s.features[f.id] ? 'checked' : ''} ${parentOff ? 'disabled' : ''}>
-      <span><strong>${esc(f.label)}</strong><span class="k-meta">${esc(f.text)}${parentOff ? ` Needs ${esc(byId.get(f.needs).label)}.` : ''}</span></span></label>
+      <span><strong>${esc(f.label)}</strong><span class="k-meta">${esc(f.text)}${parentOff ? ` Needs ${esc(needs.map(id => byId.get(id).label).join(' or '))}.` : ''}</span></span></label>
     ${(f.fields || f.secret) && on ? `<div class="s-fields">${fieldHtml(s, f)}${secretHtml(s, f)}</div>` : ''}</div>`;
 }
 
@@ -129,7 +129,7 @@ function jobsCard(s, repos) {
 function hooksCard(s, h) {
   if (!isOn(s, 'claude') || !h?.settings) return '';
   const seen = h.lastAt ? `Last event ${new Date(h.lastAt).toLocaleTimeString()}, ${h.live} session${h.live === 1 ? '' : 's'} with hooks since HQ started.` : 'No hook event since HQ started.';
-  return card({ title: 'Live session state',
+  return card({ title: 'Live session state for Claude Code',
     meta: 'Claude Code hooks tell HQ at once when a session starts a turn, stops or shows a permission prompt. Without them the state comes from the transcripts, and a tool call quiet for 2 minutes shows as "approval?".',
     action: button(h.installed ? 'Write again' : 'Turn on', { act: 'hooks-install', size: 'sm', tone: h.installed ? '' : 'primary' }),
     body: `<div class="s-row s-wrap">${chip(h.installed ? 'On for sessions HQ starts' : 'Off', h.installed ? 'green' : '')}<span class="k-meta">${esc(seen)}</span></div>
@@ -158,7 +158,7 @@ function agentStatus(status, id) {
 
 function codexHooks(s, status) {
   return isOn(s, 'codex') && status?.codexHooks ? `<details><summary>Codex hooks for exact resume and live activity</summary>
-        <p class="k-meta">Merge these hooks into <code>~/.codex/hooks.json</code> and review them in Codex before starting a session. HQ records the session ID and turn times. Without hooks, use Open Codex history.</p>
+        <p class="k-meta">Merge these hooks into <code>~/.codex/hooks.json</code> and review them in Codex before starting a session. HQ records the session ID and turn times. Without hooks, HQ reads them from the Codex session files, a little later.</p>
         <pre class="mono">${esc(JSON.stringify(status.codexHooks, null, 2))}</pre></details>` : '';
 }
 
@@ -174,7 +174,7 @@ export function agentsCard(s, status) {
       <div class="s-row">${button('Check again', { act: 'check-agents', size: 'sm' })}
         <a href="https://developers.openai.com/codex/cli/" target="_blank" rel="noopener">Codex setup</a></div>
       <div id="codex-hooks">${codexHooks(s, status)}</div>
-      <p class="k-meta">Planning, paired PR reviews, background runs and usage estimates require Claude Code.</p>` });
+      <p class="k-meta">Every dialog that starts an agent lets you choose one of the agents that are on.</p>` });
 }
 
 const themeCard = () => card({ title: 'Appearance', body: `<label class="k-field">Theme, for this browser<select id="set-theme" style="max-width: 240px">
@@ -191,15 +191,15 @@ const sections = [
       body: features(s, 'tracker', 'wiki') + codeHostHtml(s) }) },
   { id: 'builds', title: 'Builds', text: 'Jenkins connection and jobs for each repository',
     render: (s, data) => card({ body: features(s, 'jenkins') }) + `<div id="set-jobs">${jobsCard(s, data.repos)}</div>` },
-  { id: 'agents', title: 'Agents', text: 'Claude Code, Codex, Copilot, budgets and live session hooks',
-    render: (s, data) => agentsCard(s, data.status) + card({ body: features(s, 'mcp') }) + `<div id="set-hooks">${hooksCard(s, data.hooks)}</div>` },
+  { id: 'agents', title: 'Agents', text: 'Claude Code, Codex, Copilot, background runs, budgets and live session hooks',
+    render: (s, data) => agentsCard(s, data.status) + card({ body: features(s, 'runs', 'mcp') }) + `<div id="set-hooks">${hooksCard(s, data.hooks)}</div>` },
   { id: 'presets', title: 'Task presets', text: 'Edit, reset or remove prompts for new sessions',
     render: (s, data) => agentsOn(s) ? presetsCard(s, data.presets) : card({ body: 'Enable an agent in <a href="#/settings/agents">Agents</a> to edit task presets.' }) },
   { id: 'automation', title: 'Automation', text: 'Automatic Git fetch, background checks and startup apps',
     render: (s, data) => card({ body: features(s, 'gitfetch') }) +
       card({ title: 'Automatic checks', meta: 'After a failure, checks slow down for up to an hour. Saving a setting or token resets the delay.',
         flush: true, body: `<div id="set-polls">${pollTable(data.polls)}</div>` }) +
-      card({ title: 'At startup', meta: 'Choose what the Sprint HQ shortcut opens alongside the app.', body: features(s, 'claudeapp', 'trackertab') }) },
+      card({ title: 'At startup', meta: 'Choose what the Sprint HQ shortcut opens alongside the app.', body: features(s, 'claudeapp', 'codexapp', 'trackertab') }) },
   { id: 'notifications', title: 'Notifications', text: 'Desktop alerts for waiting sessions, builds and fetches',
     render: () => card({ body: `<label class="s-head"><input type="checkbox" id="set-notify" ${isNotifyOn() ? 'checked' : ''}>
       <span>Show desktop notifications when this tab is in the background. This applies only to this browser.</span></label>` }) },
@@ -350,7 +350,7 @@ function page(el, section, ctx) {
     if (act === 'hooks-copy') { await navigator.clipboard.writeText(JSON.stringify(hooks.settings, null, 2)); toast('Copied'); }
     if (act === 'hooks-install') ctx.confirm({
       title: 'Turn on live session state', confirmLabel: 'Write',
-      body: `<p class="k-meta">Writes <code>${esc(hooks.file)}</code> with this content. HQ passes it to the Claude sessions it starts and resumes (<code>--settings</code>); your own Claude settings are not touched.
+      body: `<p class="k-meta">Writes <code>${esc(hooks.file)}</code> with this content. HQ passes it to the Claude Code sessions it starts and resumes (<code>--settings</code>); your own Claude settings are not touched.
         Also writes <code>hook.json</code> next to it, with the address and a secret the hook command needs; HQ writes a new secret at every start.</p>
         <pre class="mono">${esc(JSON.stringify(hooks.settings, null, 2))}</pre>`,
       run: async () => { await api('/api/hooks/install', { body: {} }); await loadHooks(); return 'Live session state on for the sessions HQ starts.'; },

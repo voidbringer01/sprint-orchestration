@@ -56,10 +56,10 @@ test('addQuestion: appends to the open questions with a marker in front; adds th
   const md = ['# DEMO-1: t', '', '## Open questions', '- [ ] Q1 first?', '  more of Q1', '', '## Risks', '- r'].join('\r\n');
   const out = addQuestion(md, 'Which tenant?\nWho to ask: Ada Lovelace.', '2026-12-13');
   assert.equal(out, ['# DEMO-1: t', '', '## Open questions', '- [ ] Q1 first?', '  more of Q1',
-    '- [ ] (Claude, 2026-12-13) Which tenant? Who to ask: Ada Lovelace.', '', '## Risks', '- r'].join('\r\n'));
+    '- [ ] (Agent, 2026-12-13) Which tenant? Who to ask: Ada Lovelace.', '', '## Risks', '- r'].join('\r\n'));
   assert.deepEqual(parsePlan(out).questions.map(q => [q.open, q.who]), [[true, null], [true, 'Ada Lovelace']]);
   assert.throws(() => addQuestion(out, ' Which tenant?  Who to ask: Ada Lovelace. ', 'd'), e => e.status === 409);
-  assert.equal(addQuestion('# DEMO-2: t\n\n## Goal\ng\n\n', 'Why?', '2026-12-13'), '# DEMO-2: t\n\n## Goal\ng\n\n## Open questions\n- [ ] (Claude, 2026-12-13) Why?\n');
+  assert.equal(addQuestion('# DEMO-2: t\n\n## Goal\ng\n\n', 'Why?', '2026-12-13'), '# DEMO-2: t\n\n## Goal\ng\n\n## Open questions\n- [ ] (Agent, 2026-12-13) Why?\n');
   assert.throws(() => addQuestion(md, ' \n ', 'd'), e => e.status === 400);
   assert.throws(() => addQuestion(md, 'x'.repeat(1001), 'd'), e => e.status === 400);
 });

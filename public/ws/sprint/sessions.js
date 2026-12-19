@@ -2,6 +2,7 @@ import {
   state, esc, chip, ago, get, page, tHref, searchBox, seg, pageHead, needsYou, sessionChip,
   sessionTitle, agentName, buildChip, tokChip, kanban,
 } from './core.js';
+import { agentIds, agentShort } from '../../shell/features.js';
 import { sessionActions } from './agents.js';
 
 const savedFilter = { agent: 'all', state: 'all', scope: 'sprint', q: '', hideDone: true };
@@ -36,13 +37,13 @@ function renderHistory(el, sessions, since, sessFilter) {
     ${pageHead('All sessions', '<span id="scount"></span>')}
     <div class="k-card flush">
       <div class="toolbar">${searchBox('sfilter', 'Filter by title, ticket, folder, reply', sessFilter.q)}
-        ${sessions.some(s => s.agent && s.agent !== 'claude') ? seg('agent', { all: 'All agents', claude: 'Claude', codex: 'Codex', copilot: 'Copilot' }, sessFilter.agent) : ''}
+        ${new Set(sessions.map(s => s.agent)).size > 1 ? seg('agent', { all: 'All agents', ...Object.fromEntries(agentIds.map(id => [id, agentShort(id)])) }, sessFilter.agent) : ''}
         ${seg('state', SESS_STATES, sessFilter.state)}${seg('scope', SESS_SCOPES, sessFilter.scope)}
         <label class="check"><input id="shidedone" type="checkbox" ${sessFilter.hideDone ? 'checked' : ''}> Hide done tickets</label></div>
       <div class="k-table-box"><table class="k-table">
         <thead><tr><th>State</th><th>Session</th><th>Ticket</th><th>Last reply</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="srows"></tbody></table></div></div>
-    <p class="muted small">Claude sessions and HQ-launched agent sessions ${kanban() && since ? `since ${esc(new Date(since).toLocaleString())}` : 'since the sprint started'}. Needs-you first, longest waiting at the top.</p></div>`;
+    <p class="muted small">Agent sessions ${kanban() && since ? `since ${esc(new Date(since).toLocaleString())}` : 'since the sprint started'}. Needs-you first, longest waiting at the top.</p></div>`;
   const paint = () => {
     const f = sessFilter.q.toLowerCase();
     const shown = sessions.filter(s =>
@@ -50,7 +51,7 @@ function renderHistory(el, sessions, since, sessFilter) {
       (sessFilter.state === 'all' || (sessFilter.state === 'needs' ? needsYou(s) : s.state === sessFilter.state))
       && (sessFilter.scope === 'all' || (sessFilter.scope === 'sprint' ? s.keys.some(k => k.onBoard) : !s.keys.some(k => k.onBoard)))
       && !(sessFilter.hideDone && s.keys.length && s.keys.every(k => k.done))
-      && (!f || [s.id, s.title, s.firstPrompt, s.lastText, s.cwd, s.gitBranch, ...s.keys.map(k => k.key)].join(' ').toLowerCase().includes(f)));
+      && (!f || [s.id, s.native, s.title, s.firstPrompt, s.lastText, s.cwd, s.gitBranch, ...s.keys.map(k => k.key)].join(' ').toLowerCase().includes(f)));
     el.querySelector('#srows').innerHTML = shown.map(s => `<tr>
       <td style="white-space:nowrap">${sessionChip(s)}${needsYou(s) ? `<div class="muted xs" style="margin-top:4px">for ${dur(s.lastAt)}</div>` : ''}</td>
       <td style="min-width:260px"><b>${agentName(s)} · ${esc(sessionTitle(s))}</b>

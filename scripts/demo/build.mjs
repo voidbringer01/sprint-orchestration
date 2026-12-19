@@ -15,7 +15,7 @@ export const liveRoot = port => join(realpathSync.native(tmpdir()), 'hq-demo', S
 export function demoPaths(root = process.env.HQ_DEMO_ROOT ?? 'C:\\code') {
   root = resolve(root);
   const repos = join(root, 'demo');
-  return { root, ws: join(root, 'hq'), repos, worktrees: join(repos, '_worktrees'), claude: join(root, 'claude'), remotes: join(repos, '_remote') };
+  return { root, ws: join(root, 'hq'), repos, worktrees: join(repos, '_worktrees'), claude: join(root, 'claude'), codex: join(root, 'codex-sessions'), copilot: join(root, 'copilot-sessions'), remotes: join(repos, '_remote') };
 }
 
 export const day = (offset, hhmm = '09:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
@@ -104,7 +104,7 @@ function buildRepos({ ws, repos, worktrees, remotes }) {
   commit(sc, 'core/src/CustomerFactory.java', 'class CustomerFactory {}\n', 'DEMO-4122 CustomerFactory: one customer per scenario', hoursAgo(3));
   writeFileSync(join(sc, 'core/src/ScenarioRunner.java'), 'class ScenarioRunner {}\n');
 
-  // Teammates' PRs waiting for my review: Review with Claude fetches their branches.
+  // Teammates' PRs waiting for my review: Review with agent fetches their branches.
   p = at('orders-service');
   git(p, ['checkout', '-q', '-b', 'feature/DEMO-4140']);
   commit(p, 'src/main/java/com/acme/orders/payment/RetryPolicy.java', 'class RetryPolicy {}\n', 'DEMO-4140 Retry policy with exponential backoff', hoursAgo(22));
@@ -142,7 +142,7 @@ export function settings({ repos, worktrees }) {
     reposRoot: repos, worktreesRoot: worktrees, gitWorkspace: 'acme', onboarded: true };
   const jobs = Object.fromEntries(['orders-service', 'billing-service', 'inventory-service', 'notification-service', 'customer-service', 'web-app', 'simulator-common']
     .map(r => [r, { ci: `job/${r}`, artifact: `job/${r}-artifact`, artifactParams: 'BRANCH={branch}', deploy: 'job/deploy-test', deployParams: `SERVICE=${r}` }]));
-  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: {}, workspaces: {
+  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: { copilot: true }, workspaces: {
     bitbucket: { user: 'dev@example.com' },
     jenkins: { url: 'https://jenkins.example.com', user: 'sam', repos: jobs },
     tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com' },
@@ -371,8 +371,8 @@ function toKanban(ws) {
 }
 
 export function buildDemo(paths = demoPaths(), { kanban = false } = {}) {
-  for (const d of [paths.ws, paths.repos, paths.claude, join(paths.root, 'calls.jsonl'), join(paths.root, 'claude.json')]) rmSync(d, { recursive: true, force: true });
-  mkdirSync(paths.worktrees, { recursive: true });
+  for (const d of [paths.ws, paths.repos, paths.claude, paths.codex, paths.copilot, join(paths.root, 'calls.jsonl'), join(paths.root, 'claude.json')]) rmSync(d, { recursive: true, force: true });
+  for (const d of [paths.worktrees, paths.codex, paths.copilot]) mkdirSync(d, { recursive: true });
   buildWorkspace(paths);
   if (kanban) toKanban(paths.ws);
   writeSessions(paths);
