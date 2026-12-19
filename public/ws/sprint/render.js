@@ -32,9 +32,9 @@ export function remoteChips(repos) {
   const out = [
     open && chip(`${open} PR${open > 1 ? 's' : ''} open`, 'ok', 'branch'),
     merged && chip(`${merged} PR${merged > 1 ? 's' : ''} merged`, '', 'branch'),
-    failed && chip(`Jenkins: ${failed} failed`, 'danger', 'warn'),
-    running && chip(`Jenkins: ${running} running`, 'attn', 'history'),
-    passed && !failed && chip(`Jenkins: ${passed} passed`, 'ok', 'check'),
+    failed && chip(`CI: ${failed} failed`, 'danger', 'warn'),
+    running && chip(`CI: ${running} running`, 'attn', 'history'),
+    passed && !failed && chip(`CI: ${passed} passed`, 'ok', 'check'),
     rv.some(r => r.changes) && chip('changes requested', 'danger', 'warn'),
     rv.some(r => r.conflicts) && chip('merge conflicts', 'danger', 'warn'),
     comments && chip(`${comments} PR comment${comments > 1 ? 's' : ''}`, 'attn', 'message'),
@@ -66,14 +66,14 @@ const pill = (href, dot, text, title) => `<${href ? `a href="${esc(href)}" targe
 
 export function jenkinsPill(rm, configured) {
   const j = rm.jenkins, l = j?.last, b = rm.status?.builds?.[0];
-  if (l?.number) return pill(j.job, DOT[l.state] ?? '', `#${l.number} ${WORD[l.state] ?? l.state}`, `Jenkins ${rm.links.branch.split('/branch/')[1]} #${l.number}: ${WORD[l.state] ?? l.state} ${ago(l.at)} — opens the branch job`);
+  if (l?.number) return pill(l.url ?? j.job, DOT[l.state] ?? '', `#${l.number} ${WORD[l.state] ?? l.state}`, `${l.name ?? 'CI'} #${l.number}: ${WORD[l.state] ?? l.state} ${ago(l.at)} — opens the build`);
   if (b) {
     const label = `${String(b.name || 'build').split('/').pop()}${b.on === 'merge' ? ' (after merge)' : b.on === 'pr' ? ' (PR)' : ''}`;
-    return pill(b.url, DOT[b.state] ?? '', label, `Jenkins ${b.name}: ${WORD[b.state] ?? b.state} ${ago(b.at)}`);
+    return pill(b.url, DOT[b.state] ?? '', label, `CI ${b.name}: ${WORD[b.state] ?? b.state} ${ago(b.at)}`);
   }
   if (j) return pill(j.job, '', l?.error ? 'status error' : l?.none ? 'no build yet' : 'branch job',
-    l?.error ?? (l?.none ? 'Jenkins has no build of this branch yet' : configured ? 'Jenkins branch job' : 'Jenkins branch job — build status needs Jenkins (Settings → Builds)'));
-  return pill(null, '', 'no pipeline', 'No CI job set for this repo (Settings → Builds → Jenkins jobs per repo)');
+    l?.error ?? (l?.none ? 'CI has no build of this branch yet' : configured ? 'CI branch job' : 'CI branch job — build status needs credentials (Settings → Builds)'));
+  return pill(null, '', 'no pipeline', 'No CI job set for this repo (Settings → Builds)');
 }
 
 export function remoteCell(r, t) {

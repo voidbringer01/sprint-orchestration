@@ -64,11 +64,11 @@ export const standupPage = page('standup', async el => {
 });
 
 export const reviewPage = page('review', async el => {
-  el.innerHTML = `<div class="k-page">${reportTabs('review')}<p class="muted" role="status">Collecting PRs, Jenkins runs and commits for every ticket…</p></div>`;
+  el.innerHTML = `<div class="k-page">${reportTabs('review')}<p class="muted" role="status">Collecting PRs, CI runs and commits for every ticket…</p></div>`;
   const r = await get('/api/review');
   el.innerHTML = `<div class="k-page">${reportTabs('review')}
     ${r.kanban ? pageHead('Delivered', `tickets done in the last ${r.days} days, with how long each took`) : pageHead('Sprint review', 'release notes for done tickets, then every ticket by status')}
-    <div class="k-card toolbar-card"><span class="muted small">${r.kanban ? 'Goal from each plan · done and started from the status changes HQ logged' : 'Goal from each plan · PRs and Jenkins from Bitbucket/Jenkins · commits from the ticket branches'}</span>
+    <div class="k-card toolbar-card"><span class="muted small">${r.kanban ? 'Goal from each plan · done and started from the status changes HQ logged' : 'Goal from each plan · PRs and CI runs · commits from the ticket branches'}</span>
       <span class="spacer"></span>${copyBtn(r.markdown, 'Copy as Markdown', 'primary')}</div>
     <div class="k-card"><div class="md">${md(r.markdown)}</div></div></div>`;
 });
@@ -144,11 +144,11 @@ export const syncPage = page('sync', async el => {
       rows: [
         ['Last scan', s.scan.at ? `${when(s.scan.at)} · ${s.scan.repos} repos` : 'not yet'],
         ['Automatic', `open pages rescan every 2 min while visible (results kept ${s.scan.cacheSeconds} s)${polls.rescan ? ` · this page last ${when(polls.rescan)}` : ''}`],
-        ['“Rescan now”', `also asks ${esc(s.bitbucket.name ?? 'Bitbucket')} and Jenkins again`],
+        ['“Rescan now”', `also asks ${esc(s.bitbucket.name ?? 'Bitbucket')} and CI again`],
       ],
     })}
     ${remote(s.bitbucket.name ?? 'Bitbucket', s.bitbucket, 'Pull requests (state, approvals, changes requested, comments, conflicts) and build statuses for pushed ticket branches.')}
-    ${remote('Jenkins', s.jenkins, `Last build of each ticket branch's CI job at <a href="${esc(s.jenkins.url)}" target="_blank" rel="noopener">${esc(s.jenkins.url)}</a>, and why a build failed.`)}
+    ${remote(s.jenkins.name ?? 'Jenkins', s.jenkins, `Last build of each ticket branch's CI job at <a href="${esc(s.jenkins.url)}" target="_blank" rel="noopener">${esc(s.jenkins.url)}</a>, and why a build failed.`)}
     ${card({
       dot: w.plans?.active && w.sessions?.active ? 'ok' : 'danger', title: 'Live updates',
       what: 'Watches plan files and agent session transcripts; open pages repaint as soon as something changes.',

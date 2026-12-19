@@ -855,7 +855,7 @@ export function wikiUnlinkDialog(t, id) {
 export function jenkinsRunDialog(t, idx, kind) {
   const r = t.repos[idx];
   const job = r?.jobs?.[kind];
-  if (!job) return fail(new Error(`No ${kind} job for ${r?.name ?? 'this repo'}: Settings → Builds → Jenkins jobs per repo.`));
+  if (!job) return fail(new Error(`No ${kind} job for ${r?.name ?? 'this repo'}: Settings → Builds.`));
   const base = String(r.state.baseRef ?? '').replace(/^origin\//, '');
   const word = kind === 'artifact' ? 'Build artifact' : 'Deploy';
   dialog({
