@@ -32,6 +32,7 @@ const SEEN = 'hq-events-seen';
 
 /** A server event: a notification if it is one worth having (events.js decides), and the time this page has seen up to. */
 function onEvent(ev) {
+  if (ev.runId) d.offerReply(ev);
   const n = notification(ev, tHref);
   if (n) notify(n.title, n.body, n.href, n.tone);
   localStorage.setItem(SEEN, ev.at);
@@ -108,6 +109,7 @@ function onClick(e) {
       decision: () => d.decisionDialog(t, state.current.decisions, !!a.learned),
       learned: () => d.learnedDialog(),
       session: () => d.sessionDialog(t, a.preset),
+      'implement-run': () => d.implementDialog(t),
       triage: () => d.runDialog(t, { kind: 'triage', repo: Number(a.repo) }),
       'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),
       'run-stop': () => d.stopRunDialog(state.current.runs.find(r => r.id === a.id)),

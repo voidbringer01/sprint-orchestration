@@ -148,7 +148,7 @@ export function settings({ repos, worktrees }) {
     tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com' },
     wiki: { url: 'https://wiki.example.com', user: 'dev@example.com', space: 'ACME' },
     gitfetch: { minutes: 0 },
-    claude: { ticketUsd: 1 },
+    claude: { ticketUsd: 1, writeRunUsd: 0.3 },
   } } } };
 }
 

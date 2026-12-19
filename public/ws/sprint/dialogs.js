@@ -178,27 +178,58 @@ Additional notes: `;
   conflict();
 }
 
-/** A headless run for a ticket: shows the whole prompt and command before it starts. what = { kind: 'triage', repo: index } or { kind: 'suggest', repo: folder, pr, comment }. */
+export function implementDialog(t) {
+  const repos = t.repos.map((r, i) => ({ ...r, i })).filter(r => r.state.worktree);
+  if (!repos.length) return fail(new Error('Create a ticket worktree in Repos first.'));
+  const open = repo => runDialog(t, { kind: 'implement', repo });
+  if (repos.length === 1) return open(repos[0].i);
+  dialog({ title: 'Implement in the background', confirm: 'Preview run',
+    body: fld('Worktree', '<select name="repo">' + repos.map(r => `<option value="${r.i}">${esc(r.name)} · ${esc(r.state.branch)}</option>`).join('') + '</select>'),
+    run: f => { setTimeout(() => open(f.get('repo')), 0); },
+  });
+}
+
+const pendingReplies = new Set();
+
+async function openReply(r) {
+  try {
+    const d = await state.ctx.api(`/api/prs/changes?repo=${encodeURIComponent(r.folder)}&id=${r.pr}&fresh=1&sprint=${state.n}`);
+    const threads = [...d.general, ...d.files.flatMap(f => f.threads)];
+    if (!threads.some(x => x.id === r.comment)) throw new Error('That thread is no longer open.');
+    if (!document.querySelector('#k-dialog[open]')) replyDialog({ name: d.name, repo: r.folder, id: r.pr, threads }, r.comment, r.reply);
+  } catch (e) { fail(e); }
+}
+
+export async function offerReply(ev) {
+  if (!pendingReplies.delete(ev.runId)) return;
+  try {
+    const { runs } = await state.ctx.api(`/api/runs?key=${kn(ev.key)}&sprint=${state.n}`);
+    const r = runs.find(x => x.id === ev.runId);
+    if (r?.ok && r.changed?.length) await openReply(r);
+  } catch (e) { fail(e); }
+}
 export async function runDialog(t, what) {
   const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
   let r;
   try { r = await get(`/api/run?key=${key}&${new URLSearchParams(what)}`); } catch (e) { return fail(e); }
   if (!r.configured) return fail(new Error('Turn on an agent and background runs in Settings → Agents.'));
+  const write = changesFiles(what);
   const local = [r.unpushed && `${r.unpushed} unpushed commit${r.unpushed > 1 ? 's' : ''}`, r.dirty && `${r.dirty} uncommitted change${r.dirty > 1 ? 's' : ''}`].filter(Boolean);
   const picker = agentPicker(r);
   const form = dialog({
     title: r.about, confirm: 'Start in the background',
     body: `${picker.html}
-      ${local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')} that the ${what.kind === 'triage' ? 'build did' : 'pull request does'} not have. The agent reads the files as they are now.</p>` : ''}
+      ${!write && local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')} that the ${what.kind === 'triage' ? 'build did' : 'pull request does'} not have. The agent reads the files as they are now.</p>` : ''}
       ${r.outdated ? `<p class="hint attn-text">${what.kind === 'triage' ? 'The branch on origin' : 'The pull request'} has commits that the worktree does not have. Pull them first, or the agent reads older files.</p>` : ''}
       ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
       <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal" id="run-command"></pre>
       ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
       ${budgetNote(t.key, r.usage, 'Its sessions and background runs count together.')}
       <p class="hint attn-text" id="run-blocked"></p>
-      ${hint(`The agent can only read files. It cannot change or post anything. <span id="run-stop"></span> The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
+      ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
     run: async f => {
-      await post('/api/run', { key, ...what, agent: picker.agent.id, url: r.url, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
+      const started = await post('/api/run', { key, ...what, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
+      if (what.kind === 'rework') pendingReplies.add(started.id);
       return `${r.about} started: HQ tells you when it is ready`;
     },
   });
@@ -227,11 +258,22 @@ export function stopRunDialog(r) {
 
 export function runResultDialog(r) {
   if (!r) return;
-  dialog({
+  const next = r.canWrite ? (r.kind === 'triage' ? 'Fix it in the background' : 'Apply in the background') : r.kind === 'rework' && r.ok && r.changed?.length ? 'Review reply' : '';
+  const form = dialog({
     title: r.about, confirm: 'Copy answer', cancel: 'Close',
-    body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result)}</div>
+    body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result || r.error)}</div>
+      ${changesFiles(r) ? `<p>Cost $${r.costUsd.toFixed(2)} · <a href="${tHref(r.key, 'changes')}" id="see-changes">See the changes</a></p>
+        <pre class="cmd">${esc(r.changed?.join('\n') ?? 'Status unavailable') || 'No files changed'}</pre>` : ''}
+      ${next ? `<button type="button" id="follow-run" class="k-btn">${next}</button>` : ''}
       ${hint(changesFiles(r) ? 'This run could change files. Review the worktree before committing.' : `From reading the files at ${r.commit ? `commit <code>${esc(r.commit.slice(0, 12))}</code>` : 'that time'}, without running anything. Nothing was changed. ${ext(r.url, r.kind === 'suggest' ? 'Open the pull request' : 'Open the build')}`)}`,
-    run: async () => { await navigator.clipboard.writeText(r.result); return 'Answer copied'; },
+    run: async () => { await navigator.clipboard.writeText(r.result || r.error); return 'Answer copied'; },
+  });
+  const close = () => form.querySelector('[value=cancel]').click();
+  form.querySelector('#see-changes')?.addEventListener('click', close);
+  form.querySelector('#follow-run')?.addEventListener('click', () => {
+    close();
+    if (r.kind === 'rework') openReply(r);
+    else runDialog(r, { kind: r.kind === 'triage' ? 'fixbuild' : 'rework', from: r.id });
   });
 }
 
@@ -562,13 +604,13 @@ export async function createPrDialog(t, idx) {
   form.querySelector('#pr-write')?.addEventListener('click', () => { form.querySelector('[value=cancel]').click(); sessionDialog(t, 'pr'); });
 }
 
-export function replyDialog({ name, repo, id, threads }, comment) {
+export function replyDialog({ name, repo, id, threads }, comment, text = '') {
   const t = threads.find(x => x.id === comment);
   dialog({
     title: `Reply · ${repo} #${id}`, confirm: 'Post reply',
     body: `${t.path ? `<p class="muted mono xs">${esc(t.path)}${t.line ? `:${t.line}` : ''}</p>` : ''}
       <div class="quote" style="max-height:200px">${t.comments.map(c => `<b>${esc(c.author)}</b>\n${esc(c.text)}`).join('\n\n')}</div>
-      ${fld(`Reply <span class="muted">(${esc(name)} reads it as Markdown)</span>`, '<textarea name="text" rows="6" required maxlength="20000"></textarea>')}
+      ${fld(`Reply <span class="muted">(${esc(name)} reads it as Markdown)</span>`, `<textarea name="text" rows="6" required maxlength="20000">${esc(text)}</textarea>`)}
       ${hint(`Posted on ${esc(name)} as you, for everyone who can see the pull request. HQ cannot change or delete it afterwards.`)}`,
     run: async f => {
       await post('/api/prs/reply', { repo, id, comment, text: f.get('text') });

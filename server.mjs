@@ -333,7 +333,8 @@ function assetFile(pathname) {
 
 // --- routes ----------------------------------------------------------------
 const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError });
-const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
+const writesOn = () => claudeOn() && agentOn('runs') && Number(loadSettings().workspaces.claude?.writeRunUsd) > 0;
+const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
   ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
@@ -344,7 +345,7 @@ const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, load
 servicesReady.then(() => { if (isOn(loadSettings(), 'sprint')) observer.run({ remote: true }); });
 const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadSettings(), 'sprint'), jobs: [
   { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
-  ...createPolls({ currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci,
+  ...createPolls({ verify: (...args) => headless.verify(...args), currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci,
     trackerConfigured: () => trackerConfigured() && (tracker().capabilities?.sprints !== false || tracker().capabilities?.linkedIssues),
     trackerDrift: trackerViews.drift, prList: prs.prList, ticketRepos, withRemotes, changed: () => changed('remote', 0) }),
 ] });
@@ -355,12 +356,18 @@ const flow = createFlow({ events, sprints, loadSprint });
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
-const headless = createHeadless({ dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
+const headless = createHeadless({ writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
+  conflict: (sprint, cwd, key) => agents.conflict(allSessions(sprint), cwd, key),
+  implementPreset: async (t, r) => {
+    const context = await contextPack.write(t, [r], { files: [] });
+    const preset = sessionPresets(t, [r], null, [], [], [], { ...promptContext(), presets: presets.list() }).find(p => p.id === 'implement');
+    return [preset.prompt, 'Plan:', t.md, context.error ? '' : read(join(HQ, context.file))].join('\n\n');
+  },
   timeoutMs: Number(process.env.HQ_RUN_TIMEOUT_MS) || undefined,
   limits: () => {
     const c = loadSettings().workspaces.claude ?? {};
-    return { runUsd: Number(c.runUsd ?? 0.5), dayUsd: Number(c.dayUsd ?? 5), runTicketUsd: Number(c.runTicketUsd ?? 2),
-      models: { triage: c.triageModel, suggest: c.suggestModel } };
+    return { writeRunUsd: Number(c.writeRunUsd ?? 0), writeMinutes: Number(c.writeMinutes), runUsd: Number(c.runUsd ?? 0.5), dayUsd: Number(c.dayUsd ?? 5), runTicketUsd: Number(c.runTicketUsd ?? 2),
+      models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel } };
   },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
 const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,

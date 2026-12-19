@@ -1,4 +1,5 @@
 // Headless runs against the demo's fake CLI behind a real .cmd in a folder with a space, as npm installs claude on Windows.
+import { execFileSync } from 'node:child_process';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -46,6 +47,96 @@ function setup(over = {}) {
   const finished = async prompt => { const done = new Promise(r => waiting.push(r)); await start(prompt); await done; return runs.list('DEMO-1')[0]; };
   return { dir, runs, repos, now, commits, build, pr, asked, log, on, start, finished };
 }
+test('write runs recheck approval, budgets, session and worktree, then leave a reviewable diff', async () => {
+  const ticket = { ...t, plan: { status: 'planned' } };
+  let busy = false, writeRunUsd = 0;
+  const { runs, now, repos } = setup({ conflict: () => busy, implementPreset: () => 'Use the plan',
+    limits: () => ({ writeRunUsd, dayUsd: 2, runUsd: 0.5 }) });
+  const cwd = repos[0].state.worktree = mkdtempSync(join(root, 'write-'));
+  const git = (...args) => execFileSync('git', args, { cwd }).toString().trim();
+  git('init', '-q', '-b', repos[0].state.branch);
+  git('-c', 'user.name=Demo', '-c', 'user.email=test@localhost', 'commit', '-q', '--allow-empty', '-m', 'base');
+  now.checkedBranch = repos[0].state.branch;
+  now.localSha = git('rev-parse', 'HEAD');
+  const q = { kind: 'implement', repo: 0 };
+  await refused(runs.draft(ticket, q), 409, /Approve/);
+  ticket.plan.status = 'in progress';
+  const preview = await runs.draft(ticket, q);
+  assert.match(preview.blocked, /write run limit/);
+  assert.equal(preview.minutes, 20);
+  assert.deepEqual(preview.agents.map(a => a.id), ['claude']);
+  assert.match(preview.prompt, /Use the plan[\s\S]*uncommitted/);
+  const start = (agent = 'claude') => runs.start(ticket, { ...q, ...preview, runUsd: undefined, agent });
+  await refused(start(), 409, /write run limit/);
+  writeRunUsd = 0.8;
+  await refused(start('codex'), 409, /Claude/);
+  busy = true;
+  await refused(start(), 409, /session/);
+  busy = false;
+  now.dirty = 1;
+  await refused(start(), 409, /uncommitted/);
+  now.dirty = 0;
+  now.checkedBranch = 'another';
+  await refused(start(), 409, /branch/);
+  now.checkedBranch = repos[0].state.branch;
+  await start();
+  assert.equal(runs.writers().length, 1);
+  await refused(start(), 409, /using/);
+  for (let i = 0; runs.writers().length && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 25));
+  const [run] = runs.list(t.key);
+  assert.deepEqual(run.changed, ['demo-change.md']);
+  assert.equal(run.before, git('rev-parse', 'HEAD'));
+  assert.equal(runs.dashboard().spentToday, 0.24);
+  assert.deepEqual(seen().args, ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read,Grep,Glob,Edit,Write',
+    '--allowedTools', 'Edit,Write', '--permission-mode', 'dontAsk', '--no-session-persistence', '--max-budget-usd', '0.8', '--output-format', 'json']);
+});
+
+test('follow-ups use the answer on this ticket and recheck the failure or open thread', async () => {
+  const { runs, now, pr, build, finished, start } = setup({ limits: () => ({ writeRunUsd: 0.5, runUsd: 0.5, dayUsd: 5 }) });
+  now.checkedBranch = pr.source;
+  const triage = await finished('why?');
+  const fix = { kind: 'fixbuild', from: triage.id };
+  const draft = await runs.draft(t, fix);
+  assert.ok(draft.prompt.includes(triage.result) && draft.prompt.includes('ERROR boom'));
+  await refused(runs.draft({ ...t, key: 'DEMO-2' }, fix), 409, /successful/);
+  build.last.state = 'SUCCESS';
+  await refused(runs.draft(t, fix), 409, /did not fail/);
+  const { id } = await start('Suggest how to address it.', { kind: 'suggest', repo: 'api-service', pr: 7, comment: 1, url: pr.url });
+  for (let i = 0; !runs.list(t.key).find(r => r.id === id)?.finishedAt && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 25));
+  const apply = { kind: 'rework', from: id };
+  const change = await runs.draft(t, apply);
+  assert.match(change.prompt, /Ana: Rename this/);
+  assert.match(change.prompt, /Reply: Thanks/);
+  pr.source = 'other';
+  await refused(runs.draft(t, apply), 409, /other/);
+});
+
+test('a later successful build never overrides the first red descendant', async () => {
+  const history = [];
+  const { runs, dir, repos, log } = setup({ ci: () => ({ jobBuilds: async () => history, isFailed: s => s === 'FAILURE' }) });
+  const cwd = repos[0].path = mkdtempSync(join(root, 'verify-'));
+  const git = (...args) => execFileSync('git', args, { cwd }).toString().trim();
+  git('init', '-q');
+  const commit = () => {
+    git('-c', 'user.name=Demo', '-c', 'user.email=test@localhost', 'commit', '-q', '--allow-empty', '-m', 'change');
+    return git('rev-parse', 'HEAD');
+  };
+  const before = commit(), next = commit();
+  const run = { id: '2026-12-19_DEMO-1_fix', key: t.key, kind: 'fixbuild', ok: true, repo: 'api', branch: repos[0].state.branch,
+    before, build: 42, startedAt: '2026-12-19T10:00:00Z', finishedAt: '2026-12-19T10:01:00Z' };
+  mkdirSync(dir);
+  writeFileSync(join(dir, run.id + '.json'), JSON.stringify(run));
+  const verify = () => runs.verify(t.key, repos, [{ jenkins: { job: 'api', last: { number: 46 } } }]);
+  history.push({ number: 43, workflow: 99, state: 'SUCCESS', sha: next }, { number: 43, state: 'SUCCESS', sha: before }, { number: 44, state: 'RUNNING', sha: next });
+  await verify();
+  assert.equal(log.length, 0);
+  history.unshift({ number: 46, state: 'SUCCESS', sha: next }, { number: 45, state: 'FAILURE', sha: next });
+  await verify();
+  await verify();
+  assert.equal(runs.list(t.key)[0].verdict, 'red');
+  assert.deepEqual(log.map(e => e.kind), ['claude.run.unverified']);
+});
+
 const refused = (p, status, text) => assert.rejects(p, e => e.status === status && text.test(e.message));
 
 test('a run: the prompt on stdin as it is, only read tools, the worktree as folder, the answer kept and announced', async () => {

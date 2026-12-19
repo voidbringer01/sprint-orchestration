@@ -14,6 +14,13 @@ const pr = (over = {}) => ({ state: 'OPEN', approvals: 0, changes: 0, comments: 
 const states = w => Object.fromEntries(w.steps.map(s => [s.id, s.state]));
 const steps = workflowSteps();
 
+test('implementation runs are opt-in', () => {
+  for (const writesOn of [false, true]) {
+    const w = evaluate(steps, facts({ writesOn }));
+    assert.equal(w.steps[1].actions.some(a => a.act === 'implement-run'), writesOn);
+  }
+});
+
 test('the built-in steps run from plan to release info', () => {
   assert.deepEqual(steps.map(s => s.id), ['plan', 'implement', 'review', 'testplan', 'pr', 'feedback', 'done', 'release']);
 });

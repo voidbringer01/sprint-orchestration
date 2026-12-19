@@ -758,9 +758,12 @@ test('background runs: the ticket has a list; a run needs a failed build in a wo
   const dashboard = await getJson('/api/runs/dashboard');
   assert.deepEqual([dashboard.runs, dashboard.spentToday, dashboard.reserved], [[], 0, 0]);
   mkdirSync(join(dir, 'runs'), { recursive: true });
-  const run = { id: '2026-12-01_DEMO-4122_ab', key: 'DEMO-4122', about: 'api Jenkins #1', startedAt: '2026-12-01T10:00:00.000Z', ok: true, result: 'x', costUsd: 0.1 };
+  const run = { id: '2026-12-01_DEMO-4122_ab', key: 'DEMO-4122', about: 'api Jenkins #1', kind: 'triage', branch: 'feature/DEMO-4122', startedAt: '2026-12-01T10:00:00.000Z', ok: true, result: 'x', costUsd: 0.1 };
   writeFileSync(join(dir, 'runs', `${run.id}.json`), JSON.stringify({ ...run, prompt: 'p' }));
   assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [run] });
+  assert.equal((await post('/api/settings', { workspaces: { claude: { writeRunUsd: 0.3 } } })).status, 200);
+  assert.equal((await getJson('/api/runs?key=4122&sprint=57')).runs[0].canWrite, true);
+  assert.equal((await post('/api/settings', { workspaces: { claude: { writeRunUsd: null } } })).status, 200);
   assert.equal((await post('/api/run/stop', { key: '4122', sprint: 57 })).status, 400);
   assert.equal((await post('/api/run/stop', { key: '4122', sprint: 57, id: run.id })).status, 409);
   assert.equal((await post('/api/run/stop', { key: '4122', sprint: null, id: run.id })).status, 409);

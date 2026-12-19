@@ -140,8 +140,14 @@ happens only when you confirm. Tokens are encrypted with DPAPI and never reach t
 
 Two things happen without a dialog, both inside your workspace: HQ keeps its own `sprint-hq` entry in the workspace's
 `.mcp.json`, and an agent session may call HQ's tools, which the agent asks you about first; the only one that writes
-adds an open question to a plan. Background runs can only read files. They time out after five minutes, and you can
-stop them earlier from the ticket's Sessions tab. The default limits are $0.50 per run, $2 per ticket and $5 per day.
+adds an open question to a plan. Background runs are read-only by default. They time out after five minutes and
+you can stop them earlier from the ticket's Sessions tab. The default limits are $0.50 per run, $2 per ticket and $5 per day.
+
+To let Claude Code edit a clean ticket worktree, set a positive **Limit per write run** in Settings → Agents →
+Background runs and budget. Start from Implement after approving the plan, or open a triage or suggested fix
+and preview the follow-up. Write runs have 20 minutes by default and share ticket and daily budgets.
+They have no shell. Review the changes, run tests, commit and push yourself. Review replies open as editable drafts.
+For a build fix, Sessions shows the next branch result when Jenkins reports a later commit that Git can verify.
 
 ## Documentation
 

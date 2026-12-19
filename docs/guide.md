@@ -225,8 +225,8 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 with their cost at the API list prices; with a budget per ticket (Settings → Agents → Background runs and budget) that chip turns
 amber at 80 % of it and red above it, and sessions still start. Background runs have their own cost column on the page.
 
-**Background runs** count against the same ticket budget. The dialog lets you choose the agent.
-All three can only read: Claude Code and Copilot with their reading tools alone, Codex in its read-only sandbox, where it
+**Background runs** count against the same ticket budget. For Triage and Suggest fix, choose any enabled agent.
+These two runs can only read: Claude Code and Copilot with their reading tools alone, Codex in its read-only sandbox, where it
 can read files outside the worktree too. Claude Code stops at the run limit. Codex and Copilot report no cost, so they
 stop only at the time limit and each run counts with the whole run limit.
 
@@ -236,8 +236,18 @@ the model and the remaining budgets at API list prices.
 
 By default, HQ reserves $0.50 for each run and checks that it fits within both the ticket's budget and $5 for the day.
 A run that could go over the budget is refused. A ticket without a budget has a limit for its runs alone, $2 by default,
-which spans days. Set any run limit to zero to disable background runs. Run costs come from the saved runs in
+which spans days. Set the daily limit to zero to disable all background runs. Run costs come from the saved runs in
 `workspace/runs/`. Deleting those files resets the corresponding totals.
+
+**Write runs** are off until you set a positive limit per write run. Claude Code can edit one clean worktree
+with no shell access. The default time limit is 20 minutes. The dialog shows the folder, prompt and command.
+Start **Implement in the background** from the Implement step after approving the plan. Open a Triage answer for
+**Fix it in the background**, or a Suggest fix answer for **Apply in the background**. A successful rework with
+changes opens a reply draft for the original thread. **Review reply** reopens it. Only **Post reply** sends it.
+
+Use **See the changes** to review the diff, then test, commit and push manually. After a build fix, the first
+finished build on a descendant commit gives the branch a green or red verdict. HQ checks recent Jenkins Git
+revisions during the normal build poll. Missing revision data can leave the verdict pending.
 
 **Agents → Live agents** shows active background runs across all tickets, followed by results for runs started
 today. The daily total includes reservations for active runs started today. A run that crosses midnight stays

@@ -93,16 +93,16 @@ test('worktreeNow: what is checked out at this moment, against origin as last fe
     g(dir, 'init', '-q', '-b', 'feature/DEMO-1', origin);
     const base = commit(origin, 'base');
     g(dir, 'clone', '-q', origin, repo);
-    assert.deepEqual(await worktreeNow(st), { localSha: base, dirty: 0, behind: 0, unpushed: 0 });
+    assert.deepEqual(await worktreeNow(st), { checkedBranch: st.branch, localSha: base, dirty: 0, behind: 0, unpushed: 0 });
 
     const theirs = commit(origin, 'theirs');
     assert.equal(await hasCommit(repo, theirs.slice(0, 12)), false, 'not fetched yet');
     g(repo, 'fetch', '-q');
     const mine = commit(repo, 'mine');
     writeFileSync(join(repo, 'a.txt'), '1');
-    assert.deepEqual(await worktreeNow(st), { localSha: mine, dirty: 1, behind: 1, unpushed: 1 });
+    assert.deepEqual(await worktreeNow(st), { checkedBranch: st.branch, localSha: mine, dirty: 1, behind: 1, unpushed: 1 });
     assert.deepEqual([await hasCommit(repo, theirs.slice(0, 12)), await hasCommit(repo, base.slice(0, 12))], [false, true]);
-    assert.deepEqual(await worktreeNow({ ...st, branch: 'feature/DEMO-2' }), { localSha: mine, dirty: 1, behind: 0, unpushed: 0 }, 'a branch that is not on origin');
+    assert.deepEqual(await worktreeNow({ ...st, branch: 'feature/DEMO-2' }), { checkedBranch: st.branch, localSha: mine, dirty: 1, behind: 0, unpushed: 0 }, 'a branch that is not on origin');
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

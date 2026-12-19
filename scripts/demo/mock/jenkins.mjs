@@ -19,11 +19,17 @@ export function reset() { BUILDS = seedBuilds(); }
 reset();
 export const state = () => ({ builds: BUILDS });
 
-export function finish({ job, result = 'SUCCESS' } = {}) {
+export function finish({ job, commit, result = 'SUCCESS' } = {}) {
   if (!RESULTS.includes(result)) throw new Error(`result is one of ${RESULTS.join(', ')}`);
   const running = Object.entries(BUILDS).flatMap(([path, builds]) => builds.filter(b => b.result === null).map(build => ({ path, build }))).sort((a, b) => b.build.at - a.build.at);
   const want = job && String(job).replace(/^\/+|\/+$/g, ''), hit = running.find(r => !want || r.path === want);
+  if (!hit && commit && BUILDS[want]?.length) {
+    const number = BUILDS[want][0].number + 1;
+    BUILDS[want].unshift({ number, result, at: Date.now(), commit });
+    return { job: want, number, result };
+  }
   if (!hit) throw new Error(`No build of ${want || 'any job'} is running. Running: ${running.map(r => r.path).join(', ') || 'none'}.`);
+  if (commit) hit.build.commit = commit;
   hit.build.result = result;
   return { job: hit.path, number: hit.build.number, result };
 }
@@ -39,7 +45,7 @@ Finished: FAILURE
 export function handle(url, init) {
   const p = url.pathname.replace(/^\/+|\/+$/g, '');
   const site = 'https://jenkins.example.com/';
-  const shown = (job, b) => ({ number: b.number, result: b.result, building: b.result === null, timestamp: b.at, url: `${site}${job}/${b.number}/` });
+  const shown = (job, b) => ({ actions: b.commit ? [{ lastBuiltRevision: { SHA1: b.commit } }] : [], number: b.number, result: b.result, building: b.result === null, timestamp: b.at, url: `${site}${job}/${b.number}/` });
   if (p === 'me/api/json') return json({ id: 'sam' });
   let m = /^(.*)\/(build|buildWithParameters)$/.exec(p);
   if (m && init?.method === 'POST') {
