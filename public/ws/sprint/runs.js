@@ -9,8 +9,8 @@ export function runRow(r, boardKeys) {
   const cost = r.finishedAt ? `${(r.agent ?? 'claude') === 'claude' ? '' : 'counts as '}$${r.costUsd.toFixed(2)}` : `up to $${r.runUsd.toFixed(2)}`;
   const action = r.finishedAt ? (boardKeys ? 'Open answer' : 'Read answer') : 'Stop';
   return `<div class="aside-row"><div class="grow">
-    ${status} ${boardKeys ? ticket : ''} ${r.url ? ext(r.url, esc(r.about)) : esc(r.about)} ${changesFiles(r) ? chip('changes files', 'attn', 'warn') : ''}
+    ${status} ${boardKeys ? ticket : ''} ${r.url ? ext(r.url, esc(r.about)) : esc(r.about)} ${r.verdict ? chip(`Build #${r.verifiedBuild} ${r.verdict}`, r.verdict === 'green' ? 'ok' : 'danger') : ''} ${changesFiles(r) ? chip('changes files', 'attn', 'warn') : ''}
     <div class="muted small">${agentShort(r.agent ?? 'claude')} · ${ago(r.startedAt)} · ${r.automatic ? 'Automatic' : 'Manual'}${r.model ? ` · ${esc(r.model)}` : ''} · ${cost}${r.error ? ` · ${esc(r.error)}` : ''}</div></div>
-    ${!r.finishedAt || r.ok ? btn(action, { act: r.finishedAt ? 'run-result' : 'run-stop', sm: true,
+    ${!r.finishedAt || r.ok || changesFiles(r) ? btn(action, { act: r.finishedAt ? 'run-result' : 'run-stop', sm: true,
       attrs: `data-id="${esc(r.id)}" aria-label="${action} · ${esc(r.key)} · ${esc(r.about)}"` }) : ''}</div>`;
 }

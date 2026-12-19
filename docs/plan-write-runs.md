@@ -1,6 +1,13 @@
 # Plan: background runs that change code, and a review before you commit
 
-Status: proposed (2026-12-18). Issues [#108](https://github.com/voidbringer01/sprint-orchestration/issues/108) (step 1 and 2),
+Status: Implement, Fix build and Rework implemented. The optional shell step remains deferred until #22
+and a command confinement check. The demo enables writes at $0.30 per run. Real workspaces default to zero.
+The build poll checks the last 30 Jenkins builds for Git revisions and leaves a verdict pending without evidence.
+The worktree policy was checked with Claude Code 2.1.337 and a local mock API. An in-folder write succeeded,
+an outside write was refused, and an outside edit left the file unchanged. The CLI also needs explicit
+`--allowedTools Edit,Write` in dontAsk mode. Plan and context text are embedded because outside reads are blocked.
+
+Original proposal (2026-12-18). Issues [#108](https://github.com/voidbringer01/sprint-orchestration/issues/108) (step 1 and 2),
 [#109](https://github.com/voidbringer01/sprint-orchestration/issues/109) (step 3) and [#110](https://github.com/voidbringer01/sprint-orchestration/issues/110) (step 4). Starts after #51, #42 and #22. Builds on [plan-headless-runs.md](plan-headless-runs.md) (#34, #79, #80).
 Each step ends with `npm test` green and is useful without the next one.
 

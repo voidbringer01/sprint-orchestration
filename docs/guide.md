@@ -239,9 +239,18 @@ the model and the remaining budgets at API list prices.
 
 By default, HQ reserves $0.50 for each run and checks that it fits within both the ticket's budget and $5 for the day.
 A run that could go over the budget is refused. A ticket without a budget has a limit for its runs alone, $2 by default,
-which spans days. Set any run limit to zero to disable background runs. Run costs come from the saved runs in
+which spans days. Set the daily limit to zero to disable all background runs. Run costs come from the saved runs in
 `workspace/runs/`. Deleting those files resets the corresponding totals.
 
+**Write runs** are off until you set a positive limit per write run. Claude Code can edit one clean worktree
+with no shell access. The default time limit is 20 minutes. The dialog shows the folder, prompt and command.
+Start **Implement in the background** from the Implement step after approving the plan. Open a Triage answer for
+**Fix it in the background**, or a Suggest fix answer for **Apply in the background**. A successful rework with
+changes opens a reply draft for the original thread. **Review reply** reopens it. Only **Post reply** sends it.
+
+Use **See the changes** to review the diff, then test, commit and push manually. After a build fix, the first
+finished build on a descendant commit gives the branch a green or red verdict. HQ checks recent Jenkins Git
+revisions during the normal build poll. Missing revision data can leave the verdict pending.
 **The ticket pipeline** lets HQ start the next step of a ticket. It is off until you press **Turn on** under the workflow on the
 ticket page. The steps are fixed: implement, test plan, review, fix the findings, PR description; the triage of failed builds
 runs next to them. Per step you choose *off*, *ask me* (it shows on Today with a button that opens its dialog) or, for the

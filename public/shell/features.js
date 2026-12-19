@@ -52,9 +52,12 @@ export const FEATURES = [
   // The fields keep the claude.* paths that saved settings already use.
   { id: 'runs', group: 'service', needs: agentIds, label: 'Background runs and budget', text: 'Triage a failed build, suggest a fix for a PR comment, review a branch or write its PR description, with any agent that is on.',
     fields: [
-      { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'Claude Code stops there. Codex and Copilot report no cost and cannot stop at an amount: they end at the time limit, and each run counts with this whole limit. Amounts are API list prices, also with a subscription.' },
+      { path: 'claude.runUsd', type: 'number', label: 'Limit per read-only run ($)', placeholder: '0.5', help: 'Claude Code stops there. Codex and Copilot report no cost and cannot stop at an amount: they end at the time limit, and each run counts with this whole limit. Amounts are API list prices, also with a subscription.' },
       { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Only for tickets without a budget (below). Counts saved runs across all days. Deleting run history resets the total.' },
-      { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: 'Setting any run limit to 0 turns background runs off.' },
+      { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: 'Set to 0 to turn all background runs off.' },
+      { path: 'claude.writeRunUsd', type: 'number', label: 'Limit per write run ($)', placeholder: '0', help: 'Enables Claude Code to edit files in one clean worktree. Review changes before committing. Zero disables only write runs.' },
+      { path: 'claude.writeMinutes', type: 'number', label: 'Minutes per write run', placeholder: '20' },
+      { path: 'claude.implementModel', type: 'select', label: 'Claude model for write runs', options: RUN_MODELS },
       { path: 'claude.triageModel', type: 'select', label: 'Claude model for Triage', options: RUN_MODELS },
       { path: 'claude.suggestModel', type: 'select', label: 'Claude model for Suggest fix', options: RUN_MODELS },
       { path: 'claude.reviewModel', type: 'select', label: 'Claude model for Review', options: RUN_MODELS },

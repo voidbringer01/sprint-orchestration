@@ -37,7 +37,11 @@ function headless(prompt) {
   else if (how === 'crash') { console.error('FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory'); process.exitCode = 3; }
   // Ends on its own too: HQ's run limit kills it, but not if HQ stopped first, and a live process locks its worktree.
   else if (how === 'hang') setTimeout(() => process.exit(1), 5 * 60_000);
-  else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3, result: /^Answer with one JSON object/m.test(prompt) ? review(prompt, how) : /^Answer with the text alone/m.test(prompt) ? description(first) : `Fake Claude (Sprint HQ demo, as ${model}) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.` });
+  else if (flag('--tools')?.split(',').includes('Write')) {
+    appendFileSync('demo-change.md', 'Sprint HQ demo change. Review before committing.\n');
+    say({ is_error: false, subtype: 'success', total_cost_usd: 0.24, result: 'Updated demo-change.md. Tests were not run.' });
+  }
+  else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3, result: /^Answer with one JSON object/m.test(prompt) ? review(prompt, how) : /^Answer with the text alone/m.test(prompt) ? description(first) : `Fake Claude (Sprint HQ demo, as ${model}) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.${prompt.includes('Suggest how to address it.') ? '\nReply: Thanks for the feedback. I updated the example.\nNot checked: tests.' : ''}` });
 }
 
 const slug = p => p.replace(/[^A-Za-z0-9]/g, '-');
