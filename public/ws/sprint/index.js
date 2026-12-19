@@ -70,7 +70,7 @@ export default {
       ...kanban(ctx) ? [{ label: 'Add tickets to the board', run: () => addTicketDialog() }]
         : [{ label: 'Plan next sprint', run: () => newSprintDialog() }, { label: 'Add tickets to this sprint (scope change)', run: () => addTicketDialog() }],
       { label: 'Fetch all now', hint: 'git fetch, every repo', run: () => fetchNow() },
-      { label: 'Rescan local git now', hint: 'also re-asks Bitbucket and Jenkins', run: () => rescanNow() },
+      { label: 'Rescan local git now', hint: 'also re-asks the code host and CI', run: () => rescanNow() },
       { label: 'Commit plans…', hint: 'changed plan files in the HQ repo', run: () => commitDialog() },
       ...(palette.aliases ?? []).map(a => ({ label: a.label, hint: a.hint, run: go(tHref(a.key, a.tab)) })),
       ...palette.questions.map(q => ({ label: q.text.replace(/[*`]/g, ''), hint: `${q.key}${q.who ? ` · ${q.who}` : ''}`, run: go(tHref(q.key, 'questions')) })),

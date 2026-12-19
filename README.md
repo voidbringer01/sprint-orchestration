@@ -82,6 +82,7 @@ Open **Settings → Services** for the issue tracker, wiki and code host. Config
 | Jira Cloud or Data Center | board vs sprint, status changes, comments, new tickets, work log, the next sprint's tickets |
 | GitHub.com or GitHub Enterprise Server | PRs, reviews, status checks, comments and merges. Resolved review threads can still appear. |
 | Bitbucket Cloud | PRs per branch, reviews, comments and replies, creating and merging PRs |
+| GitHub Actions | branch runs, failed jobs and steps, starting artifact and deploy workflows |
 | Jenkins | branch builds, why a build failed, starting the artifact or deploy job |
 | Confluence Cloud | pages linked to a ticket, publishing release info and test plans |
 | Claude Code, Codex, GitHub Copilot CLI | planning, ticket sessions and resume, PR reviews, background runs, usage, search, HQ's tools over MCP |
@@ -89,6 +90,15 @@ Open **Settings → Services** for the issue tracker, wiki and code host. Config
 In Settings → Services, enable **Code host** and select **Bitbucket** or **GitHub**. Set the Enterprise API URL first
 (https://your-server/api/v3), or leave it empty for GitHub.com. Save a code-host token for that server.
 The GitHub Issues tracker uses a separate token. Fork reviews fetch the PR ref and verify its commit.
+
+Select **GitHub Actions** in Settings → Builds to reuse the GitHub code-host token. Grant Actions read access.
+HQ uses each clone’s origin and checks the latest run per workflow on the branch head among 30 recent runs.
+Choose a filename from `.github/workflows` to track just one workflow. Switching back preserves Jenkins settings.
+
+To start artifact or deploy workflows from a ticket, grant Actions write access and set their filenames.
+Use workflows with `workflow_dispatch` on the default branch and the target base branch. HQ dispatches
+on the ticket’s base branch after confirmation. Optional inputs such as `{"target":"staging","source":"{branch}"}`
+are stored in plain text. Keep secrets in GitHub.
 
 Enable **GitHub Copilot CLI** in Settings → Agents after signing in locally. HQ finds `copilot` on PATH
 or uses the full path to `copilot.exe` in `HQ_COPILOT`. Choose an agent on each ticket or set a default. No agent is required:
