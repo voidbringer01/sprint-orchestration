@@ -19,8 +19,12 @@ export function reset() { BUILDS = seedBuilds(); }
 reset();
 export const state = () => ({ builds: BUILDS });
 
-export function finish({ job, result = 'SUCCESS' } = {}) {
+export function finish({ job, result = 'SUCCESS', start = false } = {}) {
   if (!RESULTS.includes(result)) throw new Error(`result is one of ${RESULTS.join(', ')}`);
+  if (start) {
+    if (!BUILDS[job]) throw new Error(`No job ${job}. Jobs: ${Object.keys(BUILDS).join(', ')}`);
+    BUILDS[job].unshift({ number: BUILDS[job][0].number + 1, result: null, at: Date.now() });
+  }
   const running = Object.entries(BUILDS).flatMap(([path, builds]) => builds.filter(b => b.result === null).map(build => ({ path, build }))).sort((a, b) => b.build.at - a.build.at);
   const want = job && String(job).replace(/^\/+|\/+$/g, ''), hit = running.find(r => !want || r.path === want);
   if (!hit) throw new Error(`No build of ${want || 'any job'} is running. Running: ${running.map(r => r.path).join(', ') || 'none'}.`);

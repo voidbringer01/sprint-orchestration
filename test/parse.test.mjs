@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parsePlan, parseSprintReadme, parseReposMd, parseQuestions, parsePrText } from '../lib/parse.mjs';
+import { parsePlan, parseSprintReadme, parseReposMd, parseQuestions, parsePrText, setPrText, parseFindings } from '../lib/parse.mjs';
 
 const hq = p => readFileSync(new URL(`fixtures/hq/${p}`, import.meta.url), 'utf8');
 
@@ -69,3 +69,24 @@ test('REPOS.md: names, paths, bases', () => {
   assert.ok(repos.length > 40);
 });
 
+
+test('setPrText: replaces or adds one repo\'s part and keeps the rest', () => {
+  const folders = ['orders-service', 'web-app', 'billing'], text = { title: 'New', description: 'Now\n# billing: not a part\n## Testing' };
+  const md = '# orders-service: Old\n\nText\n\n# web-app: Page\n\nKept\n# Not a repo: kept\n';
+  const out = setPrText(md, folders, 'orders-service', text, 'x');
+  assert.equal(out, '# orders-service: New\n\nNow\n## billing: not a part\n## Testing\n\n# web-app: Page\n\nKept\n# Not a repo: kept\n');
+  assert.deepEqual(Object.keys(parsePrText(out, folders)), ['orders-service', 'web-app']);
+  assert.match(setPrText(md, folders, 'billing', text, 'x'), /^# orders-service: Old[\s\S]*\n\n# billing: New\n\nNow/, 'a repo without a part gets one at the end');
+  assert.equal(setPrText('', folders, 'billing', { title: 'New', description: '' }, 'x'), '# billing: New\n');
+  assert.deepEqual(parsePrText(setPrText('One text\nfor all', folders, 'billing', text, 'DEMO-1 Export'), folders)['web-app'], { title: 'DEMO-1 Export', description: 'One text\nfor all' }, 'one text for all repos stays the text of the others');
+  assert.equal(setPrText(md.replaceAll('\n', '\r\n'), folders, 'billing', text, 'x').replaceAll('\r\n', '').includes('\n'), false, 'line ends stay as they were');
+});
+
+test('parseFindings: the JSON a review run answers with, worst first; anything else is not "no findings"', () => {
+  const f = (severity, issue) => ({ file: 'src/a.js', line: 3, severity, category: 'bug', issue, suggested_fix: 'Fix it' });
+  const r = parseFindings('Here it is:\n```json\n' + JSON.stringify({ summary: 'Two', findings: [f('minor', 'b'), f('blocker', 'a'), { severity: 'huge', issue: 'c', line: 'x' }] }) + '\n```');
+  assert.deepEqual([r.summary, r.findings.map(x => x.issue)], ['Two', ['a', 'b', 'c']]);
+  assert.deepEqual(r.findings[2], { file: '', line: null, severity: 'minor', category: '', issue: 'c', suggested_fix: '' });
+  assert.deepEqual(parseFindings('{"summary":"Fine","findings":[]}'), { summary: 'Fine', findings: [] });
+  for (const bad of ['Looks fine', '{"summary":"x"}', '{"findings":["text"]}', '{"findings":[{"file":"a"}]}', '{"findings":[']) assert.equal(parseFindings(bad), null, bad);
+});

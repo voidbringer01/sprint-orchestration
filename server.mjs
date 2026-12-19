@@ -42,6 +42,7 @@ import { createLinks } from './lib/services/links.mjs';
 import { createDecisions } from './lib/services/decisions.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createPipeline } from './lib/services/pipeline.mjs';
 import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
 import { createWorklog } from './lib/services/worklog.mjs';
@@ -335,12 +336,12 @@ function assetFile(pathname) {
 const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError });
 const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
-  ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow });
+  ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow, pipelineView: (key, facts) => pipeline.view(key, facts) });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
   launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd) });
 const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
-  trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
+  trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob, after: () => pipeline.check() });
 servicesReady.then(() => { if (isOn(loadSettings(), 'sprint')) observer.run({ remote: true }); });
 const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadSettings(), 'sprint'), jobs: [
   { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
@@ -360,9 +361,12 @@ const headless = createHeadless({ dir: join(HQ, 'runs'), runsOn: () => isOn(load
   limits: () => {
     const c = loadSettings().workspaces.claude ?? {};
     return { runUsd: Number(c.runUsd ?? 0.5), dayUsd: Number(c.dayUsd ?? 5), runTicketUsd: Number(c.runTicketUsd ?? 2),
-      models: { triage: c.triageModel, suggest: c.suggestModel } };
+      models: { triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel } };
   },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
+const pipeline = createPipeline({ dir: join(HQ, 'pipelines'), enabled: () => isOn(loadSettings(), 'pipeline'), defaults: () => loadSettings().workspaces.pipeline, headless,
+  ticketOf: key => { const n = app.sprintForKey(key), sprint = n && loadSprint(n); return sprint ? { sprint, t: sprint.tickets.find(t => t.key === key) } : null; },
+  factsOf: ticketViews.pipelineFacts, events, changed, httpError });
 const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
   sessionsSince: async since => {
     const on = agentIds.filter(agentOn);
@@ -440,12 +444,14 @@ const app = {
   observer,
   openPrComments,
   openTerminal,
+  pipeline,
   polls: scheduler.status,
   postReview: prs.postReview,
   removeReviews: prs.removeReviews,
   prChanges: prs.prChanges,
   prDraft: prs.prDraft,
   prList: prs.prList,
+  prText: prs.prText,
   presets,
   readJsonOr,
   repoList,
@@ -462,11 +468,12 @@ const app = {
   scans,
   sessionFolders,
   sprintForKey: key => sprints().find(m => loadSprint(m).tickets.some(x => x.key === key)),
+  savePrText: prs.savePrText,
   search: (query, n, product) => {
     const sprint = !product && isOn(loadSettings(), 'sprint') && (n || sprints()[0]);
     return finder.search(query, sprint ? loadSprint(sprint) : null);
   },
-  sessionPresets: (t, repos, build, failures, comments, pages, thread) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list() }, thread),
+  sessionPresets: (t, repos, build, failures, comments, pages, thread, findings) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list() }, thread, findings),
   sessionsByKey,
   settingsView,
   setup,

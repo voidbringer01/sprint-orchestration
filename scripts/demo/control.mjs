@@ -13,7 +13,7 @@ const env = process.env;
 const root = () => dirname(env.HQ_WORKSPACE);
 const readJson = file => { try { return JSON.parse(readFileSync(file, 'utf8')); } catch { return null; } };
 const sessionIds = () => readJson(join(env.HQ_WORKSPACE, '.config', 'demo-sessions.json')) ?? {};
-const OUTCOMES = { headless: ['ok', 'budget', 'login', 'old', 'crash', 'hang'], interactive: ['ok', 'approval'] };
+const OUTCOMES = { headless: ['ok', 'clean', 'prose', 'budget', 'login', 'old', 'crash', 'hang'], interactive: ['ok', 'approval'] };
 
 function setClaude(b) {
   for (const [mode, how] of Object.entries(b)) if (!OUTCOMES[mode]?.includes(how)) throw new Error(`Set headless to one of ${OUTCOMES.headless.join(', ')}, or interactive to one of ${OUTCOMES.interactive.join(', ')}.`);
