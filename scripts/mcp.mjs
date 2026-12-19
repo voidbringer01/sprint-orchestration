@@ -1,4 +1,4 @@
-// Sprint HQ as an MCP server (stdio) for Claude sessions started in the HQ folder. Holds no token: it only calls
+// Sprint HQ as an MCP server (stdio) for agent sessions started in the HQ folder. Holds no token: it only calls
 // HQ's own routes on 127.0.0.1. Registered in the workspace .mcp.json by HQ (lib/setup.mjs syncMcp).
 const SUPPORTED = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const BASE = `http://127.0.0.1:${Number(process.env.HQ_PORT) || 4777}`;

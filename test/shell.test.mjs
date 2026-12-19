@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import product, { hasSource } from '../public/ws/product/index.js';
-import { FEATURE_IDS, agentIds, codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
+import { FEATURE_IDS, agentIds, isOn, codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
 import settingsWorkspace, { INSTANCE, agentsCard, codeHostHtml } from '../public/shell/settings.js';
 import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
@@ -76,8 +76,8 @@ test('Settings assigns each field and feature once and loads only section data',
   globalThis.window = browser;
   const expected = {
     general: ['notes', 'vault'], project: [], services: ['tracker', 'wiki', 'bitbucket'],
-    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'mcp'], presets: [],
-    automation: ['gitfetch', 'claudeapp', 'trackertab'], advanced: [],
+    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'mcp'], presets: [],
+    automation: ['gitfetch', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
   };
   const endpoints = {
     agents: ['/api/agents', '/api/hooks'], presets: ['/api/settings/presets'],
@@ -175,14 +175,14 @@ test('Code host selects one provider, remembers it while off and preserves both 
   assert.doesNotMatch(codeHostHtml(other), /GITHUB_HOST_TOKEN|github.api/);
 });
 
-test('Agent sessions offers enabled agents and keeps background limits with Claude Code', () => {
+test('Agent sessions offers the enabled agents; background limits need one of them, not Claude Code', () => {
   const s = { features: { claude: false, codex: true, copilot: true }, workspaces: { agents: { default: 'copilot' } } };
   const html = agentsCard(s);
   assert.match(html, /<h2>Agent sessions<\/h2>/);
   assert.match(html, /value="copilot" selected/);
-  assert.doesNotMatch(html, /Claude sessions|claude.runUsd|value="claude"/);
-  s.features.claude = true;
-  assert.match(agentsCard(s), /data-path="claude.runUsd"/);
+  assert.doesNotMatch(html, /value="claude"/);
+  assert.equal(isOn(s, 'runs'), true);
+  assert.equal(isOn({ features: { claude: false, codex: false, copilot: false } }, 'runs'), false);
 });
 
 test('workspace choices scope routes, preserve existing switches and isolate project history', () => {
@@ -404,7 +404,7 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['product', 'github', 'copilot']);
+    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['product', 'github', 'copilot', 'codexapp']);
     for (const api of ['http://example.com', 'https://token@example.com', 'invalid', 'https://example.com/?a=b']) {
       assert.throws(() => saveSettings({ workspaces: { github: { api } } }, file), /HTTPS GitHub API/);
     }

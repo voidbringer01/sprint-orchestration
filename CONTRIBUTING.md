@@ -16,8 +16,8 @@ Thanks for helping. Bug reports, fixes, new tracker adapters and docs are all we
    Open http://127.0.0.1:4777 — the setup wizard runs on the empty workspace.
 
 5. Or click through a filled-in sprint: `npm run demo` (http://127.0.0.1:4790). The demo in `scripts/demo/` builds a
-   workspace, repos and Claude transcripts from `test/fixtures/hq` and fakes Bitbucket, Jenkins, Jira, Confluence and
-   Claude itself ([docs/guide.md](docs/guide.md#try-it-on-the-demo)). When a change shows on the screenshots in the README
+   workspace, repos and session transcripts from `test/fixtures/hq` and fakes Bitbucket, Jenkins, Jira, Confluence and
+   the agents ([docs/guide.md](docs/guide.md#try-it-on-the-demo)). When a change shows on the screenshots in the README
    or the guide, run `npm run demo:screenshots` and commit the new pictures.
 
 ## Making a change

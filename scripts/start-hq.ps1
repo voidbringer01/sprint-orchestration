@@ -1,9 +1,9 @@
 # Sprint HQ launcher (the "Sprint HQ" desktop shortcut runs this; scripts\install-shortcut.ps1 creates it).
 # Runs the app in THIS window (its log shows here; Ctrl+C or closing the window stops it), then opens the browser with
-# the app and, when switched on, the issue tracker, and starts the Claude desktop app (it comes to the front if open).
+# the app and, when switched on, the issue tracker, and starts the Claude or Codex desktop app (it comes to the front if open).
 param(
     [int]$Port = 4777,
-    [switch]$NoCompanions  # only the app: no Claude app, no tracker tab
+    [switch]$NoCompanions  # only the app: no agent apps, no tracker tab
 )
 $ErrorActionPreference = 'Stop'
 $Host.UI.RawUI.WindowTitle = 'Sprint HQ'
@@ -32,14 +32,15 @@ function Find-Chrome {
 
 # Store-style apps start by their AppID (Start menu entry); a second start just focuses the open window.
 function Start-StoreApp([string]$Name, [string]$IdPattern) {
-    $entry = Get-StartApps | Where-Object { $_.Name -eq $Name -and $_.AppID -like $IdPattern } | Select-Object -First 1
+    $entry = Get-StartApps | Where-Object { $_.AppID -like $IdPattern } | Select-Object -First 1
     if (-not $entry) { Write-Host "  $Name not found in the Start menu - skipped" -ForegroundColor Yellow; return }
     Start-Process explorer.exe "shell:AppsFolder\$($entry.AppID)"
     Write-Host "  $Name started" -ForegroundColor DarkGray
 }
 
 function Open-Workspace {
-    if (-not $NoCompanions -and (On 'claudeapp')) { Start-StoreApp 'Claude' 'Claude_*' }
+    if (-not $NoCompanions -and (On 'claudeapp')) { Start-StoreApp 'Claude' 'Claude_*!*' }
+    if (-not $NoCompanions -and (On 'codexapp')) { Start-StoreApp 'Codex' 'OpenAI.Codex_*!App' }
     $chrome = Find-Chrome
     $urls = @($Url) + $(if ($NoCompanions -or -not (On 'trackertab') -or -not $Features.tracker) { @() } else { @($Features.tracker) })
     if ($chrome) { Start-Process $chrome -ArgumentList (@('--new-window') + $urls) }   # one window, one tab each

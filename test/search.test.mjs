@@ -8,7 +8,7 @@ import { createSearch } from '../lib/services/search.mjs';
 
 const noNotes = async () => [];
 const searcher = ({ notes = noNotes, sessions = [] } = {}) =>
-  createSearch({ notes, claudeOn: () => sessions.length > 0, sessionsSince: () => sessions.map(s => ({ ...s, text: () => s.text })) }).search;
+  createSearch({ notes, sessionsSince: () => sessions.map(s => ({ ...s, text: () => s.text })) }).search;
 
 function repoWith(t, files) {
   const path = mkdtempSync(join(tmpdir(), 'hq-search-'));

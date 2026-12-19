@@ -1,18 +1,17 @@
-// Sprint HQ server: sprint loading, file watchers, Claude launching, settings, and the composition of the services in
+// Sprint HQ server: sprint loading, file watchers, agent launching, settings, and the composition of the services in
 // lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
 import { createAgents } from './lib/agents/index.mjs';
 import http from 'node:http';
-import { readFileSync, readdirSync, existsSync, writeFileSync, rmSync, watch } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, watch } from 'node:fs';
 import { join, dirname, relative, resolve, extname, sep } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { parsePlan, parseSprintReadme } from './lib/parse.mjs';
-import { flatPrompt } from './lib/edit.mjs';
-import { listSessions, warmSessions, ROOT as SESSIONS_ROOT } from './lib/sessions.mjs';
+import { listSessions, warmSessions, ROOTS } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
-import { choices, workspaceFeatures, isOn } from './public/shell/features.js';
+import { AGENTS, agentIds, choices, workspaceFeatures, isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
 import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
@@ -20,7 +19,7 @@ import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { DEFAULT_TRACKER, trackerForms, trackerTokenName } from './lib/tracker/index.mjs';
 import { WIKIS } from './lib/wiki/index.mjs';
 import { workspaceDir, keyNum, fullKey, isKanban, sprintDir } from './lib/project.mjs';
-import { ensureBoard, ensureIgnored, seedWorkspace, syncMcp } from './lib/setup.mjs';
+import { ensureBoard, ensureIgnored, mcpFile, seedWorkspace, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
@@ -77,14 +76,15 @@ const CACHE_MS = 90_000; // open pages repaint every 2 min, so each repaint sees
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, local time
-const claudeOn = () => isOn(loadSettings(), 'claude');
+const agentOn = id => isOn(loadSettings(), id);
+const claudeOn = () => agentOn('claude');
 
 const gitRepos = createRepoState({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, cacheMs: CACHE_MS, changed: (kind, ms) => changed(kind, ms), httpError });
 const { repoList, scans, dirty, ticketRepos, worktreeFor, startFetch } = gitRepos;
 const remote = createRemote({ codeHost, ci, httpError });
 const presets = createPresets({ dir: join(HQ, 'templates', 'presets'), builtinDir: join(APP, 'workspace-template', 'templates', 'presets'), httpError });
 const { ciState, withRemotes, openPrComments, ciFailures } = remote;
-const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, claudeOn, launches: since => agents.list(since) });
+const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, agentOn, launches: since => agents.list(since) });
 
 const read = p => readFileSync(p, 'utf8');
 // The Kanban board is one folder; the routes still address it as sprint 1.
@@ -121,10 +121,10 @@ function readSprint(n) {
   return { n, readme, title: board.title, tickets, start, end };
 }
 
-// --- start Claude Code sessions --------------------------------------------
+// --- start agent sessions --------------------------------------------
 const execFileP = promisify(execFile);
 const CLAUDE = process.env.HQ_CLAUDE ?? 'claude';
-const LAUNCHER = join(APP, 'scripts', 'start-claude.ps1');
+const LAUNCHER = join(APP, 'scripts', 'start-agent.ps1');
 
 /**
  * Absolute path of a command (where.exe), or null. HQ_CLAUDE may also be an absolute path.
@@ -148,14 +148,13 @@ async function sessionFolders(t) {
   ];
 }
 
-/** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume), plus the HQ hooks once turned on. */
+/** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume), plus what HQ adds to that agent: hooks once turned on, its MCP server. */
 async function openTerminal(cwd, title, args, agent) {
-  const [cli, wt, pwsh] = await Promise.all([agent?.cli ?? which(CLAUDE), which('wt.exe'), which('pwsh.exe')]);
-  if (!cli) throw httpError(409, 'Claude Code CLI not found — install it, then try again.');
+  const { cli } = agent, [wt, pwsh] = await Promise.all([which('wt.exe'), which('pwsh.exe')]);
   if (!wt) throw httpError(409, 'Windows Terminal (wt.exe) not found.');
-  const cliArgs = agent?.id === 'copilot' ? ['-Copilot', cli]
-    : agent?.id === 'codex'
-    ? ['-Codex', cli, ...(agent.demo ? ['-DemoScript', join(APP, 'scripts', 'demo', 'fake-codex.mjs')] : [])]
+  const cliArgs = agent.id !== 'claude'
+    ? [agent.id === 'copilot' ? '-Copilot' : '-Codex', cli, ...(agent.demo ? ['-DemoScript', agent.demo] : []),
+      ...(isOn(loadSettings(), 'mcp') && cwd === HQ ? ['-McpFile', mcpFile(HQ, PORT)] : [])]
     : [...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli];
   const child = spawn(wt, ['-w', 'new', 'new-tab', '--title', title.replace(/[;\r\n]/g, ' ').slice(0, 120), '-d', cwd,
     pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...cliArgs],
@@ -165,17 +164,6 @@ async function openTerminal(cwd, title, args, agent) {
     child.once('spawn', resolve);
   });
   child.unref();
-}
-
-/** New session: `claude "<prompt>"`. */
-async function launchClaude(cwd, rawPrompt, title, mode = null) {
-  if (!claudeOn()) throw httpError(409, 'Claude sessions are turned off in Settings.');
-  const prompt = flatPrompt(rawPrompt);
-  if (!prompt || prompt.length > 8000) throw httpError(400, 'Prompt must be 1–8000 characters.');
-  const promptFile = join(HQ, '.config', `hq-claude-${title.replace(/\W+/g, '-')}-${Date.now()}.txt`);
-  writeFileSync(promptFile, prompt);
-  await openTerminal(cwd, title, ['-PromptFile', promptFile, ...(mode ? ['-PermissionMode', mode] : [])])
-    .catch(e => { rmSync(promptFile, { force: true }); throw e; });
 }
 
 /** The sprint a day (YYYY-MM-DD) belongs to: the newest that had started by then; else the newest. A planned next sprint is not it. */
@@ -198,7 +186,7 @@ function nextSprint() {
 /** What the prompt texts need to know about this instance and its services. */
 const promptContext = () => ({ hq: HQ, worktreeRoot: WORKTREE_ROOT, tracker: tracker()?.name ?? null, planningRead: tracker()?.planningRead, ci: ci().name, today: today() });
 
-/** Wizard form → { n, start, end, keys, notes } (validated) + the planning prompt for Claude. */
+/** Wizard form → { n, start, end, keys, notes } (validated) + the planning prompt. */
 function sprintPlan(q) {
   const d = nextSprint();
   const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? '') ? v : null);
@@ -317,12 +305,13 @@ function watchDir(dir, match, kind, ms, onMatch) {
     console.warn(`Not watching ${dir} (${e.message}) — use Rescan.`);
   }
 }
-const watchPlans = () => watchDir(HQ, f => /^(sprint-\d+|board|ref|templates)[\\/]|^(REPOS|CLAUDE)\.md$/.test(f), 'plans', 500, () => sprintCache.clear());
+const watchPlans = () => watchDir(HQ, f => /^(sprint-\d+|board|ref|templates)[\\/]|^(REPOS|CLAUDE|AGENTS)\.md$/.test(f), 'plans', 500, () => sprintCache.clear());
 if (existsSync(HQ)) watchPlans();
 if (existsSync(join(HQ, '.git'))) ensureIgnored(HQ); // workspaces set up before one of these folders existed
-watchDir(SESSIONS_ROOT, f => f.endsWith('.jsonl'), 'sessions', 5000);
+const transcriptDirs = Object.values(ROOTS).filter(dir => existsSync(dir));
+for (const dir of transcriptDirs.length ? transcriptDirs : [ROOTS.claude]) watchDir(dir, f => f.endsWith('.jsonl'), 'sessions', 5000);
 // Reading weeks of transcripts at once blocks the server for many seconds; read them in the background instead.
-if (isOn(loadSettings(), 'claude')) warmSessions(Date.now() - 45 * 864e5).then(() => changed('sessions', 0), e => console.warn(`[sessions] background read: ${e.message}`));
+warmSessions(Date.now() - 45 * 864e5, agentIds.filter(agentOn)).then(() => changed('sessions', 0), e => console.warn(`[sessions] background read: ${e.message}`));
 if (existsSync(join(HQ, 'reviews'))) watchDir(join(HQ, 'reviews'), f => f.endsWith('.json'), 'reviews', 1000); // the review sessions and /review-pr write here
 
 // --- HTTP ----------------------------------------------------------------
@@ -348,7 +337,7 @@ const ticketViews = createTicketViews({ hq: HQ, root: () => ROOT, worktreeRoot: 
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
   ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
-  which, claude: CLAUDE, launchClaude, changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd) });
+  launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd) });
 const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob });
@@ -366,7 +355,7 @@ const flow = createFlow({ events, sprints, loadSprint });
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
-const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, claudeOn, ticketRepos, ciDetail: remote.ciDetail, ci,
+const headless = createHeadless({ dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
   timeoutMs: Number(process.env.HQ_RUN_TIMEOUT_MS) || undefined,
   limits: () => {
     const c = loadSettings().workspaces.claude ?? {};
@@ -376,17 +365,16 @@ const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, 
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
 const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
   sessionsSince: async since => {
-    const activity = agents.activity(since);
-    if (!claudeOn()) return activity;
-    await warmSessions(since);
-    return [...listSessions(since), ...activity];
+    const on = agentIds.filter(agentOn);
+    await warmSessions(since, on);
+    return [...listSessions(since, { agents: on }), ...agents.activity(since)];
   } });
 
 const agents = createAgents({
   hq: HQ, enabled: id => isOn(loadSettings(), id), defaultAgent: () => loadSettings().workspaces.agents?.default,
-  codex: process.env.HQ_DEMO_CODEX === '1' ? async () => ({
-    ready: true, cli: process.execPath, demo: true, message: 'Simulated Codex · no account used',
-  }) : undefined,
+  ...(process.env.HQ_DEMO_AGENTS === '1' && Object.fromEntries(['codex', 'copilot'].map(id => [id, async () => ({
+    ready: true, cli: process.execPath, demo: join(APP, 'scripts', 'demo', `fake-${id}.mjs`), message: `Simulated ${AGENTS[id].short} · no account used`,
+  })]))),
   probeClaude: async () => {
     const cli = await which(CLAUDE);
     return { cli, ready: !!cli, message: cli ? 'CLI installed' : 'Claude Code CLI not found. Install it or copy the prompt.' };
@@ -398,7 +386,7 @@ const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError })
 
 const board = createBoard({ hq: HQ, events, httpError });
 
-const finder = createSearch({ sessionsSince: listSessions, notes: () => noteEntries(loadSettings()), claudeOn });
+const finder = createSearch({ sessionsSince: (since, options) => listSessions(since, { ...options, agents: agentIds.filter(agentOn) }), notes: () => noteEntries(loadSettings()) });
 
 const tasks = createTasks({ ticketRepos, repoList, redact: services.redact, notify(message) {
   const packet = 'data: ' + JSON.stringify(message) + '\n\n';
@@ -412,7 +400,6 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
 const app = {
   tasks,
   CACHE_MS,
-  CLAUDE,
   HQ,
   REVIEWS: prs.REVIEWS,
   addTicketPlan: (sprint, q) => addTicketPlan(sprint, q, promptContext()),
@@ -443,7 +430,6 @@ const app = {
   integrations: services,
   isDone,
   lastBuild,
-  launchClaude,
   linksOf: links.linksOf,
   listeners,
   loadReview: prs.loadReview,
@@ -564,7 +550,7 @@ const workspaceCtx = (req, res) => ({
     changed('plans', 0);
     return result;
   },
-  changed: kind => changed(kind, 0), httpError, req, res, launchClaude,
+  changed: kind => changed(kind, 0), httpError, req, res, launchAgent: agents.open,
 });
 
 http.createServer(async (req, res) => {

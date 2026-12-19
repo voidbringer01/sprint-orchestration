@@ -1,6 +1,6 @@
 # Sprint HQ — working on this repo
 
-Sprint HQ is a local web app (Node, no build step) for running a sprint with Claude Code. This file is for sessions
+Sprint HQ is a local web app (Node, no build step) for running a sprint with Claude Code, Codex or Copilot CLI. This file is for sessions
 that change the app itself. The per-project working rules that the app writes for its users live in
 `workspace-template/CLAUDE.md` — a different file; edit that one only when you change what new workspaces get.
 
@@ -22,7 +22,7 @@ npm test           # lint, then node --test, ~2 minutes; must stay green
 ## Layout
 
 ```
-server.mjs                 sprint loading, watchers, Claude launching, settings; composes the services into `app`; router
+server.mjs                 sprint loading, watchers, agent launching, settings; composes the services into `app`; router
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
@@ -50,12 +50,15 @@ lib/                       server-side modules, plain functions; one concern per
   services/hooks.mjs       live session state from Claude Code hooks: scripts/hq-hook.mjs posts each event to /api/hooks
                            with the per-start secret in .config/hook.json; "Turn on" writes .config/claude-hooks.json,
                            which HQ passes to the sessions it starts (--settings); never writes the user's own settings
-  services/headless.mjs    background Claude runs: `claude -p` with read-only tools in a ticket worktree, time and cost limits,
+  agents/                  the agent CLIs (Claude Code, Codex, Copilot): finding them, launch records, start and resume. No feature may
+                           assume one: take the agent from the dialog (public/ui/agents.js) and say "agent" in texts
+  sessions.mjs             reads the transcripts of all three into one session shape
+  services/headless.mjs    background runs with any of the agents, only reading in a ticket worktree, time and cost limits,
                            results in workspace/runs/<id>.json; never give it a tool that writes, runs or posts
-  prompts.mjs              the prompt texts for Claude sessions (pure); task presets are filled here from their .md texts
+  prompts.mjs              the prompt texts for agent sessions (pure); task presets are filled here from their .md texts
   context.mjs              the context file per ticket for sessions, context/<KEY>.md: limits, clipping, Markdown (pure);
                            services/context.mjs: its readers (plain data, one per section) and writing it
-  prices.mjs               Claude API list prices per model, to estimate what session tokens cost (pure)
+  prices.mjs               API list prices per model (Anthropic, OpenAI), to estimate what session tokens cost (pure)
   workflow.mjs             the ticket workflow as a state machine: steps plan → release info, facts → state (pure);
                            services/workflow.mjs: marks and moves in workspace/workflows/<KEY>.json; steps kept
                            outside the app load from workspace/adapters/workflow/<id>.mjs (docs/workflow.md)
@@ -64,7 +67,7 @@ lib/                       server-side modules, plain functions; one concern per
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
                            by workspace/templates/presets/<id>.md
   handover.mjs             a ticket's handover note as Markdown from the ticket view: status, progress, questions,
-                           repos, PRs, builds (pure; no Claude)
+                           repos, PRs, builds (pure; no agent)
   flow.mjs                 flow metrics from the event log: per ticket working, waiting for a first review and in review,
                            per sprint the medians of done tickets (pure); services/flow.mjs reads the events, the Flow page shows them
   decisions.mjs            a ticket's decision log, docs/decisions/<KEY>.md in each repo it changes, and its learned notes as
@@ -78,7 +81,7 @@ lib/                       server-side modules, plain functions; one concern per
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
   codeowners.mjs           CODEOWNERS files: which owners the changed files have
   patch.mjs                unified diffs: files and lines, the review threads next to them, how much a page shows
-  git.mjs, sessions.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
+  git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
 public/                    the page: no framework, no bundler; ES modules served as is
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
@@ -103,7 +106,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   and server helpers use `app.services.bitbucket()`, `.jenkins()`, `.tracker()`, `.wiki()`, never a module-level client or
   `process.env`. A token never goes back to the page, into a log, a prompt or an error message.
 - **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
-  Two exceptions, both in the workspace and both behind the `mcp` switch: an MCP tool call (`/api/mcp/*`; Claude Code asks
+  Two exceptions, both in the workspace and both behind the `mcp` switch: an MCP tool call (`/api/mcp/*`; the agent asks
   before it runs one, the route is audited, and `ask_question` only adds one line to a git-tracked plan), and HQ keeping
   its own `sprint-hq` entry in `.mcp.json`. Nothing that reaches an outside system goes without a dialog.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or

@@ -39,11 +39,12 @@ export function issuePicker(form, s, newSprint = false) {
   if (!s.issueRepo) return null;
   const prompt = form.querySelector('[data-prompt]');
   const submit = form.querySelector('[type=submit]');
-  const original = submit.textContent;
+  const importLabel = 'Import selected issues';
+  let original;
   prompt.insertAdjacentHTML('beforebegin', `
     <label class="k-field"><span>Ticket source</span><select data-mode>
       <option value="github">GitHub · ${esc(s.issueRepo)}</option>
-      <option value="prompt">Plan with Claude</option>
+      <option value="prompt">Plan with an agent</option>
     </select></label>
     <section data-picker>
       <div class="drow">
@@ -97,7 +98,8 @@ export function issuePicker(form, s, newSprint = false) {
     const direct = mode.value === 'github';
     prompt.disabled = prompt.hidden = direct;
     picker.hidden = !direct;
-    submit.textContent = direct ? 'Import selected issues' : original;
+    if (direct && submit.textContent !== importLabel) original = submit.textContent;
+    submit.textContent = direct ? importLabel : original;
   }
   mode.onchange = toggle;
   issueCreator(picker, s, submit, mode, issue => {

@@ -6,6 +6,14 @@ export const workspaceFeatures = mode => ({
 
 export const RUN_MODELS = [['', 'CLI default'], ['haiku', 'Haiku'], ['sonnet', 'Sonnet'], ['opus', 'Opus']];
 
+export const AGENTS = {
+  claude: { name: 'Claude Code', short: 'Claude' },
+  codex: { name: 'Codex', short: 'Codex' },
+  copilot: { name: 'GitHub Copilot CLI', short: 'Copilot' },
+};
+export const agentIds = Object.keys(AGENTS);
+export const agentShort = id => AGENTS[id]?.short ?? 'Agent';
+
 export const FEATURES = [
   { id: 'product', group: 'workspace', label: 'Product', text: 'Product Today and ticket handoff.' },
   { id: 'sprint', group: 'workspace', label: 'Sprint', text: 'Sprint board, tickets, plans, PRs, standup and review from the workspace folder.' },
@@ -36,29 +44,26 @@ export const FEATURES = [
       { path: 'wiki.parent', type: 'text', label: 'Parent page for new pages', placeholder: 'page address; empty: no parent page', help: 'Confluence Cloud: empty puts new pages under the home page of the space.' },
     ],
     secret: { name: 'WIKI_TOKEN', label: 'API token', help: 'Confluence Cloud: id.atlassian.com → Security → API tokens, without scopes. The Jira Cloud token of the same account works here too.' } },
-  { id: 'copilot', group: 'service', label: 'GitHub Copilot CLI', text: 'Interactive ticket sessions with terminal status. Sign in to Copilot CLI first. Resume, activity hooks and background runs are unavailable.' },
-  { id: 'codex', group: 'service', label: 'Codex', text: 'Start interactive ticket sessions with OpenAI Codex using your ChatGPT account or API key.' },
-  { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage. The background models and budgets below apply only to Claude Code.',
+  { id: 'copilot', group: 'service', label: 'GitHub Copilot CLI', text: 'Start sessions, read transcripts and track usage with your GitHub Copilot plan. Sign in to Copilot CLI first.' },
+  { id: 'codex', group: 'service', label: 'Codex', text: 'Start sessions, read transcripts and track usage with your ChatGPT account or an OpenAI API key.' },
+  { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage with your Claude plan or an Anthropic API key.' },
+  // The fields keep the claude.* paths that saved settings already use.
+  { id: 'runs', group: 'service', needs: agentIds, label: 'Background runs and budget', text: 'Triage a failed build or suggest a fix for a PR comment, with any agent that is on.',
     fields: [
-      { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'A run (Triage on a failed build, Suggest fix on a PR comment) stops there. Amounts are API list prices, also with a subscription.' },
+      { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'Claude Code stops there. Codex and Copilot report no cost and cannot stop at an amount: they end at the time limit, and each run counts with this whole limit. Amounts are API list prices, also with a subscription.' },
       { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Only for tickets without a budget (below). Counts saved runs across all days. Deleting run history resets the total.' },
       { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: 'Setting any run limit to 0 turns background runs off.' },
-      { path: 'claude.triageModel', type: 'select', label: 'Model for Triage', options: RUN_MODELS },
-      { path: 'claude.suggestModel', type: 'select', label: 'Model for Suggest fix', options: RUN_MODELS },
+      { path: 'claude.triageModel', type: 'select', label: 'Claude model for Triage', options: RUN_MODELS },
+      { path: 'claude.suggestModel', type: 'select', label: 'Claude model for Suggest fix', options: RUN_MODELS },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start, a background run that could go over it does not. Estimated from tokens at API list prices.' },
     ] },
-  { id: 'mcp', group: 'service', needs: 'claude', label: 'HQ tools for Claude (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json: sessions started in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, and add an open question to the plan.' },
+  { id: 'mcp', group: 'service', needs: agentIds, label: 'HQ tools for agents (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json for Claude Code and passes it to the Codex and Copilot sessions HQ starts: sessions in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, and add an open question to the plan.' },
 
   { id: 'claudeapp', group: 'start', label: 'Claude app', text: 'Starts the Claude desktop app.' },
+  { id: 'codexapp', group: 'start', label: 'Codex app', text: 'Starts the Codex desktop app.' },
   { id: 'trackertab', group: 'start', needs: 'tracker', label: 'Tracker tab', text: 'Opens the issue tracker (its URL from Services → Issue tracker) next to HQ in the browser.' },
 ];
 
-export const AGENTS = {
-  claude: { name: 'Claude Code', resume: true, background: true, live: true },
-  codex: { name: 'Codex', resume: true, background: false, live: true },
-  copilot: { name: 'GitHub Copilot CLI', resume: false, background: false, live: false },
-};
-export const agentIds = Object.keys(AGENTS);
 export const agentsOn = settings => agentIds.some(id => isOn(settings, id));
 
 // Older profiles can have both switches on. Preserve GitHub precedence and remember the last choice while off.
@@ -76,12 +81,12 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);
   if (!f) return true;
-  return enabled(settings?.features, id) && (!f.needs || isOn(settings, f.needs));
+  return enabled(settings?.features, id) && (!f.needs || [f.needs].flat().some(id => isOn(settings, id)));
 };
 
 export const valueAt = (workspaces, path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), workspaces);

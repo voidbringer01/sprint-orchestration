@@ -36,7 +36,7 @@ async function list(el) {
           ${p.comments ? `<a class="small" href="${changesHref(p.repo, p.id)}">${p.comments} comment${p.comments > 1 ? 's' : ''}</a>` : ''}</td>
         <td>${p.review ? `<a href="${reviewHref(p.repo, p.id)}"><div class="chips">${findingChips(p.review)}</div></a>
             <div class="muted small">reviewed ${ago(p.review.reviewedAt)}${p.review.stale ? ' · <b class="attn-text">new commits since</b>' : ''}</div>` : ''}</td>
-        <td class="acts">${btn(p.review ? 'Review again' : 'Review with Claude', { act: 'review-pr', ic: 'bot', sm: true, tone: p.review && !p.review.stale ? '' : 'amber', attrs: `data-name="${esc(p.name)}"` })}
+        <td class="acts">${btn(p.review ? 'Review again' : 'Review with agent', { act: 'review-pr', ic: 'bot', sm: true, tone: p.review && !p.review.stale ? '' : 'amber', attrs: `data-name="${esc(p.name)}"` })}
           <div class="chips" style="margin-top:6px">${decisionButtons(p.name)}${p.mine ? btn('Merge', { act: 'pr-merge', ic: 'branch', sm: true, attrs: `data-repo="${esc(p.repo)}" data-id="${p.id}"` }) : ''}</div></td>
       </tr>`;
     }).join('') || `<tr><td colspan="5"><div class="k-empty">${prFilter.who === 'reviewer' ? 'No open PR waits for your review.' : 'No open PR matches.'}</div></td></tr>`;
@@ -52,10 +52,10 @@ async function list(el) {
       <div class="toolbar">${searchBox('prfilter', 'Filter by repo, title, author, branch', prFilter.q)}
         ${seg('who', d.me ? PR_WHO : { all: PR_WHO.all }, prFilter.who)}</div>
       <div class="k-table-box"><table class="k-table">
-        <thead><tr><th>Pull request</th><th>Author</th><th>Reviewers</th><th>Claude review</th><th><span class="sr-only">Actions</span></th></tr></thead>
+        <thead><tr><th>Pull request</th><th>Author</th><th>Reviewers</th><th>Agent review</th><th><span class="sr-only">Actions</span></th></tr></thead>
         <tbody id="prrows"></tbody></table></div></div>
     <p class="muted small">${who} Open PRs of every ${esc(d.host ?? 'Bitbucket')} repo in REPOS.md, newest activity first (asked every 5 min while a page is open; Rescan on the Sync page asks now).
-      “Review with Claude” opens two Claude sessions on the PR (ponytail-review and code-review) in <code>${esc(d.worktrees)}\\review-&lt;repo&gt;-PR&lt;id&gt;</code>; nothing is posted.
+      “Review with agent” opens two sessions of the agent you choose on the PR (ponytail-review and code-review) in <code>${esc(d.worktrees)}\\review-&lt;repo&gt;-PR&lt;id&gt;</code>; nothing is posted.
       ${d.leftovers.length ? `<br>${d.leftovers.length} review worktree${d.leftovers.length > 1 ? 's are' : ' is'} left from pull requests that are closed now. ${btn('Clean up', { act: 'review-cleanup', ic: 'folder', sm: true })}` : ''}
       ${d.errors.length ? `<br>${chip(`${d.errors.length} repo(s) failed`, 'danger', 'warn')} ${esc(d.errors.map(e => `${e.repo}: ${e.error}`).join('; ').slice(0, 300))}` : ''}</p>`}
     ${past.length ? `<div class="k-card flush"><div class="toolbar"><b>Earlier reviews</b> <span class="muted">PRs that are no longer open</span></div>
@@ -105,8 +105,8 @@ const plural = (n, word) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : '
 const threadBox = (t, where = '') => `<div class="thread">${where ? `<div class="muted small">${where}</div>` : ''}${t.comments.map(c =>
   `<div class="cm"><b>${esc(c.author)}</b> <span class="muted small">${ago(c.at)}</span><div class="text">${esc(c.text)}</div></div>`).join('')}
   <div class="chips">${btn('Reply', { act: 'pr-reply', ic: 'message', sm: true, attrs: `data-id="${esc(t.id)}"` })}
-    ${state.current.changes.ticket ? btn('Suggest fix · Claude', { act: 'pr-suggest', ic: 'search', sm: true, attrs: `data-id="${esc(t.id)}" title="Claude reads the code in the background and suggests a change and a reply"` })
-      + btn('Start session', { act: 'pr-claude', ic: 'bot', sm: true, attrs: `data-id="${esc(t.id)}"` }) : ''}</div></div>`;
+    ${state.current.changes.ticket ? btn('Suggest fix · Agent', { act: 'pr-suggest', ic: 'search', sm: true, attrs: `data-id="${esc(t.id)}" title="An agent reads the code in the background and suggests a change and a reply"` })
+      + btn('Start session', { act: 'pr-session', ic: 'bot', sm: true, attrs: `data-id="${esc(t.id)}"` }) : ''}</div></div>`;
 const codeLine = ({ kind, text, old, new: now }) => `<span class="l ${LINE[kind][0]}"><i>${old ?? ''}</i><i>${now ?? ''}</i>${LINE[kind][1]}${esc(text)}</span>`;
 
 function fileDiff(f, i, name) {
@@ -138,7 +138,7 @@ async function changes(el, repo, id, fresh = false) {
         <div class="meta">${chip(p.author.name)}${chip(`${p.source} → ${p.destination}`, '', 'branch')}${p.commit ? chip(`commit ${p.commit.slice(0, 12)}`) : ''}
           ${chip(plural(d.files.length, 'file'))}${chip(plural(threads, 'open thread'), threads ? 'attn' : '', 'message')}${d.ticket ? tLink(d.ticket) : ''}</div></div>
       <div class="t-actions">${p.url ? `<a class="k-btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open on ${esc(d.name)} ${icon('ext', 'sm')}</a>` : ''}
-        ${d.reviewed ? `<a class="k-btn" href="${reviewHref(folder, id)}">${icon('bot')}Claude review</a>` : ''}
+        ${d.reviewed ? `<a class="k-btn" href="${reviewHref(folder, id)}">${icon('bot')}Agent review</a>` : ''}
         ${btn('Ask again', { ic: 'history', attrs: `id="prfresh" title="Asks ${esc(d.name)} for the changes and comments now. They are up to 5 minutes old otherwise."` })}</div>
     </div></div>
     ${d.problems.map(x => `<div class="k-card err" role="alert">${icon('warn')}${esc(x)}</div>`).join('')}

@@ -33,12 +33,12 @@ test('shaping launches in HQ, publishing uses the exact reviewed snapshot once a
     root, app: process.cwd(), settings: {}, tracker: () => tracker, trackerConfigured: () => true,
     httpError: (status, message) => Object.assign(new Error(message), { status }),
     json: (_, status, data) => data,
-    launchClaude: (cwd, prompt) => { assert.equal(cwd, root); assert.match(prompt, /product\/ideas\/export-orders\.md/); },
+    launchAgent: (agent, cwd, prompt) => { assert.equal(agent, 'codex'); assert.equal(cwd, root); assert.match(prompt, /product\/ideas\/export-orders\.md/); },
   };
   const current = () => readIdea(root, 'export-orders');
   const call = (action, data = {}, method = 'POST') => handle({ method }, null, 'ideas/export-orders/' + action,
     { ...ctx, readBody: () => ({ version: current().version, index: 0, ...data }) });
-  await call('shape');
+  await call('shape', { agent: 'codex' });
   await assert.rejects(call('review'), /blocking/);
   await call('answer', { answer: 'All pages' });
   const old = await call('review');

@@ -1,7 +1,7 @@
 {
   "name": "sprint-hq",
   "version": "1.0.0",
-  "description": "Local web app for running a sprint with Claude Code",
+  "description": "Local web app for running a sprint with coding agents",
   "license": "MIT",
   "repository": {
     "type": "git",

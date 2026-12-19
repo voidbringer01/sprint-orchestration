@@ -1,4 +1,4 @@
-import { AGENTS } from '../../shell/features.js';
+import { agentShort } from '../../shell/features.js';
 import { esc, confirm, toast } from '../../ui/kit.js';
 
 export { esc, toast };
@@ -72,7 +72,7 @@ export const ext = (url, html) => `<a href="${esc(url)}" target="_blank" rel="no
 // No "&" in a link without a scheme: the browser decodes entities, so javascript&#58;… would run.
 const SAFE_LINK = /^(https?:|mailto:|[^:&]*$)/i;
 let safeMarked; // made on first use: marked is a global of the page
-/** Markdown → HTML. The text can come from outside (tracker, PR comments, Claude), so raw HTML shows as text and other links lose their address. */
+/** Markdown → HTML. The text can come from outside (tracker, PR comments, an agent), so raw HTML shows as text and other links lose their address. */
 export const md = text => (safeMarked ??= new marked.Marked({ renderer: {
   html: ({ text: raw }) => esc(raw.replace(/<!--[\s\S]*?-->/g, '')).replace(/&lt;br\s*\/?&gt;/gi, '<br>'),
   link({ href, tokens }) { return SAFE_LINK.test(href) ? false : this.parser.parseInline(tokens); },
@@ -98,10 +98,10 @@ export const levelChip = c => chip(LEVEL[c.level][2], LEVEL[c.level][0], LEVEL[c
 export const needsYou = s => s.state === 'waiting' || s.state === 'approval';
 // The board counts waiting sessions apart (none for done tickets), so its fallback chip never says "waiting".
 export const boardChipState = s => s.active ? (s.state === 'open' || s.state === 'opening' ? s.state : 'working') : needsYou(s) ? 'idle' : s.state ?? 'idle';
-export const agentName = s => s.agent === 'copilot' ? 'Copilot' : s.agent === 'codex' ? 'Codex' : 'Claude Code';
-export const canResume = s => AGENTS[s.agent ?? 'claude']?.resume && s.state !== 'working' && !s.active && !(s.state === 'failed' && !s.nativeConfirmed);
+export const agentName = s => agentShort(s.agent);
+export const canResume = s => (s.agent !== 'copilot' || !!s.native) && s.state !== 'working' && !s.active && !(s.state === 'failed' && !s.nativeConfirmed);
 export const resumeLabel = s => s.agent === 'codex' && !s.native ? 'Open Codex history' : 'Resume';
-export const resumeCommand = s => s.agent === 'copilot' ? '' : s.agent === 'codex' ? 'codex resume' + (s.native ? ' ' + s.native : '') : 'claude --resume ' + s.id;
+export const resumeCommand = s => s.agent === 'copilot' ? 'copilot --resume ' + s.native : s.agent === 'codex' ? 'codex resume' + (s.native ? ' ' + s.native : '') : 'claude --resume ' + s.id;
 export const copyResume = s => "Set-Location -LiteralPath '" + String(s.cwd).replaceAll("'", "''") + "'; " + resumeCommand(s);
 export const sessionChip = s => ({
   opening: () => chip('opening terminal…', '', 'bot'),
@@ -125,13 +125,13 @@ export const usageOf = (usage, day = '') => Object.entries(usage ?? {}).filter((
   a.usd += u.usd ?? 0;
   return a;
 }, { input: 0, output: 0, cacheWrite: 0, cacheRead: 0, total: 0, usd: 0 });
-/** A ticket's Claude usage this sprint, amber near its budget and red over it. */
+/** A ticket's agent usage this sprint, amber near its budget and red over it. */
 export const usageChip = u => {
   if (!u?.total && !u?.usd) return '';
   const tip = [`output ${fmtTok(u.output)} · input ${fmtTok(u.input + u.cacheWrite)} · cache read ${fmtTok(u.cacheRead)}`,
     u.runsUsd ? `background runs ≈ $${u.runsUsd.toFixed(2)}` : '',
     'Estimated at API list prices; a session linked to two tickets counts for both.'].filter(Boolean).join('\n');
-  const text = `Claude · ${fmtTok(u.total)} tokens · ≈ $${u.usd.toFixed(2)}${u.budgetUsd ? ` of $${u.budgetUsd}` : ''}`;
+  const text = `Agents · ${fmtTok(u.total)} tokens · ≈ $${u.usd.toFixed(2)}${u.budgetUsd ? ` of $${u.budgetUsd}` : ''}`;
   return `<span title="${esc(tip)}">${chip(text, { over: 'danger', near: 'attn' }[u.level] ?? '', 'bot')}</span>`;
 };
 

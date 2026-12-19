@@ -144,7 +144,7 @@ function onClick(e) {
         const c = state.current.changes;
         d.runDialog({ key: c.ticket }, { kind: 'suggest', repo: c.repo, pr: c.id, comment: Number(a.id) });
       },
-      'pr-claude': () => {
+      'pr-session': () => {
         const c = state.current.changes;
         d.sessionDialog({ key: c.ticket }, 'prcomments', `&repo=${encodeURIComponent(c.repo)}&pr=${c.id}&comment=${a.id}`);
       },

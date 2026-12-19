@@ -59,7 +59,7 @@ async function page(el, _params, ctx) {
   const summary = () => `<p class="k-meta">Folder: <code>${esc(s.workspace ?? 'workspace')}</code></p>
     <p>Workspace: ${esc(choices.find(([id]) => id === data.mode)[1])}</p>
     <ul class="k-meta">
-      <li><code>CLAUDE.md</code>, <code>REPOS.md</code> and <code>templates/</code> for ${esc(data.instance.projectKey || 'your project')} (existing files are kept)</li>
+      <li><code>CLAUDE.md</code>, <code>AGENTS.md</code>, <code>REPOS.md</code> and <code>templates/</code> for ${esc(data.instance.projectKey || 'your project')} (existing files are kept)</li>
       <li><code>${data.instance.method === 'kanban' ? 'board/' : 'sprint-&lt;N&gt;/'}</code> plans, <code>notes/</code>, <code>reviews/</code></li>
       <li><code>.config/</code>: settings and DPAPI-encrypted tokens, git-ignored inside the workspace too</li></ul>
     <label class="s-head"><input type="checkbox" data-p="gitInit" ${data.gitInit ? 'checked' : ''}>

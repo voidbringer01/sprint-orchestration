@@ -39,7 +39,7 @@ test('cleanupPlan: only merged, clean worktrees under the HQ root; branch delete
   const why = (patch, extra = {}) => cleanupPlan({ ...st, ...patch }, { ...o, ...extra }).reason;
   assert.equal(why({ stage: 'pushed' }), 'not merged yet');
   assert.equal(why({ dirty: 2 }), '2 uncommitted changes in the worktree');
-  assert.equal(why({}, { busy: true }), 'a Claude session is working in it');
+  assert.equal(why({}, { busy: true }), 'an agent session is working in it');
   assert.match(why({ worktree: 'C:\\elsewhere\\wt' }), /outside the HQ worktree folder/);
   assert.equal(why({ worktree: 'C:\\repo' }), 'this is the main checkout');
   assert.match(why({}, { exists: false }), /git worktree prune/);
