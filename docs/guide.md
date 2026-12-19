@@ -222,14 +222,15 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 
 **Claude usage** adds up the tokens per day, ticket and session. The board row and the ticket page show a ticket's tokens
 with their cost at the API list prices; with a budget per ticket (Settings → Agents → Claude Code) that chip turns
-amber at 80 % of it and red above it, and sessions still start.
+amber at 80 % of it and red above it, and sessions still start. Background runs have their own cost column on the page.
 
-**Background runs** have separate limits. Under **Settings → Agents → Claude Code**, choose a model for
+**Background runs** count against the same ticket budget. Under **Settings → Agents → Claude Code**, choose a model for
 **Triage** and another for **Suggest fix**, or leave either at the CLI default. Before you start, the dialog shows
 the model and the remaining budgets at API list prices.
 
-By default, HQ reserves $0.50 for each run and checks that it fits within both $2 for the ticket and $5 for the day.
-Set any limit to zero to disable background runs. The ticket total spans days and comes from the saved runs in
+By default, HQ reserves $0.50 for each run and checks that it fits within both the ticket's budget and $5 for the day.
+A run that could go over the budget is refused. A ticket without a budget has a limit for its runs alone, $2 by default,
+which spans days. Set any run limit to zero to disable background runs. Run costs come from the saved runs in
 `workspace/runs/`. Deleting those files resets the corresponding totals.
 
 **Agents → Live agents** shows active background runs across all tickets, followed by results for runs started

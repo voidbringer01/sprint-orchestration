@@ -373,7 +373,7 @@ const headless = createHeadless({ dir: join(HQ, 'runs'), claude: CLAUDE, which, 
     return { runUsd: Number(c.runUsd ?? 0.5), dayUsd: Number(c.dayUsd ?? 5), runTicketUsd: Number(c.runTicketUsd ?? 2),
       models: { triage: c.triageModel, suggest: c.suggestModel } };
   },
-  reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError });
+  reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
 const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
   sessionsSince: async since => {
     const activity = agents.activity(since);

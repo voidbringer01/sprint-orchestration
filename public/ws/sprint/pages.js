@@ -245,16 +245,19 @@ export const reposPage = page('repos', async (el, params) => {
 
 const tokCells = x => `<td class="num">${fmtTok(x.output)}</td><td class="num">${fmtTok(x.input + x.cacheWrite)}</td><td class="num">${fmtTok(x.cacheRead)}</td><td class="num"><b>${fmtTok(x.total)}</b></td>`;
 const TOK_HEAD = '<th class="num">Output</th><th class="num">Input + cache write</th><th class="num">Cache read</th><th class="num">Total</th>';
+const runsUsd = (runs, day = '') => Object.entries(runs).reduce((sum, [d, usd]) => (!day || d === day ? sum + usd : sum), 0);
+const runsCell = usd => `<td class="num">${usd ? `≈ $${usd.toFixed(2)}` : '<span class="muted">—</span>'}</td>`;
+const RUNS_HEAD = '<th class="num">Run cost</th>';
 let usageDay = '';
 
 export const usagePage = page('usage', async el => {
   const u = await get('/api/usage');
-  const days = Object.keys(u.usage).sort().reverse();
+  const days = [...new Set([...Object.keys(u.usage), ...Object.keys(u.runs)])].sort().reverse();
   const tbl = (head, rows) => `<div class="k-table-box"><table class="k-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   const paint = () => {
     const all = usageOf(u.usage, usageDay);
-    const tickets = u.tickets.map(t => ({ ...t, x: usageOf(t.usage, usageDay) })).filter(t => t.x.total).sort((a, b) => b.x.total - a.x.total);
-    const other = usageOf(u.other.usage, usageDay);
+    const tickets = u.tickets.map(t => ({ ...t, x: usageOf(t.usage, usageDay), runs: runsUsd(t.runs, usageDay) })).filter(t => t.x.total || t.runs).sort((a, b) => b.x.total - a.x.total);
+    const other = usageOf(u.other.usage, usageDay), otherRuns = runsUsd(u.other.runs, usageDay);
     const sessions = u.sessions.map(s => ({ ...s, x: usageOf(s.usage, usageDay) })).filter(s => s.x.total).sort((a, b) => b.x.total - a.x.total);
     const on = usageDay ? ` <span class="muted">on ${esc(usageDay)}</span>` : '';
     el.querySelector('#ubody').innerHTML = `
@@ -265,19 +268,20 @@ export const usagePage = page('usage', async el => {
       </div>
       <div class="k-card flush"><div class="toolbar"><b>Per day</b><span class="spacer"></span>
         ${usageDay ? `<button type="button" class="k-btn sm" data-day="">Whole sprint</button>` : '<span class="muted small">click a day to see its tickets and sessions</span>'}</div>
-        ${tbl(`<th>Day</th>${TOK_HEAD}`, days.map(d =>
-          `<tr class="row" data-day="${d}" aria-selected="${d === usageDay}"><td class="mono">${d === usageDay ? `<b>${esc(d)}</b>` : esc(d)}</td>${tokCells(usageOf(u.usage, d))}</tr>`).join('')
-          || `<tr><td colspan="5"><div class="k-empty">No Claude usage since ${esc(u.since)}.</div></td></tr>`)}</div>
+        ${tbl(`<th>Day</th>${TOK_HEAD}${RUNS_HEAD}`, days.map(d =>
+          `<tr class="row" data-day="${d}" aria-selected="${d === usageDay}"><td class="mono" style="white-space:nowrap">${d === usageDay ? `<b>${esc(d)}</b>` : esc(d)}</td>${tokCells(usageOf(u.usage, d))}${runsCell(runsUsd(u.runs, d))}</tr>`).join('')
+          || `<tr><td colspan="6"><div class="k-empty">No Claude usage since ${esc(u.since)}.</div></td></tr>`)}</div>
       <div class="k-card flush"><div class="toolbar"><b>Per ticket</b>${on}</div>
-        ${tbl(`<th>Ticket</th><th class="num">Sessions</th>${TOK_HEAD}`,
-          tickets.map(t => `<tr><td>${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td><td class="num">${t.sessions}</td>${tokCells(t.x)}</tr>`).join('')
-          + (other.total ? `<tr><td class="muted">Not on the board (planning, HQ, other work)</td><td class="num">${u.other.sessions}</td>${tokCells(other)}</tr>` : ''))}</div>
+        ${tbl(`<th>Ticket</th><th class="num">Sessions</th>${TOK_HEAD}${RUNS_HEAD}`,
+          tickets.map(t => `<tr><td>${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td><td class="num">${t.sessions}</td>${tokCells(t.x)}${runsCell(t.runs)}</tr>`).join('')
+          + (other.total || otherRuns ? `<tr><td class="muted">Not on the board (planning, HQ, other work)</td><td class="num">${u.other.sessions}</td>${tokCells(other)}${runsCell(otherRuns)}</tr>` : ''))}</div>
       <div class="k-card flush"><div class="toolbar"><b>Per session</b>${on}</div>
         ${tbl(`<th>Session</th><th>Ticket</th>${TOK_HEAD}`, sessions.slice(0, 60).map(s => `<tr><td><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted mono xs">${esc(s.cwd ?? '')} · ${ago(s.lastAt)}</div></td>
           <td style="white-space:nowrap">${s.keys.map(k => (k.onBoard ? tLink(k.key) : `<span class="mono muted">${esc(k.key)}</span>`)).join('<br>') || '<span class="muted">—</span>'}</td>${tokCells(s.x)}</tr>`).join(''))}</div>
       ${note(`Tokens from the Claude Code transcripts (CLI and desktop, subagents included) since ${esc(u.since)}.
         Cache reads are the conversation re-read on every turn and cost a fraction of fresh input; output and fresh input weigh most.
-        A session linked to two tickets counts for both.`)}`;
+        A session linked to two tickets counts for both. Background runs report a cost, not tokens, so they have their own column;
+        one that was stopped or crashed counts with its whole limit.`)}`;
   };
   el.innerHTML = `<div class="k-page wide">${pageHead('Claude usage', 'per day, ticket and session')}<div id="ubody" class="stack"></div></div>`;
   el.querySelector('#ubody').onclick = e => { const r = e.target.closest('[data-day]'); if (r) { usageDay = r.dataset.day === usageDay ? '' : r.dataset.day; paint(); } };

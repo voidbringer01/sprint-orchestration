@@ -493,11 +493,17 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
     { type: 'assistant', message: { id: 'm1', model: 'claude-opus-5-5', stop_reason: 'end_turn', content: [{ type: 'text', text: 'done' }],
       usage: { input_tokens: 10, output_tokens: 20, cache_creation_input_tokens: 30, cache_read_input_tokens: 40 } } },
   ].map(o => JSON.stringify({ timestamp: at, cwd: dir, ...o })).join('\n'));
+  mkdirSync(join(dir, 'runs'), { recursive: true });
+  for (const [key, costUsd] of [['DEMO-4123', 0.25], ['DEMO-1', 0.5]])
+    writeFileSync(join(dir, 'runs', `${day}_${key}_x.json`), JSON.stringify({ key, startedAt: at, costUsd }));
   const u = await (await fetch(`${BASE}/api/usage?sprint=57`)).json();
+  rmSync(join(dir, 'runs'), { recursive: true });
   const { usd, ...tokens } = u.tickets.find(t => t.key === 'DEMO-4123').usage[day];
   assert.deepEqual(tokens, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 });
   assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
+  assert.deepEqual([u.runs, u.tickets.find(t => t.key === 'DEMO-4123').runs, u.tickets.find(t => t.key === 'DEMO-4033').runs, u.other.runs],
+    [{ [day]: 0.75 }, { [day]: 0.25 }, {}, { [day]: 0.5 }]);
   const agents = (await (await fetch(`${BASE}/api/sessions?sprint=57`)).json()).sessions.find(s => s.id === 's3');
   assert.equal(agents.usage[day].output, 20);
   assert.equal(agents.usage[day].usd, usd);
