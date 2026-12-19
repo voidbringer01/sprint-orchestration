@@ -31,7 +31,7 @@ before(async () => {
   git('init', '-q', '-b', 'main');
   git('add', '.');
   git('commit', '-q', '-m', 'fixture');
-  server = spawn(process.execPath, [APP], { env: serverEnv = { ...process.env, ...gitEnv, HQ_DIR: dir, PORT: String(PORT), CLAUDE_PROJECTS: join(dir, 'projects'),
+  server = spawn(process.execPath, [APP], { env: serverEnv = { ...process.env, ...gitEnv, HQ_DIR: dir, PORT: String(PORT), CLAUDE_PROJECTS: join(dir, 'projects'), CODEX_SESSIONS: join(dir, 'codex'), COPILOT_SESSIONS: join(dir, 'copilot'),
     HQ_CODEX: 'hq-test-no-such-codex-cli', HQ_CLAUDE: 'hq-test-no-such-claude-cli', // never launch a real terminal from tests
     HQ_LEGACY_ENV: 'off', // nor call the real Bitbucket or Jenkins with tokens from the Windows environment
     HQ_FETCH_MINUTES: '0', // nor fetch the real repos
@@ -188,7 +188,6 @@ test('a dialog write goes into the event log once, and open pages get it; a refu
 
 test('start session: preview offers HQ folder + prompt with the ticket key; launch refused without CLI', async () => {
   const s = await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json();
-  assert.equal(s.cli, null);
   assert.equal(s.preferred, 'claude');
   assert.deepEqual(s.agents.map(a => [a.id, a.ready]), [['claude', false], ['codex', false], ['copilot', false]]);
   const launch = agent => post('/api/session', { key: '4109', agent, path: dir, task: 'review', prompt: 'review' });
@@ -211,10 +210,11 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   assert.equal(git('status', '--porcelain', '--', 'context'), '', 'the context file is git-ignored');
   assert.equal((await fetch(`${BASE}/api/session?key=4109&sprint=57&repo=repo-a&pr=1&comment=1`)).status, 409); // no Bitbucket in tests
   assert.equal((await post('/api/session', { key: '4109', folder: 99, prompt: 'x' })).status, 400);
-  const r = await post('/api/session', { key: '4109', folder: 0, prompt: 'DEMO-4109: go' });
+  assert.equal((await post('/api/session', { key: '4109', folder: 0, prompt: 'DEMO-4109: go' })).status, 400, 'no agent is assumed');
+  const r = await post('/api/session', { key: '4109', agent: 'claude', folder: 0, prompt: 'DEMO-4109: go' });
   assert.equal(r.status, 409);
   assert.match((await r.json()).error, /CLI not found/);
-  assert.deepEqual(readdirSync(join(dir, '.config')).filter(f => f.startsWith('hq-claude-')), [], 'a refused launch leaves no prompt file behind');
+  assert.deepEqual(readdirSync(join(dir, '.config', 'sessions')).filter(f => f.endsWith('.prompt')), [], 'a refused launch leaves no prompt file behind');
 });
 
 test('task presets: edit one in Settings, a session uses it; bad saves are refused; reset brings the built-in back', async () => {
@@ -260,7 +260,7 @@ test('task presets: edit one in Settings, a session uses it; bad saves are refus
 
 test('new sprint wizard: next number and dates from the latest sprint, prompt, launch refused without CLI', async () => {
   const d = await (await fetch(`${BASE}/api/newsprint`)).json();
-  assert.deepEqual([d.n, d.start, d.end, d.prev, d.exists, d.cli], [58, '2026-12-14', '2026-12-28', 57, false, null]);
+  assert.deepEqual([d.n, d.start, d.end, d.prev, d.exists, d.agents.some(a => a.ready)], [58, '2026-12-14', '2026-12-28', 57, false, false]);
   assert.match(d.prompt, /^Sprint 58 planning \(2026-12-14 → 2026-12-28\)\. Work in /);
   assert.match(d.prompt, /every ticket assigned to me in Sprint 58/);
   assert.match(d.prompt, /# DEMO Sprint 58 — 2026-12-14 → 2026-12-28/);
@@ -269,11 +269,12 @@ test('new sprint wizard: next number and dates from the latest sprint, prompt, l
   assert.equal(k.exists, true);
   assert.match(k.prompt, /Read these tickets \(DEMO-4150, DEMO-4151\) with the Jira MCP tools, fully: description, acceptance criteria/);
   assert.match(k.prompt, /Plan first, write later/);
-  assert.match(k.prompt, /one Explore subagent per repo, in parallel/);
+  assert.match(k.prompt, /one read-only subagent per repo, in parallel/);
   assert.match(k.prompt, /Present for approval: the board, the plans in full/);
   assert.match(k.prompt, /\nAlso: skip docs$/);
   assert.equal((await post('/api/newsprint', { num: 'x', prompt: 'p' })).status, 400);
-  assert.equal((await post('/api/newsprint', { num: 58, prompt: d.prompt })).status, 409); // no claude CLI in tests
+  assert.equal((await post('/api/newsprint', { num: 58, agent: 'claude', prompt: d.prompt })).status, 409); // no CLI in tests
+  assert.equal((await post('/api/newsprint', { num: 58, agent: 'codex', prompt: d.prompt })).status, 409);
 });
 
 test('commit plans: lists only plan files, commits exactly those, 409 when the list is stale', async () => {
@@ -515,17 +516,17 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.deepEqual(tl.events.map(e => e.at), tl.events.map(e => e.at).sort().reverse());
 
   const a = await (await fetch(`${BASE}/api/addticket?sprint=57&keys=${encodeURIComponent('DEMO-4150, 4123')}`)).json();
-  assert.deepEqual([a.n, a.keys, a.onBoard, a.cli], [57, ['DEMO-4150', 'DEMO-4123'], ['DEMO-4123'], null]);
+  assert.deepEqual([a.n, a.keys, a.onBoard, a.preferred], [57, ['DEMO-4150', 'DEMO-4123'], ['DEMO-4123'], 'claude']);
   assert.match(a.prompt, /^DEMO-4150: add to Sprint 57 \(scope change/);
   assert.match(a.prompt, /add the rows to sprint-57\/README\.md/);
   assert.match(a.prompt, /Plan steps end with the two test-plan steps of the template/);
-  assert.match(a.prompt, /one Explore subagent per repo.*\n.*\n4\. Sprint impact: story points added/);
+  assert.match(a.prompt, /one read-only subagent per repo.*\n.*\n4\. Sprint impact: story points added/);
   assert.match(a.prompt, /DEMO-4123 is already on the board, so only refresh its plan/);
   const empty = await (await fetch(`${BASE}/api/addticket?sprint=57`)).json();
   assert.match(empty.prompt, /^DEMO-<ticket>: add to Sprint 57/); // a full prompt before any key is typed
   assert.equal((await post('/api/addticket', { keys: '4150', prompt: empty.prompt })).status, 400);
   assert.equal((await post('/api/addticket', { keys: '', prompt: 'x' })).status, 400);
-  assert.equal((await post('/api/addticket', { keys: '4150', prompt: a.prompt })).status, 409); // no CLI in tests
+  assert.equal((await post('/api/addticket', { keys: '4150', agent: 'claude', prompt: a.prompt })).status, 409); // no CLI in tests
 
   const prs = await (await fetch(`${BASE}/api/prs?sprint=57`)).json();
   assert.deepEqual([prs.configured, prs.prs], [false, []]);
@@ -751,7 +752,7 @@ test('diff: a token in the repo origin URL never reaches the page', async () => 
   }
 });
 
-test('background runs: the ticket has a list; a run needs a failed build in a worktree, and Claude turned on', async () => {
+test('background runs: the ticket has a list; a run needs a failed build in a worktree, and background runs turned on', async () => {
   const getJson = async path => (await fetch(BASE + path)).json();
   assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [] });
   const dashboard = await getJson('/api/runs/dashboard');
@@ -769,10 +770,10 @@ test('background runs: the ticket has a list; a run needs a failed build in a wo
   assert.equal((await post('/api/run', { key: '4122', kind: 'triage', repo: 99, prompt: 'x' })).status, 400);
   assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=suggest&repo=nope&pr=1&comment=1`)).status, 400);
   assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=constructor`)).status, 400);
-  assert.equal((await post('/api/settings', { features: { claude: false } })).status, 200);
+  assert.equal((await post('/api/settings', { features: { runs: false } })).status, 200);
   assert.deepEqual(await getJson('/api/run?key=4122&sprint=57&kind=triage&repo=0'), { configured: false });
   assert.equal((await post('/api/run', { key: '4122', kind: 'triage', repo: 0, prompt: 'x' })).status, 409);
-  assert.equal((await post('/api/settings', { features: { claude: true } })).status, 200);
+  assert.equal((await post('/api/settings', { features: { runs: true } })).status, 200);
 });
 
 test('links: one answer per ticket; the palette lists branches and sessions to jump by', async () => {
@@ -925,14 +926,14 @@ test('MCP: ask_question adds an open question to the plan, the inbox lists it, t
     const r = await c.tool('ask_question', { key: '4109', text });
     assert.equal(r.isError, undefined, r.content[0].text);
     assert.match(r.content[0].text, /^Added to the open questions of DEMO-4109/);
-    assert.match(read('sprint-57/DEMO-4109.md'), new RegExp(`^- \\[ \\] \\(Claude, \\d{4}-\\d{2}-\\d{2}\\) ${text.replace(/[?.]/g, '\\$&')}$`, 'm'));
+    assert.match(read('sprint-57/DEMO-4109.md'), new RegExp(`^- \\[ \\] \\(Agent, \\d{4}-\\d{2}-\\d{2}\\) ${text.replace(/[?.]/g, '\\$&')}$`, 'm'));
     const p = await (await fetch(`${BASE}/api/palette?sprint=57`)).json();
     assert.ok(p.questions.some(q => q.key === 'DEMO-4109' && q.open && q.text.endsWith(text)));
     const again = await c.tool('ask_question', { key: '4109', text });
     assert.equal(again.isError, true);
     assert.match(again.content[0].text, /already open/);
     const { events } = await (await fetch(`${BASE}/api/events/recent?kinds=hq.mcp.question`)).json();
-    assert.deepEqual(events.map(e => [e.key, e.text]), [['DEMO-4109', `Claude asked: ${text.slice(0, 80)}`]]);
+    assert.deepEqual(events.map(e => [e.key, e.text]), [['DEMO-4109', `An agent asked: ${text.slice(0, 80)}`]]);
   } finally { c.close(); }
 });
 

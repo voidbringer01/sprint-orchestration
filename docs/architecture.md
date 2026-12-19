@@ -60,7 +60,7 @@ Four layers plus a composition root. Dependencies point inwards only.
  │             cache, file watchers, module loader                                           │
  └───────────────────────────────────────────────────────────────────────────────────────────┘
            ▲ reads/writes                              ▲ calls
-     workspace/ (markdown, JSON, .config)        Jira · Bitbucket · Jenkins · git · claude CLI
+     workspace/ (markdown, JSON, .config)        Jira · Bitbucket · Jenkins · git · agent CLIs
 ```
 
 Rules that keep it this way (checked by a boundary test, see §7):
@@ -158,7 +158,7 @@ export default {
 | `IssueTracker` | `me, sprints, activeSprint, issue, statusChoices, transition, comments, addComment`; optional: `mentions`, `issueTypes, createIssue`, `worklogs, addWorklog` | jira → linear, github-issues, gitlab |
 | `CodeHost` | `repoOf(remoteUrl), branchLinks, branchStatus, openPrs, prComments, prDiff, replyComment, prActivity, decidePr, defaultReviewers, createPr, mergeState, mergePr` | bitbucket → github, gitlab |
 | `CI` | `branchJob, lastBuild, jobBuilds, buildFailure, runJob(repo, kind, branch)` | jenkins → github-actions, gitlab-ci |
-| `Agent` | `listSessions(since), sessionState, keysOf(session), usage, launch(cwd, prompt, mode), resume(id)`, headless runs (`lib/services/headless.mjs`), live state from Claude Code hooks (`lib/services/hooks.mjs`, `scripts/hq-hook.mjs` → `POST /api/hooks`); sessions call back into HQ over MCP (`scripts/mcp.mjs` → `/api/mcp/*`) | claude-code → others |
+| `Agent` | `listSessions(since), sessionState, keysOf(session), usage, launch(cwd, prompt, mode), resume(id)`, headless runs (`lib/services/headless.mjs`), live state from Claude Code hooks (`lib/services/hooks.mjs`, `scripts/hq-hook.mjs` → `POST /api/hooks`); sessions call back into HQ over MCP (`scripts/mcp.mjs` → `/api/mcp/*`) | claude-code, codex, copilot |
 | `Git` | `scan(repo), repoState, diff, fetchAll, worktreeAdd/Remove, commitsSince, log` | git-cli |
 | `WorkspaceStore` | `readSprint, sprints, readPlan, writePlan(expectVersion), repos, planChanges, commitPlans` | fs-markdown |
 | `SecretStore` | `get, set, status` | dpapi (Windows) → macOS keychain, libsecret, encrypted file |
@@ -244,7 +244,7 @@ The load is one person, so "scale" means **codebase scale and slow neighbours**,
 | Repo shape | one package, folders + boundary test | npm workspaces (`packages/core`, `packages/server`, …) | Same separation with no tooling; switch to workspaces when an adapter needs its own dependencies |
 | Schemas | small in-house validator + JSDoc | Zod / TypeScript | Zero dependencies; TypeScript via JSDoc + `tsc --noEmit` can be added as an optional check |
 | Extension loading | folders discovered at start | npm-installed plugins | Contributions land in this repo and get reviewed; external plugins can come later on the same manifest |
-| Storage | markdown/JSON files | SQLite | Files are what Claude sessions read and write; a DB would split the truth |
+| Storage | markdown/JSON files | SQLite | Files are what agent sessions read and write; a DB would split the truth |
 | Process model | one Node process, worker for scans | separate API and worker processes | Single-user local tool; a job runner gives the same isolation without IPC |
 | Migration | strangler, route by route | rewrite | Keeps a working app and green tests after every PR |
 

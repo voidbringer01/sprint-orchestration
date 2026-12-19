@@ -22,6 +22,9 @@ before(() => {
 after(() => rmSync(root, { recursive: true, force: true }));
 const seen = () => JSON.parse(readFileSync(join(root, 'calls.jsonl'), 'utf8').trim().split('\n').at(-1));
 
+const agentsHere = () => [{ id: 'claude', name: 'Claude Code', enabled: true, ready: true, cli },
+  { id: 'codex', name: 'Codex', enabled: true, ready: true, cli: process.execPath, demo: join(root, 'codex.mjs') },
+  { id: 'copilot', name: 'GitHub Copilot CLI', enabled: true, ready: true, cli: process.execPath, demo: join(root, 'copilot.mjs') }];
 let dirs = 0;
 function setup(over = {}) {
   const dir = join(root, `runs-${++dirs}`), log = [], waiting = [], asked = [];
@@ -31,14 +34,15 @@ function setup(over = {}) {
   const pr = { id: 7, url: 'https://git.example.com/pr/7', source: 'feature/DEMO-1', commit: 'abc1' };
   const threads = { 1: { pr, id: 1, path: 'src/a.js', line: 12, text: 'Ana: Rename this' }, 2: { pr, id: 2, path: null, line: null, text: 'Ana: Split it?' } };
   const build = { last: { number: 42, state: 'FAILURE', url: 'https://ci.example.com/42/' }, failure: { stages: ['Test'], tests: [], errors: ['ERROR boom'], tail: 'the end' } };
-  const on = { claude: true };
-  const runs = createHeadless({ dir, claude: 'claude', which: async () => cli, claudeOn: () => on.claude, limits: () => ({ runUsd: 0.5, dayUsd: 5 }),
+  const on = { runs: true };
+  const runs = createHeadless({ dir, runsOn: () => on.runs, requireAgent: async id => agentsHere().find(a => a.id === id) ?? Promise.reject(httpError(400, 'Unknown agent.')),
+    agentOptions: async () => ({ agents: agentsHere(), preferred: 'claude' }), limits: () => ({ runUsd: 0.5, dayUsd: 5 }),
     ticketRepos: async () => repos, ciDetail: async () => build, ci: () => ({ name: 'Acme CI', isFailed: s => s === 'FAILURE' }),
     reviewThread: async (repo, id, comment) => { if (!threads[comment]) throw httpError(409, 'That comment is resolved'); asked.push([repo, id]); return threads[comment]; },
     diffOf: async () => ({ committed: { files: [{ add: '1', del: '0', file: 'src/a.js' }], patch: '+const a = 1;' } }),
     worktreeNow: async () => now, hasCommit: async (path, commit) => commits.includes(commit),
     events: { append: async e => { log.push(e); waiting.shift()?.(); } }, changed: () => {}, httpError, ...over });
-  const start = (prompt, b = {}) => runs.start(t, { kind: 'triage', repo: 0, url: build.last?.url, prompt, ...b });
+  const start = (prompt, b = {}) => runs.start(t, { agent: 'claude', kind: 'triage', repo: 0, url: build.last?.url, prompt, ...b });
   const finished = async prompt => { const done = new Promise(r => waiting.push(r)); await start(prompt); await done; return runs.list('DEMO-1')[0]; };
   return { dir, runs, repos, now, commits, build, pr, asked, log, on, start, finished };
 }
@@ -47,7 +51,7 @@ const refused = (p, status, text) => assert.rejects(p, e => e.status === status 
 test('a run: the prompt on stdin as it is, only read tools, the worktree as folder, the answer kept and announced', async () => {
   const { dir, runs, log, finished } = setup();
   const d = await runs.draft(t, { kind: 'triage', repo: '0' });
-  assert.deepEqual([d.configured, d.cli, d.about, d.url, d.spentToday, d.minutes], [true, true, 'Triage of api Acme CI #42', 'https://ci.example.com/42/', 0, 5]);
+  assert.deepEqual([d.configured, d.agents[0].ready, d.about, d.url, d.spentToday, d.minutes], [true, true, 'Triage of api Acme CI #42', 'https://ci.example.com/42/', 0, 5]);
   const prompt = 'Why č → ✅ "this" & that?\n  %PATH% ^ |\n$(x) `y`';
   const answer = 'Fake Claude (Sprint HQ demo, as the default model) read the prompt in worktree. It starts: "Why č → ✅ "this" & that?"\n\nA real run would answer here.';
   const r = await finished(prompt);
@@ -58,8 +62,8 @@ test('a run: the prompt on stdin as it is, only read tools, the worktree as fold
   assert.equal(s.cwd.toLowerCase(), join(root, 'worktree').toLowerCase());
   assert.deepEqual(s.args, ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--permission-mode', 'dontAsk',
     '--no-session-persistence', '--max-budget-usd', '0.5', '--output-format', 'json']);
-  assert.equal(d.command, `claude ${s.args.join(' ')}`, 'the dialog shows what runs');
-  assert.deepEqual(log, [{ kind: 'claude.run.done', key: 'DEMO-1', repo: 'api', url: 'https://ci.example.com/42/', text: 'Triage of api Acme CI #42 is ready' }]);
+  assert.equal(d.agents[0].command, `claude ${s.args.join(' ')}`, 'the dialog shows what runs');
+  assert.deepEqual(log, [{ kind: 'agent.run.done', key: 'DEMO-1', repo: 'api', url: 'https://ci.example.com/42/', text: 'Triage of api Acme CI #42 is ready' }]);
   assert.equal(JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8')).prompt, prompt);
   assert.deepEqual([runs.list('DEMO-10'), (await runs.draft(t, { kind: 'triage', repo: '0' })).spentToday], [[], 0.12], 'another ticket has none; today\'s cost counts');
   assert.equal((await finished('again')).ok, true, 'a build can be asked about again');
@@ -73,7 +77,7 @@ test('a run that gives no answer says why', async () => {
   assert.deepEqual(await error('[demo:login]'), [false, 'Not logged in · Please run /login', 0]);
   assert.deepEqual(await error('[demo:old]'), [false, "error: unknown option '--restricted'", 0], 'an old CLI never runs with fewer limits');
   assert.deepEqual(await error('[demo:crash]'), [false, 'FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory', 0.5], 'what a crashed run cost is not known: its whole limit');
-  assert.deepEqual([log[2].kind, log[2].text], ['claude.run.failed', "Triage of api Acme CI #42 failed: error: unknown option '--restricted'"]);
+  assert.deepEqual([log[2].kind, log[2].text], ['agent.run.failed', "Triage of api Acme CI #42 failed: error: unknown option '--restricted'"]);
 });
 
 test('the time limit ends the CLI itself, not only the shell around it', async () => {
@@ -124,7 +128,7 @@ test('stop ends only the requested ticket run, saves the failure and charges its
   const r = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'));
   assert.deepEqual([r.ok, r.error, r.costUsd, r.result], [false, 'Stopped by you', 0.5, null]);
   assert.ok(r.finishedAt);
-  assert.deepEqual(log.map(e => e.kind), ['claude.run.failed']);
+  assert.deepEqual(log.map(e => e.kind), ['agent.run.failed']);
   const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
   assert.deepEqual([draft.spentToday, draft.spentTicket], [0.5, 0.5]);
   assert.match(draft.blocked, /for DEMO-1/);
@@ -180,7 +184,7 @@ test('what a run needs before it starts', async () => {
   await refused(runs.draft(t, { kind: 'triage', repo: 0 }), 409, /did not fail/);
   build.last = null;
   await refused(runs.draft(t, { kind: 'triage', repo: 0 }), 409, /did not fail/);
-  on.claude = false;
+  on.runs = false;
   assert.deepEqual(await runs.draft(t, { kind: 'triage', repo: 0 }), { configured: false });
   await refused(start('x'), 409, /turned off/);
   while (log.length < 2) await new Promise(r => setTimeout(r, 100)); // both end before the folder goes
@@ -247,7 +251,7 @@ test('with a budget for the ticket, sessions and runs count together and replace
   const draft = await runs.draft(t, q, sprint);
   assert.deepEqual([draft.ticketLimit, draft.spentTicket, draft.usage.level, draft.blocked], [3, 2.4, 'near', ''], 'the limit for runs alone no longer counts');
   assert.deepEqual(asked, [['DEMO-1', sprint]]);
-  const { id } = await runs.start(t, { ...q, url: build.last.url, prompt: '[demo:hang] budget' }, sprint);
+  const { id } = await runs.start(t, { ...q, agent: 'claude', url: build.last.url, prompt: '[demo:hang] budget' }, sprint);
   await refused(start('second', { kind: 'suggest', repo: 'api-service', pr: 7, comment: 1, url: pr.url }), 409, /\$2\.90 of \$3\.00 for DEMO-1 is used by its sessions and runs/);
   await runs.stop(t.key, id);
   usage.usd = 3.2;
@@ -277,13 +281,15 @@ test('models come from the allowed settings for each task and match the preview'
   const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
   assert.equal(draft.ticketLimit, 2);
   assert.equal((await finished('triage')).model, 'haiku');
-  assert.equal(draft.command, `claude ${seen().args.join(' ')}`);
-  assert.match(draft.command, /--model haiku/);
+  assert.equal(draft.agents[0].command, `claude ${seen().args.join(' ')}`);
+  assert.match(draft.agents[0].command, /--model haiku/);
   const suggest = await runs.draft(t, { kind: 'suggest', repo: 'api-service', pr: 7, comment: 1 });
-  assert.match(suggest.command, /--model sonnet/);
+  assert.match(suggest.agents[0].command, /--model sonnet/);
   await refused(start('old preview', { model: 'opus' }), 409, /settings changed/);
   models.triage = 'haiku & echo';
-  assert.match((await runs.draft(t, { kind: 'triage', repo: 0 })).blocked, /valid model/, 'the dialog opens and says why');
+  const { agents } = await runs.draft(t, { kind: 'triage', repo: 0 });
+  assert.match(agents[0].blocked, /valid model/, 'the dialog opens and says why');
+  assert.deepEqual([agents[1].blocked, agents[1].model], ['', ''], 'the setting names Claude models only');
   await refused(start('invalid'), 409, /valid model/);
 });
 
@@ -292,7 +298,7 @@ test('limits that are not numbers turn runs off without NaN, and runs from befor
   const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
   assert.equal(draft.dayUsd, 0);
   assert.match(draft.blocked, /runs are turned off/);
-  assert.doesNotMatch(draft.command, /NaN/);
+  assert.doesNotMatch(draft.agents[0].command, /NaN/);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, '2020-01-01_DEMO-1_old.json'), JSON.stringify({ key: 'DEMO-1', startedAt: '2020-01-01T10:00:00Z', costUsd: 1.9 }));
   const fresh = setup({ dir, limits: () => ({ runUsd: 0.5, dayUsd: 5 }) });
@@ -347,10 +353,31 @@ test('the day limit, and a CLI that is not there', async () => {
   rmSync(join(dir, file));
   assert.equal((await finished('x')).ok, true, 'only today counts');
   for (const [runUsd, dayUsd] of [[0.5, 0], [0, 5], [0, 0]]) await refused(setup({ limits: () => ({ runUsd, dayUsd }) }).start('x'), 409, /runs are turned off/);
-  const none = setup({ which: async () => null });
-  assert.equal((await none.runs.draft(t, { kind: 'triage', repo: 0 })).cli, false);
+  const none = setup({ requireAgent: async () => { throw httpError(409, 'Claude Code CLI not found'); } });
   await refused(none.start('x'), 409, /CLI not found/);
   assert.equal(existsSync(none.dir), false);
+});
+
+test('Codex and Copilot runs: the same prompt and folder, a command that can only read, and a cost that counts the whole limit', async () => {
+  for (const [id, code] of [['codex', `console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: answer } })); console.log('{"type":"turn.completed"}')`], ['copilot', 'console.log(answer)']]) {
+    writeFileSync(join(root, `${id}.mjs`), `import { basename } from 'node:path';
+      let prompt = '';
+      process.stdin.on('data', d => { prompt += d; }).on('end', () => {
+        if (prompt === 'fail') { console.error('Not signed in'); process.exitCode = 1; return; }
+        const answer = JSON.stringify([basename(process.cwd()), prompt, process.argv.slice(2)]);
+        ${code};
+      });`);
+    const { runs, start } = setup();
+    const draft = (await runs.draft(t, { kind: 'triage', repo: 0 })).agents.find(a => a.id === id);
+    assert.equal(draft.stopsAtLimit, false);
+    const done = async prompt => { await start(prompt, { agent: id }); while (!runs.list('DEMO-1')[0].finishedAt) await new Promise(r => setTimeout(r, 50)); return runs.list('DEMO-1')[0]; };
+    const r = await done('Why "this" & that?');
+    const [folder, prompt, args] = JSON.parse(r.result);
+    assert.deepEqual([r.ok, r.agent, r.costUsd, folder, prompt], [true, id, 0.5, 'worktree', 'Why "this" & that?']);
+    assert.ok(id === 'codex' ? args.join(' ').startsWith('exec --sandbox read-only --ephemeral') : args[1].startsWith('00000000-') && args.includes('--available-tools'));
+    assert.ok(!args.some(a => /allow-all|yolo|bypass|workspace-write/.test(a)));
+    assert.deepEqual((({ ok, error, costUsd }) => [ok, error, costUsd])(await done('fail')), [false, 'Not signed in', 0.5]);
+  }
 });
 
 test('triage prompt: what failed and what changed, short enough to send, also with little known', () => {

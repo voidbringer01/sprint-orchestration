@@ -17,7 +17,7 @@ function leftOut({ small, offBoard }) {
   return list.length ? `<p class="k-meta">Not suggested: ${esc(list.join(', '))}</p>` : '';
 }
 
-/** Time per ticket for a day, from Claude sessions and commits, as rows to correct and post; opens at once and fills in when the server has answered. */
+/** Time per ticket for a day, from agent sessions and commits, as rows to correct and post; opens at once and fills in when the server has answered. */
 export function workLogDialog(ctx) {
   const now = new Date().toLocaleDateString('sv-SE');
   let draft = null, asked = 0;
@@ -75,7 +75,7 @@ export function workLogDialog(ctx) {
       : !d.supported ? empty(`${d.name} cannot log work from HQ`)
       : `${d.rows.length ? `<div style="display:grid;gap:10px">${d.rows.map(r => rowHtml(r, d.name)).join('')}</div><p data-total style="text-align:right;margin:10px 0 0"></p>`
         : empty('Nothing to log', d.small.length ? 'What you did that day on the board is already logged or too short.' : 'No session or commit of yours that day belongs to a ticket on the board.')}
-        ${leftOut(d)}<p class="k-meta">Counts Claude transcripts, Codex hook activity and your commits. Please add meetings and reviews yourself. Entries are posted as you; everyone who can see the ticket can read the comment, and ${esc(d.name)} may lower the remaining estimate and email watchers.</p>`;
+        ${leftOut(d)}<p class="k-meta">Counts agent sessions and your commits. Please add meetings and reviews yourself. Entries are posted as you; everyone who can see the ticket can read the comment, and ${esc(d.name)} may lower the remaining estimate and email watchers.</p>`;
     sync();
   }
 

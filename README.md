@@ -15,12 +15,12 @@
 </p>
 
 <p align="center">
-  <img src="./docs/screenshots/board.png" width="100%" alt="The Sprint HQ board: one row per ticket with its status in the plan and in Jira, each repo's stage from git, pull requests, Jenkins builds, the Claude sessions working on it with their cost against the ticket's budget, and its open questions." />
+  <img src="./docs/screenshots/board.png" width="100%" alt="The Sprint HQ board: one row per ticket with its status in the plan and in Jira, each repo's stage from git, pull requests, Jenkins builds, the agent sessions working on it with their cost against the ticket's budget, and its open questions." />
 </p>
 
 Sprint HQ is a local web app for running a sprint with Claude Code, OpenAI Codex and GitHub Copilot CLI sessions side by side. Every ticket gets a
 Markdown plan in your workspace; HQ reads the plans, git in every repo the ticket touches, Jira, Bitbucket, Jenkins,
-Confluence and the Claude Code transcripts, and shows what each ticket needs from you next.
+Confluence and the transcripts of the agents, and shows what each ticket needs from you next.
 
 It runs on 127.0.0.1, on Windows (Windows Terminal, PowerShell 7, DPAPI for tokens), with one dependency: `marked`.
 
@@ -30,14 +30,14 @@ It runs on 127.0.0.1, on Windows (Windows Terminal, PowerShell 7, DPAPI for toke
 
 - **One row per ticket**: the plan's status and Jira's, each repo's stage from git (planned → branch → commits →
   pushed → merged), PRs with their reviews, builds, agent sessions and open questions.
-- **Sessions you don't lose track of**: which Claude sessions are working, which wait for you and which sit on a
-  permission prompt, live through Claude Code hooks.
-- **Plans as the contract**: Claude plans the sprint with you, works from the plan and writes its questions into it; you
+- **Sessions you don't lose track of**: which agent sessions are working, which wait for you and which sit on a
+  permission prompt, live through hooks or from the transcripts.
+- **Plans as the contract**: your agent plans the sprint with you, works from the plan and writes its questions into it; you
   answer them on the page.
 - **Prompts that start from the facts**: fix a failing build, address PR comments, write the test plan or the PR
   description, with the failure, the comments and the linked wiki pages already gathered.
 - **Background answers**: triage a failed build or suggest a fix for a review comment, read-only and with a cost limit.
-- **PR work in one place**: create PRs with reviewers from `CODEOWNERS`, review with Claude, reply, approve, merge.
+- **PR work in one place**: create PRs with reviewers from `CODEOWNERS`, review with an agent, reply, approve, merge.
 - **Your day at a glance**: a Today page with what waits on you, a standup report, and a work log suggested from
   your sessions and commits.
 
@@ -50,10 +50,10 @@ It runs on 127.0.0.1, on Windows (Windows Terminal, PowerShell 7, DPAPI for toke
 | Windows 10 or 11 | DPAPI keeps your tokens encrypted |
 | [Node.js](https://nodejs.org) 22 or newer | the app |
 | Git | the state of your repos |
-| [Claude Code](https://claude.com/claude-code), [OpenAI Codex](https://developers.openai.com/codex/cli/) or GitHub Copilot CLI | Interactive ticket sessions. Planning, plugin-based PR reviews and background jobs require Claude. |
+| [Claude Code](https://claude.com/claude-code), [OpenAI Codex](https://developers.openai.com/codex/cli/) or GitHub Copilot CLI | at least one: planning, ticket sessions, PR reviews and background runs |
 | Windows Terminal and PowerShell 7 | opening each session in a new Windows Terminal window |
-| A tracker MCP server in Claude Code (optional) | **Plan next sprint**, which reads the tickets through it |
-| The ponytail plugin for Claude Code (optional) | one of the two sessions of **Review with Claude** (`/ponytail-review`) |
+| A tracker MCP server in your agent (optional) | **Plan next sprint**, which reads the tickets through it |
+| The ponytail plugin for Claude Code (optional) | with Claude Code, one of the two sessions of **Review with agent** (`/ponytail-review`) |
 
 ### Run it
 
@@ -84,17 +84,15 @@ Open **Settings → Services** for the issue tracker, wiki and code host. Config
 | Bitbucket Cloud | PRs per branch, reviews, comments and replies, creating and merging PRs |
 | Jenkins | branch builds, why a build failed, starting the artifact or deploy job |
 | Confluence Cloud | pages linked to a ticket, publishing release info and test plans |
-| Claude Code | sessions, live state through hooks, background runs, HQ's tools over MCP |
-| GitHub Copilot CLI | interactive ticket sessions with terminal status and shared worktree checks |
+| Claude Code, Codex, GitHub Copilot CLI | planning, ticket sessions and resume, PR reviews, background runs, usage, search, HQ's tools over MCP |
 
 In Settings → Services, enable **Code host** and select **Bitbucket** or **GitHub**. Set the Enterprise API URL first
 (https://your-server/api/v3), or leave it empty for GitHub.com. Save a code-host token for that server.
 The GitHub Issues tracker uses a separate token. Fork reviews fetch the PR ref and verify its commit.
 
 Enable **GitHub Copilot CLI** in Settings → Agents after signing in locally. HQ finds `copilot` on PATH
-or uses the full path to `copilot.exe` in `HQ_COPILOT`. Choose an agent on each ticket or set a default. HQ tracks whether the Copilot terminal
-is open. It cannot resume a verified conversation or report Copilot usage. Planning, plugin reviews and
-background runs still use Claude Code.
+or uses the full path to `copilot.exe` in `HQ_COPILOT`. Choose an agent on each ticket or set a default. No agent is required:
+every dialog that starts one offers those that are turned on.
 
 ## Try it on the demo
 
@@ -102,8 +100,8 @@ background runs still use Claude Code.
 npm run demo
 ```
 
-This builds a made-up `DEMO` project in `%TEMP%\hq-demo\4790` (repos, ticket branches, Claude transcripts) and starts
-HQ on it: open http://127.0.0.1:4790. Jira, Bitbucket, Jenkins, Confluence and Claude are fakes inside the demo, so
+This builds a made-up `DEMO` project in `%TEMP%\hq-demo\4790` (repos, ticket branches, session transcripts) and starts
+HQ on it: open http://127.0.0.1:4790. Jira, Bitbucket, Jenkins, Confluence and the agents are fakes inside the demo, so
 nothing leaves your machine and your own tokens are not read. A control port next to it shows what HQ asked them to
 do. More in the [guide](./docs/guide.md#try-it-on-the-demo).
 
@@ -116,11 +114,11 @@ do. More in the [guide](./docs/guide.md#try-it-on-the-demo).
   </tr>
   <tr>
     <td width="50%"><a href="./docs/guide.md#7-follow-prs-and-builds"><img src="./docs/screenshots/fix-build.png" alt="Starting a session to fix a failing build" /></a><br /><b>Fix failing build</b>: the failure is in the prompt</td>
-    <td width="50%"><a href="./docs/guide.md#3-plan-the-sprint-with-claude"><img src="./docs/screenshots/plan-sprint.png" alt="Planning the next sprint from Jira" /></a><br /><b>Plan next sprint</b>: from Jira to a plan per ticket</td>
+    <td width="50%"><a href="./docs/guide.md#3-plan-the-sprint-with-an-agent"><img src="./docs/screenshots/plan-sprint.png" alt="Planning the next sprint from Jira" /></a><br /><b>Plan next sprint</b>: from Jira to a plan per ticket</td>
   </tr>
   <tr>
     <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/prs.png" alt="Pull requests waiting on your review" /></a><br /><b>Pull requests</b>: what waits on your review</td>
-    <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/pr-review.png" alt="A Claude review of a pull request, sorted by severity" /></a><br /><b>PR review</b>: findings by severity, with a fix each</td>
+    <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/pr-review.png" alt="An agent's review of a pull request, sorted by severity" /></a><br /><b>PR review</b>: findings by severity, with a fix each</td>
   </tr>
 </table>
 
@@ -131,7 +129,7 @@ review decision, a merge, a comment, a published page — opens a dialog that sh
 happens only when you confirm. Tokens are encrypted with DPAPI and never reach the page, a log or a prompt.
 
 Two things happen without a dialog, both inside your workspace: HQ keeps its own `sprint-hq` entry in the workspace's
-`.mcp.json`, and a Claude session may call HQ's tools, which Claude Code asks you about first; the only one that writes
+`.mcp.json`, and an agent session may call HQ's tools, which the agent asks you about first; the only one that writes
 adds an open question to a plan. Background runs can only read files. They time out after five minutes, and you can
 stop them earlier from the ticket's Sessions tab. The default limits are $0.50 per run, $2 per ticket and $5 per day.
 

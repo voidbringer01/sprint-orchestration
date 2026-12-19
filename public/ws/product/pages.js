@@ -1,6 +1,7 @@
 import { button, card, chip, empty, esc, field } from '../../ui/kit.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
-import { isOn } from '../../shell/features.js';
+import { agentPicker } from '../../ui/agents.js';
+import { agentsOn } from '../../shell/features.js';
 
 const base = '/api/product/ideas';
 const href = idea => '#/product/idea/' + idea.id;
@@ -77,7 +78,7 @@ function renderIdea(i, tracker, ctx) {
   if (!published) {
     if (ctx.both && !i.dropped && !i.tickets.length) actions += act('Build locally', 'build', 0, 'primary');
     actions += act(i.dropped ? 'Restore' : 'Drop idea', 'drop');
-    if (isOn(ctx.settings, 'claude') && !i.dropped) actions += act('Shape with Claude', 'shape', 0, 'primary');
+    if (agentsOn(ctx.settings) && !i.dropped) actions += act('Shape with agent', 'shape', 0, 'primary');
   }
   const overview = Object.entries(info).map(([key, label]) => key === 'impact'
     ? `<details><summary>Code impact</summary>${text(i.impact || 'Not assessed')}</details>`
@@ -148,6 +149,8 @@ async function actionFor(ctx, i, action, index) {
     return null;
   }
   if (action === 'review') return review(ctx, post, index);
+  const picker = action === 'shape' ? agentPicker(await ctx.api('/api/agents')) : null;
+  if (ctx.stale()) return null;
   const forms = {
     details: () => ['Edit brief', Object.entries(info).map(([key, label]) => input(label, key, i[key], 2)).join('')],
     question: () => ['Add question', input('Question', 'question', '', 3)],
@@ -155,14 +158,17 @@ async function actionFor(ctx, i, action, index) {
     ticket: () => ['Ticket draft', ticketForm(i.tickets[index])],
     remove: () => ['Remove draft', text(i.tickets[index].title)],
     drop: () => [i.dropped ? 'Restore idea' : 'Drop idea', text(i.title + ' · The file will be kept.')],
-    'shape': () => ['Shape with Claude', text('Start Claude Code in this workspace to read project code, ask questions and update this idea and its ticket drafts. Refresh after the session writes the file.')],
+    'shape': () => ['Shape with agent', picker.html + text('Start the agent in this workspace to read project code, ask questions and update this idea and its ticket drafts. Refresh after the session writes the file.')],
   };
   const [title, body] = forms[action]();
-  return ctx.confirm({
+  const done = ctx.confirm({
     title, body: `<div class="idea-form">${body}<div class="k-meta">product/ideas/${esc(i.id)}.md</div></div>`,
     confirmLabel: action === 'shape' ? 'Start session' : ['drop', 'remove'].includes(action) ? title : 'Save',
-    run: async form => { await post(action, { index, ...Object.fromEntries(form) }); return action === 'shape' ? 'Session started' : 'Saved'; },
+    run: async form => { await post(action, { index, ...Object.fromEntries(form), ...(picker && { agent: picker.agent?.id }) }); return action === 'shape' ? 'Session started' : 'Saved'; },
   });
+  const dialog = picker && document.querySelector('#k-dialog form');
+  picker?.bind(dialog, a => { dialog.querySelector('[type=submit]').disabled = !a?.ready; });
+  return done;
 }
 
 export async function ideaPage(el, [id], ctx) {

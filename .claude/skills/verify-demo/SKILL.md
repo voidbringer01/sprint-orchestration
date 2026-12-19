@@ -61,13 +61,14 @@ Call both APIs with `curl -s` from the Bash tool.
    up (the routes answer `configured: false`), then turn it back on. The `mcp` switch also adds or removes the
    `sprint-hq` entry in `$ROOT/hq/.mcp.json`. Live session state has no switch of its own: "Turn on" writes
    `.config/claude-hooks.json`, and with the `claude` switch off `curl -s $HQ/api/hooks` answers `configured: false`.
-7. **Claude.** HQ starts `$ROOT/fake-claude.cmd` (`scripts/demo/fake-claude.mjs`) instead of Claude Code.
+7. **Claude.** HQ starts `$ROOT/fake-claude.cmd` (`scripts/demo/fake-claude.mjs`) instead of Claude Code, and `fake-codex.mjs` / `fake-copilot.mjs`
+   for the other two (they always answer "ok", and a run counts with its whole limit).
    - Background runs: Triage of billing-service build #18 and Suggest fix on billing-service PR #87 (DEMO-4094, which
      has a billing-service worktree). The fake answers "ok" ($0.12) unless told otherwise:
      `curl -s -X POST -H "x-hq: 1" -d '{"headless":"crash"}' $MOCK/__mock/claude` (`ok`, `budget`, `login`, `old`,
      `crash`, or `hang`, which the demo's 1-minute run limit ends). `curl -s $MOCK/__mock/claude` shows the outcome
      set and the last calls (mode, args, folder, the whole prompt). Reset sets it back to `ok`.
-   - Sessions: "Start Claude session" and "Resume" open a real Windows Terminal tab on the user's screen, running the
+   - Sessions: "Start session" and "Resume" open a real Windows Terminal tab on the user's screen, running the
      fake; say so before you do it, and close the tab after. A prompt with `[demo:approval]` (or
      `{"interactive":"approval"}` on the same route) makes it ask before a Bash call and wait for Enter (Ctrl+C there refuses it). Its hooks reach
      HQ once live session state is turned on (Settings, or `curl -s -X POST -H "x-hq: 1" -H "content-type: application/json" -d '{}' $HQ/api/hooks/install`).
@@ -79,7 +80,7 @@ Call both APIs with `curl -s` from the Bash tool.
      `"live": true`, then the card on the page within 2 minutes (an approval goes quiet after that). Use `demo-4094`
      or `demo-planning`, whose turns have ended: `demo-4122` ends in a tool call and shows "approval" two minutes
      after a build or reset without any hook, and `demo-4033` is waiting for an answer anyway.
-   - An MCP tool, as a Claude session calls it: `node scripts/demo/mcp-call.mjs "$ROOT/hq" ticket '{"key":"DEMO-4094"}'`
+   - An MCP tool, as an agent session calls it: `node scripts/demo/mcp-call.mjs "$ROOT/hq" ticket '{"key":"DEMO-4094"}'`
      (tools: `ticket`, `plan`, `questions`, `pr_comments`, `build_log`, `ask_question`). Exit code 0 means the tool
      answered, 1 that it or the server failed, 2 that the call was wrong.
    - A Jenkins job HQ started stays RUNNING until you finish it:

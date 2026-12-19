@@ -33,7 +33,7 @@ test('standupMarkdown: movement, quiet tickets, today, blockers', () => {
   assert.match(md, /^- \*\*DEMO-1\*\* Hub — planned → \*\*in progress\*\*$/m);
   assert.match(md, /^ {2}- billing: 6 commits — "a", "b", "c", "d", "e", \+1 more$/m);
   assert.match(md, /^ {2}- Answered: Q1 Which hub\? → 1\.25\.1$/m);
-  assert.match(md, /^ {2}- 1 Claude session \(1 waiting for me\)$/m);
+  assert.match(md, /^ {2}- 1 agent session \(1 waiting for me\)$/m);
   assert.match(md, /^ {2}- Last build \*\*failed\*\*$/m);
   assert.match(md, /^- \*\*DEMO-3\*\* New — new plan, \*\*blocked\*\*$/m);
   assert.match(md, /^- No movement: DEMO-2$/m);

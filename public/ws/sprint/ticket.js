@@ -348,7 +348,7 @@ function sessionsList(sessions) {
         <ul class="mono files-list">${s.files.map(f => `<li>${esc(f)}</li>`).join('')}</ul></details>` : ''}
       <div class="sblock resume">
         ${canResume(s) ? btn(resumeLabel(s), { act: 'resume', ic: 'bot', sm: true, tone: needsYou(s) ? 'amber' : '', attrs: `data-id="${esc(s.id)}"` }) : ''}
-        ${canResume(s) && s.agent !== 'codex' ? `<button type="button" class="k-btn sm" data-copy="${esc(resume)}">${icon('copy', 'sm')}<span>Copy resume command</span></button>` : ''}
+        ${canResume(s) && (s.agent !== 'codex' || s.native) ? `<button type="button" class="k-btn sm" data-copy="${esc(resume)}">${icon('copy', 'sm')}<span>Copy resume command</span></button>` : ''}
         ${['failed', 'unknown'].includes(s.state) && state.launchDrafts.has(s.id) ? btn('Edit and retry', { act: 'retry-session', sm: true, attrs: `data-id="${esc(s.id)}"` }) : ''}
         ${other ? btn('Hand off…', { act: 'handoff', ic: 'bot', sm: true, attrs: `data-id="${esc(s.id)}"` }) : ''}
       </div>
@@ -378,7 +378,7 @@ async function jenkinsFailure(el, key, idx) {
     <details style="margin-top:10px" ${f.errors.length || f.tests.length ? '' : 'open'}><summary>Last ${f.tail.split('\n').length} log lines</summary><pre class="cmd mono jlog">${esc(f.tail)}</pre></details>
     <div class="t-actions" style="margin-top:12px"><a class="k-btn sm" href="${esc(last.url)}" target="_blank" rel="noopener">Open build in Jenkins ${icon('ext', 'sm')}</a>
       ${btn('Fix in session', { act: 'session', ic: 'bot', sm: true, tone: 'amber', attrs: 'data-preset="fixbuild"' })}
-      ${btn('Triage · Claude', { act: 'triage', ic: 'search', sm: true, attrs: `data-repo="${idx}" title="Claude reads the code in the background and says why the build failed"` })}</div>
+      ${btn('Triage · Agent', { act: 'triage', ic: 'search', sm: true, attrs: `data-repo="${idx}" title="An agent reads the code in the background and says why the build failed"` })}</div>
   </div>`;
 }
 
@@ -430,8 +430,8 @@ async function history(el, key) {
   box.innerHTML = `<p class="muted mono small">${icon('history', 'sm')} ${esc(h.planPath)} · ${h.commits.length} commit(s)</p>${working}${commits}`;
 }
 
-const TL_KINDS = { all: 'All', code: 'Commits & pushes', prs: 'PRs & reviews', builds: 'Builds', claude: 'Sessions', plan: 'Plan & status', hq: 'Done in HQ' };
-const TL_GROUP = { commit: 'code', push: 'code', pr: 'prs', review: 'prs', jenkins: 'builds', build: 'builds', session: 'claude', plan: 'plan', status: 'plan', hq: 'hq' };
+const TL_KINDS = { all: 'All', code: 'Commits & pushes', prs: 'PRs & reviews', builds: 'Builds', sessions: 'Sessions', plan: 'Plan & status', hq: 'Done in HQ' };
+const TL_GROUP = { commit: 'code', push: 'code', pr: 'prs', review: 'prs', jenkins: 'builds', build: 'builds', session: 'sessions', plan: 'plan', status: 'plan', hq: 'hq' };
 const TL_ICON = { commit: 'branch', push: 'branch', pr: 'branch', review: 'message', jenkins: 'jenkins', build: 'check', session: 'bot', plan: 'pencil', status: 'pencil', hq: 'pencil' };
 const tlSeen = {};
 let tlKind = 'all';

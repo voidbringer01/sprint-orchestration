@@ -313,7 +313,7 @@ test('post review: the summary and the findings as one comment, and only the tex
   assert.deepEqual(sent, [[{ owner: 'acme', name: 'api' }, 5, text]]);
 });
 
-test('review with Claude: the PR head is checked out in the worktrees folder of the settings, and both sessions start there', async t => {
+test('review with an agent: the PR head is checked out in the worktrees folder of the settings, and both sessions start there', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-review-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const repos = join(dir, 'repos'), path = join(repos, 'api'), worktrees = join(dir, 'elsewhere', 'wt');
@@ -321,19 +321,22 @@ test('review with Claude: the PR head is checked out in the worktrees folder of 
   execFileSync('git', ['-C', path, 'remote', 'add', 'origin', path]);
   execFileSync('git', ['-C', path, 'branch', 'feature/DEMO-1', 'refs/remotes/origin/feature/DEMO-1']);
   mkdirSync(join(dir, 'reviews'));
-  const started = [];
+  const started = [], asked = [];
   const gitHost = { ...host, openPrs: async () => [{ id: 5, title: 'Retry', url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', destination: 'main', author: { name: 'Ana' }, reviewers: [] }], me: async () => null };
   const prs = createPrs({ hq: dir, root: () => repos, worktreeRoot: () => worktrees, gitWorkspace: () => '', codeHost: () => gitHost, httpError,
-    ci: () => ({ ...ci, configured: () => false }), which: async () => null, workingIn: () => [],
-    launchClaude: async (cwd, prompt, title) => started.push([cwd, title]),
+    ci: () => ({ ...ci, configured: () => false }), workingIn: () => [],
+    launchAgent: async (agent, cwd, prompt, title) => { asked.push([agent, prompt.slice(0, 20)]); started.push([cwd, title]); },
     scans: async () => ({ known: [{ path }], map: new Map([[path.replace(/\\/g, '/').toLowerCase(), { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
   const wt = join(worktrees, 'review-api-PR5');
-  assert.deepEqual(await prs.startReview('api', 5), { ok: true, folder: wt });
+  assert.deepEqual(await prs.startReview('api', 5, 'claude'), { ok: true, folder: wt });
   assert.ok(existsSync(join(wt, 'src', 'a.js')), 'the PR head is checked out there');
   assert.ok(!existsSync(join(repos, '_worktrees')), 'nothing under the repos folder');
   assert.deepEqual(started, [[wt, 'api-PR5 ponytail-review'], [wt, 'api-PR5 code-review']]);
   assert.equal((await prs.prList({ tickets: [] })).worktrees, worktrees, 'the PR page names the folder');
-  assert.deepEqual(await prs.startReview('api', 5), { ok: true, folder: wt }, 'again: the same worktree, checked out anew');
+  assert.deepEqual(await prs.startReview('api', 5, 'codex'), { ok: true, folder: wt }, 'again: the same worktree, checked out anew');
+  assert.deepEqual(asked.map(([agent, p]) => [agent, p.split(' ')[0]]), [['claude', '/ponytail-review'], ['claude', 'Use'], ['codex', 'Review'], ['codex', 'Review']], 'only Claude Code gets its skills');
+  writeFileSync(join(dir, 'reviews', 'api-PR5.code-review.json'), '{"summary":"Fine","findings":[]}');
+  assert.match(prs.reviewComment('api-PR5'), /^\*\*Review by Codex\*\* of /);
   const git = (...args) => execFileSync('git', ['-C', path, ...args], { encoding: 'utf8' }).trim();
   const commit = git('rev-parse', 'feature/DEMO-1');
   git('update-ref', 'refs/pull/5/head', commit);
@@ -362,14 +365,14 @@ test('review worktrees: those of PRs no longer open can go, unless they have cha
     scans: async () => ({ known: [{ path }], map: new Map([[path.replace(/\\/g, '/').toLowerCase(), { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
   const sprint = { tickets: [] };
   const left = await prs.reviewLeftovers(sprint);
-  assert.deepEqual(left.map(l => [l.name, l.ok, l.reason]), [['api-PR5', true, null], ['api-PR7', false, '1 uncommitted change'], ['api-PR8', false, 'a Claude session is working in it']],
+  assert.deepEqual(left.map(l => [l.name, l.ok, l.reason]), [['api-PR5', true, null], ['api-PR7', false, '1 uncommitted change'], ['api-PR8', false, 'an agent session is working in it']],
     'the open PR, ticket worktrees and other folders stay out');
   assert.equal(left[0].command, `git -C "${path}" worktree remove "${wt(5)}"`);
 
   world.open = [6, 5];
   assert.deepEqual(await prs.removeReviews(sprint, ['api-PR5', 'api-PR6', 'api-PR7', 'api-PR8', 'nope']), { results: [
     { name: 'api-PR5', ok: false, error: 'its pull request is open, or it is gone' }, { name: 'api-PR6', ok: false, error: 'its pull request is open, or it is gone' },
-    { name: 'api-PR7', ok: false, error: '1 uncommitted change' }, { name: 'api-PR8', ok: false, error: 'a Claude session is working in it' },
+    { name: 'api-PR7', ok: false, error: '1 uncommitted change' }, { name: 'api-PR8', ok: false, error: 'an agent session is working in it' },
     { name: 'nope', ok: false, error: 'its pull request is open, or it is gone' }] }, 'asks the code host again before removing');
   world.open = [6];
   assert.deepEqual((await prs.removeReviews(sprint, ['api-PR5'])).results, [{ name: 'api-PR5', ok: true }]);
@@ -645,7 +648,7 @@ test('timeline: logged events join the rows, a logged local build replaces the s
     { at: '2026-12-02T12:00:00.000Z', kind: 'hq.ticket.status', key: 'DEMO-1', text: 'Status → blocked' },
     { at: '2026-12-02T13:00:00.000Z', kind: 'pr.approved', key: 'DEMO-1', repo: 'api', text: 'api PR #5 approved (1)' },
   ];
-  const session = { id: 's1', title: 'Fix', startedAt: '2026-12-02T09:00:00.000Z', lastAt: '2026-12-02T09:01:00.000Z', state: 'idle',
+  const session = { agent: 'claude', id: 's1', title: 'Fix', startedAt: '2026-12-02T09:00:00.000Z', lastAt: '2026-12-02T09:01:00.000Z', state: 'idle',
     tokens: { total: 0 }, lastBuild: { at: '2026-12-02T10:59:00.000Z', ok: false } };
   const views = createTicketViews({ hq, codeHost: () => host, ci: () => ci, ticketRepos: async () => [], withRemotes: async () => [],
     sessionsByKey: () => new Map([['1', [session]]]), events: { read: async ({ key }) => log.filter(e => e.key === key) } });

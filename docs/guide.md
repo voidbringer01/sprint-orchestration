@@ -43,7 +43,7 @@ Opening a ticket never creates or schedules work. A missing key leaves the draft
 1. In Product, choose **New idea** or find it with **Ctrl+K**. Enter a title, the original request and an
    optional source. **Save idea** confirms a local Markdown file in `product/ideas/`. Unsaved input survives
    workspace switches in the same tab but is cleared on reload. Treat the idea folder as customer data.
-2. Open **Inbox** and select the idea. **Shape with Claude** starts a Claude Code session in the workspace.
+2. Open **Inbox** and select the idea. **Shape with agent** starts a session of the agent you choose in the workspace.
    It reads project code and updates the brief, questions and drafts in that file. Use **Refresh** after it
    finishes. You can also use **Edit brief**, **Add question** and **Add draft** manually.
 3. Answer open questions and check each ticket. Include a story, Given/When/Then criteria, a size, repositories
@@ -85,7 +85,7 @@ With an agent enabled, choose **Plan first** to ask for an implementation plan a
 their turn or have gone quiet on a tool call, and the open questions in the plans.
 
 Press **Ctrl+K** to find a page or run a command. After two characters, **Search** also looks for the phrase in
-the selected sprint's tickets and plans, Notes, recent Claude conversations and tracked files in the repos' main
+the selected sprint's tickets and plans, Notes, recent agent conversations and tracked files in the repos' main
 checkouts. Use the arrow keys to select a result and Enter to open it. A code match shows the file and line
 and opens the filtered repo list.
 
@@ -94,7 +94,7 @@ and opens the filtered repo list.
 Search shows up to eight matches per category. It checks the last 65,536 characters of conversation per session
 and gives slow sources about a second to respond, so some matches may be missing.
 
-**Log work** suggests the day's time per ticket from Claude transcripts, Codex hook activity and commits, with the commit subjects as the
+**Log work** suggests the day's time per ticket from agent sessions and commits, with the commit subjects as the
 comment. You correct the rows, and HQ adds them to the tracker. Time you already logged that day is taken off.
 
 ### 2. Read the board
@@ -110,7 +110,7 @@ Jenkins results, sessions, open questions, and plan checks such as "no executed 
 choose GitHub Issues and enter a repository URL such as `https://github.com/owner/repo`. Create a fine-grained personal
 access token restricted to that repository with **Issues → Read-only**. Save it and use **Test** in Settings to check
 your account, repository and Issues access. GitHub and Jira tokens are stored separately in the encrypted file.
-For sprint planning with Claude, sign in to the GitHub CLI separately. The prompt uses `gh issue view` with the
+For sprint planning with an agent, sign in to the GitHub CLI separately. The prompt uses `gh issue view` with the
 selected repository and the numeric part of each ticket key. HQ keeps the saved token out of prompts.
 In the demo, select GitHub Issues, enter `https://github.com/demo/shop` and save a dummy token such as `demo`.
 Open DEMO-4033 to see the sample description and comment.
@@ -148,7 +148,7 @@ the connected repository and choose **Find**. Direct lookup also accepts closed 
 change filters. **All open** returns to the full list.
 
 Choose **Import selected issues** to add planned rows and starter plans. You can also switch the ticket source to
-**Plan with Claude** for the existing prompt workflow. Importing again leaves existing rows, plans and dates untouched.
+**Plan with an agent** for the existing prompt workflow. Importing again leaves existing rows, plans and dates untouched.
 If a key already exists, confirm the link before importing. Keep `ref/issue-links.json` with the workspace plans.
 It records the GitHub URL for each imported key across sprints and Kanban. A profile connected to another repository
 can still open the original link, but must switch back to read the issue. Changing profiles never reassigns the key.
@@ -171,13 +171,14 @@ session for 3 working days, or the sprint ends in 2 working days and it has no P
 commit or session, or HQ's event log. A reason without an age either has no time (an open question), or it started before HQ saw it.
 HQ logs only while it runs.
 
-### 3. Plan the sprint with Claude
+### 3. Plan the sprint with an agent
 
 ![Plan a new sprint](screenshots/plan-sprint.png)
 
-**Plan next sprint** takes the next sprint's tickets and dates from Jira and writes the prompt. Claude starts in plan
-mode in the workspace, reads every ticket and repo without changing anything, and shows you the board and a plan per
-ticket. It writes the files only after you approve them.
+**Plan next sprint** takes the next sprint's tickets and dates from Jira and writes the prompt. Choose the
+agent: it starts in the workspace, reads every ticket and repo without changing anything, and shows you the board and a
+plan per ticket. It writes the files only after you approve them. Claude Code starts in plan mode and Codex with a
+read-only sandbox. Copilot starts in plan mode when its version has that option; otherwise it asks before each write.
 
 ### 4. Work a ticket
 
@@ -187,9 +188,9 @@ The ticket page has the plan, each repo's stage, the ticket's sessions and its o
 the timeline, the diff against the base branch, the test plan, checks and git history. **Start session** has
 task presets: implement, write and run the test plan, review, PR description, fix the build, address PR comments,
 release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
-of your own there becomes an extra task. Choose Claude Code or Codex. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
+of your own there becomes an extra task. Choose Claude Code, Codex or Copilot. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
 
-Under **Settings → Agents**, choose the default for new tickets. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates both agents.
+Under **Settings → Agents**, choose the default for new tickets. Without one, HQ offers the first agent that is ready. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates all three agents.
 
 **Start with Codex** or **Start with Claude Code** on a session opens a new conversation. Review the handoff and add notes before starting. It references the plan and ticket context. Previous messages stay in the original conversation. HQ links new launches to tickets even when you edit the first line.
 
@@ -205,11 +206,11 @@ If another session needs attention outside the open board tickets, **Show them i
 
 ![All sessions](screenshots/sessions.png)
 
-**All sessions** lists active and past conversations for the current sprint or Kanban time window. It includes HQ-launched Codex and Copilot sessions alongside Claude CLI and desktop sessions. Filter by agent, state or board membership, or search by ticket, folder or reply. Turn off **Hide done tickets** to include completed work. Your filters stay when you leave and come back; a search or attention link applies only to that visit. Terminal open means the CLI was launched. Check terminal means HQ lost the status signal. A closed session says nothing about ticket completion.
+**All sessions** lists active and past conversations for the current sprint or Kanban time window. It includes Claude Code, Codex and Copilot sessions, also those you started yourself in a terminal, desktop app or editor, read from the transcripts each agent keeps on this PC. Filter by agent, state or board membership, or search by ticket, folder or reply. Turn off **Hide done tickets** to include completed work. Your filters stay when you leave and come back; a search or attention link applies only to that visit. Terminal open means the CLI was launched. Check terminal means HQ lost the status signal. A closed session says nothing about ticket completion.
 
-For exact Codex resume and turn updates, expand **Codex hooks for exact resume and live activity** under **Settings → Agents**. Merge the displayed entries into your Codex hooks file and review the three HQ commands in `/hooks`. The optional hook records only the root session ID, state and turn times. Work log uses confirmed activity, excluding idle terminal time. Without a verified ID, **Open Codex history** lets you pick a chat in its original folder. Codex spend is excluded from Claude usage and budgets.
+HQ reads the state, tokens and conversation ID of a session from its transcript. For Codex updates at once, expand **Codex hooks for exact resume and live activity** under **Settings → Agents**. Merge the displayed entries into your Codex hooks file and review the three HQ commands in `/hooks`. The optional hook records only the root session ID, state and turn times. Work log uses confirmed activity, excluding idle terminal time. When HQ finds no conversation ID, **Open Codex history** lets you pick a chat in its original folder.
 
-Claude sessions use these states: *working now*, *waiting for
+Sessions use these states: *working now*, *waiting for
 you*, *approval?* (a tool call quiet for two minutes, usually a permission prompt) or *idle*. Each row shows the last
 reply, the branch, the last local build and the tokens used. **Resume** reopens the session in Windows Terminal.
 
@@ -218,14 +219,19 @@ starts a turn, stops, or shows a permission prompt, and the state changes within
 the prompt itself, and a long build stays *working*. Sessions HQ starts get the hooks automatically; for sessions you
 start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 
-![Claude usage per day, ticket and session](screenshots/usage.png)
+![Agent usage per day, ticket and session](screenshots/usage.png)
 
-**Claude usage** adds up the tokens per day, ticket and session. The board row and the ticket page show a ticket's tokens
-with their cost at the API list prices; with a budget per ticket (Settings → Agents → Claude Code) that chip turns
+**Agent usage** adds up the tokens of all agents per day, ticket and session. Copilot writes its tokens when a session ends. The board row and the ticket page show a ticket's tokens
+with their cost at the API list prices; with a budget per ticket (Settings → Agents → Background runs and budget) that chip turns
 amber at 80 % of it and red above it, and sessions still start. Background runs have their own cost column on the page.
 
-**Background runs** count against the same ticket budget. Under **Settings → Agents → Claude Code**, choose a model for
-**Triage** and another for **Suggest fix**, or leave either at the CLI default. Before you start, the dialog shows
+**Background runs** count against the same ticket budget. The dialog lets you choose the agent.
+All three can only read: Claude Code and Copilot with their reading tools alone, Codex in its read-only sandbox, where it
+can read files outside the worktree too. Claude Code stops at the run limit. Codex and Copilot report no cost, so they
+stop only at the time limit and each run counts with the whole run limit.
+
+Under **Settings → Agents → Background runs and budget**, choose a Claude model for **Triage** and another for
+**Suggest fix**, or leave either at the CLI default. Codex and Copilot use their own default model. Before you start, the dialog shows
 the model and the remaining budgets at API list prices.
 
 By default, HQ reserves $0.50 for each run and checks that it fits within both the ticket's budget and $5 for the day.
@@ -241,11 +247,11 @@ to confirm stopping an active run. The ticket's **Sessions** tab keeps the full 
 If you stop a run or it times out, HQ counts the full per-run limit against both budgets because the CLI didn't
 report a final cost.
 
-### 6. Answer Claude's questions
+### 6. Answer the agent's questions
 
 ![Answering a question](screenshots/answer.png)
 
-When Claude needs a decision, it writes the question into the plan's *Open questions* together with who to ask.
+When the agent needs a decision, it writes the question into the plan's *Open questions* together with who to ask.
 **Answer** ticks the question and writes `ANSWERED (date): …` under it. Then resume the session and tell it to go on.
 The **Questions** page groups all open questions by person, which is handy before you meet the product owner.
 
@@ -289,17 +295,17 @@ the PR is still the one you looked at.
 ![Fix a failing build](screenshots/fix-build.png)
 
 When Jenkins is red, **Fix failing build** puts the failed stage, the failing tests and the log's error lines into the
-prompt, so Claude starts from the real failure. **Address PR comments** does the same with unresolved review comments.
+prompt, so the agent starts from the real failure. **Address PR comments** does the same with unresolved review comments.
 
 ### 8. Review other people's PRs
 
 ![Pull requests to review](screenshots/prs.png)
 
-![A Claude review of a PR](screenshots/pr-review.png)
+![An agent's review of a PR](screenshots/pr-review.png)
 
 **Pull requests** lists the PRs waiting on your review. Open one to read its changes in HQ, with the open comments next
-to the lines they are about, and **Reply** to them there. When the PR is for a ticket of the sprint, **Hand to
-Claude** starts a session on that one comment. Very long files are left to Bitbucket. **Review with Claude** checks the PR
+to the lines they are about, and **Reply** to them there. When the PR is for a ticket of the sprint, **Start
+session** starts an agent on that one comment. Very long files are left to Bitbucket. **Review with agent** checks the PR
 out into its own worktree and runs two read-only review sessions. Their findings come back sorted by severity, with file,
 line and a suggested fix. Reply, approve, request changes, decline or post the review to Bitbucket, each through a dialog.
 
@@ -314,11 +320,11 @@ release notes and a per-ticket summary the same way.
 ## Try it on the demo
 
 `npm run demo` builds this demo and runs the app on it at http://127.0.0.1:4790. It creates the workspace, git repos
-with ticket branches and Claude transcripts in `%TEMP%\hq-demo\<port>` (wiped and rebuilt on every run; `HQ_DEMO_ROOT`
+with ticket branches and session transcripts in `%TEMP%\hq-demo\<port>` (wiped and rebuilt on every run; `HQ_DEMO_ROOT`
 picks another folder, `PORT` another port). Bitbucket, Jenkins, Jira and Confluence answer from made-up data inside the
 server process, and the demo repos push and fetch local bare repos under `demo\_remote\`, so nothing leaves your machine and
 your own tokens are not read. A control port at PORT+1 (http://127.0.0.1:4791/__mock/writes) lists what HQ asked the
-fakes to write and can reset them or make them fail. Claude is a fake too (`scripts/demo/fake-claude.mjs`): background
+fakes to write and can reset them or make them fail. The agents are fakes too (`scripts/demo/fake-claude.mjs`, `fake-codex.mjs`, `fake-copilot.mjs`): background
 runs answer from it, and a session opens in Windows Terminal, writes a transcript and, once **Live session state** is on, sends the hooks a
 real one would. `npm run demo -- --kanban` builds the same tickets as one Kanban board, with the cycle times of earlier
 tickets in the event log, so aging work, Delivered and archiving old done rows have something to show.
@@ -340,9 +346,9 @@ workspace/
   CLAUDE.md, REPOS.md, templates/   working rules and plan / test plan / release info templates (from workspace-template/)
   sprint-<N>/                       README.md board + <KEY>-<n>.md plan per ticket (+ -test-plan.md, -release.md, -pr.md, -pages.json)
   notes/, reviews/
-  wiki-cache/                       copies of linked wiki pages for Claude sessions (git-ignored; safe to delete)
-  runs/                             answers of background Claude runs (git-ignored; safe to delete)
-  context/                          what HQ gathered per ticket for Claude sessions (git-ignored; safe to delete)
+  wiki-cache/                       copies of linked wiki pages for agent sessions (git-ignored; safe to delete)
+  runs/                             answers of background runs (git-ignored; safe to delete)
+  context/                          what HQ gathered per ticket for agent sessions (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
   .mcp.json                         the sprint-hq MCP server for sessions started here (written by HQ; other entries kept)
 ```
@@ -353,31 +359,31 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 ## All features
 
 - **Board**: the latest `sprint-<N>/README.md`. Per ticket: stage per repo from git (planned → branch → commits →
-  pushed → merged), plan checks, linked Claude sessions (working / waiting for you), last build, open questions.
+  pushed → merged), plan checks, linked agent sessions (working / waiting for you), last build, open questions.
   The Stuck filter: why a ticket waits, since when, and the tab that unblocks it.
 - **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release.
 - **Write actions**, each behind a dialog: set status, answer a question, create / clean up worktrees, fetch all,
-  commit plans, start or resume a Claude session with task presets (implement, test plan, review, PR description, fix
+  commit plans, start or resume an agent session with task presets (implement, test plan, review, PR description, fix
   build, PR comments, release info, refresh from the tracker), plan the next sprint, add tickets to a sprint.
 - **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):
-  Claude reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
+  the agent you choose reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
   answer is on the ticket's Sessions tab. The run can only read files and stops after five minutes or at its cost limit.
-- **HQ tools for Claude** (Settings → Agents, on by default): HQ registers itself in the workspace's `.mcp.json`, next to
-  any servers already there. A Claude session started in the HQ folder can then read a ticket, its plan, open questions,
+- **HQ tools for agents** (Settings → Agents, on by default): HQ registers itself in the workspace's `.mcp.json`, next to
+  any servers already there. A session in the HQ folder can then read a ticket, its plan, open questions,
   PR comments and the last failed build, and add an open question to the plan (it shows in the inbox). Claude Code asks
   once before it starts the project's server. HQ must be running; turning the switch off removes only its entry.
 - **Issue tracker** (Settings → Services): Jira Cloud or Data Center. Board vs the active sprint, ticket status and
   transitions, posting RELEASE INFO and test results as comments, and the next sprint's tickets in **Plan next sprint**.
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).
 - **Wiki** (Settings → Services): Confluence Cloud. Search for a page or paste its address to link it to a ticket; linked
-  pages are on the ticket's Plan tab and in Ctrl K, and the ticket's Claude sessions get them as Markdown files to read.
+  pages are on the ticket's Plan tab and in Ctrl K, and the ticket's agent sessions get them as Markdown files to read.
   The Release and Test plan tabs publish their text as a page, or update the page published before, after a preview.
 - **Bitbucket**: PRs per ticket branch, review state, create a PR with description and reviewers,
   approve / request changes / decline, merge, PR list with reviews, the changes of a PR with its open comments, replies.
 - **Jenkins**: per repo (Settings → Builds) a CI job (multibranch or one job), an artifact job (or "CI
   builds the artifact") and a deploy job, with parameters (`{branch}` = base branch). Branch build results, why a build
   failed, and starting the artifact or deploy job from the ticket's Repos tab.
-- **Standup**, **Sprint review**, **Questions** by person, **Repos**, **Agents**, **Sessions**, **Claude usage**, **Sync**.
+- **Standup**, **Sprint review**, **Questions** by person, **Repos**, **Agents**, **Sessions**, **Agent usage**, **Sync**.
 - **Notes**: lists, topics, learning and reviews, Quick add (Ctrl Shift A); ticket keys in an entry link to the ticket.
   **Vault**: DPAPI-encrypted logins and tokens with an audit log.
 - **Settings**: instance (project key, folders, branch naming), profiles with a switch per workspace and service, tokens

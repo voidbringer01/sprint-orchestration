@@ -26,7 +26,7 @@ const server = spawn(process.execPath, ['--import', new URL('control.mjs', impor
     ...process.env, PORT: String(PORT), HQ_WORKSPACE: paths.ws, HQ_REPOS_ROOT: paths.repos, HQ_WORKTREES: paths.worktrees, CLAUDE_PROJECTS: paths.claude,
     HQ_SETTINGS: join(config, 'settings.json'), HQ_SECRETS: join(config, 'secrets.bin'), HQ_VAULT: join(config, 'vault.bin'), HQ_NOTES_DATA: join(paths.ws, 'notes'),
     HQ_LEGACY_ENV: 'off', HQ_FETCH_MINUTES: '0', HQ_MOCK_PORT: String(MOCK_PORT),
-    HQ_DEMO_CODEX: '1', HQ_CLAUDE: join(paths.root, 'fake-claude.cmd'), HQ_RUN_TIMEOUT_MS: '60000',
+    HQ_DEMO_AGENTS: '1', CODEX_SESSIONS: paths.codex, COPILOT_SESSIONS: paths.copilot, HQ_CLAUDE: join(paths.root, 'fake-claude.cmd'), HQ_RUN_TIMEOUT_MS: '60000',
   },
 });
 const stop = code => { server.kill(); process.exit(code); };

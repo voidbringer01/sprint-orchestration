@@ -79,7 +79,7 @@ export default {
 - `facts`: `{ key, status, done, hasPlan, openQuestions, testPlan: { passed, failed, pending } | null, release, localBuildFailed,
   repos: [{ name, stage, dirty, ci, pr: { state, approvals, changes, comments, conflicts } | null }] }`.
 - An action has a `label`, optional `primary` and `when(facts)`, and one of:
-  - `session: '<preset id>'`: opens the Start Claude session dialog with that task preset. Your own presets
+  - `session: '<preset id>'`: opens the Start session dialog with that task preset. Your own presets
     (`templates/presets/<id>.md`, Settings → Task presets) work too.
   - `tab: '<tab>'`: a link to a tab of the ticket (`plan`, `repos`, `changes`, `tests`, `questions`, `release`, …).
   - `act: '<page action>', data: { … }`: a page action, such as `act: 'status', data: { status: 'done' }`.
