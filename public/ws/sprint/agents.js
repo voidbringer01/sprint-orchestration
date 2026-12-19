@@ -2,6 +2,7 @@ import {
   state, esc, chip, icon, btn, ago, get, page, tHref, pageHead, emptyCard, needsYou, sessionChip, sessionTitle, agentName, canResume, resumeLabel, copyResume, buildChip, fmtTok, usageOf,
 } from './core.js';
 import { remoteChips } from './render.js';
+import { runRow } from './runs.js';
 
 const RANK = { waiting: 0, approval: 1, working: 2 };
 const rank = s => RANK[s.state] ?? 4;
@@ -39,8 +40,16 @@ const card = ({ s, t, key, other, today }) => `<section class="k-card agent">
     ${other.length ? `<span class="muted xs">also: ${other.map(k => `<a class="mono" href="${tHref(k, 'sessions')}">${esc(k)}</a>`).join(', ')}</span>` : ''}</div>
 </section>`;
 
+export function backgroundRuns({ runs, reserved, spentToday, dayUsd }, tickets) {
+  const keys = new Set(tickets.map(t => t.key));
+  return `<section class="k-card"><h2>Background runs · today</h2>
+    <div class="muted small">All tickets · $${spentToday.toFixed(2)} of $${dayUsd.toFixed(2)} used${reserved ? ` (includes $${reserved.toFixed(2)} reserved)` : ''}</div>
+    ${runs.map(r => runRow(r, keys)).join('') || '<p class="muted small">No active runs or results today.</p>'}</section>`;
+}
+
 export const agentsPage = page('agents', async el => {
-  const [{ sessions }, board] = await Promise.all([get('/api/sessions'), get('/api/sprint')]);
+  const [{ sessions }, board, dashboard] = await Promise.all([get('/api/sessions'), get('/api/sprint'), get('/api/runs/dashboard')]);
+  state.current.runs = dashboard.runs;
   state.sessions = sessions;
   const { cards, others } = agentCards(sessions, board.tickets ?? [], new Date().toLocaleDateString('sv-SE'));
   const need = cards.filter(c => needsYou(c.s)).length, working = cards.filter(c => c.s.state === 'working').length;
@@ -48,5 +57,6 @@ export const agentsPage = page('agents', async el => {
     ${pageHead('Agents', `${need} need you · ${working} working`)}
     ${others ? `<p class="muted small">${others} other session${others === 1 ? ' needs' : 's need'} you outside open board tickets. <a href="#/agents/sessions/view/needs">Show them in All sessions</a></p>` : ''}
     ${cards.length ? `<div class="agent-grid">${cards.map(card).join('')}</div>` : emptyCard('No session on an open board ticket is waiting or working. <a href="#/agents/sessions">Browse all sessions</a>')}
+    ${backgroundRuns(dashboard, board.tickets ?? [])}
   </div>`;
 });

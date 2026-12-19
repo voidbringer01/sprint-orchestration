@@ -11,12 +11,23 @@ import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { pollLine, pollTable } from '../public/ui/kit.js';
 import { historyFilter } from '../public/ws/sprint/sessions.js';
-import { agentCards, todayChip } from '../public/ws/sprint/agents.js';
+import { agentCards, backgroundRuns, todayChip } from '../public/ws/sprint/agents.js';
 import { boardChipState, inlineMd, linkedFilter, md, menuTickets } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
+
+test('background runs show reservations, actions and escaped errors across boards', () => {
+  const run = { id: 'a', key: 'DEMO-1', about: 'Build', url: 'https://example.com', startedAt: new Date().toISOString(), runUsd: 0.5 };
+  const done = { ...run, id: 'b', key: 'DEMO-2', finishedAt: run.startedAt, costUsd: 0.1, ok: true };
+  const html = backgroundRuns({ spentToday: 0.7, dayUsd: 5, reserved: 0.5, runs: [
+    { ...run, kind: 'implement' }, { ...done, automatic: true }, { ...done, id: 'c', ok: false, error: '<failed>' },
+  ] }, [{ key: run.key }]);
+  for (const part of ['$0.70 of $5.00', '$0.50 reserved', 'DEMO-2', 'Manual', 'Automatic', 'changes files', '&lt;failed&gt;', '/t/1/sessions']) assert.ok(html.includes(part), part);
+  assert.ok(!html.includes('/t/2/sessions'));
+  assert.deepEqual(html.match(/data-act="run-\w+"/g), ['data-act="run-stop"', 'data-act="run-result"']);
+});
 
 const sectionIds = ['general', 'project', 'services', 'builds', 'agents', 'presets', 'automation', 'notifications', 'advanced'];
 

@@ -497,6 +497,7 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   for (const [key, costUsd] of [['DEMO-4123', 0.25], ['DEMO-1', 0.5]])
     writeFileSync(join(dir, 'runs', `${day}_${key}_x.json`), JSON.stringify({ key, startedAt: at, costUsd }));
   const u = await (await fetch(`${BASE}/api/usage?sprint=57`)).json();
+  rmSync(join(dir, 'runs'), { recursive: true });
   const { usd, ...tokens } = u.tickets.find(t => t.key === 'DEMO-4123').usage[day];
   assert.deepEqual(tokens, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 });
   assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
@@ -753,12 +754,15 @@ test('diff: a token in the repo origin URL never reaches the page', async () => 
 test('background runs: the ticket has a list; a run needs a failed build in a worktree, and Claude turned on', async () => {
   const getJson = async path => (await fetch(BASE + path)).json();
   assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [] });
+  const dashboard = await getJson('/api/runs/dashboard');
+  assert.deepEqual([dashboard.runs, dashboard.spentToday, dashboard.reserved], [[], 0, 0]);
   mkdirSync(join(dir, 'runs'), { recursive: true });
   const run = { id: '2026-12-01_DEMO-4122_ab', key: 'DEMO-4122', about: 'api Jenkins #1', startedAt: '2026-12-01T10:00:00.000Z', ok: true, result: 'x', costUsd: 0.1 };
   writeFileSync(join(dir, 'runs', `${run.id}.json`), JSON.stringify({ ...run, prompt: 'p' }));
   assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [run] });
   assert.equal((await post('/api/run/stop', { key: '4122', sprint: 57 })).status, 400);
   assert.equal((await post('/api/run/stop', { key: '4122', sprint: 57, id: run.id })).status, 409);
+  assert.equal((await post('/api/run/stop', { key: '4122', sprint: null, id: run.id })).status, 409);
   assert.equal(git('status', '--porcelain', '--', 'runs'), '', 'runs are git-ignored');
 
   assert.equal((await fetch(`${BASE}/api/run?key=4122&sprint=57&kind=triage&repo=99`)).status, 400);
