@@ -41,11 +41,11 @@ export const FEATURES = [
   { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage. The background models and budgets below apply only to Claude Code.',
     fields: [
       { path: 'claude.runUsd', type: 'number', label: 'Limit per background run ($)', placeholder: '0.5', help: 'A run (Triage on a failed build, Suggest fix on a PR comment) stops there. Amounts are API list prices, also with a subscription.' },
-      { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Counts saved runs across all days. Deleting run history resets the total.' },
+      { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Only for tickets without a budget (below). Counts saved runs across all days. Deleting run history resets the total.' },
       { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: 'Setting any run limit to 0 turns background runs off.' },
       { path: 'claude.triageModel', type: 'select', label: 'Model for Triage', options: RUN_MODELS },
       { path: 'claude.suggestModel', type: 'select', label: 'Model for Suggest fix', options: RUN_MODELS },
-      { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'The ticket turns amber at 80 % and red above it; sessions still start. Estimated from tokens at API list prices, background runs included.' },
+      { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start, a background run that could go over it does not. Estimated from tokens at API list prices.' },
     ] },
   { id: 'mcp', group: 'service', needs: 'claude', label: 'HQ tools for Claude (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json: sessions started in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, and add an open question to the plan.' },
 

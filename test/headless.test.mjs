@@ -239,11 +239,43 @@ test('background runs reserve their original limit and charge the ticket across 
   await refused(start('off'), 409, /runs are turned off/);
 });
 
+test('with a budget for the ticket, sessions and runs count together and replace the limit for its runs', async () => {
+  const usage = { usd: 2.4, runsUsd: 0.4, budgetUsd: 3, level: 'near' }, asked = [];
+  const settings = { runUsd: 0.5, dayUsd: 5, runTicketUsd: 0.1 };
+  const { runs, start, build, pr } = setup({ timeoutMs: 10000, limits: () => settings, usageOf: (ticket, sprint) => { asked.push([ticket.key, sprint]); return usage; } });
+  const q = { kind: 'triage', repo: 0 }, sprint = { n: 57 };
+  const draft = await runs.draft(t, q, sprint);
+  assert.deepEqual([draft.ticketLimit, draft.spentTicket, draft.usage.level, draft.blocked], [3, 2.4, 'near', ''], 'the limit for runs alone no longer counts');
+  assert.deepEqual(asked, [['DEMO-1', sprint]]);
+  const { id } = await runs.start(t, { ...q, url: build.last.url, prompt: '[demo:hang] budget' }, sprint);
+  await refused(start('second', { kind: 'suggest', repo: 'api-service', pr: 7, comment: 1, url: pr.url }), 409, /\$2\.90 of \$3\.00 for DEMO-1 is used by its sessions and runs/);
+  await runs.stop(t.key, id);
+  usage.usd = 3.2;
+  await refused(start('over'), 409, /\$3\.20 of \$3\.00/);
+  settings.runTicketUsd = 0;
+  assert.match((await runs.draft(t, q)).blocked, /runs are turned off/, '0 still turns runs off');
+  settings.runTicketUsd = 2;
+  usage.budgetUsd = 0;
+  const own = await runs.draft(t, q);
+  assert.deepEqual([own.ticketLimit, own.spentTicket, own.blocked], [2, 0.5, ''], 'no budget: the runs alone, with their own limit');
+});
+
+test('costs: finished runs since a day, per ticket and day', async () => {
+  const { runs, dir } = setup();
+  mkdirSync(dir, { recursive: true });
+  const put = (day, key, costUsd) => writeFileSync(join(dir, `${day}_${key}_x.json`), JSON.stringify({ key, startedAt: new Date(`${day}T12:00`).toISOString(), costUsd }));
+  put('2026-01-01', 'DEMO-1', 1);
+  put('2026-01-02', 'DEMO-1', 0.2);
+  put('2026-01-03', 'DEMO-2', 0.3);
+  put('2026-01-04', 'DEMO-2', 0);
+  assert.deepEqual(runs.costs('2026-01-02'), [{ key: 'DEMO-1', day: '2026-01-02', usd: 0.2 }, { key: 'DEMO-2', day: '2026-01-03', usd: 0.3 }]);
+});
+
 test('models come from the allowed settings for each task and match the preview', async () => {
   const models = { triage: 'haiku', suggest: 'sonnet' };
   const { runs, start, finished } = setup({ limits: () => ({ runUsd: 0.5, dayUsd: 5, models }) });
   const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
-  assert.equal(draft.runTicketUsd, 2);
+  assert.equal(draft.ticketLimit, 2);
   assert.equal((await finished('triage')).model, 'haiku');
   assert.equal(draft.command, `claude ${seen().args.join(' ')}`);
   assert.match(draft.command, /--model haiku/);
