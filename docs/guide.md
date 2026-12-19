@@ -232,7 +232,11 @@ By default, HQ reserves $0.50 for each run and checks that it fits within both $
 Set any limit to zero to disable background runs. The ticket total spans days and comes from the saved runs in
 `workspace/runs/`. Deleting those files resets the corresponding totals.
 
-Open the ticket's **Sessions** tab to see costs and results or choose **Stop** on an active background run.
+**Agents → Live agents** shows active background runs across all tickets, followed by results for runs started
+today. The daily total includes reservations for active runs started today. A run that crosses midnight stays
+visible while active and counts toward the day it started. Choose **Open answer** to read a result or **Stop**
+to confirm stopping an active run. The ticket's **Sessions** tab keeps the full history.
+
 If you stop a run or it times out, HQ counts the full per-run limit against both budgets because the CLI didn't
 report a final cost.
 

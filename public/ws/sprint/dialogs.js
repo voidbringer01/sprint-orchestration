@@ -1,3 +1,4 @@
+import { changesFiles } from './runs.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
 import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
@@ -210,7 +211,7 @@ export function stopRunDialog(r) {
     body: `<p>${esc(r.about)}</p>
       ${hint('HQ will mark this run as failed. Because the actual cost is unknown, the full run limit counts toward your budgets.')}`,
     run: async () => {
-      await post('/api/run/stop', { key: kn(r.key), id: r.id });
+      await post('/api/run/stop', { key: kn(r.key), id: r.id, sprint: null });
       return 'Background run stopped';
     },
   });
@@ -221,7 +222,7 @@ export function runResultDialog(r) {
   dialog({
     title: r.about, confirm: 'Copy answer', cancel: 'Close',
     body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result)}</div>
-      ${hint(`From reading the files at ${r.commit ? `commit <code>${esc(r.commit.slice(0, 12))}</code>` : 'that time'}, without running anything. Nothing was changed. ${ext(r.url, r.kind === 'suggest' ? 'Open the pull request' : 'Open the build')}`)}`,
+      ${hint(changesFiles(r) ? 'This run could change files. Review the worktree before committing.' : `From reading the files at ${r.commit ? `commit <code>${esc(r.commit.slice(0, 12))}</code>` : 'that time'}, without running anything. Nothing was changed. ${ext(r.url, r.kind === 'suggest' ? 'Open the pull request' : 'Open the build')}`)}`,
     run: async () => { await navigator.clipboard.writeText(r.result); return 'Answer copied'; },
   });
 }

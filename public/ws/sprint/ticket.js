@@ -1,3 +1,4 @@
+import { runRow } from './runs.js';
 import { sessionDialog } from './dialogs.js';
 import { mountTasks } from './tasks.js';
 import {
@@ -324,11 +325,7 @@ async function runsCard(el, key) {
   const { runs } = await get(`/api/runs?key=${key}`);
   state.current.runs = runs;
   const spent = runs.reduce((sum, r) => sum + (r.costUsd ?? r.runUsd ?? 0), 0);
-  el.querySelector('#runs').innerHTML = runs.length ? `<div class="k-card"><h2>Background runs · $${spent.toFixed(2)} spent</h2>${runs.map(r => `<div class="aside-row"><div class="grow">
-      ${!r.finishedAt ? chip('running', '', 'history') : r.ok ? chip('ready', 'ok', 'check') : chip('failed', 'danger', 'warn')} ${ext(r.url, esc(r.about))}
-      <div class="muted small">${ago(r.startedAt)}${r.model ? ` · ${esc(r.model)}` : ''}${r.finishedAt ? ` · $${r.costUsd.toFixed(2)}` : ''}${r.error ? ` · ${esc(r.error)}` : ''}</div></div>
-      ${!r.finishedAt ? btn('Stop', { act: 'run-stop', sm: true, attrs: `data-id="${esc(r.id)}" aria-label="Stop ${esc(r.about)}"` })
-        : r.ok ? btn('Read answer', { act: 'run-result', sm: true, attrs: `data-id="${esc(r.id)}" aria-label="Read the answer: ${esc(r.about)}"` }) : ''}</div>`).join('')}</div>` : '';
+  el.querySelector('#runs').innerHTML = runs.length ? `<div class="k-card"><h2>Background runs · $${spent.toFixed(2)} spent</h2>${runs.map(r => runRow(r)).join('')}</div>` : '';
 }
 
 function sessionsList(sessions) {

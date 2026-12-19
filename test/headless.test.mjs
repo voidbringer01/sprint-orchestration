@@ -267,6 +267,29 @@ test('limits that are not numbers turn runs off without NaN, and runs from befor
   assert.equal((await fresh.runs.draft(t, { kind: 'triage', repo: 0 })).spentTicket, 0);
 });
 
+test('dashboard combines active runs and today’s answers across tickets without prompts', async () => {
+  const { dir, runs, start } = setup({ timeoutMs: 10000 });
+  const { id } = await start('[demo:hang] dashboard');
+  try {
+    mkdirSync(dir, { recursive: true });
+    const today = id.split('_')[0];
+    for (const date of [today, '2020-01-01']) {
+      const name = `${date}_DEMO-2_ab`;
+      writeFileSync(join(dir, name + '.json'), JSON.stringify({ id: name, key: 'DEMO-2', startedAt: date, finishedAt: date,
+        costUsd: 0.12, prompt: 'private', result: 'answer', ok: true }));
+    }
+    const view = runs.dashboard();
+    assert.deepEqual(view.runs.map(r => r.key), ['DEMO-1', 'DEMO-2']);
+    assert.ok(view.runs.every(r => !('prompt' in r)));
+    assert.equal(view.runs[1].result, 'answer');
+    assert.deepEqual([view.spentToday, view.reserved, view.dayUsd], [0.62, 0.5, 5]);
+  } finally {
+    await runs.stop(t.key, id);
+  }
+  assert.equal(runs.dashboard().reserved, 0);
+  assert.ok(runs.dashboard().runs.find(r => r.id === id).error);
+});
+
 test('a run still going after midnight counts toward the day it started', async () => {
   const { runs, start } = setup({ timeoutMs: 10000 });
   const { id } = await start('[demo:hang] overnight');
@@ -275,6 +298,8 @@ test('a run still going after midnight counts toward the day it started', async 
   try {
     const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
     assert.deepEqual([draft.spentToday, draft.spentTicket], [0, 0.5]);
+    const view = runs.dashboard();
+    assert.deepEqual([view.runs[0].id, view.spentToday, view.reserved], [id, 0, 0]);
   } finally {
     Date.now = realNow;
   }
