@@ -225,13 +225,16 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 with their cost at the API list prices; with a budget per ticket (Settings → Agents → Background runs and budget) that chip turns
 amber at 80 % of it and red above it, and sessions still start. Background runs have their own cost column on the page.
 
-**Background runs** count against the same ticket budget. For Triage and Suggest fix, choose any enabled agent.
-These two runs can only read: Claude Code and Copilot with their reading tools alone, Codex in its read-only sandbox, where it
+**Background runs** count against the same ticket budget. The dialog lets you choose the agent.
+A run answers one question: **Triage** a failed build, **Suggest fix** for a review comment, **Review** a branch, or write its
+**PR description** (the last two are on the ticket's Changes tab). A review lists findings with severity, file and line: tick the
+ones to fix, and **Fix in session** puts them into a session's prompt. A description is saved into the repo's part of
+`<KEY>-pr.md`, where **Create PR** picks it up. All three agents can only read: Claude Code and Copilot with their reading tools alone, Codex in its read-only sandbox, where it
 can read files outside the worktree too. Claude Code stops at the run limit. Codex and Copilot report no cost, so they
 stop only at the time limit and each run counts with the whole run limit.
 
-Under **Settings → Agents → Background runs and budget**, choose a Claude model for **Triage** and another for
-**Suggest fix**, or leave either at the CLI default. Codex and Copilot use their own default model. Before you start, the dialog shows
+Under **Settings → Agents → Background runs and budget**, choose a Claude model for each kind of run,
+or leave it at the CLI default. Codex and Copilot use their own default model. Before you start, the dialog shows
 the model and the remaining budgets at API list prices.
 
 By default, HQ reserves $0.50 for each run and checks that it fits within both the ticket's budget and $5 for the day.
@@ -248,6 +251,14 @@ changes opens a reply draft for the original thread. **Review reply** reopens it
 Use **See the changes** to review the diff, then test, commit and push manually. After a build fix, the first
 finished build on a descendant commit gives the branch a green or red verdict. HQ checks recent Jenkins Git
 revisions during the normal build poll. Missing revision data can leave the verdict pending.
+**The ticket pipeline** lets HQ start the next step of a ticket. It is off until you press **Turn on** under the workflow on the
+ticket page. The steps are fixed: implement, test plan, review, fix the findings, PR description; the triage of failed builds
+runs next to them. Per step you choose *off*, *ask me* (it shows on Today with a button that opens its dialog) or, for the
+read-only background runs, *automatic*. HQ's own code decides when a step is done, so deciding costs no tokens. Each step runs
+once per repo and each failed build is triaged once, one automatic run at a time, within the limits above and with no second try
+after a failure. At a limit the pipeline stops and says so on Today until you press **Resume**. A step that needs a worktree, or
+whose worktree is behind origin, waits and says why. **Pause** stops the whole pipeline. Pushing, creating the pull request and
+merging are never automatic. The modes a ticket starts with are in Settings → Agents → Ticket pipeline.
 
 **Agents → Live agents** shows active background runs across all tickets, followed by results for runs started
 today. The daily total includes reservations for active runs started today. A run that crosses midnight stays
@@ -358,6 +369,7 @@ workspace/
   notes/, reviews/
   wiki-cache/                       copies of linked wiki pages for agent sessions (git-ignored; safe to delete)
   runs/                             answers of background runs (git-ignored; safe to delete)
+  pipelines/                        the tickets whose pipeline you turned on, and what it started (git-ignored)
   context/                          what HQ gathered per ticket for agent sessions (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
   .mcp.json                         the sprint-hq MCP server for sessions started here (written by HQ; other entries kept)

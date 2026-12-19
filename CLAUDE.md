@@ -26,7 +26,8 @@ server.mjs                 sprint loading, watchers, agent launching, settings; 
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
-                           mcp: what scripts/mcp.mjs reads and the open question it adds, workflow: marks and step scripts)
+                           mcp: what scripts/mcp.mjs reads and the open question it adds, workflow: marks and step scripts,
+                           pipeline: turning a ticket's pipeline on and pausing it)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/adapters.mjs     loads trackers and wikis kept outside the app (workspace/adapters/<kind>/<id>.mjs) into the
@@ -62,6 +63,10 @@ lib/                       server-side modules, plain functions; one concern per
   workflow.mjs             the ticket workflow as a state machine: steps plan → release info, facts → state (pure);
                            services/workflow.mjs: marks and moves in workspace/workflows/<KEY>.json; steps kept
                            outside the app load from workspace/adapters/workflow/<id>.mjs (docs/workflow.md)
+  pipeline.mjs             the ticket pipeline: what the user chose + facts → the state of each step and the background runs that may
+                           start (pure); services/pipeline.mjs starts them after each look of the observer and keeps
+                           workspace/pipelines/<KEY>.json; only read-only background runs may be automatic, each once
+                           (docs/plan-ticket-pipeline.md)
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
@@ -106,7 +111,8 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   and server helpers use `app.services.bitbucket()`, `.jenkins()`, `.tracker()`, `.wiki()`, never a module-level client or
   `process.env`. A token never goes back to the page, into a log, a prompt or an error message.
 - **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
-  Two exceptions, both in the workspace and both behind the `mcp` switch: an MCP tool call (`/api/mcp/*`; the agent asks
+  The dialog that turns on a ticket's pipeline covers the read-only runs it starts later: it shows their commands, models and
+  limits, and the pipeline stops when the model or the limit per run changes. Two exceptions, both in the workspace and both behind the `mcp` switch: an MCP tool call (`/api/mcp/*`; the agent asks
   before it runs one, the route is audited, and `ask_question` only adds one line to a git-tracked plan), and HQ keeping
   its own `sprint-hq` entry in `.mcp.json`. Nothing that reaches an outside system goes without a dialog.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or
@@ -126,7 +132,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

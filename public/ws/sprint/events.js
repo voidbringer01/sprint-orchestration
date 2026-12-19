@@ -7,6 +7,8 @@ const NOTIFY = {
   'agent.run.failed': { tab: 'sessions', tone: 'error' },
   'claude.run.verified': { tab: 'sessions', tone: 'ok' },
   'claude.run.unverified': { tab: 'sessions', tone: 'error' },
+  'pipeline.stopped': { tab: 'plan', tone: 'error', body: 'Resume it from the ticket' },
+  'pipeline.skipped': { tab: 'plan' },
   'claude.run.done': { tab: 'sessions', tone: 'ok' },
   'claude.run.failed': { tab: 'sessions', tone: 'error' },
   'local.build.passed': { tab: 'sessions', tone: 'ok' },

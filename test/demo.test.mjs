@@ -286,6 +286,9 @@ test('demo Jenkins runs a job as a running build that the control port finishes'
   assert.deepEqual(finishBuild({ result: 'FAILURE' }), { job: 'job/deploy-test', number: running.number, result: 'FAILURE' }, 'the newest running build');
   assert.equal((await ci.lastBuild(deploy, { fresh: true })).state, 'FAILURE');
   assert.throws(() => finishBuild({ job: 'job/deploy-test' }), /No build of job\/deploy-test is running/);
+  assert.throws(() => finishBuild({ job: 'job/nope', start: true }), /No job job\/nope/);
+  const branch = 'job/inventory-service/job/feature%252FDEMO-4094';
+  assert.deepEqual(finishBuild({ job: branch, result: 'FAILURE', start: true }), { job: branch, number: 13, result: 'FAILURE' }, 'a branch build nobody in HQ started');
   assert.throws(() => finishBuild({ result: 'GREEN' }), /result is one of/);
   const past = await ci.jobBuilds(deploy);
   await ci.runJob('billing-service', 'deploy', 'feature/DEMO-4094');

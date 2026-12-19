@@ -6,6 +6,8 @@ export const workspaceFeatures = mode => ({
 
 export const RUN_MODELS = [['', 'CLI default'], ['haiku', 'Haiku'], ['sonnet', 'Sonnet'], ['opus', 'Opus']];
 
+export const STEP_MODES = { off: ['off', 'Off'], ask: ['ask', 'Ask me'], auto: ['auto', 'Automatic'] };
+
 export const AGENTS = {
   claude: { name: 'Claude Code', short: 'Claude' },
   codex: { name: 'Codex', short: 'Codex' },
@@ -48,7 +50,7 @@ export const FEATURES = [
   { id: 'codex', group: 'service', label: 'Codex', text: 'Start sessions, read transcripts and track usage with your ChatGPT account or an OpenAI API key.' },
   { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage with your Claude plan or an Anthropic API key.' },
   // The fields keep the claude.* paths that saved settings already use.
-  { id: 'runs', group: 'service', needs: agentIds, label: 'Background runs and budget', text: 'Triage a failed build or suggest a fix for a PR comment, with any agent that is on.',
+  { id: 'runs', group: 'service', needs: agentIds, label: 'Background runs and budget', text: 'Triage a failed build, suggest a fix for a PR comment, review a branch or write its PR description, with any agent that is on.',
     fields: [
       { path: 'claude.runUsd', type: 'number', label: 'Limit per read-only run ($)', placeholder: '0.5', help: 'Claude Code stops there. Codex and Copilot report no cost and cannot stop at an amount: they end at the time limit, and each run counts with this whole limit. Amounts are API list prices, also with a subscription.' },
       { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Only for tickets without a budget (below). Counts saved runs across all days. Deleting run history resets the total.' },
@@ -58,7 +60,19 @@ export const FEATURES = [
       { path: 'claude.implementModel', type: 'select', label: 'Claude model for write runs', options: RUN_MODELS },
       { path: 'claude.triageModel', type: 'select', label: 'Claude model for Triage', options: RUN_MODELS },
       { path: 'claude.suggestModel', type: 'select', label: 'Claude model for Suggest fix', options: RUN_MODELS },
+      { path: 'claude.reviewModel', type: 'select', label: 'Claude model for Review', options: RUN_MODELS },
+      { path: 'claude.describeModel', type: 'select', label: 'Claude model for PR description', options: RUN_MODELS },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start, a background run that could go over it does not. Estimated from tokens at API list prices.' },
+    ] },
+  // The first option is the default of lib/pipeline.mjs.
+  { id: 'pipeline', group: 'service', needs: 'runs', label: 'Ticket pipeline', text: 'HQ starts the next step of a ticket, within the limits above. Off until you turn it on for a ticket, on its page. These are the modes a ticket starts with.',
+    fields: [
+      { path: 'pipeline.implement', type: 'select', label: 'Implement the plan', options: [STEP_MODES.off, STEP_MODES.ask] },
+      { path: 'pipeline.testplan', type: 'select', label: 'Write and run the test plan', options: [STEP_MODES.ask, STEP_MODES.off] },
+      { path: 'pipeline.review', type: 'select', label: 'Review the branch', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off] },
+      { path: 'pipeline.fix', type: 'select', label: 'Fix the findings', options: [STEP_MODES.ask, STEP_MODES.off] },
+      { path: 'pipeline.describe', type: 'select', label: 'PR description', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off] },
+      { path: 'pipeline.triage', type: 'select', label: 'Triage a failed build', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off], help: 'Only runs that can just read files can be automatic. Nothing here changes code, pushes or posts.' },
     ] },
   { id: 'mcp', group: 'service', needs: agentIds, label: 'HQ tools for agents (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json for Claude Code and passes it to the Codex and Copilot sessions HQ starts: sessions in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, and add an open question to the plan.' },
 

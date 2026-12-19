@@ -2,7 +2,7 @@ import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, s
 import { jenkinsPill } from './render.js';
 
 const PR_WHO = { reviewer: 'Review requested from me', mine: 'Mine', all: 'All open' };
-const SEV = { blocker: 'danger', major: 'attn', minor: '' };
+export const SEV = { blocker: 'danger', major: 'attn', minor: '' };
 const REVIEWER_STATE = { approved: ['approved', 'ok'], changes_requested: ['changes requested', 'danger'] };
 const prFilter = { who: null, q: '' };
 

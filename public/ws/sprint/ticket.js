@@ -1,5 +1,5 @@
 import { runRow } from './runs.js';
-import { sessionDialog } from './dialogs.js';
+import { pipelineStepDialog, sessionDialog } from './dialogs.js';
 import { mountTasks } from './tasks.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
@@ -8,6 +8,7 @@ import {
 import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { workflowCard } from './workflow.js';
+import { asks } from './pipeline.js';
 
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', release: 'Release' };
 
@@ -111,6 +112,12 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
     const { task } = state.newWork;
     state.newWork.opening = true;
     try { if (task) await sessionDialog(t, task); } finally { state.newWork = null; }
+  }
+  // Today links here to open what the pipeline waits for; the address goes back to the ticket, so a repaint does not open it again.
+  if (location.hash === tHref(key, 'plan/next')) {
+    window.history.replaceState(null, '', tHref(key));
+    const [step] = asks(t.pipeline);
+    if (step) pipelineStepDialog(t, step.id);
   }
   trackerInfo(el, key, t).catch(() => {});
   linksStrip(el, key).catch(() => {});
@@ -361,7 +368,9 @@ function changesPicker(t, repoIdx) {
     ? `<option value="${i}" ${i === repoIdx ? 'selected' : ''}>${esc(r.name)} — ${esc(r.state.stage)}</option>` : '')).join('');
   const shown = t.repos[repoIdx ?? t.repos.findIndex(r => r.state.branch)];
   return opts ? `<div class="k-card toolbar-card"><label for="repoPick"><b>Repo</b></label>
-    <select id="repoPick" class="k-select">${opts}</select><span class="spacer"></span>${shown ? remoteInline(shown, t) : ''}</div>` : '';
+    <select id="repoPick" class="k-select">${opts}</select><span class="spacer"></span>${shown ? remoteInline(shown, t) : ''}
+    ${['commits', 'pushed'].includes(shown?.state.stage) || shown?.state.dirty ? btn('Review · Agent', { act: 'run-branch', ic: 'search', sm: true, attrs: `data-kind="review" data-repo="${t.repos.indexOf(shown)}" title="An agent reads the branch in the background and lists what it finds"` }) : ''}
+    ${['commits', 'pushed'].includes(shown?.state.stage) ? btn('PR description · Agent', { act: 'run-branch', ic: 'pencil', sm: true, attrs: `data-kind="describe" data-repo="${t.repos.indexOf(shown)}" title="An agent writes the title and description in the background"` }) : ''}</div>` : '';
 }
 
 async function jenkinsFailure(el, key, idx) {

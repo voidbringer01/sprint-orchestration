@@ -149,6 +149,10 @@ and preview the follow-up. Write runs have 20 minutes by default and share ticke
 They have no shell. Review the changes, run tests, commit and push yourself. Review replies open as editable drafts.
 For a build fix, Sessions shows the next branch result when Jenkins reports a later commit that Git can verify.
 
+A background run starts by itself only for a ticket whose **pipeline** you turned on, in a dialog that shows the commands and
+limits: a review of the branch, a PR description, the triage of a failed build. Each runs once, and nothing it answers goes
+into a file of yours, a commit or a comment until you do it.
+
 ## Documentation
 
 - [Guide](./docs/guide.md): every page, the demo, and the workspace layout

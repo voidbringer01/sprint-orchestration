@@ -135,7 +135,7 @@ committed.
 
 ## Not in this plan
 
-- Automatic triggers. The scheduler they waited for (#28) is done, so they can be the next issue, once manual runs have
+- Automatic triggers (since then: [plan-ticket-pipeline.md](plan-ticket-pipeline.md)). The scheduler they waited for (#28) is done, so they can be the next issue, once manual runs have
   shown what they cost.
 - Applying a suggestion, posting it as a reply, or handing it over to a session.
 - A stop button (5 minutes is the limit), a model choice, own prompts (#14), and runs on the Claude usage page (#15).

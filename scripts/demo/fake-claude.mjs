@@ -16,6 +16,16 @@ const configured = () => { try { return JSON.parse(readFileSync(join(DIR, 'claud
 const outcome = (prompt, mode) => /\[demo:(\w+)\]/.exec(prompt)?.[1] ?? configured()[mode] ?? 'ok';
 const log = entry => appendFileSync(join(DIR, 'calls.jsonl'), JSON.stringify({ at: new Date().toISOString(), cwd: process.cwd(), pid: process.pid, args, ...entry }) + '\n');
 
+/** What a review run is asked for, about the first changed file; `clean`: nothing found, `prose`: not the JSON it was asked for. */
+function review(prompt, how) {
+  if (how === 'prose') return 'The branch looks fine to me, but I did not follow the format.';
+  const file = /^\+\d+ -\d+ (.+)$/m.exec(prompt)?.[1] ?? 'README.md';
+  return JSON.stringify(how === 'clean' ? { summary: 'Fake review: nothing to report.', findings: [] } : { summary: 'Fake review: one bug and one missing test.', findings: [
+    { file, line: null, severity: 'minor', category: 'tests', issue: 'No test covers the new version.', suggested_fix: 'Add one consumer test.' },
+    { file, line: 1, severity: 'major', category: 'bug', issue: 'The retry limit is read once at start, so a later change is ignored.', suggested_fix: 'Read it on every retry.' }] });
+}
+const description = first => `# ${/^[A-Z][A-Z0-9_]*-\d+: [^.]+/.exec(first)?.[0] ?? 'Demo change'}\n\nFake description from the demo.\n\n## Testing\n\nNot visible in the changes.`;
+
 function headless(prompt) {
   const how = outcome(prompt, 'headless'), model = flag('--model') || 'the default model';
   log({ mode: 'headless', outcome: how, model, prompt });
@@ -31,8 +41,7 @@ function headless(prompt) {
     appendFileSync('demo-change.md', 'Sprint HQ demo change. Review before committing.\n');
     say({ is_error: false, subtype: 'success', total_cost_usd: 0.24, result: 'Updated demo-change.md. Tests were not run.' });
   }
-  else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3,
-    result: `Fake Claude (Sprint HQ demo, as ${model}) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.${prompt.includes('Suggest how to address it.') ? '\nReply: Thanks for the feedback. I updated the example.\nNot checked: tests.' : ''}` });
+  else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3, result: /^Answer with one JSON object/m.test(prompt) ? review(prompt, how) : /^Answer with the text alone/m.test(prompt) ? description(first) : `Fake Claude (Sprint HQ demo, as ${model}) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.${prompt.includes('Suggest how to address it.') ? '\nReply: Thanks for the feedback. I updated the example.\nNot checked: tests.' : ''}` });
 }
 
 const slug = p => p.replace(/[^A-Za-z0-9]/g, '-');
