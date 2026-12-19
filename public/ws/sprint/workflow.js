@@ -1,4 +1,5 @@
 // The ticket's workflow on its page: every step in a row, where the ticket stands, and what can be done at the picked step.
+import { pipelineRow } from './pipeline.js';
 import { esc, btn, chip, icon, ago, tHref } from './core.js';
 
 const WORD = { done: 'done', passed: 'passed', skipped: 'skipped', current: 'next', todo: 'to do' };
@@ -45,5 +46,5 @@ export function workflowCard(t, key) {
       <div class="grow"><b>${esc(sel.label)}</b> ${chip(word(sel), flagged(sel) ? 'attn' : TONE[sel.state])}${sel.attention ? ` ${chip(sel.attention, 'attn', 'warn')}` : ''}${sel.marked ? ' <span class="muted small">marked by you</span>' : ''}
         <p class="muted small">${esc(sel.hint)}</p></div>
       <div class="t-actions">${sel.actions.map(a => action(a, key, sel, sel === now)).join('')}${marks(sel)}</div>
-    </div></section>`;
+    </div>${pipelineRow(t.pipeline)}</section>`;
 }

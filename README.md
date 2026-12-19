@@ -143,6 +143,10 @@ Two things happen without a dialog, both inside your workspace: HQ keeps its own
 adds an open question to a plan. Background runs can only read files. They time out after five minutes, and you can
 stop them earlier from the ticket's Sessions tab. The default limits are $0.50 per run, $2 per ticket and $5 per day.
 
+A background run starts by itself only for a ticket whose **pipeline** you turned on, in a dialog that shows the commands and
+limits: a review of the branch, a PR description, the triage of a failed build. Each runs once, and nothing it answers goes
+into a file of yours, a commit or a comment until you do it.
+
 ## Documentation
 
 - [Guide](./docs/guide.md): every page, the demo, and the workspace layout

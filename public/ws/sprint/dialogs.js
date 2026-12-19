@@ -1,5 +1,6 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
 import { changesFiles } from './runs.js';
+import { SEV } from './prs.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
 import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
@@ -178,7 +179,8 @@ Additional notes: `;
   conflict();
 }
 
-/** A headless run for a ticket: shows the whole prompt and command before it starts. what = { kind: 'triage', repo: index } or { kind: 'suggest', repo: folder, pr, comment }. */
+const RUN_LOCAL = { triage: ' that the build did not have', suggest: ' that the pull request does not have', review: ', and the review includes that', describe: '. Only what is committed goes into the description' };
+/** A headless run for a ticket: shows the whole prompt and command before it starts. what = { kind: 'triage', 'review' or 'describe', repo: index } or { kind: 'suggest', repo: folder, pr, comment }. */
 export async function runDialog(t, what) {
   const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
   let r;
@@ -189,8 +191,8 @@ export async function runDialog(t, what) {
   const form = dialog({
     title: r.about, confirm: 'Start in the background',
     body: `${picker.html}
-      ${local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')} that the ${what.kind === 'triage' ? 'build did' : 'pull request does'} not have. The agent reads the files as they are now.</p>` : ''}
-      ${r.outdated ? `<p class="hint attn-text">${what.kind === 'triage' ? 'The branch on origin' : 'The pull request'} has commits that the worktree does not have. Pull them first, or the agent reads older files.</p>` : ''}
+      ${local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')}${RUN_LOCAL[what.kind]}. The agent reads the files as they are now.</p>` : ''}
+      ${r.outdated ? `<p class="hint attn-text">${what.kind === 'suggest' ? 'The pull request' : 'The branch on origin'} has commits that the worktree does not have. Pull them first, or the agent reads older files.</p>` : ''}
       ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
       <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal" id="run-command"></pre>
       ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
@@ -198,7 +200,7 @@ export async function runDialog(t, what) {
       <p class="hint attn-text" id="run-blocked"></p>
       ${hint(`The agent can only read files. It cannot change or post anything. <span id="run-stop"></span> The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
     run: async f => {
-      await post('/api/run', { key, ...what, agent: picker.agent.id, url: r.url, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
+      await post('/api/run', { key, ...what, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
       return `${r.about} started: HQ tells you when it is ready`;
     },
   });
@@ -225,13 +227,107 @@ export function stopRunDialog(r) {
   });
 }
 
+const runNote = r => hint(changesFiles(r) ? 'This run could change files. Review the worktree before committing.' : `From reading the files at ${r.commit ? `commit <code>${esc(r.commit.slice(0, 12))}</code>` : 'that time'}, without running anything. Nothing was changed. ${r.url ? ext(r.url, r.kind === 'suggest' ? 'Open the pull request' : 'Open the build') : ''}`);
+
+function findingsDialog(r) {
+  const { summary, findings } = r.review;
+  const form = dialog({
+    title: r.about, confirm: findings.length ? 'Fix in session' : 'Copy answer', cancel: 'Close',
+    body: `<p>${esc(summary)}</p>
+      ${findings.length ? `<div class="pick-list" style="max-height:50vh">${findings.map((f, i) => `<label><input type="checkbox" name="finding" value="${i}" checked><span>${chip(f.severity, SEV[f.severity])} ${f.category ? esc(f.category) : ''}
+        <span class="mono xs">${esc(f.file)}${f.line == null ? '' : `:${f.line}`}</span><br>${esc(f.issue)}${f.suggested_fix ? `<br><span class="muted">Fix: ${esc(f.suggested_fix)}</span>` : ''}</span></label>`).join('')}</div>
+        ${hint('Opens the session dialog with the ticked findings in its prompt. Nothing starts before you confirm there.')}` : `<p>${chip('no findings', 'ok', 'check')}</p>`}
+      ${runNote(r)}`,
+    run: async f => {
+      if (!findings.length) { await navigator.clipboard.writeText(r.result); return 'Answer copied'; }
+      const picked = f.getAll('finding').join(',');
+      setTimeout(() => sessionDialog({ key: r.key }, 'review', `&run=${encodeURIComponent(r.id)}&findings=${picked}`), 0);
+    },
+  });
+  if (findings.length) form.addEventListener('change', () => { form.querySelector('[type=submit]').disabled = !form.querySelector('[name=finding]:checked'); });
+}
+
+async function prTextDialog(r) {
+  let now;
+  try { now = await state.ctx.api(`/api/prs/text?key=${kn(r.key)}&repo=${encodeURIComponent(r.repo)}`); } catch (e) { return fail(e); }
+  dialog({
+    title: r.about, confirm: 'Save', cancel: 'Close',
+    body: `${fld('Title', `<input name="title" required maxlength="255" value="${esc(r.pr?.title ?? '')}">`)}
+      ${fld('Description <span class="muted">(Markdown)</span>', `<textarea name="description" rows="14" maxlength="30000">${esc(r.pr?.description ?? r.result)}</textarea>`)}
+      ${hint(`Writes the part of <b>${esc(now.folder)}</b> in <code>${esc(now.file)}</code>; <b>Create PR</b> starts with it. The parts of other repos stay.`)}
+      ${now.text ? `<details><summary class="attn-text">Replaces the text that is there now</summary><div class="quote mono">${esc(`${now.text.title ?? ''}\n\n${now.text.description}`.trim())}</div></details>` : ''}
+      ${runNote(r)}`,
+    run: async f => {
+      await post('/api/prs/text', { sprint: null, key: kn(r.key), repo: r.repo, title: f.get('title'), description: f.get('description'), expect: now.text });
+      return `Saved to ${now.file}`;
+    },
+  });
+}
+
 export function runResultDialog(r) {
   if (!r) return;
+  if (r.review) return findingsDialog(r);
+  if (r.kind === 'describe') return prTextDialog(r);
   dialog({
     title: r.about, confirm: 'Copy answer', cancel: 'Close',
     body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result)}</div>
-      ${hint(changesFiles(r) ? 'This run could change files. Review the worktree before committing.' : `From reading the files at ${r.commit ? `commit <code>${esc(r.commit.slice(0, 12))}</code>` : 'that time'}, without running anything. Nothing was changed. ${ext(r.url, r.kind === 'suggest' ? 'Open the pull request' : 'Open the build')}`)}`,
+      ${r.kind === 'review' ? '<p class="hint attn-text">The answer is not the list of findings that was asked for, so HQ shows it as it is.</p>' : ''}
+      ${runNote(r)}`,
     run: async () => { await navigator.clipboard.writeText(r.result); return 'Answer copied'; },
+  });
+}
+
+/** Opens what a pipeline step waits for: its session, its background run, or an answer to read (`run`, else the first). */
+export async function pipelineStepDialog(t, id, run) {
+  const { ask } = t.pipeline.steps.find(x => x.id === id);
+  if (ask.session) return sessionDialog(t, ask.session);
+  if (ask.kind) return runDialog(t, ask);
+  try { runResultDialog((await get(`/api/runs?key=${kn(t.key)}`)).runs.find(r => r.id === (run || ask.runs[0].id))); } catch (e) { fail(e); }
+}
+
+const MODE_LABEL = { off: 'Off', ask: 'Ask me', auto: 'Automatic' };
+/** Turns the pipeline of a ticket on, changes it, or lets a paused or stopped one go on: this dialog is the consent for every run it starts later. */
+export async function pipelineDialog(t) {
+  const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
+  let p;
+  try { p = await get(`/api/pipeline?key=${key}`); } catch (e) { return fail(e); }
+  if (!p.configured) return fail(new Error('Turn on an agent, background runs and the ticket pipeline in Settings → Agents.'));
+  const picker = agentPicker(p), stopped = t.pipeline?.steps.find(x => x.state === 'stopped' && x.why);
+  const form = dialog({
+    title: `Pipeline · ${t.key}`, confirm: { none: 'Turn on', on: 'Save' }[p.state] ?? 'Resume',
+    body: `${p.state === 'stopped' && stopped ? `<p class="hint attn-text">Stopped at ${esc(stopped.label)}: ${esc(stopped.why)}</p>` : ''}
+      <p>HQ starts the next step when the one before it is done. Each step runs once per repo, one automatic run at a time, and a failed run is not tried again.</p>
+      <div class="dgrid two">${p.steps.map(s => fld(esc(s.label), `<select name="${s.id}">${s.modes.map(m => `<option value="${m}" ${m === p.modes[s.id] ? 'selected' : ''}>${s.id === 'implement' && m === 'off' ? 'You start it' : MODE_LABEL[m]}</option>`).join('')}</select>`)).join('')}</div>
+      ${hint('<b>Ask me</b> puts the step on Today with a button that opens its dialog. Failed builds: only ones that fail from now on.')}
+      ${picker.html}
+      <div id="pl-runs"></div>
+      ${hint(`Up to ${usd(p.runUsd)} per run · ${usd(Math.max(0, p.ticketLimit - p.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, p.dayUsd - p.spentToday))} left today. At a limit the pipeline stops and says so on Today.`)}
+      ${budgetNote(t.key, p.usage, 'Its sessions and background runs count together.')}
+      ${hint('Automatic runs can only read files. Nothing here changes code, pushes, posts or creates a pull request. Writes <code>pipelines/' + esc(t.key) + '.json</code> in the HQ folder.')}`,
+    run: async f => {
+      const { agent } = picker;
+      await post('/api/pipeline', { key, agent: agent.id, runUsd: p.runUsd, modes: Object.fromEntries(p.steps.map(s => [s.id, f.get(s.id)])),
+        models: Object.fromEntries(Object.entries(agent.runs).map(([kind, r]) => [kind, r.model])) });
+      return `Pipeline of ${t.key} is on`;
+    },
+  });
+  const paint = () => {
+    const a = picker.agent, auto = p.steps.filter(s => s.run && form.elements[s.id].value === 'auto');
+    const blocked = auto.map(s => a.runs[s.id].blocked).find(Boolean);
+    form.querySelector('#pl-runs').innerHTML = auto.length ? `${hint('Starts by itself, in the worktree of the repo, with the prompt as input:')}
+      <pre class="cmd mono" style="word-break:normal">${[...Map.groupBy(auto, s => a.runs[s.id].command || 'not available')].map(([command, steps]) => `${esc(steps.map(s => s.label).join(', '))}\n  ${esc(command)}`).join('\n')}</pre>
+      ${hint(`Model · ${auto.map(s => `${esc(s.label)}: ${esc(a.runs[s.id].model || 'CLI default')}`).join(' · ')}. ${a.stopsAtLimit ? `Each stops after ${p.minutes} minutes or at the run limit.` : `Each stops after ${p.minutes} minutes. ${esc(a.name)} reports no cost, so the whole run limit counts.`}`)}
+      ${blocked ? `<p class="hint attn-text">Would stop at once: ${esc(blocked)}</p>` : ''}` : hint('No step is automatic: HQ only reminds you.');
+  };
+  picker.bind(form, paint);
+  form.addEventListener('change', paint);
+}
+
+export function pipelinePauseDialog(t) {
+  dialog({
+    title: `Pause pipeline · ${t.key}`, confirm: 'Pause',
+    body: `<p>HQ starts and asks nothing more for ${esc(t.key)} until you resume it.</p>${hint('A run that is going goes on; stop it in the Sessions tab.')}`,
+    run: async () => { await post('/api/pipeline/pause', { key: kn(t.key) }); return 'Pipeline paused'; },
   });
 }
 
@@ -537,7 +633,7 @@ export async function createPrDialog(t, idx) {
       ${fld('Title', `<input name="title" required maxlength="255" value="${esc(p.title)}">`)}
       ${fld('Description <span class="muted">(Markdown)</span>', `<textarea name="description" rows="12" maxlength="30000">${esc(p.description)}</textarea>`)}
       <div class="drow">${p.written ? hint(`Title and description are from <code>${esc(p.file)}</code>. Changes here are not saved to it.`)
-        : `${btn('Write PR description', { ic: 'bot', sm: true, attrs: 'id="pr-write"' })}${hint(`Nothing for this repo in <code>${esc(p.file)}</code> yet. An agent can write it from the plan and the branch.`)}`}</div>
+        : `${btn('Write PR description', { ic: 'bot', sm: true, attrs: 'id="pr-write"' })}${btn('Draft in the background', { ic: 'pencil', sm: true, attrs: 'id="pr-draft"' })}${hint(`Nothing for this repo in <code>${esc(p.file)}</code> yet. An agent can write it from the plan and the branch.`)}`}</div>
       <fieldset class="pick-fields"><legend>Reviewers</legend><div id="pr-reviewers" class="pick-list"></div></fieldset>
       <div id="pr-notes" aria-live="polite"></div>
       ${hint(`Opened as you, for everyone who can see the repo; the reviewers are notified. Requires a token with write access.`)}`,
@@ -560,6 +656,7 @@ export async function createPrDialog(t, idx) {
     } catch (x) { fail(x); }
   };
   form.querySelector('#pr-write')?.addEventListener('click', () => { form.querySelector('[value=cancel]').click(); sessionDialog(t, 'pr'); });
+  form.querySelector('#pr-draft')?.addEventListener('click', () => { form.querySelector('[value=cancel]').click(); runDialog(t, { kind: 'describe', repo: idx }); });
 }
 
 export function replyDialog({ name, repo, id, threads }, comment) {

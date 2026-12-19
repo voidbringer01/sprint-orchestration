@@ -66,8 +66,11 @@ Call both APIs with `curl -s` from the Bash tool.
    - Background runs: Triage of billing-service build #18 and Suggest fix on billing-service PR #87 (DEMO-4094, which
      has a billing-service worktree). The fake answers "ok" ($0.12) unless told otherwise:
      `curl -s -X POST -H "x-hq: 1" -d '{"headless":"crash"}' $MOCK/__mock/claude` (`ok`, `budget`, `login`, `old`,
-     `crash`, or `hang`, which the demo's 1-minute run limit ends). `curl -s $MOCK/__mock/claude` shows the outcome
+     `crash`, or `hang`, which the demo's 1-minute run limit ends; for a Review also `clean`, no findings, and `prose`, not the JSON it was asked for). `curl -s $MOCK/__mock/claude` shows the outcome
      set and the last calls (mode, args, folder, the whole prompt). Reset sets it back to `ok`.
+   - Pipeline: DEMO-4033 goes through the sequence once its test plan step is off, customer-service has a worktree and the
+     ticket budget is raised ($1 stops it at Review, which shows a stop on Today). DEMO-4094 shows triage: turn it on, then make
+     a build fail (step 8, with `start`) and open the ticket. Its repos without a worktree show a skipped step.
    - Sessions: "Start session" and "Resume" open a real Windows Terminal tab on the user's screen, running the
      fake; say so before you do it, and close the tab after. A prompt with `[demo:approval]` (or
      `{"interactive":"approval"}` on the same route) makes it ask before a Bash call and wait for Enter (Ctrl+C there refuses it). Its hooks reach
@@ -85,7 +88,8 @@ Call both APIs with `curl -s` from the Bash tool.
      answered, 1 that it or the server failed, 2 that the call was wrong.
    - A Jenkins job HQ started stays RUNNING until you finish it:
      `curl -s -X POST -H "x-hq: 1" -d '{"job":"job/deploy-test","result":"FAILURE"}' $MOCK/__mock/build`
-     (`result`: SUCCESS, FAILURE, UNSTABLE or ABORTED; without `job`, the newest running build).
+     (`result`: SUCCESS, FAILURE, UNSTABLE or ABORTED; without `job`, the newest running build). With `"start":true` and a
+     `job` such as `job/billing-service/job/feature%252FDEMO-4094` it starts and finishes a new build that HQ did not start.
    - Work log: the demo's sessions and work logs are dated on the day it was built; for another day pass `?day=`
      (`$HQ/api/tracker/worklog?day=YYYY-MM-DD`).
 9. **Finish.** `curl -s $MOCK/__mock/unanswered` must list nothing: a call HQ made that no fake answers means the

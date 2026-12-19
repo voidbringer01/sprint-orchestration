@@ -720,6 +720,7 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.match(read('.gitignore'), /^events\/$/m);
   assert.match(read('.gitignore'), /^wiki-cache\/$/m);
   assert.match(read('.gitignore'), /^context\/$/m);
+  assert.match(read('.gitignore'), /^pipelines\/$/m);
   assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
   assert.equal(s.workspaces.tracker.needsToken, undefined);
   assert.ok(!JSON.stringify(s).includes('123456'), 'the token never comes back');
@@ -1131,4 +1132,55 @@ test('Product builds an idea or individual drafts locally without a tracker', as
   } finally {
     await post('/api/settings', { features: { product: false, sprint: true } });
   }
+});
+
+test('pipeline: off until turned on, kept in a git-ignored file, on Today when it stops, and gone with its switch', async () => {
+  const pipeline = async () => (await (await fetch(`${BASE}/api/ticket?key=4033&sprint=57`)).json()).pipeline;
+  assert.deepEqual(await pipeline(), { state: 'none', steps: [] });
+  const d = await (await fetch(`${BASE}/api/pipeline?key=4033&sprint=57`)).json();
+  assert.deepEqual([d.configured, d.state, d.modes.review, d.modes.implement], [true, 'none', 'auto', 'off']);
+  const agent = d.agents[0], on = { key: '4033', agent: agent.id, runUsd: d.runUsd, modes: d.modes, models: Object.fromEntries(Object.entries(agent.runs).map(([kind, r]) => [kind, r.model])) };
+  assert.equal((await post('/api/pipeline', { ...on, modes: { ...d.modes, fix: 'auto' } })).status, 400);
+  assert.equal((await post('/api/pipeline', { ...on, runUsd: 100 })).status, 409);
+  assert.equal((await post('/api/pipeline/pause', { key: '4033' })).status, 409);
+  assert.equal((await post('/api/pipeline', on)).status, 200);
+  assert.equal((await pipeline()).state, 'on');
+  assert.equal(JSON.parse(read('pipelines/DEMO-4033.json')).on, true);
+  assert.equal(git('status', '--porcelain', '--', 'pipelines'), '');
+  assert.equal((await post('/api/pipeline/pause', { key: '4033' })).status, 200);
+  assert.equal((await pipeline()).state, 'paused');
+  const kinds = (await (await fetch(`${BASE}/api/events/recent?key=4033&kinds=hq.pipeline,hq.pipeline.pause`)).json()).events.map(e => e.kind);
+  assert.deepEqual(kinds, ['hq.pipeline.pause', 'hq.pipeline']);
+  assert.ok(Array.isArray((await (await fetch(`${BASE}/api/pipelines`)).json()).waiting));
+  assert.equal((await post('/api/settings', { features: { pipeline: false } })).status, 200);
+  assert.equal(await pipeline(), null);
+  assert.equal((await post('/api/pipeline', on)).status, 409);
+  assert.equal((await post('/api/settings', { features: { pipeline: true } })).status, 200);
+  rmSync(join(dir, 'pipelines'), { recursive: true });
+});
+
+test('a PR text is saved into that repo\'s part, and the picked findings of a review go into the session prompt', async () => {
+  const { repos } = await (await fetch(`${BASE}/api/ticket?key=4122&sprint=57`)).json(), [{ name, path }] = repos, folder = path.split(/[\\/]/).pop();
+  const url = `${BASE}/api/prs/text?key=4122&sprint=57&repo=${encodeURIComponent(name)}`, now = await (await fetch(url)).json();
+  assert.deepEqual([now.file, now.folder], ['sprint-57/DEMO-4122-pr.md', folder]);
+  const had = now.text, body = { key: '4122', repo: name, title: 'DEMO-4122: New', description: 'Why' };
+  assert.equal((await post('/api/prs/text', { ...body, expect: { title: 'other', description: '' } })).status, 409);
+  assert.equal((await post('/api/prs/text', { ...body, title: ' ', expect: had })).status, 400);
+  assert.equal((await post('/api/prs/text', { ...body, repo: 'nope', expect: had })).status, 400);
+  assert.equal((await post('/api/prs/text', { ...body, expect: had })).status, 200);
+  assert.deepEqual((await (await fetch(url)).json()).text, { title: body.title, description: 'Why' });
+  assert.ok(read('sprint-57/DEMO-4122-pr.md').includes(`# ${folder}: DEMO-4122: New`));
+
+  const finding = (issue, line) => ({ file: 'src/a.js', line, severity: 'major', category: 'bug', issue, suggested_fix: 'Fix it' });
+  mkdirSync(join(dir, 'runs'), { recursive: true });
+  const id = '2026-12-01_DEMO-4122_abcdef12';
+  writeFileSync(join(dir, 'runs', `${id}.json`), JSON.stringify({ id, key: 'DEMO-4122', kind: 'review', repo: name, about: 'Review of it at abc1234', startedAt: '2026-12-01T10:00:00Z', finishedAt: 'x', ok: true, costUsd: 0,
+    review: { summary: '', findings: [finding('First', 3), finding('Second', null)] } }));
+  const session = picked => fetch(`${BASE}/api/session?key=4122&sprint=57&run=${id}&findings=${picked}`);
+  const preset = (await (await session('1')).json()).presets.find(p => p.id === 'review');
+  assert.equal(preset.label, 'Fix review findings');
+  assert.match(preset.prompt, /^DEMO-4122: [\s\S]*\[major\] src\/a\.js: Second Fix: Fix it$/);
+  assert.doesNotMatch(preset.prompt, /First|4 rounds/);
+  assert.equal((await session('9')).status, 409);
+  rmSync(join(dir, 'runs'), { recursive: true });
 });

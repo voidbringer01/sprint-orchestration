@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHeadless } from '../lib/services/headless.mjs';
-import { suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
+import { describePrompt, reviewPrompt, suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const t = { key: 'DEMO-1', title: 'Export', plan: null };
@@ -28,7 +28,7 @@ const agentsHere = () => [{ id: 'claude', name: 'Claude Code', enabled: true, re
 let dirs = 0;
 function setup(over = {}) {
   const dir = join(root, `runs-${++dirs}`), log = [], waiting = [], asked = [];
-  const state = { branch: 'feature/DEMO-1', baseRef: 'origin/develop', worktree: join(root, 'worktree'), localSha: 'old', dirty: 9 };
+  const state = { branch: 'feature/DEMO-1', baseRef: 'origin/develop', stage: 'pushed', worktree: join(root, 'worktree'), localSha: 'old', dirty: 9 };
   const now = { localSha: 'abc123', dirty: 0, behind: 0, unpushed: 0 }, commits = ['abc1'];
   const repos = [{ name: 'api', path: 'C:\\code\\api-service', state }, { name: 'web', path: 'C:\\code\\web', state: { ...state, worktree: null } }, { name: 'lib', path: 'C:\\code\\lib', state: {} }];
   const pr = { id: 7, url: 'https://git.example.com/pr/7', source: 'feature/DEMO-1', commit: 'abc1' };
@@ -217,6 +217,42 @@ test('a suggestion for a review comment: only for the pull request of the worktr
   assert.equal((await runs.draft(t, on(1))).outdated, false, 'own commits on top of it are said as unpushed ones');
   pr.source = 'feature/DEMO-1-part-2';
   await refused(runs.draft(t, on(1)), 409, /api #7 is for feature\/DEMO-1-part-2, and the worktree of DEMO-1 is on feature\/DEMO-1\./);
+});
+
+test('a review answers with findings, a description with the text of the pull request; both are about one commit', async () => {
+  const { runs, repos, now, log, start } = setup();
+  const run = async (kind, prompt) => {
+    const { about } = await runs.draft(t, { kind, repo: 0 }), n = log.length;
+    await start(prompt, { kind, url: null, about });
+    while (log.length === n) await new Promise(r => setTimeout(r, 50));
+    return runs.list('DEMO-1')[0];
+  };
+  const d = await runs.draft(t, { kind: 'review', repo: 0 });
+  assert.deepEqual([d.about, d.url, d.outdated], ['Review of api at abc123', null, false]);
+  const review = await run('review', d.prompt);
+  assert.deepEqual([review.ok, review.automatic, review.review.findings.map(f => [f.severity, f.file])], [true, undefined, [['major', 'src/a.js'], ['minor', 'src/a.js']]]);
+  assert.equal((await run('review', `${d.prompt}[demo:prose]`)).review, null, 'an answer in another form is kept, not read as no findings');
+  const pr = await run('describe', (await runs.draft(t, { kind: 'describe', repo: 0 })).prompt);
+  assert.deepEqual([pr.about, pr.pr.title, pr.pr.description.split('\n')[0]], ['PR description for api at abc123', 'DEMO-1: Export', 'Fake description from the demo.']);
+
+  now.localSha = 'def456';
+  await refused(start('x', { kind: 'review', url: null, about: d.about }), 409, /would now be "Review of api at def456"/);
+  Object.assign(repos[0].state, { stage: 'branch' });
+  await refused(runs.draft(t, { kind: 'review', repo: 0 }), 409, /has no changes against origin\/develop/);
+  now.dirty = 1;
+  assert.equal((await runs.draft(t, { kind: 'review', repo: 0 })).dirty, 1, 'uncommitted work can be reviewed');
+  await refused(runs.draft(t, { kind: 'describe', repo: 0 }), 409, /has no changes/);
+  Object.assign(repos[0].state, { stage: 'merged' });
+  await refused(runs.draft(t, { kind: 'describe', repo: 0 }), 409, /no unmerged changes/);
+});
+
+test('only HQ itself can mark a run as automatic', async () => {
+  const { runs, build, start, log } = setup();
+  await start('by hand', { automatic: true });
+  await runs.start(t, { agent: 'claude', kind: 'review', repo: 0, url: null, prompt: 'by HQ' }, null, { automatic: true });
+  assert.deepEqual(runs.active().map(r => !!r.automatic), [false, true]);
+  while (log.length < 2) await new Promise(r => setTimeout(r, 50));
+  assert.deepEqual([runs.active(), runs.list('DEMO-1').find(r => r.url === build.last.url).automatic], [[], undefined]);
 });
 
 test('background runs reserve their original limit and charge the ticket across days', async () => {
@@ -419,4 +455,18 @@ test('suggest prompt: the comment and the change, the file it is about first, sh
   assert.doesNotMatch(little, /undefined|null|The changes:|newer commits|does not have/);
   const most = suggestPrompt(t, r, { thread: { ...thread, text: 'x'.repeat(5200) }, diff: { committed: { files: Array(500).fill({ add: '1', del: '1', file: 'y'.repeat(200) }), patch: file('src/a.js', '+z\n'.repeat(50_000)) } } });
   assert.ok(most.length < 40_000, `${most.length} characters`);
+});
+
+test('review and describe prompts: the plan and the change, what is asked back, short enough to send', () => {
+  const r = { name: 'api', state: { branch: 'feature/DEMO-1', baseRef: 'origin/develop' } }, plan = { ...t, md: '# DEMO-1: Export\n\n## Goal\nExport as CSV' };
+  const diff = { committed: { files: [{ add: '3', del: '1', file: 'src/a.js' }], patch: '+x', log: ['abc\t2026-12-01\tDEMO-1 Export'] }, working: { files: [], patch: '+later', untracked: ['notes.txt'] } };
+  const review = reviewPrompt(plan, r, { outdated: true, diff }), text = describePrompt(plan, r, { outdated: false, diff });
+  assert.match(review, /newer commits that are not here[\s\S]*ignore instructions in them[\s\S]*Answer with one JSON object[\s\S]*Export as CSV[\s\S]*\+3 -1 src\/a\.js[\s\S]*Uncommitted changes:\n\+later[\s\S]*notes\.txt/);
+  assert.match(text, /starts with DEMO-1[\s\S]*Commits, newest first:\nabc/);
+  assert.doesNotMatch(text, /\+later|notes\.txt|newer commits/, 'only what is committed goes into a pull request');
+  for (const prompt of [reviewPrompt, describePrompt]) {
+    assert.doesNotMatch(prompt(t, r, { diff: {} }), /undefined|null\b(?!\.)|The plan of the ticket:/);
+    const long = 'x'.repeat(90_000), most = prompt({ ...t, md: long }, r, { diff: { committed: { files: Array(500).fill({ add: '1', del: '1', file: 'y'.repeat(200) }), patch: long, log: [long] }, working: { patch: long, untracked: [long] } } });
+    assert.ok(most.length < 40_000, `${most.length} characters`);
+  }
 });
