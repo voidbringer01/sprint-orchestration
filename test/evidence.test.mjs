@@ -3,7 +3,19 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createEvidence } from '../lib/services/evidence.mjs';
+import { createEvidence, criteriaOf } from '../lib/services/evidence.mjs';
+import { verdict } from '../public/ws/sprint/evidence.js';
+
+test('each promise needs a separate comparison even with a green suite', () => {
+  assert.deepEqual(criteriaOf('## Acceptance criteria\n\n- All pages\n- Unique IDs\n\n## Plan\n- Implement'), ['All pages', 'Unique IDs']);
+  const entry = { source: 'ids.csv', state: 'passed', freshness: 'current' };
+  assert.equal(verdict(null, '86', '86'), 'unknown');
+  assert.equal(verdict(entry, '86', ''), 'unknown');
+  assert.equal(verdict(entry, '86', '50'), 'unmet');
+  assert.equal(verdict(entry, '86', '86'), 'met');
+  assert.equal(verdict({ ...entry, freshness: 'stale' }, '86', '86'), 'unknown');
+  assert.equal(verdict({ ...entry, state: 'failed' }, '86', '86'), 'unknown');
+});
 
 test('manual criterion links require specific current evidence and go stale with the plan or checkout', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-evidence-'));

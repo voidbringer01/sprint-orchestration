@@ -301,6 +301,10 @@ at launch or inspection leave the result unverified. A pass describes the origin
 On **Test plan → Acceptance evidence**, link a criterion and a named assertion to a current task
 and a source line or artifact. Links live in `.config/evidence`. Changes to the plan, test plan or
 checkout invalidate the link. A missing or expired receipt leaves the evidence unknown.
+List promises under **## Acceptance criteria** in the plan. Each named assertion starts as unknown.
+Compare the expected value against the observed output yourself. HQ checks exact text after trimming
+outer spaces. A match requires a current passing task, a mismatch shows unmet. This read-only comparison
+stays in the browser and resets on refresh. It does not certify the source or mark the ticket done.
 
 On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
 
