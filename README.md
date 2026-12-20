@@ -80,7 +80,7 @@ Open **Settings → Services** for the issue tracker, wiki and code host. Config
 | --- | --- |
 | GitHub Issues (GitHub.com) | pick issues, compare status, and optionally create issues, comment, close or reopen |
 | Jira Cloud or Data Center | board vs sprint, status changes, comments, new tickets, work log, the next sprint's tickets |
-| GitHub.com or GitHub Enterprise Server | PRs, reviews, status checks, comments and merges. Resolved review threads can still appear. |
+| GitHub.com or GitHub Enterprise Server | PRs, reviews, status checks, comments and merges. Resolved review threads are left out when the token may ask GitHub’s GraphQL API. |
 | Bitbucket Cloud | PRs per branch, reviews, comments and replies, creating and merging PRs |
 | GitHub Actions | branch runs, failed jobs and steps, starting artifact and deploy workflows |
 | Jenkins | branch builds, why a build failed, starting the artifact or deploy job |

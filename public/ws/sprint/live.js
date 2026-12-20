@@ -161,6 +161,7 @@ function onClick(e) {
       'pr-create': () => d.createPrDialog(t, Number(a.repo)),
       'pr-merge': () => d.mergePrDialog(a.repo, Number(a.id)),
       'pr-reply': () => d.replyDialog(state.current.changes, Number(a.id)),
+      'pr-later': () => f.saveThreadsDialog(state.current.changes, Number(a.id)),
       'pr-suggest': () => {
         const c = state.current.changes;
         d.runDialog({ key: c.ticket }, { kind: 'suggest', repo: c.repo, pr: c.id, comment: Number(a.id) });

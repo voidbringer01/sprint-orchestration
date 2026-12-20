@@ -464,6 +464,7 @@ const app = {
   observer,
   openPrComments,
   openTerminal,
+  openThreads: prs.openThreads,
   pipeline,
   polls: scheduler.status,
   postReview: prs.postReview,
