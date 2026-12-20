@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHeadless, repeatedFailure } from '../lib/services/headless.mjs';
+import { createHeadless, repairTree, repeatedFailure } from '../lib/services/headless.mjs';
 import { describePrompt, reviewPrompt, suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
@@ -34,7 +34,7 @@ function setup(over = {}) {
   const repos = [{ name: 'api', path: 'C:\\code\\api-service', state }, { name: 'web', path: 'C:\\code\\web', state: { ...state, worktree: null } }, { name: 'lib', path: 'C:\\code\\lib', state: {} }];
   const pr = { id: 7, url: 'https://git.example.com/pr/7', source: 'feature/DEMO-1', commit: 'abc1' };
   const threads = { 1: { pr, id: 1, path: 'src/a.js', line: 12, text: 'Ana: Rename this' }, 2: { pr, id: 2, path: null, line: null, text: 'Ana: Split it?' } };
-  const build = { last: { number: 42, state: 'FAILURE', url: 'https://ci.example.com/42/' }, failure: { stages: ['Test'], tests: [], errors: ['ERROR boom'], tail: 'the end' } };
+  const build = { job: 'api', last: { sha: now.localSha, number: 42, state: 'FAILURE', url: 'https://ci.example.com/42/' }, failure: { stages: ['Test'], tests: [], errors: ['ERROR boom'], tail: 'the end' } };
   const on = { runs: true };
   const runs = createHeadless({ dir, runsOn: () => on.runs, requireAgent: async id => agentsHere().find(a => a.id === id) ?? Promise.reject(httpError(400, 'Unknown agent.')),
     agentOptions: async () => ({ agents: agentsHere(), preferred: 'claude' }), limits: () => ({ runUsd: 0.5, dayUsd: 5 }),
@@ -126,7 +126,9 @@ test('a failed repair consumes the attempt from that investigation', async () =>
 
 test('a later successful build never overrides the first red descendant', async () => {
   const history = [];
-  const { runs, dir, repos, log } = setup({ ci: () => ({ jobBuilds: async () => history, isFailed: s => s === 'FAILURE' }) });
+  let requests = 0;
+  const provider = { branchJob: () => 'api', jobBuilds: async () => history, isFailed: s => s === 'FAILURE', rerun: async () => requests++ };
+  const { runs, dir, repos, log, now, on } = setup({ writesOn: () => true, ci: () => provider, hasCommit: async () => true });
   const cwd = repos[0].path = mkdtempSync(join(root, 'verify-'));
   const git = (...args) => execFileSync('git', args, { cwd }).toString().trim();
   git('init', '-q');
@@ -134,20 +136,55 @@ test('a later successful build never overrides the first red descendant', async 
     git('-c', 'user.name=Demo', '-c', 'user.email=test@localhost', 'commit', '-q', '--allow-empty', '-m', 'change');
     return git('rev-parse', 'HEAD');
   };
-  const before = commit(), next = commit();
+  const before = commit();
+  repos[0].state.worktree = cwd;
+  writeFileSync(join(cwd, 'fix'), 'repair');
+  const tree = await repairTree(cwd);
+  assert.equal(git('diff', '--cached', '--name-only'), '');
+  git('add', 'fix');
+  const next = commit();
+  Object.assign(now, { checkedBranch: repos[0].state.branch, localSha: next });
   const run = { id: '2026-12-19_DEMO-1_fix', key: t.key, kind: 'fixbuild', ok: true, repo: 'api', branch: repos[0].state.branch,
-    before, build: 42, startedAt: '2026-12-19T10:00:00Z', finishedAt: '2026-12-19T10:01:00Z' };
+    before, job: 'api', url: 'api/42', failedSha: before, repairTree: tree, build: 42, startedAt: '2026-12-19T10:00:00Z', finishedAt: '2026-12-19T10:01:00Z' };
   mkdirSync(dir);
   writeFileSync(join(dir, run.id + '.json'), JSON.stringify(run));
   const verify = () => runs.verify(t.key, repos, [{ jenkins: { job: 'api', last: { number: 46 } } }]);
+  git('update-ref', 'refs/remotes/origin/' + run.branch, next);
+  history.push({ number: 42, url: run.url, state: 'FAILURE', sha: before });
+  assert.deepEqual(await runs.recheck(t, run.id), { candidate: next });
+  history.push({ number: 43, state: 'RUNNING' });
+  assert.deepEqual(await runs.recheck(t, run.id, next), {});
+  history.pop();
+  assert.equal(requests, 0);
+  await refused(runs.recheck(t, run.id, before), 409, /target changed/);
+  await runs.recheck(t, run.id, next);
+  await runs.recheck(t, run.id, next);
+  assert.equal(requests, 1);
   history.push({ number: 43, workflow: 99, state: 'SUCCESS', sha: next }, { number: 43, state: 'SUCCESS', sha: before }, { number: 44, state: 'RUNNING', sha: next });
   await verify();
   assert.equal(log.length, 0);
   history.unshift({ number: 46, state: 'SUCCESS', sha: next }, { number: 45, state: 'FAILURE', sha: next });
+  for (const b of history) b.at = '2026-12-19T11:00:00Z';
+  now.checkedBranch = 'other';
+  await verify();
+  assert.equal(log.length, 0);
+  now.checkedBranch = run.branch;
+  provider.jobBuilds = async () => { now.checkedBranch = 'switched-while-reading-ci'; return history; };
+  await verify();
+  assert.equal(log.length, 0);
+  now.checkedBranch = run.branch;
+  provider.jobBuilds = async () => history;
   await verify();
   await verify();
   assert.equal(runs.list(t.key)[0].verdict, 'red');
   assert.deepEqual(log.map(e => e.kind), ['claude.run.unverified']);
+  const green = { ...run, id: run.id + '_second' };
+  writeFileSync(join(dir, green.id + '.json'), JSON.stringify(green));
+  history.splice(1, 1);
+  on.runs = false;
+  await refused(runs.recheck(t, green.id), 409, /eligible/);
+  on.runs = true;
+  assert.deepEqual(await runs.recheck(t, green.id), { verdict: 'green', build: 46, sha: next });
 });
 
 const refused = (p, status, text) => assert.rejects(p, e => e.status === status && text.test(e.message));

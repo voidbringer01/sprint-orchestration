@@ -207,6 +207,9 @@ const contextNote = ({ file, cut, error }) => [
   cut.length && hint(`Cut to fit: ${esc(cut.join(', '))}.`),
 ].filter(Boolean).join('');
 
+const inspectTarget = (key, path) => get('/api/session/target?key=' + kn(key) + '&path=' + encodeURIComponent(path));
+const targetLabel = target => target.branch + ' · ' + target.head.slice(0, 12) + ' · ' + target.dirty + ' pending changes';
+
 export async function sessionDialog(t, presetId, query = '', from = null, retry = null) {
   const key = kn(t.key);
   let s;
@@ -223,7 +226,7 @@ Additional notes: `;
     s.presets.unshift({ id: 'handoff', label: 'Handoff', when: 'Review the plan and working tree before continuing.', prompt });
   }
   const initial = s.presets.find(p => p.id === presetId) ?? s.presets[0];
-  let requestId = crypto.randomUUID();
+  let requestId = crypto.randomUUID(), destination;
   const form = dialog({
     title: `Start session · ${t.key}`, confirm: 'Start',
     body: `<div class="drow" role="radiogroup" aria-label="Agent"><b>Agent</b>
@@ -253,6 +256,10 @@ Additional notes: `;
       if (!selected.ready) { await navigator.clipboard.writeText(f.get('prompt')); return 'Prompt copied'; }
       const folder = s.folders[Number(f.get('folder'))];
       const payload = { key, agent: selected.id, task: f.get('preset'), path: folder.path, requestId, prompt: f.get('prompt'), confirmConflict: f.get('share') };
+      if (from && folder.path !== s.hq) {
+        if (!destination || destination.path !== folder.path) throw new Error('Check the destination branch first.');
+        payload.target = destination;
+      }
       if (retry?.diffAnchor) payload.diffAnchor = retry.diffAnchor;
       if (f.get('claim')?.trim()) payload.claim = f.get('claim').trim();
       try {
@@ -286,8 +293,16 @@ Additional notes: `;
   function conflict() {
     const folder = s.folders[Number(form.elements.folder.value)];
     const c = folder.conflict;
-    form.querySelector('#ss-target').textContent = [from && 'From ' + agentName(from) + ' ' + from.id,
+    const output = form.querySelector('#ss-target');
+    destination = null;
+    output.textContent = [from && 'From ' + agentName(from) + ' ' + from.id,
       'New Windows Terminal · ' + selected.name, folder.label, folder.path].filter(Boolean).join(' → ');
+    if (from && folder.path !== s.hq) inspectTarget(t.key, folder.path).then(target => {
+      if (s.folders[Number(form.elements.folder.value)] !== folder) return;
+      destination = target;
+      output.textContent += ' · ' + targetLabel(target);
+      form.elements.reviewed.checked = false;
+    }).catch(() => { if (s.folders[Number(form.elements.folder.value)] === folder) output.textContent += ' · Branch unavailable'; });
     if (from) form.elements.reviewed.checked = false;
     form.querySelector('#ss-conflict').innerHTML = c && selected.ready
       ? `<label class="check attn-text"><input type="checkbox" name="share" value="${esc(c.id)}" required> ${agentName(c)} may be using this folder (${esc(c.title || c.state)}). ${c.claim ? 'Reserved ' + esc(c.claim.paths) + ' until ' + esc(new Date(c.claim.until).toLocaleTimeString()) + '. ' : ''}Share it anyway.</label>` : '';
@@ -307,7 +322,7 @@ Additional notes: `;
     } catch (e) { fail(e); }
   };
   form.elements.folder.onchange = conflict;
-  bindPreview(form, t.key);
+  bindPreview(form, t.key, () => inspectTarget(t.key, s.folders[Number(form.elements.folder.value)].path));
   form.elements.appPort.oninput = () => {
     const url = localServer(form.elements.appPort.value, location.port);
     form.querySelector('#ss-server').textContent = url ? 'Selected server · ' + url + ' (unverified)' : 'No local server selected';
@@ -490,7 +505,8 @@ export function runResultDialog(r) {
     body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result || r.error)}</div>
       ${changesFiles(r) ? `<p>Cost $${r.costUsd.toFixed(2)} · <a href="${tHref(r.key, 'changes')}" id="see-changes">See the changes</a></p>
         <pre class="cmd">${esc(r.changed?.join('\n') ?? 'Status unavailable') || 'No files changed'}</pre>` : ''}
-      ${r.repairOf && r.ok ? '<button type="button" id="verify-repair" class="k-btn">Verify with a local task</button>' : ''}
+      ${r.repairTree && r.ok ? '<p>Review, commit and push the exact repair yourself. Check for the same CI job on that commit. Starting a new build requires confirmation.</p><button type="button" id="verify-ci" class="k-btn">Check original CI job again</button><p role="status" id="ci-result"></p>' : ''}
+      ${r.repairOf && r.ok ? '<button type="button" id="verify-repair" class="k-btn">Run a separate local task</button>' : ''}
       ${next ? `<button type="button" id="follow-run" class="k-btn">${next}</button>` : ''}
       ${r.kind === 'review' ? '<p class="hint attn-text">The answer is not the list of findings that was asked for, so HQ shows it as it is.</p>' : ''}
       ${runNote(r)}`,
@@ -498,6 +514,18 @@ export function runResultDialog(r) {
   });
   const close = () => form.querySelector('[value=cancel]').click();
   form.querySelector('#see-changes')?.addEventListener('click', close);
+  form.querySelector('#verify-ci')?.addEventListener('click', async () => {
+    try {
+      const check = confirmSha => post('/api/run/recheck', { key: kn(r.key), id: r.id, confirmSha });
+      let result = await check();
+      if (result.candidate && window.confirm('Start the original CI job once? This can consume CI minutes.\n' + r.job + ' · ' + (r.workflow ?? r.build) + '\n' + r.branch + ' · ' + result.candidate))
+        result = await check(result.candidate);
+      form.querySelector('#ci-result').textContent = result.verdict
+        ? 'Build #' + result.build + ' at ' + result.sha + ' · ' + (result.verdict === 'green' ? 'passed' : 'failed again. Stop and investigate.')
+        : result.requested ? 'Rerun reserved for ' + result.requested + '. Check CI before taking further action.'
+          : 'No matching completed check yet. Check the clean branch, repaired files, push and CI status.';
+    } catch (e) { fail(e); }
+  });
   form.querySelector('#verify-repair')?.addEventListener('click', async () => {
     try {
       const { repos } = await get('/api/tasks?key=' + kn(r.key));
@@ -815,6 +843,8 @@ export function reviewCleanupDialog(items) {
 export async function resumeDialog(t, s) {
   if (!s) return;
   const history = resumeLabel(s) !== 'Resume';
+  const destination = s.agent === 'claude' ? s.id : s.native;
+  const target = t && destination && !history && s.cwd ? await inspectTarget(t.key, s.cwd).catch(() => null) : null;
   let delta = 'No verified launch snapshot.';
   if (t && !history) {
     try {
@@ -831,11 +861,17 @@ export async function resumeDialog(t, s) {
   const form = dialog({
     title: resumeLabel(s) + (t ? ' · ' + t.key : ''), confirm: 'Open in Windows Terminal',
     body: resumeBody(s, history ? 'Choose the conversation in Codex. HQ has no verified conversation ID.' : 'If this conversation is already open, continue there instead.')
+      + (target ? '<p>' + esc(targetLabel(target)) + ' · ' + esc(destination) + '</p><label>Optional guidance for this conversation<textarea name="guidance" maxlength="4000"></textarea></label>' : '')
       + (t ? '<details open><summary>Since launch</summary><pre class="cmd">' + esc(delta) + '</pre><button type="button" id="full-handover">Full handover</button></details>' : '')
       + (s.state === 'unknown' ? `<label class="check attn-text"><input type="checkbox" name="unknown" value="1" required> HQ cannot tell whether this session is still open. I checked its terminal; resume anyway.</label>` : ''),
     run: async f => {
       const confirmUnknown = f.get('unknown') === '1';
       const data = t ? { key: kn(t.key), id: s.id, confirmUnknown } : { id: s.id, confirmUnknown };
+      const guidance = f.get('guidance')?.trim();
+      if (guidance) {
+        if (!window.confirm('Resume in Windows Terminal and send to ' + agentName(s) + ' ' + destination + '?\n' + targetLabel(target) + '\n' + target.path + '\n\n' + guidance)) throw new Error('Guidance was not sent.');
+        Object.assign(data, { guidance, destination, target });
+      }
       await post(t ? '/api/session/resume' : '/api/sessions/resume', data);
       return history ? 'Opened Codex history' : 'Opening ' + agentName(s);
     },

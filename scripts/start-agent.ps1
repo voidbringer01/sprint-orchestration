@@ -43,7 +43,8 @@ try {
         $flags = $script
         if ($McpFile) { $flags += @('--additional-mcp-config', "@$McpFile") }
         if ($PermissionMode -and $help -match '\s--plan\s') { $flags += '--plan' }
-        if ($Resume) { & $Copilot @flags --resume $Resume }
+        if ($Resume -and $PromptFile) { & $Copilot @flags --resume $Resume -i $prompt }
+        elseif ($Resume) { & $Copilot @flags --resume $Resume }
         else {
             if ($SessionId) { $flags += @($(if ($help -match '\s--session-id\s') { '--session-id' } else { '--resume' }), $SessionId) }
             & $Copilot @flags -i $prompt
@@ -60,14 +61,16 @@ try {
             $flags += @('-c', "mcp_servers.sprint-hq.command='$($server.command)'", '-c', "mcp_servers.sprint-hq.args=['$($server.args[0])']",
                 '-c', "mcp_servers.sprint-hq.env.HQ_PORT='$($server.env.HQ_PORT)'")
         }
-        if ($Resume) { & $Codex @flags resume $Resume }
+        if ($Resume -and $PromptFile) { & $Codex @flags resume $Resume '--' $prompt }
+        elseif ($Resume) { & $Codex @flags resume $Resume }
         else { & $Codex @flags -- $prompt }
     } else {
         $set = @()
         if ($Settings) { $set += @('--settings', $Settings) }
         if ($SessionId) { $set += @('--session-id', $SessionId) }
         if ($PermissionMode) { $set += @('--permission-mode', $PermissionMode) }
-        if ($Resume) { & $Claude @set --resume $Resume }
+        if ($Resume -and $PromptFile) { & $Claude @set --resume $Resume '--' $prompt }
+        elseif ($Resume) { & $Claude @set --resume $Resume }
         else { & $Claude @set $prompt }
     }
     Write-SessionStatus 'closed' $LASTEXITCODE

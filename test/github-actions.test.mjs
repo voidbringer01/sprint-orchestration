@@ -27,7 +27,7 @@ before(async () => {
       const failure = { status: 'completed', conclusion: 'failure' };
       return json({ jobs: [{ name: 'linux', ...failure, steps: [{ name: 'lint', ...failure }] }] });
     }
-    if (req.method === 'POST' && u.pathname === base + '/workflows/ship.yml/dispatches') {
+    if (req.method === 'POST' && [base + '/workflows/ship.yml/dispatches', base + '/workflows/42/dispatches'].includes(u.pathname)) {
       let body = '';
       for await (const chunk of req) body += chunk;
       dispatch = JSON.parse(body);
@@ -68,4 +68,6 @@ test('dispatch uses only mapped workflows and preserves input types', async () =
   assert.equal(dispatch, undefined);
   await ci.runJob(repo, 'deploy', 'release/1', site + '/team/remote.git');
   assert.deepEqual(dispatch, { ref: 'release/1', inputs: { target: 'release/1', dry: true } });
+  await ci.rerun(repo, 'fix', site + '/team/remote.git', 42);
+  assert.deepEqual(dispatch, { ref: 'fix' });
 });

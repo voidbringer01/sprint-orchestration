@@ -91,3 +91,15 @@ test('GitHub code hosting is opt-in and independent of GitHub Issues credentials
   assert.equal(c.codeHost().configured(), true);
   assert.deepEqual(c.codeHost().repoOf('git@ghe.example.com:owner/repo.git'), { owner: 'owner', name: 'repo' });
 });
+
+test('Sentry only connects in enabled profiles and masks the stored token', async () => {
+  const c = createContainer({ legacyEnv: {}, secrets: secrets({ SENTRY_TOKEN: 'server-only' }) });
+  const ws = { sentry: { organization: 'team', project: 'web' } };
+  await c.rebuild(settings({}, ws));
+  assert.equal(c.errors(), null);
+  await c.rebuild(settings({ sentry: true }, ws));
+  assert.equal(c.errors().configured(), true);
+  assert.equal(c.redact('server-only'), '[redacted]');
+  await c.rebuild(settings({ sentry: false }, ws));
+  assert.equal(c.errors(), null);
+});

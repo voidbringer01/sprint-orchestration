@@ -3,6 +3,13 @@
 In a disposable test app, give the control a stable non-sensitive ID such as `export`. For optional selection add this script to the test build only, replacing the example parent origin with the exact HQ origin.
 
 ```js
+// Inject the clean 40-character Git revision at build time. Never take it from the request.
+const builtFrom = document.querySelector('meta[name="build-revision"]')?.content;
+window.addEventListener('message', event => {
+  if (event.source !== parent || event.origin !== 'http://127.0.0.1:3100' || event.data?.type !== 'hq-probe') return;
+  parent.postMessage({ type: 'hq-build', nonce: event.data.nonce, sha: builtFrom }, event.origin);
+});
+
 document.addEventListener('click', event => {
   if (!event.altKey || window.parent === window) return;
   const node = event.target.closest('[id]');
@@ -17,7 +24,9 @@ document.addEventListener('click', event => {
 3. Switch to 360 and open again. Confirm clipping and enter the locator manually if inaccessible. Add the observation to the editable prompt and cancel to discard.
 4. Remove the test script before deploying. The frame allows scripts and may make its own network requests. Use synthetic data and a server without redirects. HQ trusts no returned HTML or instructions.
 
-For a local walkthrough, record #filter, a synthetic #private field and #export. Redact #private before saving and enter the tested build SHA. Open the same ticket again and show the saved steps. Check the SHA, width and both remaining locators. Delete and reopen to verify removal. Each ticket has one browser-local text record. The SHA is self-reported. Playback never clicks controls or replays requests.
+Select the clean ticket worktree under Start in. Wait for the branch and build match before recording #filter, a synthetic #private locator and #export. Redact #private before saving. HQ compares a fresh answer from the frame to the local branch and HEAD at load and save. Try changing HEAD or leaving uncommitted edits before saving and check that saving stops. The nonce prevents stale responses. A trusted test app must embed the correct build metadata, which is not a signed attestation. A frame reload or failed build comparison clears the pending steps. Reopen the preview and capture fresh steps to try again.
+
+Open the same ticket again and show the saved steps. Check the SHA, width and both remaining locators. Delete and reopen to verify removal. Each ticket has one browser-local text record. Playback never clicks controls or replays requests.
 
 ## Compare two orders endpoints without live traffic
 

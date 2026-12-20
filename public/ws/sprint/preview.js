@@ -10,7 +10,8 @@ export const previewPanel = `<details><summary>Preview app and attach feedback</
   <input name="observation" maxlength="300" placeholder="Button clipped on phone">
   <button type="button" id="preview-note">Add to prompt</button>
   <fieldset><legend>Local walkthrough · no screenshots or values</legend>
-    <input name="buildSha" placeholder="Tested Git SHA" maxlength="40">
+    <p>Choose the app’s ticket worktree. Saving requires a clean commit and a test app that reports its build revision.</p>
+    <input name="buildSha" readonly placeholder="Waiting for build revision" maxlength="40">
     <button type="button" id="step-add">Record selected control</button>
     <button type="button" id="step-clear">Discard steps</button>
     <ol id="steps"></ol>
@@ -27,18 +28,43 @@ export function selectedLocator(data) {
   return /^(?:#|\.)?[a-zA-Z][\w-]{0,99}$/.test(data.locator) ? data.locator : '';
 }
 
-export function walkthrough(sha, width, steps) {
+export function walkthrough(sha, width, steps, branch) {
   if (!/^[a-f0-9]{7,40}$/i.test(sha) || !steps.length || !['360', '768', '1280'].includes(width)) return null;
   if (steps.some(locator => !selectedLocator({ type: 'hq-selection', locator }))) return null;
-  return ['Reported revision ' + sha + ' · ' + width + 'px', ...steps.map((s, i) => (i + 1) + '. Select ' + s)].join('\n');
+  return [(branch ? 'Build matched ' + branch + ' at ' : 'Reported revision ') + sha + ' · ' + width + 'px', ...steps.map((s, i) => (i + 1) + '. Select ' + s)].join('\n');
 }
 
-export function bindPreview(form, key) {
+export function matchesBuild(data, nonce, target) {
+  return !!nonce && data?.type === 'hq-build' && data.nonce === nonce && target?.dirty === 0 &&
+    /^[a-f0-9]{40}$/.test(data.sha) && data.sha === target.head;
+}
+
+export function bindPreview(form, key, inspect) {
   const f = form.elements, box = form.querySelector('#preview-window');
   const status = text => { form.querySelector('#preview-status').textContent = text; };
   const storage = 'hq.walkthrough.' + key;
   const playback = form.querySelector('#playback'), list = form.querySelector('#steps');
   const steps = [];
+  let verified, pending;
+  const server = form.querySelector('#ss-server');
+  function probe() {
+    if (!frame || pending) return Promise.resolve(null);
+    return new Promise(resolve => {
+      const nonce = crypto.randomUUID();
+      const timer = setTimeout(() => finish(null), 4000);
+      function finish(value) {
+        clearTimeout(timer);
+        pending = null;
+        resolve(value);
+      }
+      pending = { nonce, finish };
+      frame.contentWindow.postMessage({ type: 'hq-probe', nonce }, '*');
+    });
+  }
+  async function check() {
+    const [reply, target] = await Promise.all([probe(), inspect().catch(() => null)]);
+    return reply && matchesBuild(reply.data, reply.nonce, target) ? target : null;
+  }
   function show() {
     list.replaceChildren();
     steps.forEach((locator, i) => {
@@ -62,11 +88,19 @@ export function bindPreview(form, key) {
     show();
   };
   for (const action of ['save', 'play', 'delete']) {
-    form.querySelector('#step-' + action).onclick = () => {
+    form.querySelector('#step-' + action).onclick = async () => {
       try {
         if (action === 'save') {
-          const text = walkthrough(f.buildSha.value.trim(), frame?.width, steps);
-          if (!text) return status('Enter the tested commit and capture at least one step.');
+          if (pending) return status('Checking the current build. Wait for the result.');
+          const first = verified;
+          if (!first || !steps.length) return status('Open a matching build and capture at least one step.');
+          const last = await check();
+          if (verified !== first || !last || first.path !== last.path || first.head !== last.head || first.branch !== last.branch) {
+            if (verified === first) reset();
+            return status('Build changed or unavailable. Reopen the preview before saving.');
+          }
+          const text = walkthrough(last.head, frame?.width, steps, last.branch);
+          if (!text) return status('Capture at least one step.');
           if (!window.confirm('Save or replace this local walkthrough? Check for sensitive identifiers.\n\n' + text)) return;
           localStorage.setItem(storage, text);
         }
@@ -78,6 +112,9 @@ export function bindPreview(form, key) {
   }
   let frame;
   const reset = () => {
+    pending?.finish(null);
+    verified = null;
+    server.textContent = '';
     clear();
     f.buildSha.value = '';
     frame = null;
@@ -86,6 +123,7 @@ export function bindPreview(form, key) {
     status('');
   };
   f.appPort.addEventListener('input', reset);
+  f.folder.addEventListener('change', reset);
   f.widthPx.onchange = reset;
   form.querySelector('#preview-open').onclick = () => {
     reset();
@@ -99,10 +137,32 @@ export function bindPreview(form, key) {
     frame.height = '440';
     frame.style.maxWidth = 'none';
     frame.src = url;
+    const opened = frame;
+    // Each navigation invalidates the previous document’s proof and captured controls.
+    let generation = 0;
+    frame.onload = async () => {
+      if (opened !== frame) return;
+      const load = ++generation;
+      pending?.finish(null);
+      verified = null;
+      f.buildSha.value = '';
+      f.locator.value = '';
+      clear();
+      server.textContent = 'Checking ' + url;
+      const match = await check();
+      if (opened !== frame || load !== generation) return;
+      verified = match;
+      f.buildSha.value = match?.head ?? '';
+      server.textContent = url + (match ? ' · Build matched ' + match.branch + ' at ' + match.head.slice(0, 12) : ' · Build unverified. Check the worktree and test app integration.');
+    };
     box.append(frame);
   };
   function receive(e) {
     if (!frame || e.source !== frame.contentWindow) return;
+    if (pending && e.data?.type === 'hq-build' && e.data.nonce === pending.nonce) {
+      pending.finish({ data: e.data, nonce: pending.nonce });
+      return;
+    }
     const locator = selectedLocator(e.data);
     if (locator) f.locator.value = locator;
   }

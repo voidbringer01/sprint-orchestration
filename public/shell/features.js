@@ -39,6 +39,11 @@ export const FEATURES = [
   { id: 'bitbucket', group: 'service', label: 'Bitbucket', text: 'Pull requests, build links and PR reviews.',
     fields: [{ path: 'bitbucket.user', type: 'text', label: 'Atlassian account email', placeholder: 'leave empty for a repository / workspace access token' }],
     secret: { name: 'BITBUCKET_TOKEN', label: 'API token', help: 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest, and write:pullrequest to approve or decline (read:user for "requested from me").' } },
+  { id: 'sentry', group: 'service', label: 'Sentry', text: 'Look up new errors by release in Sprint review. Sentry Cloud only.',
+    fields: [{ path: 'sentry.organization', type: 'text', label: 'Organization slug' },
+      { path: 'sentry.project', type: 'text', label: 'Project slug' },
+      { path: 'sentry.repo', type: 'text', label: 'HQ repository (defaults to project slug)' }],
+    secret: { name: 'SENTRY_TOKEN', label: 'Read token', help: 'Use a token with event:read for this project.' } },
   { id: 'jenkins', group: 'service', label: 'Jenkins', text: 'Build results and failure summaries per branch.',
     fields: [
       { path: 'jenkins.url', type: 'text', label: 'URL', placeholder: 'https://jenkins.example.com' },
@@ -109,7 +114,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'sentry'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);
