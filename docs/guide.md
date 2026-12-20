@@ -203,6 +203,10 @@ Under **Settings → Agents**, choose the default for new tickets. Without one, 
 
 ### 5. Keep an eye on every session
 
+At launch, list paths you expect to edit. For 30 minutes another launch in the folder shows the
+owner and claim before sharing. The normal active-session warning still applies after expiry.
+Claims are advisory. Editors and processes outside HQ can still change those files.
+
 The **Agents** workspace opens on **Live agents**. Each open board ticket can have several sessions. A session linked to multiple tickets gets one card with links to each ticket. Waiting and approval requests appear before working sessions. Cards show the last reply, branch, pull request and build status, and today's usage when available.
 
 ![Live agents](screenshots/agents.png)

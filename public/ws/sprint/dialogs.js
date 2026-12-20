@@ -115,6 +115,7 @@ Additional notes: `;
         ${fld('Start in', `<select name="folder">${s.folders.map((f, i) => `<option value="${i}" ${f.path === (retry?.path ?? from?.cwd) ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>`)}</div>
       <p class="hint muted" id="ss-when">${esc(initial.when)}</p>
       <div id="ss-conflict"></div>
+      ${fld('Optional paths to reserve for 30 minutes', '<input name="claim" maxlength="300" placeholder="src/query.js, test/export.js">')}
       ${budgetNote(t.key, s.usage)}
       ${fld('Prompt', `<textarea name="prompt" rows="8" required maxlength="8000">${esc(retry?.prompt ?? initial.prompt)}</textarea>`)}
       <div class="drow">${copyBtn('ss-copy')}${hint('Opens Windows Terminal. Review file access and permissions there.')}</div>
@@ -124,6 +125,7 @@ Additional notes: `;
       const folder = s.folders[Number(f.get('folder'))];
       const payload = { key, agent: selected.id, task: f.get('preset'), path: folder.path, requestId, prompt: f.get('prompt'), confirmConflict: f.get('share') };
       if (retry?.diffAnchor) payload.diffAnchor = retry.diffAnchor;
+      if (f.get('claim')?.trim()) payload.claim = f.get('claim').trim();
       try {
         await post('/api/session', payload);
         const id = payload.agent === 'claude' ? payload.requestId : payload.agent + ':' + payload.requestId;
@@ -152,7 +154,7 @@ Additional notes: `;
   function conflict() {
     const c = s.folders[Number(form.elements.folder.value)].conflict;
     form.querySelector('#ss-conflict').innerHTML = c && selected.ready
-      ? `<label class="check attn-text"><input type="checkbox" name="share" value="${esc(c.id)}" required> ${agentName(c)} may be using this folder (${esc(c.title || c.state)}). Share it anyway.</label>` : '';
+      ? `<label class="check attn-text"><input type="checkbox" name="share" value="${esc(c.id)}" required> ${agentName(c)} may be using this folder (${esc(c.title || c.state)}). ${c.claim ? 'Reserved ' + esc(c.claim.paths) + ' until ' + esc(new Date(c.claim.until).toLocaleTimeString()) + '. ' : ''}Share it anyway.</label>` : '';
   }
   form.querySelectorAll('[name=agent]').forEach(r => r.onchange = () => {
     selected = s.agents.find(a => a.id === r.value);
