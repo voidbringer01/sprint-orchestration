@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -81,6 +81,36 @@ function fixture(t) {
 function fake() {
   return Object.assign(new EventEmitter(), { pid: 123, stdout: new PassThrough(), stderr: new PassThrough() });
 }
+
+test('task receipts survive restart without logs, locks or cross-ticket access', async t => {
+  const { options, path, cwd } = fixture(t);
+  writeFileSync(join(cwd, 'pom.xml'), '<project/>');
+  const file = join(path, 'receipts.json');
+  const child = fake();
+  const restart = () => createTasks({ ...options, receiptFile: file, start: () => child });
+  const tasks = restart();
+  const row = async service => (await service.list(ticket)).repos[0];
+  const choice = (await row(tasks)).choices[0];
+  await tasks.run(ticket, { repo: 0, task: choice.id, fingerprint: choice.fingerprint });
+  child.stdout.write('PRIVATE LOG\n');
+  try {
+    const fresh = restart();
+    assert.equal((await row(fresh)).receipts[0].state, 'interrupted');
+    assert.equal(fresh.busy(cwd), false);
+  } finally { child.emit('close', 0); }
+  const saved = (await row(restart())).receipts[0];
+  assert.equal(saved.task, 'build');
+  assert.equal(saved.code, 0);
+  assert.equal(saved.state, 'passed');
+  assert.match(saved.head, /^[a-f0-9]{40}$/);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /PRIVATE LOG|ticket tree/);
+  assert.deepEqual((await restart().list({ key: 'DEMO-456' })).repos[0].receipts, []);
+  assert.equal((await row(createTasks(options))).receipts, undefined);
+  const disabled = createTasks({ ...options, receiptFile: file, historyEnabled: () => false });
+  assert.equal((await row(disabled)).receipts, undefined);
+  writeFileSync(file, JSON.stringify(Array.from({ length: 205 }, (_, i) => ({ ...saved, id: String(i) }))));
+  assert.equal((await row(restart())).receipts.length, 200);
+});
 
 test('task lock, stale preview, cursor recovery, cancellation and ticket ownership', async t => {
   const { r, path, cwd, options, events } = fixture(t);

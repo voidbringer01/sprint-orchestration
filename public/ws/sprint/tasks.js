@@ -118,6 +118,12 @@ export function mountTasks(root, key) {
     return box;
   }
 
+  function history(rows) {
+    if (!rows?.length) return '';
+    return `<details class="k-meta"><summary>Task history · ${esc(rows[0].state)}</summary>${rows.map(r =>
+      `<div>${esc(new Date(r.started).toLocaleString())} · ${esc(r.task)} · ${esc(r.state)} · ${esc(r.head.slice(0, 9))}${r.dirty ? ' + local changes' : ''}${r.code == null ? '' : ' · exit ' + esc(String(r.code))}</div>`).join('')}</details>`;
+  }
+
   async function refresh() {
     if (loading) { pending = true; return; }
     loading = true;
@@ -132,6 +138,7 @@ export function mountTasks(root, key) {
         const hint = busy ? row.busyTask + ' running on ' + row.busy : row.issues.join(' ') || (!row.choices.length ? 'No tasks found. Check REPOS.md.' : '');
         slot.innerHTML = button('Run task', { size: 'sm', attrs: busy || !row.choices.length || active(row.run) ? 'disabled' : '' }) +
           `<span class="task-result"></span>${hint ? `<div class="k-meta">${esc(hint)}</div>` : ''}`;
+        if (row.receipts?.length) slot.insertAdjacentHTML('beforeend', history(row.receipts));
         slot.querySelector('button').onclick = async () => { await runDialog(key, row); if (here()) refresh(); };
         if (row.run) logs.push(panel(row));
       }
@@ -150,7 +157,7 @@ export function mountTasks(root, key) {
   function receive(event) {
     if (!event.id) { refresh(); return; }
     const p = panels.get(event.id);
-    if (p) read(p);
+    if (p && active(event)) read(p);
     else if (event.key === key || event.first || !active(event)) refresh();
   }
   let ticks = 0;

@@ -185,7 +185,7 @@ read-only sandbox. Copilot starts in plan mode when its version has that option;
 **Test plan warnings** keeps unfinished results visible in the workflow. Use the template’s Result column.
 At least one pass is required, with no pending, unreadable or failing cases. Skip the step to defer it
 and record a reason, or mark it done manually. Undo restores the check. Turning off Test plan warnings
-in Settings restores the check for failures alone.
+in Settings → Automation restores the check for failures alone.
 
 ![A ticket page](screenshots/ticket.png)
 
@@ -291,6 +291,11 @@ worktrees and start the artifact or deploy job.
 
 #### Run a local test, lint or build
 
+With **Local task history** enabled, expand **Task history** in Repos to see results after a restart.
+HQ keeps the latest 200 task records across the workspace in `.config/task-history.json`, without console
+output. An interrupted run had no recorded finish when HQ restarted. Check the process before retrying.
+Disabling the feature hides history and stops new records. Delete the file with HQ stopped to clear it.
+
 On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
 
 ![Local test result and console on the Repos tab](screenshots/local-tasks.png)
@@ -306,7 +311,7 @@ On **Repos**, choose **Run task** next to a repository. Create the ticket worktr
 
 Overrides accept a named npm script or a Maven goal (test, package, verify or plugin:goal) with optional -B. Use an npm script for additional flags. HQ passes a limited build environment and skips the user npm configuration. Install dependencies separately if your registry needs credentials.
 
-One task can run per repository across its worktrees. **Stop** asks for confirmation and ends the process tree. HQ also attempts to stop tasks after 30 minutes. Navigation leaves tasks running. Reopen Repos to see the latest result per ticket and repository until HQ restarts. The console keeps up to 256 KiB per run with an 8 MiB total limit. Avoid printing secrets. HQ masks known integration tokens, but other sensitive output can still appear. Only action summaries enter the timeline. Local tasks leave Jenkins status and workflow steps unchanged.
+One task can run per repository across its worktrees. **Stop** asks for confirmation and ends the process tree. HQ also attempts to stop tasks after 30 minutes. Navigation leaves tasks running. The latest console per ticket and repository is available until HQ restarts. The console keeps up to 256 KiB per run with an 8 MiB total limit. Avoid printing secrets. HQ masks known integration tokens, but other sensitive output can still appear. Only action summaries enter the timeline. Local tasks leave Jenkins status and workflow steps unchanged.
 
 Try **DEMO-4033 → Repos → web-app** in the demo. Test passes, Lint fails intentionally and Build runs for 45 seconds so you can try Stop.
 

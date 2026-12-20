@@ -333,7 +333,7 @@ function assetFile(pathname) {
 }
 
 // --- routes ----------------------------------------------------------------
-const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError, testWarnings: () => isOn(loadSettings(), 'testWarnings') });
+const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError, testWarnings: () => isOn(loadSettings(), 'testwarnings') });
 const writesOn = () => claudeOn() && agentOn('runs') && Number(loadSettings().workspaces.claude?.writeRunUsd) > 0;
 const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
@@ -399,7 +399,8 @@ const board = createBoard({ hq: HQ, events, httpError });
 
 const finder = createSearch({ sessionsSince: (since, options) => listSessions(since, { ...options, agents: agentIds.filter(agentOn) }), notes: () => noteEntries(loadSettings()) });
 
-const tasks = createTasks({ ticketRepos, repoList, redact: services.redact, notify(message) {
+const tasks = createTasks({ ticketRepos, repoList, redact: services.redact,
+  receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => isOn(loadSettings(), 'taskhistory'), notify(message) {
   const packet = 'data: ' + JSON.stringify(message) + '\n\n';
   for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);
 } });
