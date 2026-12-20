@@ -42,3 +42,11 @@ test('guide warning follows API changes and expires prior review after docs comm
   assert.match(documentation([{ path: 'guide.md' }], 'a', 'b'), /stale/);
   assert.equal(documentation([], 'a', 'a'), '');
 });
+
+test('manual maintenance scan requires a measured gap at a clean revision', async () => {
+  const { scanTimings } = await import('../public/ws/sprint/maintenance.js');
+  const samples = [10, 80, 90].map(s => ({ repo: 'api', head: 'aa', dirty: false, task: 'test', started: 0, ended: s * 1000, state: 'passed' }));
+  assert.deepEqual(scanTimings(samples.slice(1)), []);
+  assert.match(scanTimings(samples)[0].steps, /70s per run/);
+  assert.deepEqual(scanTimings(samples.map(r => ({ ...r, dirty: true }))), []);
+});
