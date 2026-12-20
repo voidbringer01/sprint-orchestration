@@ -869,7 +869,7 @@ test('MCP: initialize, tools/list and the read tools over stdio; protocol errors
     c.send({ method: 'notifications/initialized' });
     assert.deepEqual((await c.call('ping')).result, {});
     assert.deepEqual((await c.call('ping', { note: 'a\u2028b\u2029c' })).result, {}, 'U+2028/U+2029 inside a string do not end the line');
-    assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log', 'ask_question']);
+    assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log', 'ask_question', 'save_finding']);
 
     const plan = await c.tool('plan', { key: '4109' });
     assert.equal(plan.isError, undefined, plan.content[0].text);
@@ -900,7 +900,7 @@ test('MCP: tools/list answers without HQ; a tool call says HQ is not running', a
   await new Promise(r => free.close(r));
   const c = mcp(port);
   try {
-    assert.equal((await c.call('tools/list')).result.tools.length, 6);
+    assert.equal((await c.call('tools/list')).result.tools.length, 7);
     const r = await c.tool('plan', { key: '4109' });
     assert.equal(r.isError, true);
     assert.match(r.content[0].text, new RegExp(`not running at http://127\\.0\\.0\\.1:${port}`));
@@ -939,6 +939,55 @@ test('MCP: ask_question adds an open question to the plan, the inbox lists it, t
     const { events } = await (await fetch(`${BASE}/api/events/recent?kinds=hq.mcp.question`)).json();
     assert.deepEqual(events.map(e => [e.key, e.text]), [['DEMO-4109', `An agent asked: ${text.slice(0, 80)}`]]);
   } finally { c.close(); }
+});
+
+test('findings: two agent sessions, one finding; tickets stay as they are until the user makes it local work', async () => {
+  const get = path => fetch(BASE + path).then(r => r.json());
+  const list = async () => (await get('/api/findings')).findings;
+  const files = () => ['README.md', 'DEMO-4109.md', 'DEMO-4123.md'].map(f => read(`sprint-57/${f}`));
+  const report = { title: 'Refund mail has no order number', source: 'https://example.com/mail/40', steps: 'Refund an order and read the mail.' };
+  const before = files(), one = mcp(), two = mcp();
+  try {
+    assert.match((await one.tool('save_finding', { key: '4109', ...report })).content[0].text, /^Saved to the findings inbox\. It waits for the user\. Do not work on it in DEMO-4109\.$/);
+    assert.match((await two.tool('save_finding', { key: '4109', ...report })).content[0].text, /^Already in the findings inbox/);
+    const [f, ...rest] = await list();
+    assert.equal(rest.length, 0);
+    assert.equal(f.origins.length, 2);
+    assert.notEqual(f.origins[0].id, f.origins[1].id);
+    assert.equal((await get('/api/palette?sprint=57')).findings, 1);
+
+    assert.equal((await post('/api/findings/dismiss', { id: f.id, reason: '' })).status, 400);
+    assert.equal((await post('/api/findings/dismiss', { id: f.id, reason: 'Known' })).status, 200);
+    assert.match((await two.tool('save_finding', { key: '4123', ...report })).content[0].text, /The user dismissed it: Known/);
+    assert.equal((await list())[0].state, 'dismissed');
+    assert.equal((await post('/api/findings/draft', { id: f.id, title: report.title, description: report.steps })).status, 409);
+    assert.equal((await post('/api/findings/reopen', { id: f.id })).status, 200);
+    assert.equal((await post('/api/findings/run', { key: '4109', run: 'none', picked: [0] })).status, 409);
+    assert.equal((await post('/api/findings', { ...report, key: 'not a key' })).status, 400);
+    assert.deepEqual(files(), before, 'no ticket changed');
+
+    assert.equal((await post('/api/settings', { features: { findings: false } })).status, 200);
+    assert.deepEqual(await get('/api/findings'), { configured: false });
+    assert.equal((await get('/api/palette?sprint=57')).findings, null);
+    assert.equal((await post('/api/findings', report)).status, 409);
+    const off = await one.tool('save_finding', { key: '4109', ...report });
+    assert.equal(off.isError, true);
+    assert.match(off.content[0].text, /findings inbox is turned off/);
+    assert.equal((await one.tool('plan', { key: '4109' })).isError, undefined, 'the other tools stay');
+    assert.equal((await post('/api/settings', { features: { findings: true } })).status, 200);
+    assert.equal((await list())[0].origins.length, 3);
+
+    const { key } = await (await post('/api/findings/draft', { id: f.id, title: report.title, description: report.steps })).json();
+    assert.match(read(`sprint-57/${key}.md`), /Refund an order and read the mail\./);
+    assert.deepEqual([(await list())[0].state, (await list())[0].draft], ['promoted', { key, sprint: 57 }]);
+    assert.deepEqual(files().slice(1), before.slice(1));
+    rmSync(join(dir, 'sprint-57', `${key}.md`));
+  } finally {
+    one.close();
+    two.close();
+    await post('/api/settings', { features: { findings: true } });
+    writeFileSync(join(dir, 'sprint-57', 'README.md'), before[0]);
+  }
 });
 
 test('MCP: HQ registers itself in the workspace .mcp.json next to other servers, and removes only its entry when turned off', async () => {

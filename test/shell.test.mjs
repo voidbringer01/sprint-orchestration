@@ -76,7 +76,7 @@ test('Settings assigns each field and feature once and loads only section data',
   globalThis.window = browser;
   const expected = {
     general: ['notes', 'vault'], project: [], services: ['tracker', 'wiki', 'bitbucket'],
-    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'pipeline', 'mcp'], presets: [],
+    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'pipeline', 'mcp', 'findings'], presets: [],
     automation: ['gitfetch', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
   };
   const endpoints = {

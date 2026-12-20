@@ -84,7 +84,7 @@ Call both APIs with `curl -s` from the Bash tool.
      or `demo-planning`, whose turns have ended: `demo-4122` ends in a tool call and shows "approval" two minutes
      after a build or reset without any hook, and `demo-4033` is waiting for an answer anyway.
    - An MCP tool, as an agent session calls it: `node scripts/demo/mcp-call.mjs "$ROOT/hq" ticket '{"key":"DEMO-4094"}'`
-     (tools: `ticket`, `plan`, `questions`, `pr_comments`, `build_log`, `ask_question`). Exit code 0 means the tool
+     (tools: `ticket`, `plan`, `questions`, `pr_comments`, `build_log`, `ask_question`, `save_finding`). Exit code 0 means the tool
      answered, 1 that it or the server failed, 2 that the call was wrong.
    - A Jenkins job HQ started stays RUNNING until you finish it:
      `curl -s -X POST -H "x-hq: 1" -d '{"job":"job/deploy-test","result":"FAILURE"}' $MOCK/__mock/build`

@@ -17,6 +17,10 @@ async function askQuestion({ key, text, sprint }) {
   return r.error ? r : { text: `Added to the open questions of ${r.key} in ${r.plan}; it shows in the HQ inbox.` };
 }
 
+const SESSION = crypto.randomUUID(); // one process per agent session, so reports of two sessions stay two origins
+const saveFinding = ({ key, title, source, steps, sprint }) => request('/api/mcp/finding', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' },
+  body: JSON.stringify({ key, title, source, steps, session: SESSION, ...inSprint(sprint) }) });
+
 const TOOLS = [
   reader('ticket', 'The ticket from the issue tracker: summary, status, link and description.'),
   reader('plan', 'The ticket\'s full plan file from the HQ workspace (Markdown).'),
@@ -26,6 +30,13 @@ const TOOLS = [
   { name: 'ask_question', call: askQuestion,
     description: 'Add an open question to the ticket\'s plan; it shows in the HQ inbox for the user to ask. One question, one line; end it with "Who to ask: <name>."',
     inputSchema: { type: 'object', properties: { key: KEY, text: { type: 'string', description: 'The question, at most 1000 characters' }, sprint: SPRINT }, required: ['key', 'text'] } },
+  { name: 'save_finding', call: saveFinding,
+    description: 'Save a problem you noticed that does not belong to the active ticket, for the user to sort later. Do not fix it or add it to the plan. One problem per call; use the same title for the same problem.',
+    inputSchema: { type: 'object', properties: { key: { ...KEY, description: 'The ticket you were working on when you noticed it, e.g. DEMO-123 or 123' },
+      title: { type: 'string', description: 'The problem in one line, at most 160 characters' },
+      source: { type: 'string', description: 'Where it is: a link, or repo and file:line. At most 500 characters' },
+      steps: { type: 'string', description: 'How to reproduce it, and what happens instead of what should. No secrets. At most 5000 characters' },
+      sprint: SPRINT }, required: ['key', 'title', 'source', 'steps'] } },
 ];
 
 async function request(path, init = {}) {

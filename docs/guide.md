@@ -370,6 +370,7 @@ workspace/
   wiki-cache/                       copies of linked wiki pages for agent sessions (git-ignored; safe to delete)
   runs/                             answers of background runs (git-ignored; safe to delete)
   pipelines/                        the tickets whose pipeline you turned on, and what it started (git-ignored)
+  findings/                         problems noticed outside the active ticket, one file each (git-ignored)
   context/                          what HQ gathered per ticket for agent sessions (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
   .mcp.json                         the sprint-hq MCP server for sessions started here (written by HQ; other entries kept)
@@ -392,8 +393,14 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   answer is on the ticket's Sessions tab. The run can only read files and stops after five minutes or at its cost limit.
 - **HQ tools for agents** (Settings → Agents, on by default): HQ registers itself in the workspace's `.mcp.json`, next to
   any servers already there. A session in the HQ folder can then read a ticket, its plan, open questions,
-  PR comments and the last failed build, and add an open question to the plan (it shows in the inbox). Claude Code asks
+  PR comments and the last failed build, add an open question to the plan (it shows in the inbox), and save a finding. Claude Code asks
   once before it starts the project's server. HQ must be running; turning the switch off removes only its entry.
+- **Findings** (Sprint → Findings; switch in Settings → Agents, on by default): problems noticed outside the ticket at hand,
+  with where they are and how to reproduce them. They come from agent sessions (the `save_finding` tool), from a background
+  review (**Save ticked for later** in its answer) and from you (**Save a finding**, also in Ctrl K). The same problem
+  reported again joins the finding that is there and keeps both origins; **Merge** joins two that are worded differently.
+  **Dismiss** asks for a reason and lasts, also when the problem is reported again. Only **Create local work** makes a
+  ticket of one. No finding changes the ticket it was noticed on.
 - **Issue tracker** (Settings → Services): Jira Cloud or Data Center. Board vs the active sprint, ticket status and
   transitions, posting RELEASE INFO and test results as comments, and the next sprint's tickets in **Plan next sprint**.
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).

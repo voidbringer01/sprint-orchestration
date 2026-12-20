@@ -40,6 +40,7 @@ import { createObserver } from './lib/services/observer.mjs';
 import { createPolls } from './lib/services/polls.mjs';
 import { createLinks } from './lib/services/links.mjs';
 import { createDecisions } from './lib/services/decisions.mjs';
+import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
 import { createPipeline } from './lib/services/pipeline.mjs';
@@ -399,6 +400,8 @@ const board = createBoard({ hq: HQ, events, httpError });
 
 const finder = createSearch({ sessionsSince: (since, options) => listSessions(since, { ...options, agents: agentIds.filter(agentOn) }), notes: () => noteEntries(loadSettings()) });
 
+const findings = createFindings({ dir: join(HQ, 'findings'), on: () => isOn(loadSettings(), 'findings'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
+
 const tasks = createTasks({ ticketRepos, repoList, redact: services.redact, notify(message) {
   const packet = 'data: ' + JSON.stringify(message) + '\n\n';
   for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);
@@ -432,6 +435,7 @@ const app = {
   eventStats,
   events,
   fetchEvery,
+  findings,
   flow,
   fetchJob: gitRepos.fetchJob,
   agents,

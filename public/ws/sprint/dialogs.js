@@ -1,4 +1,5 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
+import { isOn } from '../../shell/features.js';
 import { changesFiles } from './runs.js';
 import { SEV } from './prs.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
@@ -268,7 +269,8 @@ function findingsDialog(r) {
     body: `<p>${esc(summary)}</p>
       ${findings.length ? `<div class="pick-list" style="max-height:50vh">${findings.map((f, i) => `<label><input type="checkbox" name="finding" value="${i}" checked><span>${chip(f.severity, SEV[f.severity])} ${f.category ? esc(f.category) : ''}
         <span class="mono xs">${esc(f.file)}${f.line == null ? '' : `:${f.line}`}</span><br>${esc(f.issue)}${f.suggested_fix ? `<br><span class="muted">Fix: ${esc(f.suggested_fix)}</span>` : ''}</span></label>`).join('')}</div>
-        ${hint('Opens the session dialog with the ticked findings in its prompt. Nothing starts before you confirm there.')}` : `<p>${chip('no findings', 'ok', 'check')}</p>`}
+        ${hint('Opens the session dialog with the ticked findings in its prompt. Nothing starts before you confirm there.')}
+        ${isOn(state.ctx.settings, 'findings') ? `${btn('Save ticked for later', { attrs: 'id="save-findings"', sm: true })}${hint('Keeps them in the findings inbox (<code>findings/</code> in the HQ folder). The ticket does not change.')}` : ''}` : `<p>${chip('no findings', 'ok', 'check')}</p>`}
       ${runNote(r)}`,
     run: async f => {
       if (!findings.length) { await navigator.clipboard.writeText(r.result); return 'Answer copied'; }
@@ -276,7 +278,19 @@ function findingsDialog(r) {
       setTimeout(() => sessionDialog({ key: r.key }, 'review', `&run=${encodeURIComponent(r.id)}&findings=${picked}`), 0);
     },
   });
-  if (findings.length) form.addEventListener('change', () => { form.querySelector('[type=submit]').disabled = !form.querySelector('[name=finding]:checked'); });
+  const later = form.querySelector('#save-findings');
+  if (findings.length) form.addEventListener('change', () => {
+    const none = !form.querySelector('[name=finding]:checked');
+    form.querySelector('[type=submit]').disabled = none;
+    if (later) later.disabled = none;
+  });
+  if (later) later.onclick = async () => {
+    later.disabled = true;
+    try {
+      const { saved, repeats } = await post('/api/findings/run', { key: kn(r.key), run: r.id, picked: new FormData(form).getAll('finding').map(Number) });
+      toast(`Saved ${saved} for later${repeats ? `, ${repeats} already there` : ''}`);
+    } catch (e) { later.disabled = false; fail(e); }
+  };
 }
 
 async function prTextDialog(r) {
