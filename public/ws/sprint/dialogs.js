@@ -1,5 +1,6 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
 import { changesFiles } from './runs.js';
+import { bindPreview, previewPanel } from './preview.js';
 import { pinContext, localServer } from './session-tools.js';
 import { runDialog as verifyTask } from './tasks.js';
 import { SEV } from './prs.js';
@@ -118,7 +119,7 @@ Additional notes: `;
       <p id="ss-target" class="hint"></p>
       <div id="ss-conflict"></div>
       ${fld('Trusted app port on 127.0.0.1 (optional)', '<input name="appPort" type="number" min="1024" max="65535">')}
-      <p class="hint" id="ss-server"></p>
+      <p class="hint" id="ss-server"></p>${previewPanel}
       ${from ? '<label><input type="checkbox" name="reviewed" required> I reviewed the prompt and confirmed the previous writer stopped or is working elsewhere.</label>' : ''}
       ${fld('Optional paths to reserve for 30 minutes', '<input name="claim" maxlength="300" placeholder="src/query.js, test/export.js">')}
       ${budgetNote(t.key, s.usage)}
@@ -187,6 +188,7 @@ Additional notes: `;
     } catch (e) { fail(e); }
   };
   form.elements.folder.onchange = conflict;
+  bindPreview(form);
   form.elements.appPort.oninput = () => {
     const url = localServer(form.elements.appPort.value, location.port);
     form.querySelector('#ss-server').textContent = url ? 'Selected server · ' + url + ' (unverified)' : 'No local server selected';

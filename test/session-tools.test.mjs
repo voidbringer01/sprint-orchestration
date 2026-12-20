@@ -21,3 +21,9 @@ test('session target accepts only an explicit local app port', async () => {
   for (const port of ['3000', '3001/path', '3001@remote', '08080', '99999', '22']) assert.equal(localServer(port, '3000'), null);
   assert.equal(localServer('5173', '3000'), 'http://127.0.0.1:5173');
 });
+
+test('preview accepts a selected identifier and ignores field values', async () => {
+  const { selectedLocator } = await import('../public/ws/sprint/preview.js');
+  assert.equal(selectedLocator({ type: 'hq-selection', locator: '#export', value: 'private' }), '#export');
+  assert.equal(selectedLocator({ type: 'hq-selection', locator: '[value=private]' }), '');
+});
