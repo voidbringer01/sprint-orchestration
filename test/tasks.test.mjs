@@ -9,7 +9,18 @@ import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseReposMd } from '../lib/parse.mjs';
 import { checkout, discover } from '../lib/services/task-commands.mjs';
-import { capture, createTasks } from '../lib/services/tasks.mjs';
+import { capture, createTasks, requiredResults } from '../lib/services/tasks.mjs';
+
+test('each repository requires its own current checks and missing commands never pass', () => {
+  const [api, ui] = parseReposMd('| Repo | Path | Required checks |\n|---|---|---|\n| api | `api` | test |\n| ui | `ui` | lint, build |');
+  const choices = [{ id: 'test' }, { id: 'lint' }];
+  const receipts = [{ task: 'test', state: 'passed', head: 'abc123', freshness: 'current' }];
+  assert.deepEqual(requiredResults(api.requiredChecks, choices, receipts), [{ task: 'test', state: 'passed', head: 'abc123' }]);
+  assert.deepEqual(requiredResults(ui.requiredChecks, choices, receipts), [{ task: 'lint', state: 'missing' }, { task: 'build', state: 'unavailable' }]);
+  receipts[0].freshness = 'stale';
+  assert.equal(requiredResults(api.requiredChecks, choices, receipts)[0].state, 'stale');
+  assert.deepEqual(requiredResults(api.requiredChecks, choices, undefined), []);
+});
 
 const temporary = t => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'HQ task test ')));

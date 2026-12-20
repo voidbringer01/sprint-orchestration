@@ -140,6 +140,8 @@ export function mountTasks(root, key) {
         const hint = busy ? row.busyTask + ' running on ' + row.busy : row.issues.join(' ') || (!row.choices.length ? 'No tasks found. Check REPOS.md.' : '');
         slot.innerHTML = button('Run task', { size: 'sm', attrs: busy || !row.choices.length || active(row.run) ? 'disabled' : '' }) +
           `<span class="task-result"></span>${hint ? `<div class="k-meta">${esc(hint)}</div>` : ''}`;
+        if (row.required?.length) slot.insertAdjacentHTML('beforeend', '<div class="k-meta">Required checks ' +
+          row.required.map(c => chip(c.task + ' · ' + c.state + (c.head ? ' · ' + c.head.slice(0, 9) : ''), c.state === 'passed' ? 'green' : 'attn')).join(' ') + '</div>');
         if (row.receipts?.length) slot.insertAdjacentHTML('beforeend', history(row.receipts));
         slot.querySelector('button').onclick = async () => { await runDialog(key, row); if (here()) refresh(); };
         if (row.run) logs.push(panel(row));

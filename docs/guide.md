@@ -306,6 +306,11 @@ Compare the expected value against the observed output yourself. HQ checks exact
 outer spaces. A match requires a current passing task, a mismatch shows unmet. This read-only comparison
 stays in the browser and resets on refresh. It does not certify the source or mark the ticket done.
 
+Add an optional **Required checks** column to the repository table in `REPOS.md`. Enter task names
+such as `test, lint` or `build`. With Local task history enabled, Repos shows the latest result for
+each required task and its revision. Missing results and unavailable commands stay visible.
+These checks are advisory. They never launch commands or merge changes.
+
 On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
 
 ![Local test result and console on the Repos tab](screenshots/local-tasks.png)
