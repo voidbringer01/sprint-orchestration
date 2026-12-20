@@ -295,6 +295,8 @@ With **Local task history** enabled, expand **Task history** in Repos to see res
 HQ keeps the latest 200 task records across the workspace in `.config/task-history.json`, without console
 output. An interrupted run had no recorded finish when HQ restarted. Check the process before retrying.
 Disabling the feature hides history and stops new records. Delete the file with HQ stopped to clear it.
+When you reopen Repos, a different commit calls for a rerun. An unavailable checkout or local changes
+at launch or inspection leave the result unverified. A pass describes the original run only.
 
 On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
 

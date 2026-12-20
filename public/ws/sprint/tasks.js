@@ -3,6 +3,7 @@ import { confirm, button, chip, field } from '../../ui/kit.js';
 
 const titles = { test: 'Test', lint: 'Lint', build: 'Build' };
 const active = r => r?.state === 'running' || r?.state === 'stopping';
+const warning = status => status === 'stale' ? ' · revision changed, rerun' : status === 'unknown' ? ' · unverified changes, check worktree' : '';
 const label = r => `${titles[r.task]} · ${r.state}${r.code == null ? '' : ' · exit ' + r.code}`;
 const elapsed = r => Math.floor(((r.ended ?? Date.now()) - r.started) / 1000) + 's';
 
@@ -70,14 +71,15 @@ export function mountTasks(root, key) {
     if (follow) output.scrollTop = output.scrollHeight;
     p.scroll = output.scrollTop;
     box.querySelector('.task-note').textContent = result.failure || (result.truncated ? 'Earlier output truncated' : '');
-    box.querySelector('.task-state').textContent = label(result);
+    const caution = warning(row.run.freshness);
+    box.querySelector('.task-state').textContent = label(result) + caution;
     box.querySelector('time').textContent = elapsed(result);
     const stop = box.querySelector('button');
     stop.hidden = !active(result);
     stop.disabled = result.state === 'stopping';
     const slot = root.querySelector(`[data-task-repo="${row.repo}"]`);
     slot.querySelector('button').disabled = active(result) || !row.choices.length || !!row.busy && row.busy !== key;
-    slot.querySelector('.task-result').innerHTML = chip(label(result), result.state === 'passed' ? 'green' : result.state === 'failed' ? 'red' : '');
+    slot.querySelector('.task-result').innerHTML = chip(label(result) + caution, result.state === 'failed' ? 'red' : result.state === 'passed' && !caution ? 'green' : '');
     p.run = result;
   }
 
@@ -121,7 +123,7 @@ export function mountTasks(root, key) {
   function history(rows) {
     if (!rows?.length) return '';
     return `<details class="k-meta"><summary>Task history · ${esc(rows[0].state)}</summary>${rows.map(r =>
-      `<div>${esc(new Date(r.started).toLocaleString())} · ${esc(r.task)} · ${esc(r.state)} · ${esc(r.head.slice(0, 9))}${r.dirty ? ' + local changes' : ''}${r.code == null ? '' : ' · exit ' + esc(String(r.code))}</div>`).join('')}</details>`;
+      `<div>${esc(new Date(r.started).toLocaleString())} · ${esc(r.task)} · ${esc(r.state)} · ${esc(r.head.slice(0, 9))}${r.dirty ? ' + local changes' : ''}${r.code == null ? '' : ' · exit ' + esc(String(r.code))}${warning(r.freshness)}</div>`).join('')}</details>`;
   }
 
   async function refresh() {

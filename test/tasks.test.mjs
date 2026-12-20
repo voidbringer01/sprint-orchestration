@@ -99,6 +99,7 @@ test('task receipts survive restart without logs, locks or cross-ticket access',
     assert.equal(fresh.busy(cwd), false);
   } finally { child.emit('close', 0); }
   const saved = (await row(restart())).receipts[0];
+  assert.equal(saved.freshness, 'unknown');
   assert.equal(saved.task, 'build');
   assert.equal(saved.code, 0);
   assert.equal(saved.state, 'passed');
@@ -110,6 +111,30 @@ test('task receipts survive restart without logs, locks or cross-ticket access',
   assert.equal((await row(disabled)).receipts, undefined);
   writeFileSync(file, JSON.stringify(Array.from({ length: 205 }, (_, i) => ({ ...saved, id: String(i) }))));
   assert.equal((await row(restart())).receipts.length, 200);
+});
+
+test('task evidence follows the revision and cannot verify local edits or a missing checkout', async t => {
+  const { options, path, cwd, r } = fixture(t);
+  const git = (...args) => execFileSync('git', ['-C', cwd, ...args], { windowsHide: true });
+  const commit = () => {
+    git('add', '.');
+    git('-c', 'user.name=demo', '-c', 'user.email=demo@example.com', 'commit', '-qm', 'fixture');
+  };
+  commit();
+  const child = fake();
+  const tasks = createTasks({ ...options, receiptFile: join(path, 'history.json'), start: () => child });
+  const row = async () => (await tasks.list(ticket)).repos[0];
+  const { id, fingerprint } = (await row()).choices[0];
+  await tasks.run(ticket, { repo: 0, task: id, fingerprint });
+  child.emit('close', 0);
+  assert.equal((await row()).run.freshness, 'current');
+  writeFileSync(join(cwd, 'parser.js'), 'export default 42;');
+  assert.equal((await row()).run.freshness, 'unknown');
+  commit();
+  assert.equal((await row()).run.freshness, 'stale');
+  assert.equal((await row()).receipts[0].freshness, 'stale');
+  r.state.worktree = null;
+  assert.equal((await row()).receipts[0].freshness, 'unknown');
 });
 
 test('task lock, stale preview, cursor recovery, cancellation and ticket ownership', async t => {
