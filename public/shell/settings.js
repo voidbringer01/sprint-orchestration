@@ -222,7 +222,7 @@ const sections = [
     render: projectCards },
   { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',
     render: s => importCard(s) + card({ title: 'Connections', meta: 'Turn off a service to stop requests and polling.',
-      body: features(s, 'tracker', 'wiki') + codeHostHtml(s) }) },
+      body: features(s, 'tracker', 'wiki', 'sentry') + codeHostHtml(s) }) },
   { id: 'builds', title: 'Builds', text: 'Jenkins jobs or GitHub Actions workflows',
     render: (s, data) => buildsCard(s) + `<div id="set-jobs">${jobsCard(s, data.repos)}</div>` },
   { id: 'agents', title: 'Agents', text: 'Claude Code, Codex, Copilot, background runs, budgets and live session hooks',

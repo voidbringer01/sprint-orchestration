@@ -85,3 +85,55 @@ export function mountIncidents(parent, ticket) {
     display([]);
   };
 }
+
+export function withIncident(stored, row) {
+  const old = stored ? incidentRows(stored) : [];
+  const others = old.filter(x => x.repo !== row.repo || x.version !== row.version || x.id !== row.id);
+  return incidentRows(JSON.stringify([...others, row]));
+}
+
+export function mountReleaseErrors(parent) {
+  const section = document.createElement('section');
+  section.className = 'k-card';
+  section.innerHTML = `<h2>New errors by release</h2>
+    <p>Sentry issues first seen in this release with activity in the last 90 days. Counts cover each issue’s lifetime. Review titles for private data before saving a local link.</p>
+    <label>Release version <input type="text" maxlength="200" placeholder="api@1.2.3"></label>
+    <button type="button" class="k-btn">Look up errors</button>
+    <p role="status"></p><div></div>`;
+  parent.append(section);
+  const input = section.querySelector('input'), button = section.querySelector('button');
+  const out = section.querySelector('div'), status = section.querySelector('p[role]');
+  input.oninput = () => { out.replaceChildren(); status.textContent = ''; };
+  button.onclick = async () => {
+    const version = input.value.trim();
+    if (!version) return;
+    out.replaceChildren();
+    button.disabled = input.disabled = true;
+    status.textContent = 'Reading Sentry…';
+    try {
+      const { rows, partial, tickets } = await get('/api/errors/release?version=' + encodeURIComponent(version));
+      status.textContent = version + ' · ' + rows.length + ' issues' + (partial ? ' · Partial results. Check Sentry for additional issues.' : '');
+      for (const row of rows) {
+        const line = document.createElement('p'), pick = document.createElement('select'), link = document.createElement('button');
+        line.textContent = [row.repo, row.id, row.symptom, row.count + ' total', 'First seen ' + row.firstSeen].join(' · ') + ' ';
+        pick.setAttribute('aria-label', 'Ticket for ' + row.id);
+        pick.add(new Option('Choose ticket', ''));
+        for (const key of tickets) pick.add(new Option(key, key));
+        link.type = 'button';
+        link.className = 'k-btn sm';
+        link.textContent = 'Link locally';
+        link.onclick = () => {
+          if (!pick.value) { status.textContent = 'Choose a ticket first.'; return; }
+          try {
+            const key = 'hq.incidents.' + pick.value;
+            localStorage.setItem(key, JSON.stringify(withIncident(localStorage.getItem(key), row)));
+            status.textContent = row.id + ' linked to ' + pick.value + ' in this browser. See the ticket’s Release tab.';
+          } catch (e) { status.textContent = 'Link not saved. ' + e.message; }
+        };
+        line.append(pick, link);
+        out.append(line);
+      }
+    } catch (e) { status.textContent = e.message; }
+    finally { button.disabled = input.disabled = false; }
+  };
+}
