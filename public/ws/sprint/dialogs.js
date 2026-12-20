@@ -2,6 +2,7 @@ import { agentPicker, agentRadios } from '../../ui/agents.js';
 import { isOn } from '../../shell/features.js';
 import { changesFiles } from './runs.js';
 import { SEV } from './prs.js';
+import { asksWrongResult } from './criteria.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
 import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
@@ -90,12 +91,14 @@ export async function worktreeDialog(key, idx) {
 }
 
 export function exclusionDialog(t, index) {
-  const c = t.criteria[index];
+  const c = t.criteria[index], ask = asksWrongResult(c, t.done);
+  const answered = t.plan.scope && t.plan.questions.some(q => !q.open && q.text.includes('ANSWERED (scope '));
   dialog({
     title: `Must exclude · ${t.key}`, confirm: 'Add to the plan',
     body: `<div class="quote">${inlineMd(c.text)}</div>
-      ${fld('A result that meets this criterion must not contain', '<input name="text" required maxlength="500" placeholder="e.g. Hidden columns">')}
-      ${hint(`Adds <code>- Must exclude: …</code> under the criterion in <code>${esc(t.planPath)}</code>. Agent sessions, test plans and reviews get the line.`)}`,
+      ${ask ? fld('Which wrong result would still meet this criterion?', '<input name="text" required maxlength="500" placeholder="e.g. 86 copies of the first order">')
+        : fld('A result that meets this criterion must not contain', '<input name="text" required maxlength="500" placeholder="e.g. Hidden columns">')}
+      ${hint(`Adds <code>- Must exclude: …</code> under the criterion in <code>${esc(t.planPath)}</code>. Agent sessions, test plans and reviews get the line.${answered ? ' It changes the scope, so the answered questions of this ticket come back for review.' : ''}`)}`,
     run: async f => {
       await post('/api/ticket/exclusion', { key: kn(t.key), criterion: index, expect: c.text, text: f.get('text') });
       return 'Added to the plan';

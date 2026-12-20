@@ -217,6 +217,45 @@ test('Export CSV → Hidden columns → Must exclude: an export that passes its 
   assert.deepEqual([p, md, checks], [other.plan, other.md, other.checks], 'a ticket without exclusions stays as it was');
 });
 
+test('a file with 86 copies of the first order still has 86 rows: HQ asks for that wrong result, keeps it and reopens the answers; off or done, it does not ask', async () => {
+  const ticket = async key => (await fetch(`${BASE}/api/ticket?key=${key}&sprint=57`)).json();
+  const asks = t => criteriaCard(t.criteria, t.done).match(/Name a wrong result/g)?.length ?? 0;
+  const plan = 'sprint-57/DEMO-4033.md', tests = 'sprint-57/DEMO-4033-test-plan.md', before = read(plan);
+  writeFileSync(join(dir, tests), '| T1 | Count the rows | L2 | export | 86 rows | ✅ |\n');
+  globalThis.marked = await import('marked');
+  try {
+    const start = await ticket('4033'), expect = start.criteria[2].text, text = '86 copies of the first order';
+    assert.deepEqual(start.criteria.map(c => [c.numeric, c.exclusions.length]), [[true, 1], [false, 0], [true, 0]]);
+    assert.equal(asks(start), 1, 'not for the criterion without an amount, nor the one that excludes something already');
+    assert.match(criteriaCard([start.criteria[2]], start.done), /86 order rows[^]*Which one would still meet this\?[^]*Name a wrong result/);
+    assert.deepEqual([asks({ ...start, done: true }), asks(await ticket('4123'))], [0, 0]);
+
+    assert.equal((await post('/api/ticket/answer', { key: '4033', index: 0, expect: start.plan.questions[0].text, scope: start.plan.scope, answer: 'export:read' })).status, 200);
+    assert.equal((await ticket('4033')).plan.questions[0].open, false);
+    assert.equal((await post('/api/ticket/exclusion', { key: '4033', criterion: 2, expect, text })).status, 200);
+    const named = await ticket('4033');
+    assert.match(read(plan), /has 86 order rows\n  - Must exclude: 86 copies of the first order\n/);
+    assert.equal(asks(named), 0);
+    assert.equal(named.plan.questions[0].review.answer, 'export:read', 'a named wrong result narrows the scope, so the answer waits for review');
+
+    assert.equal((await post('/api/ticket/exclusion/check', { key: '4033', criterion: 2, exclusion: 0, expect: { criterion: expect, exclusion: text }, result: 'violated', note: 'All 86 rows have order id 1001' })).status, 200);
+    const bad = await ticket('4033');
+    assert.match(criteriaCard([bad.criteria[2]]), /86 order rows[^]*violated[^]*86 copies of the first order[^]*order id 1001/);
+    assert.deepEqual(bad.checks.map(c => c.code).filter(c => /^(exclusion|test)/.test(c)), ['exclusion-violated'], 'although the row count passes');
+
+    writeFileSync(join(dir, plan), before);
+    assert.equal((await post('/api/settings', { features: { exclusions: false } })).status, 200);
+    assert.equal(asks(await ticket('4033')), 0);
+    assert.equal(read(plan), before);
+  } finally {
+    delete globalThis.marked;
+    await post('/api/settings', { features: { exclusions: true } });
+    writeFileSync(join(dir, plan), before);
+    rmSync(join(dir, tests));
+    await post('/api/refresh', {});
+  }
+});
+
 test('workflow: the ticket says where it stands; skipping a step moves it on, is kept and logged; undo brings it back', async () => {
   const ticket = async () => (await (await fetch(`${BASE}/api/ticket?key=4122&sprint=57`)).json()).workflow;
   const w = await ticket();
