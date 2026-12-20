@@ -188,7 +188,7 @@ Additional notes: `;
     } catch (e) { fail(e); }
   };
   form.elements.folder.onchange = conflict;
-  bindPreview(form);
+  bindPreview(form, t.key);
   form.elements.appPort.oninput = () => {
     const url = localServer(form.elements.appPort.value, location.port);
     form.querySelector('#ss-server').textContent = url ? 'Selected server · ' + url + ' (unverified)' : 'No local server selected';

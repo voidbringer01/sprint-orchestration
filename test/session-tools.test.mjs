@@ -27,3 +27,11 @@ test('preview accepts a selected identifier and ignores field values', async () 
   assert.equal(selectedLocator({ type: 'hq-selection', locator: '#export', value: 'private' }), '#export');
   assert.equal(selectedLocator({ type: 'hq-selection', locator: '[value=private]' }), '');
 });
+
+test('reviewed walkthrough shows revision without replaying private fields', async () => {
+  const { walkthrough } = await import('../public/ws/sprint/preview.js');
+  const steps = ['#filter', '#private', '#export'];
+  steps.splice(1, 1);
+  assert.equal(walkthrough('abcdef0', '360', steps), 'Reported revision abcdef0 · 360px\n1. Select #filter\n2. Select #export');
+  assert.equal(walkthrough('', '360', steps), null);
+});

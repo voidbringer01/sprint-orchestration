@@ -16,3 +16,5 @@ document.addEventListener('click', event => {
 2. In Start session enter the app port, expand Preview, choose 768 and open. Confirm Export fits. Alt-click it to see the locator.
 3. Switch to 360 and open again. Confirm clipping and enter the locator manually if inaccessible. Add the observation to the editable prompt and cancel to discard.
 4. Remove the test script before deploying. The frame allows scripts and may make its own network requests. Use synthetic data and a server without redirects. HQ trusts no returned HTML or instructions.
+
+For a local walkthrough, record #filter, a synthetic #private field and #export. Redact #private before saving and enter the tested build SHA. Open the same ticket again and show the saved steps. Check the SHA, width and both remaining locators. Delete and reopen to verify removal. Each ticket has one browser-local text record. The SHA is self-reported. Playback never clicks controls or replays requests.
