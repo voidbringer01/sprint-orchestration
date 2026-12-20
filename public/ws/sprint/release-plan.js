@@ -1,3 +1,5 @@
+import { mountIncidents } from './incidents.js';
+
 const fields = [
   ['owner', 'Recovery owner'],
   ['previous', 'Previous verified version'],
@@ -27,6 +29,7 @@ export function mountRelease(root, ticket) {
     const output = parent.querySelector('output');
     try { output.textContent = rollout(parent.querySelector('textarea').value).join('\n'); } catch (e) { output.textContent = e.message; }
   };
+  mountIncidents(parent, ticket);
   const form = parent.querySelector('form'), preview = parent.querySelector('pre'), message = parent.querySelector('[role=status]');
   const key = 'hq.recovery.' + ticket.key;
   try {

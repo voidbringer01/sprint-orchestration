@@ -42,3 +42,10 @@ test('rollout highlights the API-only pause and refuses invalid prerequisites', 
   assert.throws(() => rollout('API: UI\nUI: API'));
   assert.throws(() => rollout('UI: API'));
 });
+
+test('incident import retains only the summary and rejects duplicate version links', async () => {
+  const { incidentRows } = await import('../public/ws/sprint/incidents.js');
+  const row = { id: 'E1', repo: 'api', version: 'v2', symptom: 'missing rows', count: 1, firstSeen: '2026-01-01', token: 'private' };
+  assert.equal(incidentRows(JSON.stringify([row]))[0].token, undefined);
+  assert.throws(() => incidentRows(JSON.stringify([row, row])));
+});
