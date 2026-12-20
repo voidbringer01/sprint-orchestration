@@ -3,6 +3,7 @@ import { pipelineStepDialog, sessionDialog } from './dialogs.js';
 import { mountTasks } from './tasks.js';
 import { mountEvidence } from './evidence.js';
 import { mountDiffNotes } from './diff-notes.js';
+import { mountBundle } from './review-bundle.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
@@ -90,7 +91,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'questions') body = questions(qs);
   if (tab === 'checks') body = checksList(t.checks);
   if (tab === 'sessions') body = '<div id="runs"></div>' + sessionsList(t.sessions);
-  if (tab === 'changes') body = changesPicker(t, repoIdx) + '<div id="jfail"></div><div id="diff"></div>';
+  if (tab === 'changes') body = '<div id="review-bundle"></div>' + changesPicker(t, repoIdx) + '<div id="jfail"></div><div id="diff"></div>';
   if (tab === 'history') body = '<div id="hist"></div>';
   if (tab === 'decisions') body = '<div id="dec"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
@@ -106,6 +107,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   el.querySelector('#repoPick')?.addEventListener('change', e => { location.hash = tHref(key, `changes/${e.target.value}`); });
 
   if (tab === 'changes') {
+    if (isOn(state.ctx.settings, 'diffnotes')) mountBundle(el.querySelector('#review-bundle'), t, state.ctx.settings?.profile);
     const idx = repoIdx ?? t.repos.findIndex(r => r.state.branch);
     if (JENKINS_RED.includes(t.repos[idx]?.remote?.jenkins?.last?.state)) jenkinsFailure(el, key, idx).catch(() => { el.querySelector('#jfail').innerHTML = ''; });
     if (idx >= 0 && t.repos[idx]?.state.branch) await diff(el, key, idx, t);

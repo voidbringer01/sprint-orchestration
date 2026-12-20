@@ -9,6 +9,14 @@ import { repoDiff } from '../lib/git.mjs';
 import { reviewDelta } from '../lib/services/prs.mjs';
 import { noteText } from '../public/ws/sprint/diff-notes.js';
 import { renderPatch } from '../public/ws/sprint/render.js';
+import { reviewOrder } from '../public/ws/sprint/review-bundle.js';
+
+test('review order keeps repository indices stable and includes new consumers', () => {
+  const repos = ['download', 'api', 'worker'].map(name => ({ name, state: { branch: 'feature' } }));
+  const order = reviewOrder(repos, ['retired', 'api', 'download']);
+  assert.deepEqual(order.map(r => r.name), ['api', 'download', 'worker']);
+  assert.equal(repos[0].name, 'download');
+});
 
 test('line notes preserve coordinates, sides and range and are optional', () => {
   const patch = 'diff --git a/a b/a\n@@ -40,2 +40,2 @@\n context\n-before\n+after';
