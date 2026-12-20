@@ -67,6 +67,7 @@ export function bindPreview(form, key) {
         if (action === 'save') {
           const text = walkthrough(f.buildSha.value.trim(), frame?.width, steps);
           if (!text) return status('Enter the tested commit and capture at least one step.');
+          if (!window.confirm('Save or replace this local walkthrough? Check for sensitive identifiers.\n\n' + text)) return;
           localStorage.setItem(storage, text);
         }
         if (action === 'delete') localStorage.removeItem(storage);
