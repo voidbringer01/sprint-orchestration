@@ -26,6 +26,7 @@ import { createScheduler } from './lib/scheduler.mjs';
 import { createTasks } from './lib/services/tasks.mjs';
 import { createEvidence } from './lib/services/evidence.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
+import { createDeployments } from './lib/services/deployments.mjs';
 import { createRemote } from './lib/services/remote.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
 import { isDone } from './lib/checks.mjs';
@@ -423,7 +424,6 @@ const app = {
   board,
   boardView: ticketViews.boardView,
   delivered: ticketViews.delivered,
-  ci,
   ciDetail: remote.ciDetail,
   ciFailures,
   decisions,
@@ -472,7 +472,7 @@ const app = {
   reviewComment: prs.reviewComment,
   reviewName: prs.reviewName,
   root: () => ROOT,
-  runCiJob: remote.runCiJob,
+  deployments: createDeployments({ ci, events, ticketRepos, runCiJob: remote.runCiJob, httpError }),
   branchConflicts: gitRepos.branchConflicts,
   lastConflicts: gitRepos.lastConflicts,
   scanAt: gitRepos.scanAt,
