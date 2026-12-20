@@ -9,7 +9,15 @@ import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseReposMd } from '../lib/parse.mjs';
 import { checkout, discover } from '../lib/services/task-commands.mjs';
-import { auditSummary, capture, createTasks, requiredResults } from '../lib/services/tasks.mjs';
+import { auditSummary, capture, createTasks, inconsistentTests, requiredResults, tapCases } from '../lib/services/tasks.mjs';
+
+test('TAP retries keep the midnight failure on the same clean revision and environment', () => {
+  const run = { head: 'a', environment: 'UTC', started: 1, state: 'failed', cases: tapCases('not ok 1 - midnight\nok 2 - slow # SKIP') };
+  const retry = { ...run, started: 2, state: 'passed', cases: tapCases('ok 1 - midnight') };
+  assert.deepEqual(inconsistentTests([retry, run])[0].failures, [1]);
+  for (const patch of [{ dirty: 1 }, { environment: 'local' }, { head: 'b' }])
+    assert.deepEqual(inconsistentTests([run, { ...retry, ...patch }]), []);
+});
 
 test('dependency audits are fixed read-only commands with a bounded severity summary', t => {
   const cwd = temporary(t);

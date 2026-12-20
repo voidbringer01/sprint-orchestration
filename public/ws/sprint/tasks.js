@@ -145,6 +145,9 @@ export function mountTasks(root, key) {
           row.required.map(c => chip(c.task + ' · ' + c.state + (c.head ? ' · ' + c.head.slice(0, 9) : ''), c.state === 'passed' ? 'green' : 'attn')).join(' ') + '</div>');
         if (row.receipts?.length) slot.insertAdjacentHTML('beforeend', history(row.receipts));
         const audit = row.receipts?.find(r => r.audit);
+        if (row.inconsistent?.length) slot.insertAdjacentHTML('beforeend', `<details><summary>Inconsistent tests · ${row.inconsistent.length}</summary>
+          ${row.inconsistent.map(g => `<p>${esc(g.name)} · ${esc(g.head.slice(0, 9))} · ${esc(g.environment)}<br>
+            Failed ${g.failures.length} · passed ${g.passes.length} · last failure ${esc(new Date(g.failures[0]).toLocaleString())}</p>`).join('')}</details>`);
         if (audit) slot.insertAdjacentHTML('beforeend', `<p class="k-meta">Dependency audit · ${esc(new Date(audit.started).toLocaleString())}${warning(audit.freshness)}<br>${esc(audit.audit)}</p>`);
         slot.querySelector('button').onclick = async () => { await runDialog(key, row); if (here()) refresh(); };
         if (row.run) logs.push(panel(row));
