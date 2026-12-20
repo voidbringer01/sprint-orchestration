@@ -485,3 +485,9 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   **Vault**: DPAPI-encrypted logins and tokens with an audit log.
 - **Settings**: instance (project key, folders, branch naming), profiles with a switch per workspace and service, tokens
   stored encrypted and never sent back to the page.
+
+### Rehearse a conflict locally
+
+From the HQ checkout, run `node scripts/rehearse.mjs prepare <trusted-repository> <left-branch> <right-branch>`. Read both commit lists, then inspect the reported disposable clone. It has no origin. In diff3 markers compare each change with the common base. For example, preserve both stable ordering and pagination by sorting before slicing.
+
+Cancel by leaving the clone and discarding only that temporary folder after checking its path. To continue, resolve conflicts and commit inside the clone. Run `node scripts/rehearse.mjs check <clone> <trusted-test-executable> [arguments]`. Review that the test covers both intents. A passing command checks only the reported SHA. No result is applied to either source branch. Discard the clone after review. Use trusted local code only. The clone isolates files but runs tests with your account's permissions.
