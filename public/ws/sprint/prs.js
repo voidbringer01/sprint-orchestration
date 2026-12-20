@@ -1,6 +1,7 @@
 import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tLink, toast, STALE } from './core.js';
 import { jenkinsPill } from './render.js';
 import { reportsButton, bindReports } from './insights.js';
+import { mountDecisions } from './review-decisions.js';
 import { isOn } from '../../shell/features.js';
 
 const PR_WHO = { reviewer: 'Review requested from me', mine: 'Mine', all: 'All open' };
@@ -161,6 +162,7 @@ async function changes(el, repo, id, fresh = false, full = false) {
       threadBox(t, t.path ? `<span class="mono">${esc(t.path)}${t.line ? `:${t.line}` : ''}</span>` : '')).join('')}</div>` : ''}
     ${d.files.length ? `<div class="diffwrap"><nav class="k-card files" aria-label="Changed files">${nav}</nav>
       <div class="k-card flush patch numbered">${d.files.map((f, i) => fileDiff(f, i, d.name)).join('')}</div></div>` : d.hasDiff ? emptyCard(d.since ? 'No changes since the checkpoint.' : 'This pull request changes no files.') : ''}</div>`;
+  if (checkpoints) mountDecisions(el.querySelector('#prchanges'), d, all);
   el.querySelector('#prsave')?.addEventListener('click', () => {
     if (!window.confirm('Save this reviewed commit in this browser for the next review?')) return;
     try { localStorage.setItem(key, p.commit); toast('Review checkpoint saved'); }

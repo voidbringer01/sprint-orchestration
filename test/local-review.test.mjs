@@ -11,6 +11,14 @@ import { noteText } from '../public/ws/sprint/diff-notes.js';
 import { renderPatch } from '../public/ws/sprint/render.js';
 import { readingOrder, reviewOrder } from '../public/ws/sprint/review-bundle.js';
 import { recommend } from '../public/ws/sprint/test-selection.js';
+import { overlaps } from '../public/ws/sprint/review-decisions.js';
+
+test('a human and an agent keep their separate reasoning on the same current line', () => {
+  const findings = [{ file: 'stream', line: 7, category: 'quality', issue: 'Stream rows' }];
+  const thread = { path: 'stream', line: 7, comments: [{ author: 'Ana', text: 'Check retries' }] };
+  assert.deepEqual(overlaps(findings, [thread]), [['stream:7', [['quality', 'Stream rows'], ['Ana', 'Check retries']]]]);
+  assert.deepEqual(overlaps(findings, [{ ...thread, outdated: true }]), []);
+});
 
 test('replay ranks mapped failures first and reports misses without changing CI', () => {
   const history = [{ cases: [{ name: 'serialization', passed: false }] }];
