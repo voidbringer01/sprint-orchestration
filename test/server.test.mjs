@@ -9,6 +9,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
+import { brief as handoff } from '../public/ws/product/brief.js';
+import { briefCard } from '../public/ws/sprint/brief.js';
 import { criteriaCard } from '../public/ws/sprint/criteria.js';
 
 const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
@@ -1308,6 +1310,72 @@ test('Product builds an idea or individual drafts locally without a tracker', as
     await post('/api/settings', { features: { sprint: false } });
     assert.equal((await post(disabled + '/build', { ...fields, version })).status, 409);
   } finally {
+    await post('/api/settings', { features: { product: false, sprint: true } });
+  }
+});
+
+test('the manager now wants all matching pages, the plan still says current page: the ticket shows it until it is accepted or dismissed', async () => {
+  const get = path => fetch(BASE + path).then(r => r.json());
+  const other = read('sprint-57/DEMO-4033.md');
+  globalThis.marked = await import('marked');
+  try {
+    await post('/api/settings', { features: { product: true, sprint: true, tracker: false } });
+    const { id } = await (await post('/api/product/ideas', { title: 'Export pages', evidence: 'Let me export orders' })).json();
+    const path = '/api/product/ideas/' + id;
+    const change = async (action, data) => {
+      const res = await post(path + '/' + action, { version: (await get(path)).idea.version, ...data });
+      assert.equal(res.status, 200);
+      return res.json();
+    };
+    const brief = { problem: 'Exports are slow', success: 'The file has the current page.\nNo manual cleanup.', scope: 'PDF' };
+    await change('details', brief);
+    for (const index of [0, 1]) await change('ticket', { index, title: 'Part ' + index });
+    const build = async index => (await change('build', { index, title: 'Part ' + index, description: handoff((await get(path)).idea), criteria: '- The export has a header row' })).key;
+    const key = await build(0), plan = `sprint-57/${key}.md`, source = k => get('/api/product/source/' + k);
+    const decide = (k, action, c) => post(`/api/product/source/${k}/${action}`, { id: c.id, how: c.how });
+    const ticket = () => get('/api/ticket?sprint=57&key=' + key.replace('DEMO-', ''));
+    assert.deepEqual((await source(key)).changes, []);
+    await post('/api/ticket/question', { key: key.replace('DEMO-', ''), text: 'Which page?' });
+    const q = (await ticket()).plan.questions[0];
+    assert.equal((await post('/api/ticket/answer', { key: key.replace('DEMO-', ''), index: 0, expect: q.text, scope: q.scope, answer: 'The one on screen' })).status, 200);
+
+    await change('details', { ...brief, success: '- No manual **cleanup**.\n- The file has the current page.' });
+    assert.deepEqual((await source(key)).changes, [], 'formatting is no change');
+    await change('details', { ...brief, success: 'The file has all matching pages.\nNo manual cleanup.', scope: 'Archived orders' });
+    const second = await build(1), before = read(plan);
+    const { changes } = await source(key);
+    assert.deepEqual(changes.map(c => [c.was, c.now, c.how]), [['The file has the current page.', 'The file has all matching pages.', 'replace'], ['PDF', 'Archived orders', 'replace']]);
+    assert.match(briefCard(changes), /Before:<\/b> The file has the current page[^]*Now in the brief:<\/b> The file has all matching pages[^]*Accept into the plan/);
+    assert.deepEqual((await source(second)).changes, [], 'a ticket built after the edit has the new brief');
+
+    assert.equal((await decide(key, 'accept', { ...changes[0], how: 'add' })).status, 409);
+    assert.equal((await decide(key, 'accept', changes[0])).status, 200);
+    assert.equal(read(plan), before.replace('has the current page.', 'has all matching pages.'));
+    const asked = (await ticket()).plan.questions[0];
+    assert.deepEqual([asked.open, asked.review.answer], [true, 'The one on screen'], 'the accepted change is a new scope, so the answer waits for review');
+    assert.equal((await decide(key, 'accept', changes[0])).status, 409);
+    assert.equal((await decide(key, 'dismiss', changes[1])).status, 200);
+    assert.deepEqual((await source(key)).changes, []);
+    assert.match(read(plan), /Out of scope\nPDF\n/);
+    assert.deepEqual((await get('/api/events/recent?limit=5&key=' + key)).events.filter(e => e.kind === 'hq.product.source').length, 2);
+
+    await change('details', { ...brief, success: 'The file has all matching pages, 10000 rows at most.\nNo manual cleanup.', scope: 'Archived and draft orders' });
+    assert.deepEqual((await source(key)).changes.map(c => [c.was, c.now]), [['The file has all matching pages.', 'The file has all matching pages, 10000 rows at most.'], ['PDF', 'Archived and draft orders']], 'a later edit shows again');
+    assert.deepEqual((await source(second)).changes.map(c => c.was), ['The file has all matching pages.', 'Archived orders'], 'each ticket is compared with its own handoff');
+
+    const saved = read(plan), [open] = (await source(key)).changes;
+    for (const features of [{ product: false }, { product: true, sprint: false }]) {
+      await post('/api/settings', { features });
+      assert.equal((await fetch(BASE + '/api/product/source/' + key)).status, 404);
+      assert.equal((await decide(key, 'accept', open)).status, 404);
+    }
+    await post('/api/settings', { features: { sprint: true } });
+    assert.equal(read(plan), saved);
+    assert.equal((await post('/api/ticket/status', { key: key.replace('DEMO-', ''), status: 'done', expect: 'planned' })).status, 200);
+    assert.deepEqual((await source(key)).changes, [], 'not on a done ticket');
+    assert.equal(read('sprint-57/DEMO-4033.md'), other);
+  } finally {
+    delete globalThis.marked;
     await post('/api/settings', { features: { product: false, sprint: true } });
   }
 });
