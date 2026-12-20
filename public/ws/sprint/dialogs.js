@@ -1,5 +1,6 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
 import { changesFiles } from './runs.js';
+import { pinContext } from './session-tools.js';
 import { runDialog as verifyTask } from './tasks.js';
 import { SEV } from './prs.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
@@ -118,6 +119,10 @@ Additional notes: `;
       ${fld('Optional paths to reserve for 30 minutes', '<input name="claim" maxlength="300" placeholder="src/query.js, test/export.js">')}
       ${budgetNote(t.key, s.usage)}
       ${fld('Prompt', `<textarea name="prompt" rows="8" required maxlength="8000">${esc(retry?.prompt ?? initial.prompt)}</textarea>`)}
+      <details><summary id="allowance"></summary><pre class="cmd" id="omitted"></pre>
+        <p>Review sensitive information first. Select expendable text in the prompt to replace it. The pinned note counts toward 8,000 characters.</p>
+        <textarea name="pin" maxlength="2000" placeholder="Decision to keep"></textarea>
+        <button type="button" id="apply-pin">Replace selection and append note</button></details>
       <div class="drow">${copyBtn('ss-copy')}${hint('Opens Windows Terminal. Review file access and permissions there.')}</div>
       ${pagesNote(s.pages)}${contextNote(s.context)}`,
     run: async f => {
@@ -182,6 +187,22 @@ Additional notes: `;
     form.querySelector('#ss-when').textContent = p.when;
     paint();
   };
+  function allowance() {
+    const p = s.presets.find(x => x.id === form.elements.preset.value);
+    const cut = p.clipped;
+    form.querySelector('#allowance').textContent = ta.value.length + '/8000 · Pin context' + (cut ? ' · Preset omitted ' + cut.count + ' characters from ' + cut.field : '');
+    form.querySelector('#omitted').textContent = cut ? 'First omitted text in preset\n' + cut.excerpt : '';
+  }
+  form.querySelector('#apply-pin').onclick = () => {
+    const next = pinContext(ta.value, ta.selectionStart, ta.selectionEnd, form.elements.pin.value);
+    if (!next) return toast('Enter a note and select enough text to fit it.', 'error');
+    ta.value = next;
+    form.elements.pin.value = '';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  ta.addEventListener('input', allowance);
+  form.elements.preset.addEventListener('change', allowance);
+  allowance();
   copyButton(form.querySelector('#ss-copy'), () => ta.value, 'Copy prompt');
   paint();
   conflict();
