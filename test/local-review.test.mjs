@@ -9,7 +9,13 @@ import { repoDiff } from '../lib/git.mjs';
 import { reviewDelta } from '../lib/services/prs.mjs';
 import { noteText } from '../public/ws/sprint/diff-notes.js';
 import { renderPatch } from '../public/ws/sprint/render.js';
-import { reviewOrder } from '../public/ws/sprint/review-bundle.js';
+import { readingOrder, reviewOrder } from '../public/ws/sprint/review-bundle.js';
+
+test('reading order retains every original jump target including generated files', () => {
+  const files = ['generated/client.ts', 'query.test.ts', 'settings.json', 'query.ts'].map(file => ({ file }));
+  assert.deepEqual(readingOrder(files).map(f => f.index), [3, 1, 2, 0]);
+  assert.deepEqual(readingOrder(files, 'settings.json').map(f => f.index), [2, 3, 1, 0]);
+});
 
 test('review order keeps repository indices stable and includes new consumers', () => {
   const repos = ['download', 'api', 'worker'].map(name => ({ name, state: { branch: 'feature' } }));

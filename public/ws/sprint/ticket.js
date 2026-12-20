@@ -3,7 +3,7 @@ import { pipelineStepDialog, sessionDialog } from './dialogs.js';
 import { mountTasks } from './tasks.js';
 import { mountEvidence } from './evidence.js';
 import { mountDiffNotes } from './diff-notes.js';
-import { mountBundle } from './review-bundle.js';
+import { groupFiles, mountBundle } from './review-bundle.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
@@ -414,7 +414,13 @@ async function diff(el, key, idx, ticket) {
       <div class="k-card flush patch">${renderPatch(p.patch, label, p.files, annotate)}</div></div>`;
   };
   box.innerHTML = (part('w', d.working) + part('c', d.committed)) || emptyCard('No changes against the base branch.');
-  if (annotate) mountDiffNotes(box, d, (prompt, diffAnchor) => sessionDialog(ticket, 'implement', '', null, { prompt, diffAnchor }), idx);
+  if (annotate) {
+    for (const [label, part] of [['w', d.working], ['c', d.committed]]) {
+      const nav = box.querySelector(`[data-jump="f-${label}-0"]`)?.closest('nav');
+      if (nav) groupFiles(nav, part.files);
+    }
+    mountDiffNotes(box, d, (prompt, diffAnchor) => sessionDialog(ticket, 'implement', '', null, { prompt, diffAnchor }), idx);
+  }
 }
 
 async function decisionsTab(el, key) {
