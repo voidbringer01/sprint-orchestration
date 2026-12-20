@@ -1,5 +1,6 @@
 import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tLink, toast, STALE } from './core.js';
 import { jenkinsPill } from './render.js';
+import { reportsButton, bindReports } from './insights.js';
 import { isOn } from '../../shell/features.js';
 
 const PR_WHO = { reviewer: 'Review requested from me', mine: 'Mine', all: 'All open' };
@@ -31,6 +32,7 @@ async function list(el) {
       return `<tr>
         <td><b>${esc(p.repo)}</b> ${ext(p.url, `#${p.id} ${icon('ext', 'sm')}`)}<div><a href="${changesHref(p.repo, p.id)}">${esc(p.title)}</a></div>
           <div class="muted mono xs">${esc(p.source)} → ${esc(p.destination)}</div>
+          ${d.insights ? reportsButton(p.repo, p.id) : ''}
           ${p.jenkins ? `<div>${jenkinsPill({ jenkins: p.jenkins, links: { branch: `/branch/${p.source}` } }, d.jenkins)}</div>` : ''}</td>
         <td style="white-space:nowrap">${esc(p.author.name)}${p.mine ? ` ${chip('you')}` : ''}<div class="muted small">updated ${ago(p.updated)}</div></td>
         <td><div class="chips">${p.reviewers.map(r => chip(`${r.name}${REVIEWER_STATE[r.state] ? ` · ${REVIEWER_STATE[r.state][0]}` : ''}`, REVIEWER_STATE[r.state]?.[1] ?? (d.me && r.uuid === d.me.uuid ? 'attn' : ''))).join('') || '<span class="muted">—</span>'}</div>
@@ -42,6 +44,7 @@ async function list(el) {
       </tr>`;
     }).join('') || `<tr><td colspan="5"><div class="k-empty">${prFilter.who === 'reviewer' ? 'No open PR waits for your review.' : 'No open PR matches.'}</div></td></tr>`;
     el.querySelector('#prcount').textContent = `${shown.length} of ${d.prs.length} open`;
+    bindReports(el);
   };
   const who = !d.configured ? '' : d.me
     ? `You are <b>${esc(d.me.name)}</b> ${d.me.how === 'token' ? '(from the token)' : '(guessed from the PRs on your sprint ticket branches; add the <code>read:user:bitbucket</code> scope to the token to be sure)'}.`

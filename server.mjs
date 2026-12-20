@@ -459,6 +459,7 @@ const app = {
   postReview: prs.postReview,
   removeReviews: prs.removeReviews,
   prChanges: prs.prChanges,
+  prInsights: prs.prInsights,
   prDraft: prs.prDraft,
   prList: prs.prList,
   prText: prs.prText,

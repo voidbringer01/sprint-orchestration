@@ -147,6 +147,8 @@ export async function handle(url, init) {
       check('minimum_approvals', given >= 2, 2, given), check('minimum_successful_builds', !red, 1, red ? 0 : 1)] });
   }
   if (p) return json({ ...p, destination: { ...p.destination, branch: { ...p.destination.branch, merge_strategies: ['merge_commit', 'squash'], default_merge_strategy: 'squash' } } });
+  if (/^commit\/[^/]+\/reports$/.test(rest)) return json({ values: [{ uuid: 'demo', title: 'Quality gate', result: 'FAILED' }] });
+  if (/^commit\/[^/]+\/reports\/demo\/annotations$/.test(rest)) return json({ size: 1, values: [{ path: 'src/export.js', line: 42, summary: 'Check pagination' }] });
   if (/^commit\/[^/]+\/statuses$/.test(rest) || /^pullrequests\/\d+\/statuses$/.test(rest)) {
     const failed = repo === 'billing-service';
     return json({ values: [{ state: failed ? 'FAILED' : 'SUCCESSFUL', name: `${repo} CI`, url: `https://jenkins.example.com/job/${repo}/`, updated_on: iso(5 * H) }] });

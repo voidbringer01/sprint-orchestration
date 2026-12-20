@@ -5,6 +5,7 @@ import { mountEvidence } from './evidence.js';
 import { mountDiffNotes } from './diff-notes.js';
 import { groupFiles, mountBundle } from './review-bundle.js';
 import { mountContracts } from './contracts.js';
+import { reportsButton, bindReports } from './insights.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
@@ -98,6 +99,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
   if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
+  if (tab === 'repos') bindReports(el);
   if (tab === 'tests') mountEvidence(el.querySelector('#acceptance-evidence'), t.key);
   if (state.ctx.both) {
     const origin = el.querySelector('#product-origin');
@@ -282,7 +284,7 @@ function reposTable(t, key) {
       <td>${stageLabel(s.stage)}${stepper(s.stage)}</td>
       <td class="mono">${s.branch ? `${esc(s.branch)}<div class="muted xs">${[s.hasLocal && 'local', s.hasRemote && 'origin'].filter(Boolean).join(' + ')}</div>` : '<span class="muted">—</span>'}
         ${s.others?.length ? `<div class="muted xs">also: ${esc(s.others.join(', '))}</div>` : ''}</td>
-      <td style="min-width:200px">${remoteCell(r, t)}</td>
+      <td style="min-width:200px">${remoteCell(r, t)}${t.insights && openPr ? reportsButton(folder, openPr.id) : ''}</td>
       <td class="num">${esc(s.baseRef ?? '—')}${s.ahead != null ? `<div><span class="add" title="commits ahead">+${s.ahead}</span> <span class="del" title="commits behind">−${s.behind}</span></div>` : ''}</td>
       <td class="mono xs" style="max-width:240px;word-break:break-all">${s.worktree ? `${icon('folder', 'sm')} ${esc(s.worktree)}` : '<span class="muted">—</span>'}</td>
       <td style="max-width:280px">${s.lastCommit ? `${esc(s.lastCommit.subject)}<div class="muted small">${ago(s.lastCommit.date)}</div>` : '<span class="muted">—</span>'}</td>

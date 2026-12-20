@@ -371,6 +371,10 @@ prompt, so the agent starts from the real failure. **Address PR comments** does 
 
 ### 8. Review other people's PRs
 
+For a connected host with Code Insights, choose **Quality reports** on the PR list or ticket’s
+Repos tab. HQ requests the current PR head and shows up to 20 reports with up to five annotations
+each. No report means no published evidence. It does not imply a pass.
+
 ![Pull requests to review](screenshots/prs.png)
 
 ![An agent's review of a PR](screenshots/pr-review.png)
