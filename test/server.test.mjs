@@ -685,13 +685,18 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   ].map(o => JSON.stringify({ timestamp: at, cwd: dir, ...o })).join('\n'));
   mkdirSync(join(dir, 'runs'), { recursive: true });
   for (const [key, costUsd] of [['DEMO-4123', 0.25], ['DEMO-1', 0.5]])
-    writeFileSync(join(dir, 'runs', `${day}_${key}_x.json`), JSON.stringify({ key, startedAt: at, costUsd }));
+    writeFileSync(join(dir, 'runs', `${day}_${key}_x.json`), JSON.stringify({ key, startedAt: at, costUsd, kind: 'fixbuild', ok: true, verdict: 'green' }));
   const u = await (await fetch(`${BASE}/api/usage?sprint=57`)).json();
+  const results = await (await fetch(`${BASE}/api/usage/results?sprint=57`)).json();
   rmSync(join(dir, 'runs'), { recursive: true });
   const { usd, ...tokens } = u.tickets.find(t => t.key === 'DEMO-4123').usage[day];
   assert.deepEqual(tokens, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 });
   assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
+  assert.deepEqual([results.ci, results.codeHost], [null, null]);
+  const { title, done, ...r } = results.tickets.find(t => t.key === 'DEMO-4123');
+  assert.deepEqual(r, { key: 'DEMO-4123', sessions: 1, tokens: 100, models: ['claude-opus-5-5'], builds: null, fixRuns: { passed: 1, failed: 0, waiting: 0 }, changesRequested: null },
+    'without CI or a code host their columns are not available and the rest still answers');
   assert.deepEqual([u.runs, u.tickets.find(t => t.key === 'DEMO-4123').runs, u.tickets.find(t => t.key === 'DEMO-4033').runs, u.other.runs],
     [{ [day]: 0.75 }, { [day]: 0.25 }, {}, { [day]: 0.5 }]);
   const agents = (await (await fetch(`${BASE}/api/sessions?sprint=57`)).json()).sessions.find(s => s.id === 's3');
@@ -1130,6 +1135,30 @@ test('MCP: ask_question adds an open question to the plan, the inbox lists it, t
     const { events } = await (await fetch(`${BASE}/api/events/recent?kinds=hq.mcp.question`)).json();
     assert.deepEqual(events.map(e => [e.key, e.text]), [['DEMO-4109', `An agent asked: ${text.slice(0, 80)}`]]);
   } finally { c.close(); }
+});
+
+test('review reminders: off by default and then nothing changes; on, they still need a code host and write nothing without one', async () => {
+  const get = path => fetch(BASE + path).then(r => r.json());
+  const remind = { repo: 'repo-a', id: 1, thread: 't', title: 'Sort lists by a stable secondary key', paths: 'src/' };
+  const changes = '/api/prs/changes?sprint=57&repo=repo-a&id=1';
+  try {
+    assert.equal((await get('/api/settings')).features?.reminders ?? false, false);
+    assert.deepEqual(await get('/api/findings/resolved?sprint=57&repo=repo-a&id=1'), { configured: false });
+    assert.equal((await post('/api/findings/remind', remind)).status, 409);
+    assert.deepEqual(await get(changes), { configured: false, name: 'Bitbucket' });
+
+    assert.equal((await post('/api/settings', { features: { reminders: true } })).status, 200);
+    assert.match((await get('/api/findings/resolved?sprint=57&repo=repo-a&id=1')).error, /not set up/);
+    assert.equal((await post('/api/findings/remind', remind)).status, 409);
+    assert.equal((await post('/api/findings/remind', { ...remind, paths: '' })).status, 400);
+    assert.deepEqual(await get(changes), { configured: false, name: 'Bitbucket' });
+    assert.equal((await get('/api/findings')).findings.filter(f => f.remind).length, 0);
+
+    assert.equal((await post('/api/settings', { features: { findings: false } })).status, 200);
+    assert.deepEqual(await get('/api/findings/resolved?sprint=57&repo=repo-a&id=1'), { configured: false }, 'it needs the findings inbox');
+  } finally {
+    await post('/api/settings', { features: { findings: true, reminders: false } });
+  }
 });
 
 test('findings: two agent sessions, one finding; tickets stay as they are until the user makes it local work', async () => {

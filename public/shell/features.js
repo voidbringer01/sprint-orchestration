@@ -25,6 +25,7 @@ export const FEATURES = [
   { id: 'notes', group: 'workspace', label: 'Notes', text: 'Lists, topics, learning tracks and Quick add (workspace\\notes).' },
   { id: 'vault', group: 'workspace', needs: 'notes', label: 'Vault', text: 'Encrypted logins and tokens inside Notes (DPAPI, workspace\\.config\\vault.bin).' },
   { id: 'findings', group: 'workspace', needs: 'sprint', label: 'Findings inbox', text: 'Keeps problems noticed outside the active ticket, from you, agent sessions, review runs and pull request threads, until you dismiss them or make them local work. Saved only in the workspace folder (findings).' },
+  { id: 'reminders', group: 'workspace', needs: 'findings', label: 'Review reminders', text: 'Keeps a resolved pull request thread as a reminder for the paths you name, and shows it next to those files in later pull requests of the repo, with a link to the thread. It expires when the paths are gone or have other code owners. Saved only in the workspace folder (findings); nothing is sent to the code host.' },
 
   { id: 'clarify', group: 'workspace', needs: 'sprint', label: 'Clarify requirements', text: 'Ask about vague requirements on a ticket, or let an agent look for them. An answer is kept with the scope it was given for: when the Goal or Acceptance criteria of the plan change, it waits for your review. Written only to the plan.' },
 
@@ -113,7 +114,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'sentry'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'sentry'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);

@@ -4,16 +4,17 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createFindings } from '../lib/services/findings.mjs';
+import { parseCodeowners } from '../lib/codeowners.mjs';
 
 const REPORT = { title: 'Refund mail has no order number', source: 'notification-service · mail/Refund.java:40', steps: 'Refund an order and read the mail.' };
 const RUN = { id: 'run-12', repo: 'billing-service', commit: 'abcdef1234567890', about: 'Review of feature/DEMO-1', review: { findings: [
   { file: 'src/Retry.java', line: 12, severity: 'major', issue: 'Retries never stop.', suggested_fix: 'Cap them.' },
   { file: '', line: null, severity: 'minor', issue: 'x'.repeat(400), suggested_fix: '' }] } };
 
-function inbox(t, { on = () => true, redact = x => x } = {}) {
+function inbox(t, { on = () => true, redact = x => x, reminders = () => true } = {}) {
   const dir = join(mkdtempSync(join(tmpdir(), 'hq-findings-')), 'findings');
   t.after(() => rmSync(join(dir, '..'), { recursive: true, force: true }));
-  const open = () => createFindings({ dir, on, redact, runsOf: key => (key === 'DEMO-1' ? [RUN] : []), changed() {}, httpError: (status, message) => Object.assign(new Error(message), { status }) });
+  const open = () => createFindings({ dir, on, remindersOn: reminders, redact, runsOf: key => (key === 'DEMO-1' ? [RUN] : []), changed() {}, httpError: (status, message) => Object.assign(new Error(message), { status }) });
   return { dir, open, findings: open() };
 }
 
@@ -138,4 +139,56 @@ test('turned off: nothing is written; tokens are masked; a damaged file hides on
   writeFileSync(join(dir, 'broken.json'), '{');
   assert.deepEqual(findings.list().map(f => f.origins[0].steps), ['Call it with [redacted]']);
   for (const bad of [{ title: '' }, { source: null }, { steps: 'x'.repeat(5001) }]) assert.throws(() => findings.report({ ...REPORT, ...bad }, { by: 'you' }), { status: 400 });
+});
+
+const SORT = { id: 'acme git/acme/orders/5/7', repo: 'orders', pr: 5, path: 'src/orders/OrderList.js', line: 18, side: 'new', outdated: false,
+  url: 'https://git.example.com/acme/orders/pull/5#7', comments: [{ id: 7, author: 'Ana', text: 'Sorting by createdAt alone is not stable across pages: add id as a secondary key.' },
+    { id: 8, author: 'Ben', text: 'Done: createdAt, id.' }] };
+const TREE = ['CODEOWNERS', 'src/orders/OrderList.js', 'src/orders/OrderSearch.js', 'src/billing/Invoice.js'];
+const OWNERS = parseCodeowners('src/orders/ @orders-team\nsrc/billing/ @billing-team');
+const resolvedNow = (tree = TREE, rules = OWNERS) => async () => ({ key: 'DEMO-1', repo: 'orders', to: 'develop', threads: [SORT], tree, rules });
+
+test('an earlier review required a stable secondary sort key: later PRs on those paths show it with the link, until owners or paths change', async t => {
+  const { findings } = inbox(t);
+  const kept = await findings.remember({ title: 'Sort lists by a stable secondary key', thread: SORT.id, paths: 'src/orders/\n\n' }, resolvedNow());
+  assert.equal(kept.repeat, false);
+  assert.deepEqual([kept.finding.state, kept.finding.remind], ['reminder', { repo: 'orders', paths: ['src/orders/'], owners: ['@orders-team'], at: kept.finding.createdAt }]);
+  assert.equal(findings.openCount(), 0, 'a reminder is not a problem to sort');
+
+  let asked = 0;
+  const later = (repo, changed, tree = TREE, rules = OWNERS) => findings.reminders(repo, changed, async () => { asked++; return { tree, rules }; });
+  const [shown, ...more] = await later('orders', ['README.md', 'src/orders/OrderSearch.js']);
+  assert.equal(more.length, 0);
+  assert.deepEqual([shown.title, shown.url, shown.files, shown.expired], ['Sort lists by a stable secondary key', SORT.url, ['src/orders/OrderSearch.js'], null]);
+  assert.match(kept.finding.origins[0].steps, /add id as a secondary key/);
+
+  asked = 0;
+  assert.deepEqual(await later('orders', ['src/billing/Invoice.js']), [], 'an unrelated change shows nothing');
+  assert.deepEqual(await later('billing', ['src/orders/OrderSearch.js']), [], 'nor does the same path in another repo');
+  assert.equal(asked, 0, 'without a matching reminder the branch is not read');
+
+  const [owners] = await later('orders', ['src/orders/OrderSearch.js'], TREE, parseCodeowners('src/orders/ @platform-team'));
+  assert.equal(owners.expired, 'its owners changed: @orders-team → @platform-team');
+  const [moved] = await later('orders', ['src/orders/OrderSearch.js'], ['src/sales/OrderList.js'], OWNERS);
+  assert.equal(moved.expired, 'none of its paths are in the repo any more');
+  assert.equal((await later('orders', ['src/orders/OrderSearch.js'], [...TREE, 'src/orders/OrderExport.js']))[0].expired, null, 'a new file with the same owners keeps it');
+});
+
+test('reminders: off, no matching file, a thread open again or bad paths save nothing; a thread in the inbox gets the reminder there', async t => {
+  const { dir, findings } = inbox(t), off = inbox(t, { reminders: () => false }).findings;
+  const remember = (fields, now = resolvedNow()) => findings.remember({ title: 'Stable sort', thread: SORT.id, paths: 'src/orders/', ...fields }, now);
+  await assert.rejects(off.remember({ title: 'Stable sort', thread: SORT.id, paths: 'src/orders/' }, resolvedNow()), e => e.status === 409 && /turned off/.test(e.message));
+  await assert.rejects(remember({ paths: 'src/sales/' }), e => e.status === 400 && /No file/.test(e.message));
+  await assert.rejects(remember({ paths: ' ' }), e => e.status === 400);
+  await assert.rejects(remember({ paths: '!src/orders/' }), e => e.status === 400);
+  await assert.rejects(remember({ thread: 'acme git/acme/orders/5/9' }), e => e.status === 409);
+  await assert.rejects(remember({ title: '' }), e => e.status === 400);
+  assert.throws(() => readdirSync(dir), 'nothing written');
+
+  const saved = findings.report({ title: 'Order list jumps between pages', source: SORT.url, steps: 'Page through orders.' }, { by: 'review', id: SORT.id });
+  const other = findings.report({ title: 'Search results jump too', source: 'x', steps: 'y' }, { by: 'you' });
+  const again = await remember({});
+  assert.deepEqual([again.repeat, again.finding.id, again.finding.state, again.finding.titles], [true, saved.finding.id, 'open', ['Order list jumps between pages', 'Stable sort']]);
+  assert.deepEqual(findings.merge(saved.finding.id, other.finding.id).remind.paths, ['src/orders/'], 'merging keeps the reminder');
+  assert.equal(findings.list().length, 1);
 });

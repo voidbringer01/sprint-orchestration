@@ -106,7 +106,8 @@ test('token usage: ≈ $ per message by its model', async () => {
   assert.equal(usdOf('<synthetic>', { input: 1e6 }), 0);
 
   const line = (id, model, input) => JSON.stringify({ type: 'assistant', timestamp: '2026-12-01T10:00:00', message: { id, model, content: [], usage: { input_tokens: input } } });
-  const s = parseSession([line('m1', 'claude-opus-5-5', 1e6), line('m2', 'claude-haiku-4-5', 2e6)].join('\n'), 'x');
+  const s = parseSession([line('m1', 'claude-opus-5-5', 1e6), line('m2', 'claude-haiku-4-5', 2e6), line('m4', '<synthetic>', 0), line('m5', 'claude-opus-5-5', 0)].join('\n'), 'x');
+  assert.deepEqual(s.models, ['claude-opus-5-5', 'claude-haiku-4-5'], 'each model once, none Claude Code wrote itself');
   near(s.usage['2026-12-01'].usd, 4 + 2);
   near(usageTotal(s.usage).usd, 6);
 

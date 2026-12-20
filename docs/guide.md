@@ -562,6 +562,11 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   problem line or use **Merge**. A thread is saved once, also when its text was edited or its finding was merged, dismissed or
   made local work. Resolved threads are not offered; when the code host does not say which those are, the dialog tells you. HQ sends nothing
   to the code host, and does not look again: a thread that is resolved later stays in the inbox until you dismiss it.
+  With **Review reminders** on (Settings → Agents, off by default), **Remember a resolved thread** on the changes of a PR keeps a
+  resolved thread as a reminder: what to check next time, in one line, and the paths it applies to, as in CODEOWNERS. Later
+  PRs of that repo show it above each changed file it covers, with a link to the original discussion. It expires, and is then
+  listed apart, when none of its paths are on the PR's target branch any more or when the CODEOWNERS owners of the files it
+  covers there differ from the owners when it was kept. Kept in `findings/`; nothing is sent to the code host.
 - **Issue tracker** (Settings → Services): Jira Cloud or Data Center. Board vs the active sprint, ticket status and
   transitions, posting RELEASE INFO and test results as comments, and the next sprint's tickets in **Plan next sprint**.
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).

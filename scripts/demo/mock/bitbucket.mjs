@@ -43,6 +43,9 @@ const seedComments = () => ({
     { id: 4, user: GRACE, created_on: iso(17 * H), content: { raw: 'OrderEventsIT sleeps before it reads as well, so it fails on a slow agent.' } },
     { id: 5, user: LINUS, created_on: iso(16 * H), content: { raw: 'Not for this PR: the broker tests need one helper that waits for the consumer.' } },
     { id: 6, user: GRACE, created_on: iso(15 * H), content: { raw: 'Typo in the changelog.' }, resolution: { type: 'comment_resolution', user: ME } },
+    { id: 7, user: GRACE, created_on: iso(14 * H), content: { raw: 'events-lib is pinned here and again in the parent pom. Keep the version in one property, or the two drift apart on the next upgrade.' },
+      inline: { path: 'pom.xml', to: 61 }, resolution: { type: 'comment_resolution', user: ME } },
+    { id: 8, user: ME, created_on: iso(13 * H), content: { raw: 'Done: one events-lib.version property.' }, inline: { path: 'pom.xml', to: 61 }, parent: { id: 7 } },
   ],
 });
 let PRS, COMMENTS, nextId = 300;

@@ -52,6 +52,7 @@ test('a Codex transcript: prompt, reply, files, build, state and tokens; a subag
   assert.deepEqual([s.agent, s.id, s.gitBranch, s.firstPrompt, s.lastText, s.files, s.lastBuild.ok, s.lastBuild.command, s.entrypoint],
     ['codex', id, 'feature/DEMO-7', 'DEMO-7: fix it', 'Done', ['C:\\code\\api\\A.java'], true, 'mvn -q verify', 'cli']);
   assert.equal(sessionState(s, now), 'waiting');
+  assert.deepEqual(s.models, ['gpt-6.3-astra']);
   const u = usageTotal(s.usage);
   assert.deepEqual([u.input, u.cacheRead, u.output, u.total], [1010, 2000, 301, 3311], 'a repeated total counts once, cached input is not fresh input');
   assert.ok(Math.abs(u.usd - (1010 * 8 + 2000 * 0.4 + 301 * 40) / 1e6) < 1e-9);
@@ -78,6 +79,7 @@ test('a Copilot transcript: a permission it waits for, the end of a turn, tokens
   const list = only('copilot'), [s] = list;
   assert.equal(list.length, 1);
   assert.deepEqual([s.agent, s.firstPrompt, s.lastPrompt, s.lastText, s.files, sessionState(s, now)], ['copilot', 'DEMO-8: add a button', 'DEMO-8: add a button', 'Added', ['C:\\code\\web\\b.js'], 'waiting']);
+  assert.deepEqual(s.models, ['claude-sonnet-4.6']);
   const u = usageTotal(s.usage);
   assert.deepEqual([u.input, u.cacheRead, u.output], [600, 400, 50]);
   assert.ok(Math.abs(u.usd - (600 * 3 + 400 * 0.3 + 50 * 15) / 1e6) < 1e-9, 'priced as claude-sonnet-4-6');

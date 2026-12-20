@@ -82,7 +82,7 @@ before(async () => {
         { id: 15, user: { display_name: 'Ben' }, content: { raw: 'whole file' }, inline: { path: 'c.sql' } }] });
     if (req.url.startsWith('/repositories/acme/billing/pullrequests/42/comments')) return json({ values: [
       { id: 1, user: { display_name: 'Ben' }, content: { raw: 'Use a constant here' }, inline: { path: 'src/A.java', to: 12 }, links: { html: { href: `${PR42}/_/diff#comment-1` } } },
-      { id: 2, user: { display_name: 'Ana' }, content: { raw: 'done' }, resolution: { type: 'comment_resolution' } },
+      { id: 2, user: { display_name: 'Ana' }, content: { raw: 'done' }, resolution: { type: 'comment_resolution' }, links: { html: { href: `${PR42}/_/diff#comment-2` } } },
       { id: 3, user: { display_name: 'Ben' }, content: { raw: '' }, deleted: true },
       { id: 4, user: { display_name: 'Me' }, content: { raw: 'Will do' }, parent: { id: 1 }, links: { html: { href: `${PR42}/_/diff#comment-4` } } }] });
     if (req.url.startsWith('/repositories/acme/billing/pullrequests/42/statuses')) return json({ values: [
@@ -154,6 +154,11 @@ test('prComments: all pages in threads; resolved threads, deleted comments and d
   assert.deepEqual(list.map(c => [c.id, c.thread, c.path, c.line, c.side, c.reply]), [
     [12, 12, 'a.sql', 5, 'old', false], [13, 12, 'a.sql', 5, 'old', true], [15, 15, 'c.sql', null, null, false],
     [17, 12, 'a.sql', 5, 'old', true], [18, 14, 'b.sql', 8, 'new', true]]);
+});
+
+test('prComments resolved: only the resolved threads, with their replies', async () => {
+  const list = await client({ token: 'tok' }).prComments({ owner: 'acme', name: 'billing' }, 43, { resolved: true });
+  assert.deepEqual(list.map(c => [c.id, c.thread, c.reply]), [[11, 11, false], [16, 11, true]]);
 });
 
 test('prComments: outdated when the line belongs to another commit than the head of the PR', async () => {
