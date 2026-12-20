@@ -23,7 +23,7 @@ const graph = Object.fromEntries(sourceFiles(ROOT).map(f => [rel(f), importsOf(f
 const files = prefix => Object.keys(graph).filter(f => f.startsWith(prefix));
 
 const SHARED = ['public/shell/features.js', 'public/ws/product/brief.js', 'public/ws/notes/model.js', 'public/ws/notes/core/scheduler.js'];
-const PURE = ['lib/ready.mjs', 'lib/parse.mjs', 'lib/worklog.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/prompts.mjs', 'lib/context.mjs', 'lib/keys.mjs', 'lib/codeowners.mjs', 'lib/patch.mjs', 'lib/observe.mjs', 'lib/scheduler.mjs', 'lib/http/router.mjs', 'lib/prices.mjs', 'lib/workflow.mjs', 'lib/risk.mjs', 'lib/handover.mjs', 'lib/decisions.mjs', 'lib/flow.mjs', 'lib/pipeline.mjs', 'lib/findings.mjs'];
+const PURE = ['lib/ready.mjs', 'lib/parse.mjs', 'lib/worklog.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/prompts.mjs', 'lib/context.mjs', 'lib/keys.mjs', 'lib/codeowners.mjs', 'lib/patch.mjs', 'lib/observe.mjs', 'lib/scheduler.mjs', 'lib/http/router.mjs', 'lib/prices.mjs', 'lib/workflow.mjs', 'lib/risk.mjs', 'lib/handover.mjs', 'lib/decisions.mjs', 'lib/flow.mjs', 'lib/pipeline.mjs', 'lib/findings.mjs', 'lib/results.mjs'];
 const ADAPTERS = ['lib/tracker/github.mjs', 'lib/tracker/jira.mjs', 'lib/code-host/bitbucket.mjs', 'lib/code-host/github.mjs', 'lib/ci/github-actions.mjs', 'lib/ci/jenkins.mjs', 'lib/wiki/confluence.mjs'];
 const IO = /^node:(fs|fs\/promises|child_process|http|https|net|os|worker_threads)$/;
 

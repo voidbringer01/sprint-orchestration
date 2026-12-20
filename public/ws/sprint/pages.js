@@ -1,6 +1,6 @@
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tLink, searchBox, pageHead, emptyCard,
-  sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter,
+  sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter, STALE,
 } from './core.js';
 import { mountOverview } from './deployments.js';
 import { answerButton, questionChip } from './ticket.js';
@@ -253,8 +253,32 @@ const runsCell = usd => `<td class="num">${usd ? `≈ $${usd.toFixed(2)}` : '<sp
 const RUNS_HEAD = '<th class="num">Run cost</th>';
 let usageDay = '';
 
+const notSetUp = what => `<span class="muted" title="${esc(what)} is not set up or turned off">n/a</span>`;
+const none = '<span class="muted">—</span>';
+function firstBuildCell({ passed, of }) {
+  if (!of) return none;
+  if (of === 1) return passed ? chip('passed', 'ok') : chip('failed', 'danger');
+  return chip(`${passed} of ${of} passed`, passed === of ? 'ok' : 'danger');
+}
+const fixRunsCell = ({ passed, failed, waiting }) => (passed + failed ? `${passed} of ${passed + failed}` : waiting ? '' : none) + (waiting ? ` <span class="muted">${passed + failed ? '+ ' : ''}${waiting} waiting</span>` : '');
+
+function resultsCard(res) {
+  const head = '<div class="toolbar"><b>Results per ticket</b><span class="muted small">whole sprint</span></div>';
+  if (!res) return `<div class="k-card flush">${head}<div class="k-empty">Reading builds and pull requests…</div></div>`;
+  if (res.error) return `<div class="k-card flush">${head}<div class="k-empty">${chip(res.error, 'danger', 'warn')}</div></div>`;
+  const ci = res.ci ?? 'CI', host = res.codeHost ?? 'The code host';
+  const rows = res.tickets.map(t => `<tr><td>${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td>
+    <td class="num">${t.sessions}</td><td class="num">${fmtTok(t.tokens)}</td><td class="small">${t.models.map(esc).join('<br>') || none}</td>
+    <td>${t.builds ? firstBuildCell(t.builds.first) : notSetUp(ci)}</td><td class="num">${t.builds ? t.builds.failed : notSetUp(ci)}</td>
+    <td class="num">${fixRunsCell(t.fixRuns)}</td><td class="num">${t.changesRequested ?? notSetUp(host)}</td></tr>`).join('');
+  return `<div class="k-card flush">${head}<div class="k-table-box"><table class="k-table"><thead><tr><th>Ticket</th><th class="num">Sessions</th><th class="num">Tokens</th><th>Models</th>
+    <th>First build of the branch</th><th class="num">Failed builds</th><th class="num">Fix runs: next build passed</th><th class="num">Changes requested</th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="8"><div class="k-empty">No tickets on this board.</div></td></tr>'}</tbody></table></div></div>`;
+}
+
 export const usagePage = page('usage', async el => {
   const u = await get('/api/usage');
+  let res = null;
   const days = [...new Set([...Object.keys(u.usage), ...Object.keys(u.runs)])].sort().reverse();
   const tbl = (head, rows) => `<div class="k-table-box"><table class="k-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   const paint = () => {
@@ -278,6 +302,7 @@ export const usagePage = page('usage', async el => {
         ${tbl(`<th>Ticket</th><th class="num">Sessions</th>${TOK_HEAD}${RUNS_HEAD}`,
           tickets.map(t => `<tr><td>${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td><td class="num">${t.sessions}</td>${tokCells(t.x)}${runsCell(t.runs)}</tr>`).join('')
           + (other.total || otherRuns ? `<tr><td class="muted">Not on the board (planning, HQ, other work)</td><td class="num">${u.other.sessions}</td>${tokCells(other)}${runsCell(otherRuns)}</tr>` : ''))}</div>
+      ${resultsCard(res)}
       <div class="k-card flush"><div class="toolbar"><b>Per session</b>${on}</div>
         ${tbl(`<th>Session</th><th>Ticket</th>${TOK_HEAD}`, sessions.slice(0, 60).map(s => `<tr><td><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted mono xs">${esc(s.cwd ?? '')} · ${ago(s.lastAt)}</div></td>
           <td style="white-space:nowrap">${s.keys.map(k => (k.onBoard ? tLink(k.key) : `<span class="mono muted">${esc(k.key)}</span>`)).join('<br>') || '<span class="muted">—</span>'}</td>${tokCells(s.x)}</tr>`).join(''))}</div>
@@ -285,9 +310,13 @@ export const usagePage = page('usage', async el => {
         Copilot writes its tokens when a session ends.
         Cache reads are the conversation re-read on every turn and cost a fraction of fresh input; output and fresh input weigh most.
         A session linked to two tickets counts for both. Background runs have their own column: Claude Code reports a cost.
-        A run of another agent, or one that was stopped or crashed, counts with its whole limit.`)}`;
+        A run of another agent, or one that was stopped or crashed, counts with its whole limit.`)}
+      ${note(`Results are plain numbers, not a score. The first build of the branch is the oldest finished build CI still lists for the ticket branch;
+        HQ cannot tell an agent's commits from yours. Fix runs are background runs that fixed a failed build, counted once the next build of the branch is known.
+        Changes requested counts the reviews that asked for changes on the ticket's pull requests.`)}`;
   };
   el.innerHTML = `<div class="k-page wide">${pageHead('Agent usage', 'per day, ticket and session')}<div id="ubody" class="stack"></div></div>`;
   el.querySelector('#ubody').onclick = e => { const r = e.target.closest('[data-day]'); if (r) { usageDay = r.dataset.day === usageDay ? '' : r.dataset.day; paint(); } };
   paint();
+  get('/api/usage/results').then(r => { res = r; paint(); }, err => { if (err !== STALE) { res = { error: err.message }; paint(); } });
 });
