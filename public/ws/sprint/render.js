@@ -85,15 +85,25 @@ export function remoteCell(r, t) {
 
 export const remoteInline = (r, t) => (r.remote ? `${jenkinsPill(r.remote, t.jenkins)}${prPart(r.remote, t.bitbucket)}` : '');
 
-export function renderPatch(patch, label, files) {
+export function renderPatch(patch, label, files, annotate = false) {
   let fileNo = -1;
+  let before = 0, after = 0;
   return patch.split('\n').map(line => {
     if (line.startsWith('diff --git')) {
       fileNo++;
+      before = after = 0;
       return `<div class="fh" id="f-${label}-${fileNo}">${esc(files[fileNo]?.file ?? line.replace(/^diff --git a\/(\S+) b\/.*/, '$1'))}</div>`;
     }
-    if (/^(index |--- |\+\+\+ |new file|deleted file|similarity|rename )/.test(line)) return '';
+    if (!before && !after && /^(index |--- |\+\+\+ |new file|deleted file|similarity|rename )/.test(line)) return '';
     const cls = line.startsWith('@@') ? 'lh' : line.startsWith('+') ? 'la' : line.startsWith('-') ? 'ld' : '';
+    const range = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line);
+    if (range) { before = Number(range[1]); after = Number(range[2]); }
+    else if (annotate && (before || after) && /^[ +\-]/.test(line) && files[fileNo]) {
+      const number = cls === 'ld' ? before : after;
+      if (cls !== 'la') before++;
+      if (cls !== 'ld') after++;
+      return `<span class="l ${cls}"><button type="button" class="k-btn sm" title="Add a line note" data-note-file="${esc(files[fileNo].file)}" data-part="${label}" data-side="${cls === 'ld' ? 'old' : 'new'}" data-line="${number}">${number} +</button> ${esc(line)}</span>`;
+    }
     return `<span class="l ${cls}">${esc(line) || ' '}</span>`;
   }).join('');
 }

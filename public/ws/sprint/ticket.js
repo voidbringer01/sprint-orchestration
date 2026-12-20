@@ -2,6 +2,7 @@ import { runRow } from './runs.js';
 import { pipelineStepDialog, sessionDialog } from './dialogs.js';
 import { mountTasks } from './tasks.js';
 import { mountEvidence } from './evidence.js';
+import { mountDiffNotes } from './diff-notes.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
@@ -107,7 +108,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'changes') {
     const idx = repoIdx ?? t.repos.findIndex(r => r.state.branch);
     if (JENKINS_RED.includes(t.repos[idx]?.remote?.jenkins?.last?.state)) jenkinsFailure(el, key, idx).catch(() => { el.querySelector('#jfail').innerHTML = ''; });
-    if (idx >= 0 && t.repos[idx]?.state.branch) await diff(el, key, idx);
+    if (idx >= 0 && t.repos[idx]?.state.branch) await diff(el, key, idx, t);
     else el.querySelector('#diff').innerHTML = emptyCard('No repo has a branch for this ticket yet — nothing to review.');
   }
   if (state.newWork?.key === t.key) {
@@ -393,10 +394,11 @@ async function jenkinsFailure(el, key, idx) {
   </div>`;
 }
 
-async function diff(el, key, idx) {
+async function diff(el, key, idx, ticket) {
   const box = el.querySelector('#diff');
   box.innerHTML = skel(2);
   const d = await get(`/api/diff?key=${key}&repo=${idx}`);
+  const annotate = !!d.anchor && isOn(state.ctx.settings, 'diffnotes');
   const part = (label, p) => {
     if (!p) return '';
     if (!p.files.length && !p.untracked?.length)
@@ -407,9 +409,10 @@ async function diff(el, key, idx) {
     const log = p.log?.length ? `<details class="k-card"><summary>${p.log.length} commit(s)</summary><pre class="mono">${esc(p.log.join('\n'))}</pre></details>` : '';
     return `<h3 class="sec">${label === 'c' ? `${icon('branch')} Committed vs ${esc(d.state.baseRef)}` : `${icon('pencil')} Uncommitted in worktree`}</h3>${log}${untracked}
       <div class="diffwrap"><nav class="k-card files" aria-label="Changed files">${files || '<div class="muted" style="padding:6px">no tracked changes</div>'}</nav>
-      <div class="k-card flush patch">${renderPatch(p.patch, label, p.files)}</div></div>`;
+      <div class="k-card flush patch">${renderPatch(p.patch, label, p.files, annotate)}</div></div>`;
   };
   box.innerHTML = (part('w', d.working) + part('c', d.committed)) || emptyCard('No changes against the base branch.');
+  if (annotate) mountDiffNotes(box, d, (prompt, diffAnchor) => sessionDialog(ticket, 'implement', '', null, { prompt, diffAnchor }), idx);
 }
 
 async function decisionsTab(el, key) {

@@ -311,6 +311,10 @@ such as `test, lint` or `build`. With Local task history enabled, Repos shows th
 each required task and its revision. Missing results and unavailable commands stay visible.
 These checks are advisory. They never launch commands or merge changes.
 
+With **Review tools** enabled in Settings → Automation, select a line number in **Changes** to add a
+local note. Choose the end line and collect notes for one repository. Review the batch in the session
+prompt before starting the agent. HQ checks the diff again at launch. Refreshing or leaving clears notes.
+
 On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
 
 ![Local test result and console on the Repos tab](screenshots/local-tasks.png)

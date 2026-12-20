@@ -122,6 +122,7 @@ Additional notes: `;
       if (!selected.ready) { await navigator.clipboard.writeText(f.get('prompt')); return 'Prompt copied'; }
       const folder = s.folders[Number(f.get('folder'))];
       const payload = { key, agent: selected.id, task: f.get('preset'), path: folder.path, requestId, prompt: f.get('prompt'), confirmConflict: f.get('share') };
+      if (retry?.diffAnchor) payload.diffAnchor = retry.diffAnchor;
       try {
         await post('/api/session', payload);
         const id = payload.agent === 'claude' ? payload.requestId : payload.agent + ':' + payload.requestId;
