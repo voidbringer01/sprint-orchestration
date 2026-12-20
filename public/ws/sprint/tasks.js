@@ -17,7 +17,7 @@ function preview(row, choice) {
   </div>`;
 }
 
-async function runDialog(key, row) {
+export async function runDialog(key, row) {
   const done = confirm({
     title: 'Run task · ' + row.name, confirmLabel: 'Run',
     body: field('Local task', `<select name="task">${row.choices.map(c => `<option value="${c.id}">${titles[c.id]}</option>`).join('')}</select>`) +

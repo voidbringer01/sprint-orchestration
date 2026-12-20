@@ -1,5 +1,6 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
 import { changesFiles } from './runs.js';
+import { runDialog as verifyTask } from './tasks.js';
 import { SEV } from './prs.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
@@ -309,6 +310,7 @@ export function runResultDialog(r) {
     body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result || r.error)}</div>
       ${changesFiles(r) ? `<p>Cost $${r.costUsd.toFixed(2)} · <a href="${tHref(r.key, 'changes')}" id="see-changes">See the changes</a></p>
         <pre class="cmd">${esc(r.changed?.join('\n') ?? 'Status unavailable') || 'No files changed'}</pre>` : ''}
+      ${r.repairOf && r.ok ? '<button type="button" id="verify-repair" class="k-btn">Verify with a local task</button>' : ''}
       ${next ? `<button type="button" id="follow-run" class="k-btn">${next}</button>` : ''}
       ${r.kind === 'review' ? '<p class="hint attn-text">The answer is not the list of findings that was asked for, so HQ shows it as it is.</p>' : ''}
       ${runNote(r)}`,
@@ -316,6 +318,18 @@ export function runResultDialog(r) {
   });
   const close = () => form.querySelector('[value=cancel]').click();
   form.querySelector('#see-changes')?.addEventListener('click', close);
+  form.querySelector('#verify-repair')?.addEventListener('click', async () => {
+    try {
+      const { repos } = await get('/api/tasks?key=' + kn(r.key));
+      const row = repos.find(x => x.name === r.repo && x.branch === r.branch && x.head === r.before);
+      if (!row?.choices.length) return fail(new Error('No matching task or the branch changed. Check Repos before verifying.'));
+      const failed = row.receipts?.find(x => x.state === 'failed' && x.head === r.before);
+      const preferred = failed?.task ?? row.required?.find(c => c.state !== 'passed')?.task;
+      row.choices.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));
+      close();
+      if (await verifyTask(r.key, row)) location.hash = tHref(r.key, 'repos');
+    } catch (e) { if (e !== STALE) fail(e); }
+  });
   form.querySelector('#follow-run')?.addEventListener('click', () => {
     close();
     if (r.kind === 'rework') openReply(r);

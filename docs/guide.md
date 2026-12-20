@@ -259,6 +259,10 @@ revisions during the normal build poll. Missing revision data can leave the verd
 When three read-only attempts fail with the same error, prompt and revision, the next preview suggests
 pausing for new evidence. A changed commit, updated prompt or successful run resets the warning.
 
+Each triage or suggestion allows one background repair on the same revision. Open the repair result
+and choose **Verify with a local task**. Confirm the command that reproduces the failure. A local
+result does not replace CI. If the repair fails, investigate again before another attempt.
+
 **The ticket pipeline** lets HQ start the next step of a ticket. It is off until you press **Turn on** under the workflow on the
 ticket page. The steps are fixed: implement, test plan, review, fix the findings, PR description; the triage of failed builds
 runs next to them. Per step you choose *off*, *ask me* (it shows on Today with a button that opens its dialog) or, for the

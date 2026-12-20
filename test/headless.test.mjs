@@ -98,6 +98,10 @@ test('follow-ups use the answer on this ticket and recheck the failure or open t
   const fix = { kind: 'fixbuild', from: triage.id };
   const draft = await runs.draft(t, fix);
   assert.ok(draft.prompt.includes(triage.result) && draft.prompt.includes('ERROR boom'));
+  const original = now.localSha;
+  now.localSha = 'moved';
+  await refused(runs.draft(t, fix), 409, /revision changed/);
+  now.localSha = original;
   await refused(runs.draft({ ...t, key: 'DEMO-2' }, fix), 409, /successful/);
   build.last.state = 'SUCCESS';
   await refused(runs.draft(t, fix), 409, /did not fail/);
@@ -109,6 +113,15 @@ test('follow-ups use the answer on this ticket and recheck the failure or open t
   assert.match(change.prompt, /Reply: Thanks/);
   pr.source = 'other';
   await refused(runs.draft(t, apply), 409, /other/);
+});
+
+test('a failed repair consumes the attempt from that investigation', async () => {
+  const { runs, dir, finished } = setup({ writesOn: () => true, limits: () => ({ writeRunUsd: 0.5, runUsd: 0.5, dayUsd: 5 }) });
+  const triage = await finished('why?');
+  const repair = { ...triage, kind: 'fixbuild', ok: false, repairOf: triage.id, id: triage.id + '-repair' };
+  writeFileSync(join(dir, repair.id + '.json'), JSON.stringify(repair));
+  assert.equal(runs.list(t.key).find(r => r.id === triage.id).canWrite, undefined);
+  await refused(runs.draft(t, { kind: 'fixbuild', from: triage.id }), 409, /Already attempted/);
 });
 
 test('a later successful build never overrides the first red descendant', async () => {
