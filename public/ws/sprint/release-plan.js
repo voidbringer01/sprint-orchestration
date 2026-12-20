@@ -19,6 +19,14 @@ export function mountRelease(root, ticket) {
     <button type="submit" class="k-btn">Save local draft</button>
     <button type="button" class="k-btn" id="discard">Discard</button></form>
     <pre class="cmd"></pre><p role="status"></p></details>`;
+  parent.insertAdjacentHTML('beforeend', `<details class="k-card"><summary>Preview rollout order</summary>
+    <p>One job per line. After a colon list prerequisite jobs separated by commas. Check each pause against the compatibility grid and recovery draft.</p>
+    <textarea rows="4" maxlength="2000" placeholder="UI: API&#10;API"></textarea>
+    <button type="button" class="k-btn" id="order">Preview only</button><output style="white-space:pre-wrap;display:block"></output></details>`);
+  parent.querySelector('#order').onclick = () => {
+    const output = parent.querySelector('output');
+    try { output.textContent = rollout(parent.querySelector('textarea').value).join('\n'); } catch (e) { output.textContent = e.message; }
+  };
   const form = parent.querySelector('form'), preview = parent.querySelector('pre'), message = parent.querySelector('[role=status]');
   const key = 'hq.recovery.' + ticket.key;
   try {
@@ -43,4 +51,21 @@ export function mountRelease(root, ticket) {
     form.reset();
     preview.textContent = message.textContent = '';
   };
+}
+
+export function rollout(text) {
+  const pending = new Map(), done = [], rows = [];
+  for (const line of text.split('\n').map(s => s.trim()).filter(Boolean)) {
+    const [job, deps = '', extra] = line.split(':').map(s => s.trim());
+    if (!job || pending.has(job) || extra !== undefined) throw new Error('Use one unique job per line.');
+    pending.set(job, deps.split(',').map(d => d.trim()).filter(Boolean));
+  }
+  while (pending.size) {
+    const ready = Array.from(pending).find(([, deps]) => deps.every(d => done.includes(d)));
+    if (!ready) throw new Error('Cycle or missing prerequisite for ' + Array.from(pending.keys()).join(', '));
+    done.push(ready[0]);
+    pending.delete(ready[0]);
+    rows.push(done.length + '. ' + ready[0] + ' → updated ' + done.join(', ') + ' · still old ' + (Array.from(pending.keys()).join(', ') || 'none'));
+  }
+  return rows;
 }

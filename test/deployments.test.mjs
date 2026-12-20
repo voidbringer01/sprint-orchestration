@@ -35,3 +35,10 @@ test('rollback needs an owner and a concrete check and preserves audit rows', as
   assert.throws(() => recovery({ ...plan, owner: ' ' }));
   assert.throws(() => recovery({ ...plan, verify: '' }));
 });
+
+test('rollout highlights the API-only pause and refuses invalid prerequisites', async () => {
+  const { rollout } = await import('../public/ws/sprint/release-plan.js');
+  assert.match(rollout('UI: API\nAPI')[0], /updated API · still old UI/);
+  assert.throws(() => rollout('API: UI\nUI: API'));
+  assert.throws(() => rollout('UI: API'));
+});
