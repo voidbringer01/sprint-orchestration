@@ -88,7 +88,7 @@ test('write runs recheck approval, budgets, session and worktree, then leave a r
   assert.equal(run.before, git('rev-parse', 'HEAD'));
   assert.equal(runs.dashboard().spentToday, 0.24);
   assert.deepEqual(seen().args, ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read,Grep,Glob,Edit,Write',
-    '--allowedTools', 'Edit,Write', '--permission-mode', 'dontAsk', '--no-session-persistence', '--max-budget-usd', '0.8', '--output-format', 'json']);
+    '--allowedTools', 'Edit,Write', '--permission-mode', 'dontAsk', '--no-session-persistence', '--max-budget-usd', '0.8', '--output-format', 'stream-json', '--verbose']);
 });
 
 test('follow-ups use the answer on this ticket and recheck the failure or open thread', async () => {
@@ -165,7 +165,7 @@ test('a run: the prompt on stdin as it is, only read tools, the worktree as fold
   assert.equal(s.prompt, prompt);
   assert.equal(s.cwd.toLowerCase(), join(root, 'worktree').toLowerCase());
   assert.deepEqual(s.args, ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--permission-mode', 'dontAsk',
-    '--no-session-persistence', '--max-budget-usd', '0.5', '--output-format', 'json']);
+    '--no-session-persistence', '--max-budget-usd', '0.5', '--output-format', 'stream-json', '--verbose']);
   assert.equal(d.agents[0].command, `claude ${s.args.join(' ')}`, 'the dialog shows what runs');
   assert.deepEqual(log, [{ kind: 'agent.run.done', key: 'DEMO-1', repo: 'api', url: 'https://ci.example.com/42/', text: 'Triage of api Acme CI #42 is ready' }]);
   assert.equal(JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8')).prompt, prompt);
@@ -594,11 +594,15 @@ test('restart preserves a missing write result and refuses silent replay', async
   const id = '2026-01-01_DEMO-1_deadbeef';
   writeFileSync(join(dir, id + '.json'), JSON.stringify({ id, key: t.key, repo: 'api', branch: 'feature/DEMO-1',
     kind: 'implement', startedAt: new Date().toISOString(), interrupted: true, runUsd: .5 }));
-  const { runs, now } = setup({ dir, conflict: () => false, implementPreset: () => 'plan', limits: () => ({ writeRunUsd: .5, dayUsd: 3 }) });
+  let status = 'Open';
+  const { runs, now } = setup({ dir, recoveryStatus: () => status, conflict: () => false, implementPreset: () => 'plan', limits: () => ({ writeRunUsd: .5, dayUsd: 3 }) });
   now.checkedBranch = 'feature/DEMO-1';
   const ticket = { ...t, plan: { status: 'in progress' } }, q = { kind: 'implement', repo: 0 };
   const preview = await runs.draft(ticket, q);
   assert.equal(preview.interrupted, id);
+  assert.match(preview.recovery, /Open/);
+  status = 'Closed';
+  await refused(runs.start(ticket, { ...preview, ...q, agent: 'claude', confirmInterrupted: id }), 409, /Recovery state changed/);
   await refused(runs.start(ticket, { ...preview, ...q, agent: 'claude' }), 409, /interrupted/);
   now.dirty = 1;
   await refused(runs.draft(ticket, q), 409, /uncommitted/);
@@ -626,4 +630,12 @@ test('only a provider rejection pauses runs until its reset', async () => {
   const signal = quotaEvent('{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":10}}\n{}');
   assert.match(quotaPause(signal, 1), /until/);
   assert.equal(quotaPause(signal, 10000), '');
+});
+
+test('Claude stream keeps only the final result and structured provider signal', async () => {
+  const { claudeStream } = await import('../lib/services/headless.mjs');
+  const stream = claudeStream();
+  stream.accept('{"type":"assistant","message":"private"}\n{"type":"rate_limit_');
+  stream.accept('event","rate_limit_info":{"status":"rejected","resetsAt":30}}\n{"type":"result","result":"done"}\n{"type":"system"}');
+  assert.deepEqual(stream.finish(), { stdout: '{"type":"result","result":"done"}', quota: { rejected: true, until: 30000 } });
 });
