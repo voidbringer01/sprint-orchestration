@@ -76,6 +76,9 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
       assert.ok(c.reply ? c.thread !== c.id : c.thread === c.id, 'thread = the id of its first comment');
     }
     assert.deepEqual(await host.prComments(ref, id, { fresh: true }), comments);
+    const resolved = await host.prComments(ref, id, { resolved: true });
+    assert.ok(Array.isArray(resolved), 'resolved threads: a list, empty when there are none');
+    for (const c of resolved) assert.ok(c.text && /^https?:\/\//.test(c.url) && !comments.some(o => o.thread === c.thread), 'apart from the open threads, each with a link');
     assert.match(await host.prDiff(ref, id), /^@@ -\d+(,\d+)? \+\d+(,\d+)? @@/m, 'a unified diff');
     await host.replyComment(ref, id, comments[0].id, 'Done');
     await assert.rejects(host.replyComment(ref, id, comments[0].id, ' '), 'empty text');

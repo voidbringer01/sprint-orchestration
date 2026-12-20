@@ -1130,6 +1130,30 @@ test('MCP: ask_question adds an open question to the plan, the inbox lists it, t
   } finally { c.close(); }
 });
 
+test('review reminders: off by default and then nothing changes; on, they still need a code host and write nothing without one', async () => {
+  const get = path => fetch(BASE + path).then(r => r.json());
+  const remind = { repo: 'repo-a', id: 1, thread: 't', title: 'Sort lists by a stable secondary key', paths: 'src/' };
+  const changes = '/api/prs/changes?sprint=57&repo=repo-a&id=1';
+  try {
+    assert.equal((await get('/api/settings')).features?.reminders ?? false, false);
+    assert.deepEqual(await get('/api/findings/resolved?sprint=57&repo=repo-a&id=1'), { configured: false });
+    assert.equal((await post('/api/findings/remind', remind)).status, 409);
+    assert.deepEqual(await get(changes), { configured: false, name: 'Bitbucket' });
+
+    assert.equal((await post('/api/settings', { features: { reminders: true } })).status, 200);
+    assert.match((await get('/api/findings/resolved?sprint=57&repo=repo-a&id=1')).error, /not set up/);
+    assert.equal((await post('/api/findings/remind', remind)).status, 409);
+    assert.equal((await post('/api/findings/remind', { ...remind, paths: '' })).status, 400);
+    assert.deepEqual(await get(changes), { configured: false, name: 'Bitbucket' });
+    assert.equal((await get('/api/findings')).findings.filter(f => f.remind).length, 0);
+
+    assert.equal((await post('/api/settings', { features: { findings: false } })).status, 200);
+    assert.deepEqual(await get('/api/findings/resolved?sprint=57&repo=repo-a&id=1'), { configured: false }, 'it needs the findings inbox');
+  } finally {
+    await post('/api/settings', { features: { findings: true, reminders: false } });
+  }
+});
+
 test('findings: two agent sessions, one finding; tickets stay as they are until the user makes it local work', async () => {
   const get = path => fetch(BASE + path).then(r => r.json());
   const list = async () => (await get('/api/findings')).findings;
