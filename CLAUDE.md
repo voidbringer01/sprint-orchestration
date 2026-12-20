@@ -27,7 +27,7 @@ lib/                       server-side modules, plain functions; one concern per
   http/router.mjs          route table matching (method, path with :params, scope)
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
                            mcp: what scripts/mcp.mjs reads and the open question it adds, workflow: marks and step scripts,
-                           pipeline: turning a ticket's pipeline on and pausing it)
+                           pipeline: turning a ticket's pipeline on and pausing it, findings: the findings inbox)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/adapters.mjs     loads trackers and wikis kept outside the app (workspace/adapters/<kind>/<id>.mjs) into the
@@ -67,6 +67,9 @@ lib/                       server-side modules, plain functions; one concern per
                            start (pure); services/pipeline.mjs starts them after each look of the observer and keeps
                            workspace/pipelines/<KEY>.json; only read-only background runs may be automatic, each once
                            (docs/plan-ticket-pipeline.md)
+  findings.mjs             problems noticed outside the active ticket: one report, which reports are the same problem, merging
+                           (pure); services/findings.mjs keeps them in workspace/findings/<id>.json. They come from the page,
+                           the save_finding MCP tool and review runs; only the local work dialog makes a ticket of one
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
@@ -87,6 +90,11 @@ lib/                       server-side modules, plain functions; one concern per
   codeowners.mjs           CODEOWNERS files: which owners the changed files have
   patch.mjs                unified diffs: files and lines, the review threads next to them, how much a page shows
   git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
+                           parse.mjs: the plan. With the `clarify` switch plan.scope is a hash of its Goal and Acceptance criteria;
+                           `ANSWERED (scope <hash>, <date>): …` with another hash is an open question again (question.review)
+                           parseCriteria() in parse.mjs has the format of acceptance criteria and their "Must exclude" lines in a
+                           plan; a session gets them as t.criteria, empty when the `exclusions` switch is off;
+                           a wrong result named for a criterion with an amount (`numeric`) is a "Must exclude" line too
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
 public/                    the page: no framework, no bundler; ES modules served as is
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
@@ -113,7 +121,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
 - **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
   The dialog that turns on a ticket's pipeline covers the read-only runs it starts later: it shows their commands, models and
   limits, and the pipeline stops when the model or the limit per run changes. Two exceptions, both in the workspace and both behind the `mcp` switch: an MCP tool call (`/api/mcp/*`; the agent asks
-  before it runs one, the route is audited, and `ask_question` only adds one line to a git-tracked plan), and HQ keeping
+  before it runs one, the route is audited, `ask_question` only adds one line to a git-tracked plan, and `save_finding` only writes `workspace/findings/`), and HQ keeping
   its own `sprint-hq` entry in `.mcp.json`. Nothing that reaches an outside system goes without a dialog.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or
   not configured, its routes answer with `configured: false` and the page shows how to set it up.
@@ -132,7 +140,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

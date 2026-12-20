@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
+import { criteriaCard } from '../public/ws/sprint/criteria.js';
 
 const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
 const APP = fileURLToPath(new URL('../server.mjs', import.meta.url));
@@ -130,7 +131,131 @@ test('answer a question', async () => {
   assert.equal(r.status, 200);
   const after = await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json();
   assert.equal(after.plan.questions[1].open, false);
-  assert.match(after.md, /ANSWERED \(\d{4}-\d{2}-\d{2}\): Keep settings\.global\.manage\./);
+  assert.match(after.md, /ANSWERED \(scope [0-9a-f]{8}, \d{4}-\d{2}-\d{2}\): Keep settings\.global\.manage\./);
+});
+
+test('clarify: export which? → ask the owner → a changed goal asks for a review → all matching; off, plans work as before', async () => {
+  const plan = 'sprint-57/DEMO-4061.md', before = read(plan), other = read('sprint-57/DEMO-4033.md');
+  const ticket = async () => (await fetch(`${BASE}/api/ticket?key=4061&sprint=57`)).json();
+  const asked = t => t.plan.questions.findIndex(q => q.text.startsWith('Export which'));
+  const board = async () => (await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets.find(t => t.key === 'DEMO-4061').openQuestions;
+  const answer = (index, q, text) => post('/api/ticket/answer', { key: '4061', index, expect: q.text, scope: q.scope, answer: text });
+  const open = await board();
+  try {
+    assert.equal((await post('/api/ticket/question', { key: '4061', text: 'Export which? Who to ask: Ada.' })).status, 200);
+    let t = await ticket();
+    const i = asked(t), q = t.plan.questions[i];
+    assert.deepEqual([q.open, q.who, await board()], [true, 'Ada', open + 1], 'a missing answer stays visible');
+    assert.equal((await answer(i, q, 'Current page')).status, 200);
+    assert.deepEqual([(await ticket()).plan.questions[i].open, await board()], [false, open]);
+
+    writeFileSync(join(dir, plan), read(plan).replace(/^## Goal\r?\n/m, '$&Managers export every matching order. '));
+    assert.equal((await answer(i, q, 'Current page')).status, 409, 'a page from before the change cannot confirm it');
+    t = await ticket();
+    const stale = t.plan.questions[i];
+    assert.deepEqual([stale.open, stale.who, stale.review.answer, await board()], [true, 'Ada', 'Current page', open + 1]);
+    const people = await (await fetch(`${BASE}/api/questions?sprint=57`)).json();
+    assert.ok(people.find(g => g.person.startsWith('Ada')).questions.some(x => x.key === 'DEMO-4061' && x.review));
+    assert.match((await (await fetch(`${BASE}/api/mcp/read?key=4061&part=questions`)).json()).text, /Answered on .*"Current page".*confirm it before use/);
+
+    assert.equal((await post('/api/settings', { features: { clarify: false } })).status, 200);
+    t = await ticket();
+    assert.deepEqual([t.plan.scope, t.plan.questions[i].open, t.plan.questions[i].review, await board()], [undefined, false, undefined, open]);
+    assert.ok(!(await (await fetch(`${BASE}/api/session?key=4061&sprint=57`)).json()).presets.some(p => p.id === 'clarify'));
+    const text = read(plan);
+    assert.equal((await post('/api/ticket/question', { key: '4061', text: 'Another?' })).status, 409);
+    assert.equal(read(plan), text);
+
+    assert.equal((await post('/api/settings', { features: { clarify: true } })).status, 200);
+    assert.equal((await answer(i, stale, 'All matching')).status, 200);
+    assert.deepEqual([(await ticket()).plan.questions[i].open, await board()], [false, open]);
+    assert.match(read(plan), /ANSWERED \(scope [^)]*\): Current page\r?\n {2}ANSWERED \(scope [^)]*\): All matching/, 'the earlier answer stays in the plan');
+    assert.equal(read('sprint-57/DEMO-4033.md'), other);
+  } finally {
+    await post('/api/settings', { features: { clarify: true } });
+    writeFileSync(join(dir, plan), before);
+  }
+});
+
+test('Export CSV → Hidden columns → Must exclude: an export that passes its tests shows the violation beside the criterion; off, nothing of it shows', async () => {
+  const ticket = async key => (await fetch(`${BASE}/api/ticket?key=${key}&sprint=57`)).json();
+  const codes = t => t.checks.map(c => c.code).filter(c => c.startsWith('exclusion'));
+  const plan = 'sprint-57/DEMO-4033.md', tests = 'sprint-57/DEMO-4033-test-plan.md', before = read(plan), other = await ticket('4123');
+  writeFileSync(join(dir, tests), '| T1 | Export CSV | L2 | export | 86 rows | ✅ |\n');
+  globalThis.marked = await import('marked');
+  try {
+    const start = (await ticket('4033')).criteria[0], expect = { criterion: start.text, exclusion: 'Hidden columns' };
+    assert.match(criteriaCard([start]), /Export CSV[^]*not checked[^]*Hidden columns/);
+    assert.doesNotMatch(criteriaCard([start]), /not found/, 'unchecked never shows as passed');
+
+    const note = 'Column internal_margin is hidden on the page and is in the file';
+    assert.equal((await post('/api/ticket/exclusion/check', { key: '4033', criterion: 0, exclusion: 0, expect, result: 'violated', note })).status, 200);
+    const bad = await ticket('4033');
+    assert.deepEqual(codes(bad), ['exclusion-violated']);
+    const [first, second] = [criteriaCard([bad.criteria[0]]), criteriaCard([bad.criteria[1]])];
+    assert.match(first, /Export CSV[^]*violated[^]*Hidden columns[^]*internal_margin[^]*Recorded by hand · \d{4}-/);
+    assert.doesNotMatch(second, /violated/);
+    assert.match(read(plan), /  - Must exclude: Hidden columns\n    - VIOLATED \(by hand, \d{4}-\d{2}-\d{2}\): Column internal_margin/);
+
+    assert.equal((await post('/api/ticket/exclusion', { key: '4033', criterion: 0, expect: start.text, text: 'Deleted orders' })).status, 200);
+    assert.deepEqual((await ticket('4033')).criteria[0].exclusions.map(x => [x.text, x.check?.result ?? null]), [['Hidden columns', 'violated'], ['Deleted orders', null]]);
+    assert.equal((await post('/api/ticket/exclusion/check', { key: '4033', criterion: 0, exclusion: 1, expect, result: 'clear', note: 'x' })).status, 409);
+
+    const saved = read(plan);
+    assert.equal((await post('/api/settings', { features: { exclusions: false } })).status, 200);
+    const off = await ticket('4033');
+    assert.deepEqual([off.criteria, codes(off), criteriaCard(off.criteria)], [[], [], '']);
+    assert.equal((await post('/api/ticket/exclusion', { key: '4033', criterion: 0, expect: start.text, text: 'Emails' })).status, 409);
+    assert.equal((await post('/api/ticket/exclusion/check', { key: '4033', criterion: 0, exclusion: 0, expect, result: 'clear', note: 'x' })).status, 409);
+    assert.equal(read(plan), saved, 'off leaves the plan file alone');
+  } finally {
+    delete globalThis.marked;
+    await post('/api/settings', { features: { exclusions: true } });
+    writeFileSync(join(dir, plan), before);
+    rmSync(join(dir, tests));
+    await post('/api/refresh', {});
+  }
+  const { plan: p, md, checks } = await ticket('4123');
+  assert.deepEqual([p, md, checks], [other.plan, other.md, other.checks], 'a ticket without exclusions stays as it was');
+});
+
+test('a file with 86 copies of the first order still has 86 rows: HQ asks for that wrong result, keeps it and reopens the answers; off or done, it does not ask', async () => {
+  const ticket = async key => (await fetch(`${BASE}/api/ticket?key=${key}&sprint=57`)).json();
+  const asks = t => criteriaCard(t.criteria, t.done).match(/Name a wrong result/g)?.length ?? 0;
+  const plan = 'sprint-57/DEMO-4033.md', tests = 'sprint-57/DEMO-4033-test-plan.md', before = read(plan);
+  writeFileSync(join(dir, tests), '| T1 | Count the rows | L2 | export | 86 rows | ✅ |\n');
+  globalThis.marked = await import('marked');
+  try {
+    const start = await ticket('4033'), expect = start.criteria[2].text, text = '86 copies of the first order';
+    assert.deepEqual(start.criteria.map(c => [c.numeric, c.exclusions.length]), [[true, 1], [false, 0], [true, 0]]);
+    assert.equal(asks(start), 1, 'not for the criterion without an amount, nor the one that excludes something already');
+    assert.match(criteriaCard([start.criteria[2]], start.done), /86 order rows[^]*Which one would still meet this\?[^]*Name a wrong result/);
+    assert.deepEqual([asks({ ...start, done: true }), asks(await ticket('4123'))], [0, 0]);
+
+    assert.equal((await post('/api/ticket/answer', { key: '4033', index: 0, expect: start.plan.questions[0].text, scope: start.plan.scope, answer: 'export:read' })).status, 200);
+    assert.equal((await ticket('4033')).plan.questions[0].open, false);
+    assert.equal((await post('/api/ticket/exclusion', { key: '4033', criterion: 2, expect, text })).status, 200);
+    const named = await ticket('4033');
+    assert.match(read(plan), /has 86 order rows\n  - Must exclude: 86 copies of the first order\n/);
+    assert.equal(asks(named), 0);
+    assert.equal(named.plan.questions[0].review.answer, 'export:read', 'a named wrong result narrows the scope, so the answer waits for review');
+
+    assert.equal((await post('/api/ticket/exclusion/check', { key: '4033', criterion: 2, exclusion: 0, expect: { criterion: expect, exclusion: text }, result: 'violated', note: 'All 86 rows have order id 1001' })).status, 200);
+    const bad = await ticket('4033');
+    assert.match(criteriaCard([bad.criteria[2]]), /86 order rows[^]*violated[^]*86 copies of the first order[^]*order id 1001/);
+    assert.deepEqual(bad.checks.map(c => c.code).filter(c => /^(exclusion|test)/.test(c)), ['exclusion-violated'], 'although the row count passes');
+
+    writeFileSync(join(dir, plan), before);
+    assert.equal((await post('/api/settings', { features: { exclusions: false } })).status, 200);
+    assert.equal(asks(await ticket('4033')), 0);
+    assert.equal(read(plan), before);
+  } finally {
+    delete globalThis.marked;
+    await post('/api/settings', { features: { exclusions: true } });
+    writeFileSync(join(dir, plan), before);
+    rmSync(join(dir, tests));
+    await post('/api/refresh', {});
+  }
 });
 
 test('workflow: the ticket says where it stands; skipping a step moves it on, is kept and logged; undo brings it back', async () => {
@@ -198,7 +323,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   assert.equal((await post('/api/session', { key: '4109', path: dir + '-stale', prompt: 'test' })).status, 400);
   assert.equal(s.folders[0].path, dir);
   assert.match(s.prompt, /^DEMO-4109: /);
-  assert.deepEqual(s.presets.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh']);
+  assert.deepEqual(s.presets.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'clarify']);
   // Workflow: implementing ends with writing and running the test plan.
   assert.match(s.presets[0].prompt, /write the full test plan sprint-57\/DEMO-4109-test-plan\.md in .* from templates\/test-plan\.md.*Then execute it/);
   assert.match(s.presets.find(p => p.id === 'testplan').prompt, /^DEMO-4109: .*set ✅\/❌ per case/);
@@ -222,7 +347,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
 test('task presets: edit one in Settings, a session uses it; bad saves are refused; reset brings the built-in back', async () => {
   const presets = async () => (await (await fetch(BASE + '/api/settings/presets')).json());
   const first = await presets();
-  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh'].map(id => [id, true, false]));
+  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'clarify'].map(id => [id, true, false]));
   assert.ok(first.vars.some(([name]) => name === 'branches'));
   const file = join('templates', 'presets', 'review.md');
 
@@ -255,7 +380,7 @@ test('task presets: edit one in Settings, a session uses it; bad saves are refus
   assert.equal((await post('/api/settings/presets/reset', { id: 'notes' })).status, 200, 'a missing file is fine');
   assert.equal((await post('/api/settings/presets/reset', { id: '../x' })).status, 400);
   const back = await presets();
-  assert.deepEqual([back.presets.length, back.presets.find(p => p.id === 'review').label, back.presets.some(p => p.edited)], [8, 'Review the branch', false]);
+  assert.deepEqual([back.presets.length, back.presets.find(p => p.id === 'review').label, back.presets.some(p => p.edited)], [9, 'Review the branch', false]);
   const texts = readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l).text);
   for (const t of ['Saved task preset review', 'Reset task preset review to built-in', 'Deleted task preset notes']) assert.ok(texts.includes(t), t);
 });
@@ -878,7 +1003,7 @@ test('MCP: initialize, tools/list and the read tools over stdio; protocol errors
     c.send({ method: 'notifications/initialized' });
     assert.deepEqual((await c.call('ping')).result, {});
     assert.deepEqual((await c.call('ping', { note: 'a\u2028b\u2029c' })).result, {}, 'U+2028/U+2029 inside a string do not end the line');
-    assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log', 'ask_question']);
+    assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log', 'ask_question', 'save_finding']);
 
     const plan = await c.tool('plan', { key: '4109' });
     assert.equal(plan.isError, undefined, plan.content[0].text);
@@ -909,7 +1034,7 @@ test('MCP: tools/list answers without HQ; a tool call says HQ is not running', a
   await new Promise(r => free.close(r));
   const c = mcp(port);
   try {
-    assert.equal((await c.call('tools/list')).result.tools.length, 6);
+    assert.equal((await c.call('tools/list')).result.tools.length, 7);
     const r = await c.tool('plan', { key: '4109' });
     assert.equal(r.isError, true);
     assert.match(r.content[0].text, new RegExp(`not running at http://127\\.0\\.0\\.1:${port}`));
@@ -948,6 +1073,55 @@ test('MCP: ask_question adds an open question to the plan, the inbox lists it, t
     const { events } = await (await fetch(`${BASE}/api/events/recent?kinds=hq.mcp.question`)).json();
     assert.deepEqual(events.map(e => [e.key, e.text]), [['DEMO-4109', `An agent asked: ${text.slice(0, 80)}`]]);
   } finally { c.close(); }
+});
+
+test('findings: two agent sessions, one finding; tickets stay as they are until the user makes it local work', async () => {
+  const get = path => fetch(BASE + path).then(r => r.json());
+  const list = async () => (await get('/api/findings')).findings;
+  const files = () => ['README.md', 'DEMO-4109.md', 'DEMO-4123.md'].map(f => read(`sprint-57/${f}`));
+  const report = { title: 'Refund mail has no order number', source: 'https://example.com/mail/40', steps: 'Refund an order and read the mail.' };
+  const before = files(), one = mcp(), two = mcp();
+  try {
+    assert.match((await one.tool('save_finding', { key: '4109', ...report })).content[0].text, /^Saved to the findings inbox\. It waits for the user\. Do not work on it in DEMO-4109\.$/);
+    assert.match((await two.tool('save_finding', { key: '4109', ...report })).content[0].text, /^Already in the findings inbox/);
+    const [f, ...rest] = await list();
+    assert.equal(rest.length, 0);
+    assert.equal(f.origins.length, 2);
+    assert.notEqual(f.origins[0].id, f.origins[1].id);
+    assert.equal((await get('/api/palette?sprint=57')).findings, 1);
+
+    assert.equal((await post('/api/findings/dismiss', { id: f.id, reason: '' })).status, 400);
+    assert.equal((await post('/api/findings/dismiss', { id: f.id, reason: 'Known' })).status, 200);
+    assert.match((await two.tool('save_finding', { key: '4123', ...report })).content[0].text, /The user dismissed it: Known/);
+    assert.equal((await list())[0].state, 'dismissed');
+    assert.equal((await post('/api/findings/draft', { id: f.id, title: report.title, description: report.steps })).status, 409);
+    assert.equal((await post('/api/findings/reopen', { id: f.id })).status, 200);
+    assert.equal((await post('/api/findings/run', { key: '4109', run: 'none', picked: [0] })).status, 409);
+    assert.equal((await post('/api/findings', { ...report, key: 'not a key' })).status, 400);
+    assert.deepEqual(files(), before, 'no ticket changed');
+
+    assert.equal((await post('/api/settings', { features: { findings: false } })).status, 200);
+    assert.deepEqual(await get('/api/findings'), { configured: false });
+    assert.equal((await get('/api/palette?sprint=57')).findings, null);
+    assert.equal((await post('/api/findings', report)).status, 409);
+    const off = await one.tool('save_finding', { key: '4109', ...report });
+    assert.equal(off.isError, true);
+    assert.match(off.content[0].text, /findings inbox is turned off/);
+    assert.equal((await one.tool('plan', { key: '4109' })).isError, undefined, 'the other tools stay');
+    assert.equal((await post('/api/settings', { features: { findings: true } })).status, 200);
+    assert.equal((await list())[0].origins.length, 3);
+
+    const { key } = await (await post('/api/findings/draft', { id: f.id, title: report.title, description: report.steps })).json();
+    assert.match(read(`sprint-57/${key}.md`), /Refund an order and read the mail\./);
+    assert.deepEqual([(await list())[0].state, (await list())[0].draft], ['promoted', { key, sprint: 57 }]);
+    assert.deepEqual(files().slice(1), before.slice(1));
+    rmSync(join(dir, 'sprint-57', `${key}.md`));
+  } finally {
+    one.close();
+    two.close();
+    await post('/api/settings', { features: { findings: true } });
+    writeFileSync(join(dir, 'sprint-57', 'README.md'), before[0]);
+  }
 });
 
 test('MCP: HQ registers itself in the workspace .mcp.json next to other servers, and removes only its entry when turned off', async () => {
@@ -1110,7 +1284,7 @@ test('Product builds an idea or individual drafts locally without a tracker', as
     const { id } = await (await post('/api/product/ideas', { title, evidence: 'Original request' })).json();
     return '/api/product/ideas/' + id;
   };
-  const fields = { title: 'Export results', description: 'CSV for selected rows', criteria: 'Only selected rows appear', index: null };
+  const fields = { title: 'Export results', description: 'CSV for selected rows', criteria: 'Only selected rows appear\n  - Must exclude: Hidden columns', index: null };
   try {
     await post('/api/settings', { features: { product: true, sprint: true, tracker: false } });
     const path = await create('Export');
@@ -1127,6 +1301,7 @@ test('Product builds an idea or individual drafts locally without a tracker', as
     assert.equal((await get('/api/product/source/' + result.key)).id, idea.id);
     assert.deepEqual(await get('/api/product/ticket/' + result.key), result);
     assert.match(read('sprint-57/' + result.key + '.md'), /CSV for selected rows[^]*## Acceptance criteria\s+Only selected rows appear/);
+    assert.deepEqual((await get('/api/ticket?sprint=57&key=' + result.key.replace('DEMO-', ''))).criteria.map(c => [c.text, c.exclusions[0].text, c.exclusions[0].check]), [['Only selected rows appear', 'Hidden columns', null]]);
     assert.equal((await post(path + '/build', { ...request, version: saved.version, index: 0 })).status, 409);
 
     const multi = await create('Reports');

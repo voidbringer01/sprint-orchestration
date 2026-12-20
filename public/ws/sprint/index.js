@@ -4,6 +4,7 @@ import { board } from './board.js';
 import { linked, ticket } from './ticket.js';
 import { questionsPage, standupPage, reviewPage, flowPage, syncPage, reposPage } from './pages.js';
 import { prsPage } from './prs.js';
+import { findingsPage, newFindingDialog } from './findings.js';
 import { init, fetchNow, rescanNow } from './live.js';
 import { sessionDialog, newWorkDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
 
@@ -45,6 +46,7 @@ export default {
         { label: 'Board', href: '#/sprint', icon: 'board', count: palette.tickets.length || null },
         { label: 'Questions', href: '#/sprint/questions', icon: 'question', count: open || null, warn: open > 0 },
         { label: 'Pull requests', href: '#/sprint/prs', icon: 'pr' },
+        ...palette.findings == null ? [] : [{ label: 'Findings', href: '#/sprint/findings', icon: 'search', count: palette.findings || null }],
       ] },
       { label: 'My tickets', fold: true, items: tickets.open },
       ...tickets.done.length ? [{ label: 'Done', fold: true, closed: true, count: tickets.done.length, items: tickets.done }] : [],
@@ -56,8 +58,8 @@ export default {
       ] },
     ];
   },
-  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, standup: standupPage, review: reviewPage, flow: flowPage, repos: reposPage, sync: syncPage },
-  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', standup: 'Standup', review: 'Sprint review', flow: 'Flow', repos: 'Repositories', sync: 'Sync' },
+  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, findings: findingsPage, standup: standupPage, review: reviewPage, flow: flowPage, repos: reposPage, sync: syncPage },
+  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', findings: 'Findings', standup: 'Standup', review: 'Sprint review', flow: 'Flow', repos: 'Repositories', sync: 'Sync' },
   commands(ctx) {
     const go = hash => () => ctx.go(hash);
     return [
@@ -67,6 +69,7 @@ export default {
         ...agentsOn(ctx.settings) ? [{ label: `Start session · ${t.key}`, hint: t.title, run: () => sessionDialog({ key: t.key }) }] : [],
       ]),
       { label: 'New work', run: newWorkDialog },
+      ...palette.findings == null ? [] : [{ label: 'Save a finding', hint: 'a problem outside the active ticket', run: newFindingDialog }],
       ...kanban(ctx) ? [{ label: 'Add tickets to the board', run: () => addTicketDialog() }]
         : [{ label: 'Plan next sprint', run: () => newSprintDialog() }, { label: 'Add tickets to this sprint (scope change)', run: () => addTicketDialog() }],
       { label: 'Fetch all now', hint: 'git fetch, every repo', run: () => fetchNow() },

@@ -56,6 +56,16 @@ test('test plan: missing in PR is a warning; failing and not-run cases are count
     ['tests-pending', 'Test plan has 2 case(s) not run yet (cases that need a deployed environment wait for the deploy).']]);
 });
 
+test('exclusions: a violated one is a warning although every case passes; in PR the ones nobody checked are counted', () => {
+  const plan = { status: 'PR', branch: 'feature/DEMO-1', hasRepoTable: true, hasQuestionsSection: true }, testPlan = '| T1 | ✅ |';
+  const criteria = [{ text: 'Export CSV', exclusions: [
+    { text: 'Hidden columns', check: { result: 'violated', source: 'by hand', date: '2026-12-20', text: 'margin is in the file' } }, { text: 'Emails', check: { result: 'clear', text: 'x' } }, { text: 'Deleted orders', check: null }] }];
+  assert.deepEqual(checkTicket({ plan, testPlan, criteria }, []).map(c => [c.level, c.code, c.text]), [
+    ['warn', 'exclusion-violated', 'The result has what it must exclude: Hidden columns (recorded by hand, 2026-12-20).'],
+    ['info', 'exclusions-unchecked', '1 "Must exclude" line(s) of the acceptance criteria are not checked yet.']]);
+  assert.deepEqual(checkTicket({ plan, testPlan, criteria: [{ text: 'Export CSV', exclusions: [] }] }, []), []);
+});
+
 test('README status with a PR list in brackets matches the plan; the fix offers a real status word', () => {
   const p = { branch: 'feature/DEMO-1', hasRepoTable: true, hasQuestionsSection: true };
   const tp = '| T1 | ✅ |';

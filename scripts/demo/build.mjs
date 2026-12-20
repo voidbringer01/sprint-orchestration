@@ -195,7 +195,7 @@ function buildWorkspace(paths) {
   writeFileSync(join(ws, 'sprint-57', 'DEMO-4033-pr.md'), `# customer-service: DEMO-4033 Export endpoint for customer data
 
 Customers can ask for the data we keep about them. This adds \`GET /customers/{id}/export\`, which streams the profile,
-the addresses and the consents as one JSON file.
+the addresses and the consents as one CSV file.
 
 ## Testing
 - Unit tests for the collector; integration test with a customer without addresses.

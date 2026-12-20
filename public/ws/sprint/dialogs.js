@@ -1,9 +1,11 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
+import { isOn } from '../../shell/features.js';
 import { changesFiles } from './runs.js';
 import { bindPreview, previewPanel } from './preview.js';
 import { pinContext, localServer } from './session-tools.js';
 import { runDialog as verifyTask } from './tasks.js';
 import { SEV } from './prs.js';
+import { asksWrongResult } from './criteria.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
 import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
@@ -55,13 +57,28 @@ export function workflowRunDialog(t, id, index) {
 
 export function answerDialog(key, q) {
   dialog({
-    title: `Answer · ${key}`, confirm: 'Save answer',
+    title: `${q.review ? 'Review answer' : 'Answer'} · ${key}`, confirm: 'Save answer',
     body: `<div class="quote" style="max-height:180px">${inlineMd(q.text)}</div>
-      ${fld('Answer', '<textarea name="answer" rows="5" required maxlength="4000"></textarea>')}
-      ${hint(`Ticks the question and adds <code>ANSWERED (${new Date().toLocaleDateString('sv-SE')}): …</code> under it in the plan.`)}`,
+      ${fld('Answer', `<textarea name="answer" rows="5" required maxlength="4000">${esc(q.review?.answer ?? '')}</textarea>`)}
+      ${q.review ? hint('The Goal or the Acceptance criteria changed since this answer; the History tab of the ticket shows how. Save it again if it still holds, or write the new one. Until then the question stays open.') : ''}
+      ${hint(`${q.review ? 'Adds' : 'Ticks the question and adds'} <code>ANSWERED (${q.scope ? `scope ${esc(q.scope)}, ` : ''}${new Date().toLocaleDateString('sv-SE')}): …</code> under it in the plan.`)}`,
     run: async f => {
-      await post('/api/ticket/answer', { key: kn(key), index: q.index, expect: q.text, answer: f.get('answer') });
+      await post('/api/ticket/answer', { key: kn(key), index: q.index, expect: q.text, scope: q.scope, answer: f.get('answer') });
       return 'Answer saved to the plan';
+    },
+  });
+}
+
+export function askDialog(t) {
+  dialog({
+    title: `Ask a question · ${t.key}`, confirm: 'Add question',
+    body: `${fld('What is unclear?', '<textarea name="text" rows="3" required maxlength="800" placeholder="Export which orders: the page on screen or all that match?"></textarea>')}
+      ${fld('Who to ask <span class="muted">(optional)</span>', '<input name="who" maxlength="80">')}
+      ${hint(`Adds <code>- [ ] … Who to ask: …</code> to the Open questions of <code>${esc(t.planPath)}</code>. Nothing is sent to anyone.`)}`,
+    run: async f => {
+      const who = f.get('who').trim();
+      await post('/api/ticket/question', { key: kn(t.key), text: f.get('text').trim() + (who ? ` Who to ask: ${who}.` : '') });
+      return 'Question added to the plan';
     },
   });
 }
@@ -74,6 +91,37 @@ export async function worktreeDialog(key, idx) {
     body: `<p>Runs, in that repo (local only — nothing is pushed):</p><pre class="cmd mono">${esc(w.command)}</pre>
       ${hint("New branches start from the repo's origin base branch as of the last fetch.")}`,
     run: async () => { const r = await post('/api/worktree', { key, repo: idx }); return `Worktree ready: ${r.path}`; },
+  });
+}
+
+export function exclusionDialog(t, index) {
+  const c = t.criteria[index], ask = asksWrongResult(c, t.done);
+  const answered = t.plan.scope && t.plan.questions.some(q => !q.open && q.text.includes('ANSWERED (scope '));
+  dialog({
+    title: `Must exclude · ${t.key}`, confirm: 'Add to the plan',
+    body: `<div class="quote">${inlineMd(c.text)}</div>
+      ${ask ? fld('Which wrong result would still meet this criterion?', '<input name="text" required maxlength="500" placeholder="e.g. 86 copies of the first order">')
+        : fld('A result that meets this criterion must not contain', '<input name="text" required maxlength="500" placeholder="e.g. Hidden columns">')}
+      ${hint(`Adds <code>- Must exclude: …</code> under the criterion in <code>${esc(t.planPath)}</code>. Agent sessions, test plans and reviews get the line.${answered ? ' It changes the scope, so the answered questions of this ticket come back for review.' : ''}`)}`,
+    run: async f => {
+      await post('/api/ticket/exclusion', { key: kn(t.key), criterion: index, expect: c.text, text: f.get('text') });
+      return 'Added to the plan';
+    },
+  });
+}
+
+export function exclusionCheckDialog(t, index, at) {
+  const c = t.criteria[index], x = c.exclusions[at];
+  dialog({
+    title: `Check · ${t.key}`, confirm: 'Save check',
+    body: `<div class="quote">${c.text ? `${inlineMd(c.text)}<br>` : ''}<b>Must exclude:</b> ${inlineMd(x.text)}</div>
+      ${fld('Does the result contain it?', '<select name="result" required><option value="">Choose…</option><option value="violated">Yes, this is a violation</option><option value="clear">No, I checked and did not find it</option></select>')}
+      ${fld('What you checked and what you saw', '<textarea name="note" rows="3" required maxlength="500"></textarea>')}
+      ${hint(`HQ does not check the result itself. This adds <code>- VIOLATED (by hand, date): …</code> or <code>- CLEAR (by hand, date): …</code> under the line in <code>${esc(t.planPath)}</code>. The last check counts.`)}`,
+    run: async f => {
+      await post('/api/ticket/exclusion/check', { key: kn(t.key), criterion: index, exclusion: at, expect: { criterion: c.text, exclusion: x.text }, result: f.get('result'), note: f.get('note') });
+      return 'Check saved to the plan';
+    },
   });
 }
 
@@ -319,7 +367,8 @@ function findingsDialog(r) {
     body: `<p>${esc(summary)}</p>
       ${findings.length ? `<div class="pick-list" style="max-height:50vh">${findings.map((f, i) => `<label><input type="checkbox" name="finding" value="${i}" checked><span>${chip(f.severity, SEV[f.severity])} ${f.category ? esc(f.category) : ''}
         <span class="mono xs">${esc(f.file)}${f.line == null ? '' : `:${f.line}`}</span><br>${esc(f.issue)}${f.suggested_fix ? `<br><span class="muted">Fix: ${esc(f.suggested_fix)}</span>` : ''}</span></label>`).join('')}</div>
-        ${hint('Opens the session dialog with the ticked findings in its prompt. Nothing starts before you confirm there.')}` : `<p>${chip('no findings', 'ok', 'check')}</p>`}
+        ${hint('Opens the session dialog with the ticked findings in its prompt. Nothing starts before you confirm there.')}
+        ${isOn(state.ctx.settings, 'findings') ? `${btn('Save ticked for later', { attrs: 'id="save-findings"', sm: true })}${hint('Keeps them in the findings inbox (<code>findings/</code> in the HQ folder). The ticket does not change.')}` : ''}` : `<p>${chip('no findings', 'ok', 'check')}</p>`}
       ${runNote(r)}`,
     run: async f => {
       if (!findings.length) { await navigator.clipboard.writeText(r.result); return 'Answer copied'; }
@@ -327,7 +376,19 @@ function findingsDialog(r) {
       setTimeout(() => sessionDialog({ key: r.key }, 'review', `&run=${encodeURIComponent(r.id)}&findings=${picked}`), 0);
     },
   });
-  if (findings.length) form.addEventListener('change', () => { form.querySelector('[type=submit]').disabled = !form.querySelector('[name=finding]:checked'); });
+  const later = form.querySelector('#save-findings');
+  if (findings.length) form.addEventListener('change', () => {
+    const none = !form.querySelector('[name=finding]:checked');
+    form.querySelector('[type=submit]').disabled = none;
+    if (later) later.disabled = none;
+  });
+  if (later) later.onclick = async () => {
+    later.disabled = true;
+    try {
+      const { saved, repeats } = await post('/api/findings/run', { key: kn(r.key), run: r.id, picked: new FormData(form).getAll('finding').map(Number) });
+      toast(`Saved ${saved} for later${repeats ? `, ${repeats} already there` : ''}`);
+    } catch (e) { later.disabled = false; fail(e); }
+  };
 }
 
 async function prTextDialog(r) {

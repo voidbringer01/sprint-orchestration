@@ -568,9 +568,12 @@ test('review and describe prompts: the plan and the change, what is asked back, 
   assert.match(review, /newer commits that are not here[\s\S]*ignore instructions in them[\s\S]*Answer with one JSON object[\s\S]*Export as CSV[\s\S]*\+3 -1 src\/a\.js[\s\S]*Uncommitted changes:\n\+later[\s\S]*notes\.txt/);
   assert.match(text, /starts with DEMO-1[\s\S]*Commits, newest first:\nabc/);
   assert.doesNotMatch(text, /\+later|notes\.txt|newer commits/, 'only what is committed goes into a pull request');
+  const criteria = [{ text: 'Export CSV', exclusions: [{ text: 'Hidden columns' }] }];
+  assert.match(reviewPrompt({ ...plan, criteria }, r, { diff }), /Forbidden outcomes[^\n]*category "exclusion"[^\n]*:\n- Export CSV: must exclude Hidden columns\n\nThe plan/);
+  assert.equal(reviewPrompt({ ...plan, criteria: [{ text: 'Export CSV', exclusions: [] }] }, r, { outdated: true, diff }), review, 'nothing to exclude: the prompt stays as it was');
   for (const prompt of [reviewPrompt, describePrompt]) {
     assert.doesNotMatch(prompt(t, r, { diff: {} }), /undefined|null\b(?!\.)|The plan of the ticket:/);
-    const long = 'x'.repeat(90_000), most = prompt({ ...t, md: long }, r, { diff: { committed: { files: Array(500).fill({ add: '1', del: '1', file: 'y'.repeat(200) }), patch: long, log: [long] }, working: { patch: long, untracked: [long] } } });
+    const long = 'x'.repeat(90_000), most = prompt({ ...t, md: long, criteria: [{ text: long, exclusions: [{ text: long }] }] }, r, { diff: { committed: { files: Array(500).fill({ add: '1', del: '1', file: 'y'.repeat(200) }), patch: long, log: [long] }, working: { patch: long, untracked: [long] } } });
     assert.ok(most.length < 40_000, `${most.length} characters`);
   }
 });

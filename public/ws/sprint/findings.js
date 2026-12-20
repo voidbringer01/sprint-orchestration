@@ -1,0 +1,103 @@
+import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
+import { state, STALE, ago, btn, chip, dialog, emptyCard, esc, ext, get, page, pageHead, post, tHref, toast } from './core.js';
+
+const WHO = { agent: 'agent session', run: 'background run', you: 'you' };
+const STATE = { dismissed: ['dismissed', ''], promoted: ['local work', 'ok'] };
+const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
+const hint = html => `<p class="hint muted">${html}</p>`;
+const fail = e => { if (e !== STALE) toast(e.message, 'error'); };
+const title = f => f.titles[0];
+const found = id => state.current.findings.find(f => f.id === id);
+const inFile = id => hint(`Writes <code>findings/${esc(id)}.json</code> in the HQ folder. No ticket changes.`);
+
+const origin = o => `<li class="finding-origin"><div class="small">${/^https?:\/\/\S+$/i.test(o.source) ? ext(o.source, esc(o.source)) : `<span class="mono">${esc(o.source)}</span>`}
+  <span class="muted">· ${WHO[o.by]}${o.key ? ` on <a class="mono" href="${tHref(o.key, 'sessions')}">${esc(o.key)}</a>` : ''} · ${ago(o.at)}</span></div>
+  <div class="quote sq" tabindex="0">${esc(o.steps)}</div></li>`;
+
+function findingCard(f) {
+  const act = (label, name, tone = '') => btn(label, { act: `finding-${name}`, sm: true, tone, attrs: `data-id="${esc(f.id)}" aria-label="${esc(`${label} · ${title(f)}`)}"` });
+  const actions = { open: () => act('Create local work', 'draft', 'primary') + act('Merge', 'merge') + act('Dismiss', 'dismiss'), dismissed: () => act('Reopen', 'reopen'), promoted: () => '' }[f.state]();
+  const others = f.titles.slice(1);
+  return `<section class="k-card"><div class="k-card-head"><div class="k-row"><h2>${esc(title(f))}</h2>
+      ${STATE[f.state] ? chip(...STATE[f.state]) : ''}${f.origins.length > 1 ? chip(`${f.origins.length} reports`, 'attn') : ''}</div><div class="k-row">${actions}</div></div>
+    ${f.state === 'dismissed' ? `<p>Dismissed ${ago(f.decidedAt)}: ${esc(f.reason)}</p>` : ''}
+    ${f.state === 'promoted' ? `<p>Local work <a class="mono" href="${tHref(f.draft.key)}">${esc(f.draft.key)}</a>, created ${ago(f.decidedAt)}</p>` : ''}
+    ${others.length ? `<p class="small muted">Also reported as: ${others.map(esc).join(' · ')}</p>` : ''}
+    <ul class="finding-origins">${f.origins.map(origin).join('')}</ul></section>`;
+}
+
+export const findingsPage = page('findings', async el => {
+  const { findings, configured } = await get('/api/findings');
+  if (configured === false) {
+    el.innerHTML = `<div class="k-page">${pageHead('Findings')}${emptyCard('The findings inbox is turned off. Turn it on in <a href="#/settings/agents">Settings → Agents</a>.')}</div>`;
+    return;
+  }
+  state.current.findings = findings;
+  const open = findings.filter(f => f.state === 'open'), sorted = findings.filter(f => f.state !== 'open');
+  el.innerHTML = `<div class="k-page">
+    ${pageHead('Findings', `${open.length} to sort · problems noticed outside the ticket at hand`, btn('Save a finding', { act: 'finding-new', tone: 'primary' }))}
+    <div class="stack">${open.map(findingCard).join('') || emptyCard('Nothing to sort. Agent sessions and review runs can save what they notice here, and so can you.')}
+    ${sorted.length ? `<details><summary>Dismissed or made local work (${sorted.length})</summary><div class="stack">${sorted.map(findingCard).join('')}</div></details>` : ''}</div></div>`;
+});
+
+export function newFindingDialog() {
+  const key = /^#\/sprint\/t\/(L?\d+)/.exec(location.hash)?.[1] ?? '';
+  dialog({
+    title: 'Save a finding', confirm: 'Save finding',
+    body: `${fld('Problem, in one line', '<input name="title" required maxlength="160" autofocus>')}
+      ${fld('Where you saw it', '<input name="source" required maxlength="500" placeholder="A link, or repo and file:line">')}
+      ${fld('How to reproduce it', '<textarea name="steps" required rows="5" maxlength="5000"></textarea>')}
+      ${fld('Noticed while working on <span class="muted">(ticket key, optional)</span>', `<input name="key" value="${esc(key)}">`)}
+      ${hint('Saved in <code>findings/</code> in the HQ folder. The same problem line again adds to the finding that is there. No ticket changes.')}`,
+    run: async f => {
+      const { repeat } = await post('/api/findings', Object.fromEntries(f));
+      return repeat ? 'Added to the finding that was there' : 'Finding saved';
+    },
+  });
+}
+
+export function dismissFindingDialog(id) {
+  const f = found(id);
+  dialog({
+    title: 'Dismiss finding', confirm: 'Dismiss',
+    body: `<p>${esc(title(f))}</p>${fld('Why', '<input name="reason" required maxlength="500" autofocus>')}
+      ${hint('It stays dismissed when it is reported again; the report is kept with it.')}${inFile(id)}`,
+    run: async form => { await post('/api/findings/dismiss', { id, reason: form.get('reason') }); return 'Finding dismissed'; },
+  });
+}
+
+export function reopenFindingDialog(id) {
+  const f = found(id);
+  dialog({
+    title: 'Reopen finding', confirm: 'Reopen', body: `<p>${esc(title(f))}</p><p class="muted">Dismissed because: ${esc(f.reason)}</p>${inFile(id)}`,
+    run: async () => { await post('/api/findings/reopen', { id }); return 'Finding reopened'; },
+  });
+}
+
+export function mergeFindingDialog(id) {
+  const f = found(id), others = state.current.findings.filter(x => x.id !== id);
+  if (!others.length) return toast('There is no other finding to merge it into.', 'error');
+  dialog({
+    title: 'Merge finding', confirm: 'Merge',
+    body: `<p>${esc(title(f))}</p>${fld('Is the same problem as', `<select name="into">${others.map(x => `<option value="${esc(x.id)}">${esc(title(x))}${x.state === 'open' ? '' : ` (${STATE[x.state][0]})`}</option>`).join('')}</select>`)}
+      ${hint('The chosen finding keeps its state and gets the reports of this one. This one goes away, and its problem line counts as a repeat from now on. This cannot be undone.')}`,
+    run: async form => { await post('/api/findings/merge', { id, into: form.get('into') }); return 'Findings merged'; },
+  });
+}
+
+export async function draftFindingDialog(id) {
+  const f = found(id), first = !state.n;
+  let repos;
+  try { ({ repos } = await get('/api/settings/repos')); } catch (e) { return fail(e); }
+  const description = f.origins.map(o => `${o.steps}\n\nSeen in: ${o.source}${o.key ? ` (${o.key})` : ''}`).join('\n\n').slice(0, 20_000);
+  dialog({
+    title: 'Create local work from a finding', confirm: 'Create work', body: localWorkForm(state.ctx.settings, repos, first, { title: title(f), description }),
+    run: async form => {
+      const { key, n } = await post('/api/findings/draft', { ...await localWorkFields(state.ctx, form, state.n), id });
+      if (first) state.ctx.emit('select-sprint', n);
+      state.newWork = { key, task: form.get('task') };
+      location.hash = tHref(key);
+      return `Created ${key}`;
+    },
+  });
+}
