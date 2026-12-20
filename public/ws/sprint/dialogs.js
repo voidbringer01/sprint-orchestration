@@ -51,13 +51,28 @@ export function workflowRunDialog(t, id, index) {
 
 export function answerDialog(key, q) {
   dialog({
-    title: `Answer · ${key}`, confirm: 'Save answer',
+    title: `${q.review ? 'Review answer' : 'Answer'} · ${key}`, confirm: 'Save answer',
     body: `<div class="quote" style="max-height:180px">${inlineMd(q.text)}</div>
-      ${fld('Answer', '<textarea name="answer" rows="5" required maxlength="4000"></textarea>')}
-      ${hint(`Ticks the question and adds <code>ANSWERED (${new Date().toLocaleDateString('sv-SE')}): …</code> under it in the plan.`)}`,
+      ${fld('Answer', `<textarea name="answer" rows="5" required maxlength="4000">${esc(q.review?.answer ?? '')}</textarea>`)}
+      ${q.review ? hint('The Goal or the Acceptance criteria changed since this answer; the History tab of the ticket shows how. Save it again if it still holds, or write the new one. Until then the question stays open.') : ''}
+      ${hint(`${q.review ? 'Adds' : 'Ticks the question and adds'} <code>ANSWERED (${q.scope ? `scope ${esc(q.scope)}, ` : ''}${new Date().toLocaleDateString('sv-SE')}): …</code> under it in the plan.`)}`,
     run: async f => {
-      await post('/api/ticket/answer', { key: kn(key), index: q.index, expect: q.text, answer: f.get('answer') });
+      await post('/api/ticket/answer', { key: kn(key), index: q.index, expect: q.text, scope: q.scope, answer: f.get('answer') });
       return 'Answer saved to the plan';
+    },
+  });
+}
+
+export function askDialog(t) {
+  dialog({
+    title: `Ask a question · ${t.key}`, confirm: 'Add question',
+    body: `${fld('What is unclear?', '<textarea name="text" rows="3" required maxlength="800" placeholder="Export which orders: the page on screen or all that match?"></textarea>')}
+      ${fld('Who to ask <span class="muted">(optional)</span>', '<input name="who" maxlength="80">')}
+      ${hint(`Adds <code>- [ ] … Who to ask: …</code> to the Open questions of <code>${esc(t.planPath)}</code>. Nothing is sent to anyone.`)}`,
+    run: async f => {
+      const who = f.get('who').trim();
+      await post('/api/ticket/question', { key: kn(t.key), text: f.get('text').trim() + (who ? ` Who to ask: ${who}.` : '') });
+      return 'Question added to the plan';
     },
   });
 }

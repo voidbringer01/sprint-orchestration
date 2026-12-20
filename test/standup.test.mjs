@@ -10,6 +10,7 @@ test('lastWorkday: Monday → Friday, Wednesday → Tuesday', () => {
 test('answeredSince: both ANSWERED date forms, open questions never', () => {
   assert.ok(answeredSince({ open: false, text: 'Q1 x — ANSWERED (Ada, 2026-11-30): yes' }, '2026-11-28'));
   assert.ok(answeredSince({ open: false, text: 'Q2 y ANSWERED (2026-11-28): no' }, '2026-11-28'));
+  assert.ok(answeredSince({ open: false, text: 'Q2 y ANSWERED (scope 0a1b2c3d, 2026-11-20): no ANSWERED (scope 1a1b2c3d, 2026-11-28): yes' }, '2026-11-28'), 'the last answer counts');
   assert.ok(!answeredSince({ open: false, text: 'Q3 ANSWERED (2026-11-20): old' }, '2026-11-28'));
   assert.ok(!answeredSince({ open: true, text: 'Q4 ?' }, '2026-11-28'));
 });
@@ -21,7 +22,7 @@ test('standupMarkdown: movement, quiet tickets, today, blockers', () => {
     tickets: [
       { key: 'DEMO-1', title: 'Hub', status: 'in progress', statusBefore: 'planned', openQuestions: 1,
         commits: [{ repo: 'billing', subjects: ['a', 'b', 'c', 'd', 'e', 'f'] }],
-        answered: ['Q1 **Which** hub? — ANSWERED (2026-11-30): 1.25.1'],
+        answered: ['Q1 **Which** hub? — ANSWERED (scope 0a1b2c3d, 2026-11-20): 1.24.0 ANSWERED (2026-11-30): 1.25.1'],
         sessions: [{ title: 's', state: 'waiting' }], build: { ok: false, at: '2026-11-30T08:00:00.000Z' } },
       { key: 'DEMO-2', title: 'Quiet', status: 'planned', statusBefore: 'planned', commits: [], answered: [], sessions: [], build: null },
       { key: 'DEMO-3', title: 'New', status: 'blocked', statusBefore: null, commits: [], answered: [], sessions: [], build: null },

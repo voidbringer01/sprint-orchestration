@@ -46,6 +46,33 @@ test('answerQuestion: marks the right item, keeps its lines, appends answer; CRL
   assert.throws(() => answerQuestion(md, 0, null, '  ', 'd'), e => e.status === 400);            // empty
 });
 
+test('an answer holds for the scope it was given for: a changed goal or criterion reopens it, formatting does not', () => {
+  const md = '# DEMO-1: t\n\n## Goal\nExport the orders on the page.\n\n## Acceptance criteria\n- [ ] A **CSV** file\n\n## Open questions\n- [ ] Export which? — Ada\n- [x] Q2 ANSWERED: yes\n';
+  const read = text => parsePlan(text, { clarify: true });
+  const first = answerQuestion(md, 0, 'Export which? — Ada', 'Current page', '2026-12-01', read(md).scope);
+  assert.match(first, /- \[x\] Export which\? — Ada\n {2}ANSWERED \(scope [0-9a-f]{8}, 2026-12-01\): Current page\n/);
+  const answers = text => read(text).questions.map(q => q.open);
+  assert.deepEqual(answers(first), [false, false]);
+
+  const reformatted = first.replace('- [ ] A **CSV** file', '1. [x] A CSV\n   file').replaceAll('\n', '\r\n');
+  assert.deepEqual(answers(reformatted), [false, false], 'ticks, marks, numbers and line breaks are not scope');
+  assert.deepEqual(answers(first.replace('A **CSV**', 'An **Excel**')), [true, false], 'a criterion is scope; an answer without a scope stays');
+  assert.deepEqual(answers(first.replace('# DEMO-1: t', '# DEMO-1: t2') + '\n## Plan\n1. step\n'), [false, false], 'the rest of the plan is not');
+
+  const changed = first.replace('on the page', 'that match the filter'), q = read(changed).questions[0];
+  assert.deepEqual([q.open, q.who, q.review.answer], [true, 'Ada', 'Current page']);
+  assert.equal(parsePlan(changed).questions[0].open, false, 'switched off, it is answered');
+  assert.throws(() => answerQuestion(changed, 0, q.text, 'All matching', 'd'), e => e.status === 409);
+  const second = answerQuestion(changed, 0, q.text, 'All matching', '2026-12-05', q.scope);
+  assert.deepEqual(answers(second), [false, false]);
+  assert.match(second, /Current page\n {2}ANSWERED \(scope [0-9a-f]{8}, 2026-12-05\): All matching\n/);
+  assert.throws(() => answerQuestion(second, 0, null, 'again', 'd', q.scope), e => e.status === 409);
+});
+
+test('addQuestion: a question of the user has no marker', () => {
+  assert.equal(addQuestion('## Open questions\n', 'Export which?'), '## Open questions\n- [ ] Export which?\n');
+});
+
 test('setPlanStatus: backticks in the status line do not count as a change (parsePlan drops them)', () => {
   const md = '# DEMO-1: x\n\n- **Status:** PR - GUI (worktree `_worktrees/DEMO-1-gui`)\n';
   assert.match(setPlanStatus(md, 'done', 'PR - GUI (worktree _worktrees/DEMO-1-gui)'), /^- \*\*Status:\*\* done$/m);

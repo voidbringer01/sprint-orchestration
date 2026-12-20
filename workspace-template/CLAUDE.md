@@ -30,6 +30,7 @@ with the same files, and Sprint HQ moves the rows of old done tickets to `board/
   changes in scope back into the plan file, not only in chat.
 - **One plan file per ticket.** It must name every repo it touches, the branch name, the steps, and an
   `Open questions` section. Answered questions stay, marked `ANSWERED:` with the answer.
+  Leave an answer marked `scope …` as it is: when Goal or Acceptance criteria change, HQ asks for it again.
 - **Branch naming:** `{{FEATURE}}{{PROJECT}}-<key>` (bugs: `{{BUG}}{{PROJECT}}-<key>`), cut from `{{BASE}}`
   (or the repo's own main line where REPOS.md says so — check `git branch -r`).
 - **Never work on a repo's currently checked-out branch.** For implementation use a worktree:

@@ -31,6 +31,8 @@ test('a planned ticket stands at the plan, with its open questions to answer', (
   const plan = w.steps[0];
   assert.equal(plan.attention, '2 open questions');
   assert.deepEqual(plan.actions.map(a => a.tab ?? a.act ?? a.session), ['questions', 'status', 'refresh']);
+  const clarify = f => evaluate(steps, facts({ clarify: true, ...f })).steps[0].actions.some(a => a.session === 'clarify');
+  assert.deepEqual([clarify({ status: 'planned' }), clarify({})], [true, false], 'asked before coding, when the switch is on');
 });
 
 test('review has nothing to see: it is next after the commits until marked, then the test plan is', () => {
