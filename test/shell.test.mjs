@@ -77,7 +77,7 @@ test('Settings assigns each field and feature once and loads only section data',
   const expected = {
     general: ['notes', 'vault', 'clarify'], project: ['exclusions'], services: ['tracker', 'wiki', 'bitbucket'],
     builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'pipeline', 'mcp', 'findings'], presets: [],
-    automation: ['gitfetch', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
+    automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
   };
   const endpoints = {
     agents: ['/api/agents', '/api/hooks'], presets: ['/api/settings/presets'],

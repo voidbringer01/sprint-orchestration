@@ -53,6 +53,7 @@ async function checkReviews() {
   for (const name of [...state.pendingReviews]) {
     const [, repo, id] = /^(.+)-PR(\d+)$/.exec(name);
     const r = await fetch(`/api/prs/review?repo=${encodeURIComponent(repo)}&id=${id}`).then(x => x.json()).catch(() => null);
+    if (r?.pending) continue;
     state.pendingReviews.delete(name);
     if (r?.review) notify(`Review of ${repo} #${id} ready`, `${r.review.findings.length} finding(s)`, `#/sprint/prs/${encodeURIComponent(repo)}/${id}`);
     else notify(`Review of ${repo} #${id} failed`, 'see the PRs page', '#/sprint/prs', 'error');

@@ -1,13 +1,15 @@
 import { get, post, esc, STALE, toast } from './core.js';
 import { confirm, button, chip, field } from '../../ui/kit.js';
 
-const titles = { test: 'Test', lint: 'Lint', build: 'Build' };
+const titles = { test: 'Test', lint: 'Lint', build: 'Build', audit: 'Dependency audit' };
 const active = r => r?.state === 'running' || r?.state === 'stopping';
+const warning = status => status === 'stale' ? ' · revision changed, rerun' : status === 'unknown' ? ' · unverified changes, check worktree' : '';
 const label = r => `${titles[r.task]} · ${r.state}${r.code == null ? '' : ' · exit ' + r.code}`;
 const elapsed = r => Math.floor(((r.ended ?? Date.now()) - r.started) / 1000) + 's';
 
 function preview(row, choice) {
   return `<div class="task-preview">
+    ${choice.id === 'audit' ? '<p>npm sends dependency information to the configured registry. No fixes will be applied.</p>' : ''}
     <p class="k-meta">${esc(choice.source)} · ${esc(row.branch)} · ${row.dirty ? row.dirty + ' uncommitted changes' : 'clean worktree'}</p>
     <code>${esc(row.cwd)}</code><pre>${esc(choice.command)}</pre>
     ${choice.script ? `<pre>${esc(choice.script)}</pre>` : ''}
@@ -16,14 +18,14 @@ function preview(row, choice) {
   </div>`;
 }
 
-async function runDialog(key, row) {
+export async function runDialog(key, row) {
   const done = confirm({
     title: 'Run task · ' + row.name, confirmLabel: 'Run',
-    body: field('Local task', `<select name="task">${row.choices.map(c => `<option value="${c.id}">${titles[c.id]}</option>`).join('')}</select>`) +
+    body: (row.retry ? '<p>Repeat the original failed local command once. A local result cannot verify remote CI.</p>' : '') + field('Local task', `<select name="task">${row.choices.map(c => `<option value="${c.id}">${titles[c.id]}</option>`).join('')}</select>`) +
       `<div id="task-preview">${preview(row, row.choices[0])}</div>`,
     run: async form => {
       const { id, fingerprint } = row.choices.find(c => c.id === form.get('task'));
-      await post('/api/tasks/run', { key, repo: row.repo, task: id, fingerprint });
+      await post('/api/tasks/run', { key, repo: row.repo, task: id, fingerprint, ...row.retry });
       return true;
     },
   });
@@ -70,14 +72,15 @@ export function mountTasks(root, key) {
     if (follow) output.scrollTop = output.scrollHeight;
     p.scroll = output.scrollTop;
     box.querySelector('.task-note').textContent = result.failure || (result.truncated ? 'Earlier output truncated' : '');
-    box.querySelector('.task-state').textContent = label(result);
+    const caution = warning(row.run.freshness);
+    box.querySelector('.task-state').textContent = label(result) + caution;
     box.querySelector('time').textContent = elapsed(result);
     const stop = box.querySelector('button');
     stop.hidden = !active(result);
     stop.disabled = result.state === 'stopping';
     const slot = root.querySelector(`[data-task-repo="${row.repo}"]`);
     slot.querySelector('button').disabled = active(result) || !row.choices.length || !!row.busy && row.busy !== key;
-    slot.querySelector('.task-result').innerHTML = chip(label(result), result.state === 'passed' ? 'green' : result.state === 'failed' ? 'red' : '');
+    slot.querySelector('.task-result').innerHTML = chip(label(result) + caution, result.state === 'failed' ? 'red' : result.state === 'passed' && !caution ? 'green' : '');
     p.run = result;
   }
 
@@ -118,6 +121,12 @@ export function mountTasks(root, key) {
     return box;
   }
 
+  function history(rows) {
+    if (!rows?.length) return '';
+    return `<details class="k-meta"><summary>Task history · ${esc(rows[0].state)}</summary>${rows.map(r =>
+      `<div>${esc(new Date(r.started).toLocaleString())} · ${esc(r.task)} · ${esc(r.state)} · ${esc(r.head.slice(0, 9))}${r.dirty ? ' + local changes' : ''}${r.code == null ? '' : ' · exit ' + esc(String(r.code))}${warning(r.freshness)}${r.repair ? ' · repair recheck ' + esc(r.repair.slice(-8)) + (r.state === 'failed' ? ' · stop and investigate' : '') : ''}</div>`).join('')}</details>`;
+  }
+
   async function refresh() {
     if (loading) { pending = true; return; }
     loading = true;
@@ -132,6 +141,14 @@ export function mountTasks(root, key) {
         const hint = busy ? row.busyTask + ' running on ' + row.busy : row.issues.join(' ') || (!row.choices.length ? 'No tasks found. Check REPOS.md.' : '');
         slot.innerHTML = button('Run task', { size: 'sm', attrs: busy || !row.choices.length || active(row.run) ? 'disabled' : '' }) +
           `<span class="task-result"></span>${hint ? `<div class="k-meta">${esc(hint)}</div>` : ''}`;
+        if (row.required?.length) slot.insertAdjacentHTML('beforeend', '<div class="k-meta">Required checks ' +
+          row.required.map(c => chip(c.task + ' · ' + c.state + (c.head ? ' · ' + c.head.slice(0, 9) : ''), c.state === 'passed' ? 'green' : 'attn')).join(' ') + '</div>');
+        if (row.receipts?.length) slot.insertAdjacentHTML('beforeend', history(row.receipts));
+        const audit = row.receipts?.find(r => r.audit);
+        if (row.inconsistent?.length) slot.insertAdjacentHTML('beforeend', `<details><summary>Inconsistent tests · ${row.inconsistent.length}</summary>
+          ${row.inconsistent.map(g => `<p>${esc(g.name)} · ${esc(g.head.slice(0, 9))} · ${esc(g.environment)}<br>
+            Failed ${g.failures.length} · passed ${g.passes.length} · last failure ${esc(new Date(g.failures[0]).toLocaleString())}</p>`).join('')}</details>`);
+        if (audit) slot.insertAdjacentHTML('beforeend', `<p class="k-meta">Dependency audit · ${esc(new Date(audit.started).toLocaleString())}${warning(audit.freshness)}<br>${esc(audit.audit)}</p>`);
         slot.querySelector('button').onclick = async () => { await runDialog(key, row); if (here()) refresh(); };
         if (row.run) logs.push(panel(row));
       }
@@ -150,7 +167,7 @@ export function mountTasks(root, key) {
   function receive(event) {
     if (!event.id) { refresh(); return; }
     const p = panels.get(event.id);
-    if (p) read(p);
+    if (p && active(event)) read(p);
     else if (event.key === key || event.first || !active(event)) refresh();
   }
   let ticks = 0;

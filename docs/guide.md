@@ -196,6 +196,11 @@ read-only sandbox. Copilot starts in plan mode when its version has that option;
 
 ### 4. Work a ticket
 
+**Test plan warnings** keeps unfinished results visible in the workflow. Use the template’s Result column.
+At least one pass is required, with no pending, unreadable or failing cases. Skip the step to defer it
+and record a reason, or mark it done manually. Undo restores the check. Turning off Test plan warnings
+in Settings → Automation restores the check for failures alone.
+
 ![A ticket page](screenshots/ticket.png)
 
 The ticket page has the plan, each repo's stage, the ticket's sessions and its open questions. Its tabs show
@@ -211,6 +216,10 @@ Under **Settings → Agents**, choose the default for new tickets. Without one, 
 ![A test plan with a failing case](screenshots/test-plan.png)
 
 ### 5. Keep an eye on every session
+
+At launch, list paths you expect to edit. For 30 minutes another launch in the folder shows the
+owner and claim before sharing. The normal active-session warning still applies after expiry.
+Claims are advisory. Editors and processes outside HQ can still change those files.
 
 The **Agents** workspace opens on **Live agents**. Each open board ticket can have several sessions. A session linked to multiple tickets gets one card with links to each ticket. Waiting and approval requests appear before working sessions. Cards show the last reply, branch, pull request and build status, and today's usage when available.
 
@@ -265,6 +274,13 @@ changes opens a reply draft for the original thread. **Review reply** reopens it
 Use **See the changes** to review the diff, then test, commit and push manually. After a build fix, the first
 finished build on a descendant commit gives the branch a green or red verdict. HQ checks recent Jenkins Git
 revisions during the normal build poll. Missing revision data can leave the verdict pending.
+When three read-only attempts fail with the same error, prompt and revision, the next preview suggests
+pausing for new evidence. A changed commit, updated prompt or successful run resets the warning.
+
+Each triage or suggestion allows one background repair on the same revision. Open the repair result
+and choose **Verify with a local task**. Confirm the command that reproduces the failure. A local
+result does not replace CI. If the repair fails, investigate again before another attempt.
+
 **The ticket pipeline** lets HQ start the next step of a ticket. It is off until you press **Turn on** under the workflow on the
 ticket page. The steps are fixed: implement, test plan, review, fix the findings, PR description; the triage of failed builds
 runs next to them. Per step you choose *off*, *ask me* (it shows on Today with a button that opens its dialog) or, for the
@@ -345,6 +361,61 @@ worktrees and start the artifact or deploy job.
 
 #### Run a local test, lint or build
 
+For an npm project with a package lock, choose **Dependency audit** to run `npm audit --json`.
+This sends dependency information to the configured registry. HQ never applies fixes. With Local task
+history on, the latest dated severity summary and top five affected packages appear in Repos.
+Local test history also stores up to 200 top-level TAP test names and outcomes from the retained
+console tail per test run. Repos flags conflicting outcomes at the same clean revision, platform,
+architecture, Node version and time zone. These are leads for investigation. Other inputs can differ.
+
+With **Local task history** enabled, expand **Task history** in Repos to see results after a restart.
+HQ keeps the latest 200 task records across the workspace in `.config/task-history.json`, without console
+output. An interrupted run had no recorded finish when HQ restarted. Check the process before retrying.
+Disabling the feature hides history and stops new records. Delete the file with HQ stopped to clear it.
+When you reopen Repos, a different commit calls for a rerun. An unavailable checkout or local changes
+at launch or inspection leave the result unverified. A pass describes the original run only.
+
+On **Test plan → Acceptance evidence**, link a criterion and a named assertion to a current task
+and a source line or artifact. Links live in `.config/evidence`. Changes to the plan, test plan or
+checkout invalidate the link. A missing or expired receipt leaves the evidence unknown.
+List promises under **## Acceptance criteria** in the plan. Each named assertion starts as unknown.
+Compare the expected value against the observed output yourself. HQ checks exact text after trimming
+outer spaces. A match requires a current passing task, a mismatch shows unmet. This read-only comparison
+stays in the browser and resets on refresh. It does not certify the source or mark the ticket done.
+
+Add an optional **Required checks** column to the repository table in `REPOS.md`. Enter task names
+such as `test, lint` or `build`. With Local task history enabled, Repos shows the latest result for
+each required task and its revision. Missing results and unavailable commands stay visible.
+These checks are advisory. They never launch commands or merge changes.
+
+With **Review tools** enabled in Settings → Automation, select a line number in **Changes** to add a
+local note. Choose the end line and collect notes for one repository. Review the batch in the session
+prompt before starting the agent. HQ checks the diff again at launch. Refreshing or leaving clears notes.
+On an open PR use **Save reviewed commit** to remember a checkpoint in this browser. The next review
+shows the cumulative diff since then if both commits are local and the checkpoint is an ancestor.
+Use **Show full diff** at any time. Missing commits or rewritten history restore the full view.
+**Review with agent** holds paired verdicts until both reports are complete. An optional extra case
+goes to the second prompt only. The agents still share local filesystem access, so this is not a
+security boundary. Uncheck the hold option to use the previous single-result behavior.
+For tickets with multiple branches, **Changes → Review together** links each PR to its repository
+and the shared test plan. Use **Move earlier** to keep the reading order in this browser. Each PR
+retains its own approval.
+The file list groups behavior, tests, configuration and generated files by path. Choose a file in
+**Suggested order** to make it the starting point without changing the diff or hiding files.
+For up to 20 committed `*.schema.json` changes, enter supported old and new consumers as
+`Importer: orderId, date`. The browser compares top-level field names against the merge base
+and branch head without executing either version. Names alone cannot verify types, nested objects,
+required fields or runtime behavior. Added, deleted or unreadable schemas can leave results unknown.
+With Review tools and Local task history enabled, **Changes → Which tests should run first?**
+accepts a local JSON coverage map. Include `changed` file names and `failures` from a previous full
+run to replay the selection. The ten suggestions prioritize previous failures. Always run full CI.
+For an offline comparison use **Test plan → Compare two export captures** with the same scenario
+identifier and two sanitized local response samples. HQ compares IDs, duplicate counts and order.
+The two isolated builds must produce the captures separately.
+The PR changes page groups overlapping current human and agent notes by line. Expand the perspectives
+below the diff to save a decision and evidence in this browser for that revision. Clearing and saving
+removes the local decision. The original findings and comments stay intact.
+
 On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
 
 ![Local test result and console on the Repos tab](screenshots/local-tasks.png)
@@ -360,7 +431,7 @@ On **Repos**, choose **Run task** next to a repository. Create the ticket worktr
 
 Overrides accept a named npm script or a Maven goal (test, package, verify or plugin:goal) with optional -B. Use an npm script for additional flags. HQ passes a limited build environment and skips the user npm configuration. Install dependencies separately if your registry needs credentials.
 
-One task can run per repository across its worktrees. **Stop** asks for confirmation and ends the process tree. HQ also attempts to stop tasks after 30 minutes. Navigation leaves tasks running. Reopen Repos to see the latest result per ticket and repository until HQ restarts. The console keeps up to 256 KiB per run with an 8 MiB total limit. Avoid printing secrets. HQ masks known integration tokens, but other sensitive output can still appear. Only action summaries enter the timeline. Local tasks leave Jenkins status and workflow steps unchanged.
+One task can run per repository across its worktrees. **Stop** asks for confirmation and ends the process tree. HQ also attempts to stop tasks after 30 minutes. Navigation leaves tasks running. The latest console per ticket and repository is available until HQ restarts. The console keeps up to 256 KiB per run with an 8 MiB total limit. Avoid printing secrets. HQ masks known integration tokens, but other sensitive output can still appear. Only action summaries enter the timeline. Local tasks leave Jenkins status and workflow steps unchanged.
 
 Try **DEMO-4033 → Repos → web-app** in the demo. Test passes, Lint fails intentionally and Build runs for 45 seconds so you can try Stop.
 
@@ -378,6 +449,10 @@ When Jenkins is red, **Fix failing build** puts the failed stage, the failing te
 prompt, so the agent starts from the real failure. **Address PR comments** does the same with unresolved review comments.
 
 ### 8. Review other people's PRs
+
+For a connected host with Code Insights, choose **Quality reports** on the PR list or ticket’s
+Repos tab. HQ requests the current PR head and shows up to 20 reports with up to five annotations
+each. No report means no published evidence. It does not imply a pass.
 
 ![Pull requests to review](screenshots/prs.png)
 
@@ -476,3 +551,11 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   **Vault**: DPAPI-encrypted logins and tokens with an audit log.
 - **Settings**: instance (project key, folders, branch naming), profiles with a switch per workspace and service, tokens
   stored encrypted and never sent back to the page.
+
+### Rehearse a conflict locally
+
+From the HQ checkout, run `node scripts/rehearse.mjs prepare <trusted-repository> <left-branch> <right-branch>`. Read both commit lists, then inspect the reported disposable clone. It has no origin. In diff3 markers compare each change with the common base. For example, preserve both stable ordering and pagination by sorting before slicing.
+
+Cancel by leaving the clone and discarding only that temporary folder after checking its path. To continue, resolve conflicts and commit inside the clone. Run `node scripts/rehearse.mjs check <clone> <trusted-test-executable> [arguments]`. Review that the test covers both intents. A passing command checks only the reported SHA. No result is applied to either source branch. Discard the clone after review. Use trusted local code only. The clone isolates files but runs tests with your account's permissions.
+
+The rehearsal shows proposed values for independently changed top-level JSON properties. Inspect each suggestion before editing the disposable copy. Overlapping edits to the same property stay unresolved. Verification checks that both original tips are ancestors of the tested commit.

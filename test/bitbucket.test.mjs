@@ -14,6 +14,8 @@ before(async () => {
     calls.push({ url: req.url, auth: req.headers.authorization, method: req.method, body: body && JSON.parse(body) });
     const json = (body, status = 200) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (down?.test(req.url)) return json({}, 503);
+    if (req.url.endsWith('/commit/abcdef0/reports?pagelen=20')) return json({ values: [{ uuid: 'gate', title: 'Quality', result: 'FAILED' }] });
+    if (req.url.endsWith('/reports/gate/annotations?pagelen=5')) return json({ size: 12, values: [{ path: 'src/a', line: 42, summary: 'Missing coverage' }] });
     if (req.method === 'POST' && req.url === '/repositories/acme/open/pullrequests/7/approve') return json({ approved: true });
     if (req.method === 'POST' && req.url === '/repositories/acme/open/pullrequests/7/decline') return json({ error: { message: 'Already merged' } }, 400);
     if (req.method === 'POST' && req.url === '/repositories/acme/open/pullrequests' && refuse) return refuse(req, json);
@@ -95,6 +97,15 @@ before(async () => {
 after(() => server.close());
 
 const client = (auth = {}) => createBitbucket({ api, ...auth });
+
+test('quality reports use the selected commit and distinguish total count from sample', async () => {
+  const ref = { owner: 'acme', name: 'billing' };
+  assert.equal(await client().insights(ref, 'abcdef0'), null);
+  const [gate] = await client({ token: 'tok' }).insights(ref, 'abcdef0');
+  assert.equal(gate.result, 'FAILED');
+  assert.equal(gate.count, 12);
+  assert.equal(gate.annotations[0].line, 42);
+});
 
 test('bitbucketRepo + branchLinks', async () => {
   assert.deepEqual(bitbucketRepo('https://ada@bitbucket.org/acme/orders-service.git'), { owner: 'acme', name: 'orders-service' });

@@ -95,6 +95,17 @@ test('CLI discovery skips unrelated shims and requires OpenAI version and login'
   assert.equal(loggedOut.ready, undefined);
 });
 
+test('worktree path claims show an active owner and expire independently of the session', async t => {
+  const { agents, start, hq } = setup(t);
+  await start({ claim: 'src/query.js' });
+  const [owner] = agents.list(0);
+  const busy = agents.conflict([], owner.cwd ?? hq, owner.key);
+  assert.equal(busy.claim.paths, 'src/query.js');
+  assert.equal(busy.agent, 'codex');
+  t.mock.method(Date, 'now', () => Date.parse(busy.claim.until) + 1);
+  assert.equal(agents.conflict([], owner.cwd, owner.key), undefined);
+});
+
 test('request retries, shared folder confirmation, explicit links and agent identity across restarts', async t => {
   const { agents, start, calls, path, status, init, hq } = setup(t);
   const requestId = randomUUID();

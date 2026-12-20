@@ -1,6 +1,9 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
 import { isOn } from '../../shell/features.js';
 import { changesFiles } from './runs.js';
+import { bindPreview, previewPanel } from './preview.js';
+import { pinContext, localServer } from './session-tools.js';
+import { runDialog as verifyTask } from './tasks.js';
 import { SEV } from './prs.js';
 import { asksWrongResult } from './criteria.js';
 import { briefChange } from './brief.js';
@@ -37,8 +40,9 @@ export function workflowMarkDialog(t, id, mark) {
     title: `${mark ? (mark === 'done' ? 'Mark done' : 'Skip') : 'Undo'} · ${s.label} · ${t.key}`, confirm: mark === 'skipped' ? 'Skip step' : mark ? 'Mark done' : 'Undo',
     body: `<p>${mark === 'done' ? `The workflow of ${esc(t.key)} counts <b>${esc(s.label)}</b> as done.`
       : mark ? `The workflow of ${esc(t.key)} skips <b>${esc(s.label)}</b>.` : `<b>${esc(s.label)}</b> counts as done again only when HQ sees it done.`}</p>
+      ${id === 'testplan' && mark === 'skipped' ? '<label>Reason for deferring tests<input name="reason" maxlength="300"></label>' : ''}
       ${hint(`Writes <code>workflows/${esc(t.key)}.json</code> in the HQ folder. Nothing else changes.`)}`,
-    run: async () => { await post('/api/workflow/mark', { key: kn(t.key), step: id, state: mark }); return `${s.label}: ${mark ?? 'mark taken away'}`; },
+    run: async f => { await post('/api/workflow/mark', { key: kn(t.key), step: id, state: mark, reason: f.get('reason') }); return `${s.label}: ${mark ?? 'mark taken away'}`; },
   });
 }
 
@@ -184,18 +188,32 @@ Additional notes: `;
         ${fld('Task', `<select name="preset">${s.presets.map(p => `<option value="${esc(p.id)}" ${p === initial ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`)}
         ${fld('Start in', `<select name="folder">${s.folders.map((f, i) => `<option value="${i}" ${f.path === (retry?.path ?? from?.cwd) ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>`)}</div>
       <p class="hint muted" id="ss-when">${esc(initial.when)}</p>
+      <p id="ss-target" class="hint"></p>
       <div id="ss-conflict"></div>
+      ${fld('Trusted app port on 127.0.0.1 (optional)', '<input name="appPort" type="number" min="1024" max="65535">')}
+      <p class="hint" id="ss-server"></p>${previewPanel}
+      ${from ? '<label><input type="checkbox" name="reviewed" required> I reviewed the prompt and confirmed the previous writer stopped or is working elsewhere.</label>' : ''}
+      ${fld('Optional paths to reserve for 30 minutes', '<input name="claim" maxlength="300" placeholder="src/query.js, test/export.js">')}
       ${budgetNote(t.key, s.usage)}
       ${fld('Prompt', `<textarea name="prompt" rows="8" required maxlength="8000">${esc(retry?.prompt ?? initial.prompt)}</textarea>`)}
+      <details><summary id="allowance"></summary><pre class="cmd" id="omitted"></pre>
+        <p>Review sensitive information first. Select expendable text in the prompt to replace it. The pinned note counts toward 8,000 characters.</p>
+        <textarea name="pin" maxlength="2000" placeholder="Decision to keep"></textarea>
+        <button type="button" id="apply-pin">Replace selection and append note</button></details>
       <div class="drow">${copyBtn('ss-copy')}${hint('Opens Windows Terminal. Review file access and permissions there.')}</div>
       ${pagesNote(s.pages)}${contextNote(s.context)}`,
     run: async f => {
       if (!selected.ready) { await navigator.clipboard.writeText(f.get('prompt')); return 'Prompt copied'; }
       const folder = s.folders[Number(f.get('folder'))];
       const payload = { key, agent: selected.id, task: f.get('preset'), path: folder.path, requestId, prompt: f.get('prompt'), confirmConflict: f.get('share') };
+      if (retry?.diffAnchor) payload.diffAnchor = retry.diffAnchor;
+      if (f.get('claim')?.trim()) payload.claim = f.get('claim').trim();
       try {
         await post('/api/session', payload);
         const id = payload.agent === 'claude' ? payload.requestId : payload.agent + ':' + payload.requestId;
+        try {
+          if (s.snapshot) localStorage.setItem('hq.launch.' + t.key + id, JSON.stringify(s.snapshot.map(x => x.hash)));
+        } catch { /* storage optional */ }
         state.launchDrafts.set(id, payload);
         setTimeout(() => state.launchDrafts.delete(id), 10 * 60_000);
       } catch (e) {
@@ -219,9 +237,13 @@ Additional notes: `;
     form.querySelector('#ss-copy').hidden = !selected.ready;
   }
   function conflict() {
-    const c = s.folders[Number(form.elements.folder.value)].conflict;
+    const folder = s.folders[Number(form.elements.folder.value)];
+    const c = folder.conflict;
+    form.querySelector('#ss-target').textContent = [from && 'From ' + agentName(from) + ' ' + from.id,
+      'New Windows Terminal · ' + selected.name, folder.label, folder.path].filter(Boolean).join(' → ');
+    if (from) form.elements.reviewed.checked = false;
     form.querySelector('#ss-conflict').innerHTML = c && selected.ready
-      ? `<label class="check attn-text"><input type="checkbox" name="share" value="${esc(c.id)}" required> ${agentName(c)} may be using this folder (${esc(c.title || c.state)}). Share it anyway.</label>` : '';
+      ? `<label class="check attn-text"><input type="checkbox" name="share" value="${esc(c.id)}" required> ${agentName(c)} may be using this folder (${esc(c.title || c.state)}). ${c.claim ? 'Reserved ' + esc(c.claim.paths) + ' until ' + esc(new Date(c.claim.until).toLocaleTimeString()) + '. ' : ''}Share it anyway.</label>` : '';
   }
   form.querySelectorAll('[name=agent]').forEach(r => r.onchange = () => {
     selected = s.agents.find(a => a.id === r.value);
@@ -238,14 +260,37 @@ Additional notes: `;
     } catch (e) { fail(e); }
   };
   form.elements.folder.onchange = conflict;
+  bindPreview(form, t.key);
+  form.elements.appPort.oninput = () => {
+    const url = localServer(form.elements.appPort.value, location.port);
+    form.querySelector('#ss-server').textContent = url ? 'Selected server · ' + url + ' (unverified)' : 'No local server selected';
+  };
+  if (from) ta.addEventListener('input', () => { form.elements.reviewed.checked = false; });
   let draft = initial.prompt;
   form.elements.preset.onchange = e => {
     const p = s.presets.find(x => x.id === e.target.value);
     if (ta.value === draft || window.confirm('Replace your edited prompt with the new task? Cancel keeps your text.')) ta.value = p.prompt;
+    if (from) form.elements.reviewed.checked = false;
     draft = p.prompt;
     form.querySelector('#ss-when').textContent = p.when;
     paint();
   };
+  function allowance() {
+    const p = s.presets.find(x => x.id === form.elements.preset.value);
+    const cut = p.clipped;
+    form.querySelector('#allowance').textContent = ta.value.length + '/8000 · Pin context' + (cut ? ' · Preset omitted ' + cut.count + ' characters from ' + cut.field : '');
+    form.querySelector('#omitted').textContent = cut ? 'First omitted text in preset\n' + cut.excerpt : '';
+  }
+  form.querySelector('#apply-pin').onclick = () => {
+    const next = pinContext(ta.value, ta.selectionStart, ta.selectionEnd, form.elements.pin.value);
+    if (!next) return toast('Enter a note and select enough text to fit it.', 'error');
+    ta.value = next;
+    form.elements.pin.value = '';
+    ta.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  ta.addEventListener('input', allowance);
+  form.elements.preset.addEventListener('change', allowance);
+  allowance();
   copyButton(form.querySelector('#ss-copy'), () => ta.value, 'Copy prompt');
   paint();
   conflict();
@@ -294,22 +339,29 @@ export async function runDialog(t, what) {
   const form = dialog({
     title: r.about, confirm: 'Start in the background',
     body: `${picker.html}
+      ${r.pause ? '<p class="hint attn-text" role="alert">Three attempts failed the same way on this revision. Pause and review the last run in Sessions, or add new evidence before retrying.</p>' : ''}
       ${!write && local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')}${RUN_LOCAL[what.kind]}. The agent reads the files as they are now.</p>` : ''}
       ${r.outdated ? `<p class="hint attn-text">${what.kind === 'suggest' ? 'The pull request' : 'The branch on origin'} has commits that the worktree does not have. Pull them first, or the agent reads older files.</p>` : ''}
       ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
       <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal" id="run-command"></pre>
+      ${r.interrupted ? '<p>Previous head → current head → plan → tracker</p><p class="mono">' + esc(r.recovery) + '</p><label><input type="checkbox" required name="checkedWriter"> I checked the ticket, branch and interrupted process. It has stopped and another write is safe.</label>' : ''}
       ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
+      <p class="hint" id="provider-limit"></p><p class="hint" id="run-range"></p>
       ${budgetNote(t.key, r.usage, 'Its sessions and background runs count together.')}
       <p class="hint attn-text" id="run-blocked"></p>
       ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
     run: async f => {
-      const started = await post('/api/run', { key, ...what, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
+      const started = await post('/api/run', { key, ...what, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
       if (what.kind === 'rework') pendingReplies.add(started.id);
       return `${r.about} started: HQ tells you when it is ready`;
     },
   });
   picker.bind(form, a => {
     form.querySelector('#run-command').textContent = a.command;
+    form.querySelector('#provider-limit').textContent = a.quota || 'Provider quota unknown';
+    const estimates = a.id === 'claude' && r.ranges?.map(x =>
+      x.kind + ' ' + usd(x.low) + '–' + usd(x.high) + ' (' + x.count + ' runs, ' + (x.fits ? 'within remaining budget' : 'may exceed budget') + ')');
+    form.querySelector('#run-range').textContent = estimates?.length ? 'Recent costs · ' + estimates.join(' · ') + '. Launch still reserves the full limit.' : 'Cost estimate unknown';
     form.querySelector('#run-model').textContent = a.model || 'CLI default';
     form.querySelector('#run-blocked').textContent = a.blocked;
     form.querySelector('#run-stop').textContent = a.stopsAtLimit ? `It stops after ${r.minutes} minutes or at the run limit.`
@@ -391,6 +443,7 @@ export function runResultDialog(r) {
     body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result || r.error)}</div>
       ${changesFiles(r) ? `<p>Cost $${r.costUsd.toFixed(2)} · <a href="${tHref(r.key, 'changes')}" id="see-changes">See the changes</a></p>
         <pre class="cmd">${esc(r.changed?.join('\n') ?? 'Status unavailable') || 'No files changed'}</pre>` : ''}
+      ${r.repairOf && r.ok ? '<button type="button" id="verify-repair" class="k-btn">Verify with a local task</button>' : ''}
       ${next ? `<button type="button" id="follow-run" class="k-btn">${next}</button>` : ''}
       ${r.kind === 'review' ? '<p class="hint attn-text">The answer is not the list of findings that was asked for, so HQ shows it as it is.</p>' : ''}
       ${runNote(r)}`,
@@ -398,6 +451,26 @@ export function runResultDialog(r) {
   });
   const close = () => form.querySelector('[value=cancel]').click();
   form.querySelector('#see-changes')?.addEventListener('click', close);
+  form.querySelector('#verify-repair')?.addEventListener('click', async () => {
+    try {
+      const { repos } = await get('/api/tasks?key=' + kn(r.key));
+      const row = repos.find(x => x.name === r.repo && x.branch === r.branch && x.head === r.before);
+      if (!row?.choices.length) return fail(new Error('No matching task or the branch changed. Check Repos before verifying.'));
+      const rows = row.receipts ?? [];
+      if (rows.some(x => x.repair === r.id)) return fail(new Error('Verification already attempted. See Repos for the result.'));
+      const failed = rows.find(x => x.state === 'failed' && x.task !== 'audit' && x.commandId && x.head === r.before &&
+        x.ended <= Date.parse(r.startedAt) && rows.find(y => y.task === x.task && y.head === x.head)?.id === x.id);
+      if (failed) {
+        row.choices = row.choices.filter(c => c.id === failed.task);
+        if (!row.choices.length) return fail(new Error('The original check is unavailable.'));
+        row.retry = { retryOf: failed.id, repair: r.id };
+      }
+      const preferred = failed?.task ?? row.required?.find(c => c.state !== 'passed')?.task;
+      row.choices.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));
+      close();
+      if (await verifyTask(r.key, row)) location.hash = tHref(r.key, 'repos');
+    } catch (e) { if (e !== STALE) fail(e); }
+  });
   form.querySelector('#follow-run')?.addEventListener('click', () => {
     close();
     if (r.kind === 'rework') openReply(r);
@@ -444,6 +517,7 @@ export async function pipelineDialog(t) {
     const blocked = auto.map(s => a.runs[s.id].blocked).find(Boolean);
     form.querySelector('#pl-runs').innerHTML = auto.length ? `${hint('Starts by itself, in the worktree of the repo, with the prompt as input:')}
       <pre class="cmd mono" style="word-break:normal">${[...Map.groupBy(auto, s => a.runs[s.id].command || 'not available')].map(([command, steps]) => `${esc(steps.map(s => s.label).join(', '))}\n  ${esc(command)}`).join('\n')}</pre>
+      ${r.interrupted ? '<p>Previous head → current head → plan → tracker</p><p class="mono">' + esc(r.recovery) + '</p><label><input type="checkbox" required name="checkedWriter"> I checked the ticket, branch and interrupted process. It has stopped and another write is safe.</label>' : ''}
       ${hint(`Model · ${auto.map(s => `${esc(s.label)}: ${esc(a.runs[s.id].model || 'CLI default')}`).join(' · ')}. ${a.stopsAtLimit ? `Each stops after ${p.minutes} minutes or at the run limit.` : `Each stops after ${p.minutes} minutes. ${esc(a.name)} reports no cost, so the whole run limit counts.`}`)}
       ${blocked ? `<p class="hint attn-text">Would stop at once: ${esc(blocked)}</p>` : ''}` : hint('No step is automatic: HQ only reminds you.');
   };
@@ -691,12 +765,26 @@ export function reviewCleanupDialog(items) {
   });
 }
 
-export function resumeDialog(t, s) {
+export async function resumeDialog(t, s) {
   if (!s) return;
   const history = resumeLabel(s) !== 'Resume';
-  dialog({
+  let delta = 'No verified launch snapshot.';
+  if (t && !history) {
+    try {
+      const before = JSON.parse(localStorage.getItem('hq.launch.' + t.key + s.id));
+      if (Array.isArray(before)) {
+        const { snapshot } = await get('/api/session/delta?key=' + kn(t.key));
+        const added = snapshot.filter(x => !before.includes(x.hash));
+        const removed = before.filter(hash => !snapshot.some(x => x.hash === hash));
+        delta = added.map(x => x.text).join('\n') || 'No new recorded decisions, branch tips or CI failures.';
+        if (removed.length) delta += '\n' + removed.length + ' previous entries changed or disappeared.';
+      }
+    } catch { delta = 'Comparison unavailable.'; }
+  }
+  const form = dialog({
     title: resumeLabel(s) + (t ? ' · ' + t.key : ''), confirm: 'Open in Windows Terminal',
     body: resumeBody(s, history ? 'Choose the conversation in Codex. HQ has no verified conversation ID.' : 'If this conversation is already open, continue there instead.')
+      + (t ? '<details open><summary>Since launch</summary><pre class="cmd">' + esc(delta) + '</pre><button type="button" id="full-handover">Full handover</button></details>' : '')
       + (s.state === 'unknown' ? `<label class="check attn-text"><input type="checkbox" name="unknown" value="1" required> HQ cannot tell whether this session is still open. I checked its terminal; resume anyway.</label>` : ''),
     run: async f => {
       const confirmUnknown = f.get('unknown') === '1';
@@ -705,6 +793,10 @@ export function resumeDialog(t, s) {
       return history ? 'Opened Codex history' : 'Opening ' + agentName(s);
     },
   });
+  if (t) form.querySelector('#full-handover').onclick = () => {
+    form.querySelector('[value=cancel]').click();
+    handoverDialog(t);
+  };
 }
 
 export function resumeAnyDialog(s) { resumeDialog(null, s); }
@@ -730,8 +822,14 @@ export async function reviewPrDialog(p) {
     body: `${picker.html}<p><b>${esc(p.title)}</b><br><span class="muted">${esc(p.author.name)} · <span class="mono">${esc(p.source)} → ${esc(p.destination)}</span></span></p>
       <p>Fetches both branches, checks the PR head out in <code>${esc(state.prs?.worktrees ?? 'the worktrees folder')}\\review-${esc(p.name)}</code> and opens two sessions there
         in Windows Terminal: <b>ponytail-review</b> and <b>code-review</b>, both on <code>origin/${esc(p.destination)}...HEAD</code>.
-        Talk the findings through in each session. Nothing is posted to the pull request.</p>`,
-    run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id, agent: picker.agent.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
+        Talk the findings through in each session. Nothing is posted to the pull request.</p>
+      <label><input type="checkbox" name="paired" checked> Hold results until both verdicts arrive</label>
+      ${fld('Optional case for the second reviewer only', '<textarea name="example" maxlength="1000"></textarea>')}
+      <p class="hint">HQ withholds paired results. Both sessions share filesystem access. Keep sensitive examples out.</p>`,
+    run: async f => {
+      await post('/api/prs/review', { repo: p.repo, id: p.id, agent: picker.agent.id, paired: f.has('paired'), example: f.get('example') });
+      return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`;
+    },
   });
   picker.bind(form, a => { form.querySelector('[type=submit]').disabled = !a?.ready; });
 }

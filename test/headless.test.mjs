@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHeadless } from '../lib/services/headless.mjs';
+import { createHeadless, repeatedFailure } from '../lib/services/headless.mjs';
 import { describePrompt, reviewPrompt, suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
@@ -88,7 +88,7 @@ test('write runs recheck approval, budgets, session and worktree, then leave a r
   assert.equal(run.before, git('rev-parse', 'HEAD'));
   assert.equal(runs.dashboard().spentToday, 0.24);
   assert.deepEqual(seen().args, ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read,Grep,Glob,Edit,Write',
-    '--allowedTools', 'Edit,Write', '--permission-mode', 'dontAsk', '--no-session-persistence', '--max-budget-usd', '0.8', '--output-format', 'json']);
+    '--allowedTools', 'Edit,Write', '--permission-mode', 'dontAsk', '--no-session-persistence', '--max-budget-usd', '0.8', '--output-format', 'stream-json', '--verbose']);
 });
 
 test('follow-ups use the answer on this ticket and recheck the failure or open thread', async () => {
@@ -98,6 +98,10 @@ test('follow-ups use the answer on this ticket and recheck the failure or open t
   const fix = { kind: 'fixbuild', from: triage.id };
   const draft = await runs.draft(t, fix);
   assert.ok(draft.prompt.includes(triage.result) && draft.prompt.includes('ERROR boom'));
+  const original = now.localSha;
+  now.localSha = 'moved';
+  await refused(runs.draft(t, fix), 409, /revision changed/);
+  now.localSha = original;
   await refused(runs.draft({ ...t, key: 'DEMO-2' }, fix), 409, /successful/);
   build.last.state = 'SUCCESS';
   await refused(runs.draft(t, fix), 409, /did not fail/);
@@ -109,6 +113,15 @@ test('follow-ups use the answer on this ticket and recheck the failure or open t
   assert.match(change.prompt, /Reply: Thanks/);
   pr.source = 'other';
   await refused(runs.draft(t, apply), 409, /other/);
+});
+
+test('a failed repair consumes the attempt from that investigation', async () => {
+  const { runs, dir, finished } = setup({ writesOn: () => true, limits: () => ({ writeRunUsd: 0.5, runUsd: 0.5, dayUsd: 5 }) });
+  const triage = await finished('why?');
+  const repair = { ...triage, kind: 'fixbuild', ok: false, repairOf: triage.id, id: triage.id + '-repair' };
+  writeFileSync(join(dir, repair.id + '.json'), JSON.stringify(repair));
+  assert.equal(runs.list(t.key).find(r => r.id === triage.id).canWrite, undefined);
+  await refused(runs.draft(t, { kind: 'fixbuild', from: triage.id }), 409, /Already attempted/);
 });
 
 test('a later successful build never overrides the first red descendant', async () => {
@@ -152,7 +165,7 @@ test('a run: the prompt on stdin as it is, only read tools, the worktree as fold
   assert.equal(s.prompt, prompt);
   assert.equal(s.cwd.toLowerCase(), join(root, 'worktree').toLowerCase());
   assert.deepEqual(s.args, ['-p', '--restricted', '--strict-mcp-config', '--tools', 'Read,Grep,Glob', '--permission-mode', 'dontAsk',
-    '--no-session-persistence', '--max-budget-usd', '0.5', '--output-format', 'json']);
+    '--no-session-persistence', '--max-budget-usd', '0.5', '--output-format', 'stream-json', '--verbose']);
   assert.equal(d.agents[0].command, `claude ${s.args.join(' ')}`, 'the dialog shows what runs');
   assert.deepEqual(log, [{ kind: 'agent.run.done', key: 'DEMO-1', repo: 'api', url: 'https://ci.example.com/42/', text: 'Triage of api Acme CI #42 is ready' }]);
   assert.equal(JSON.parse(readFileSync(join(dir, readdirSync(dir)[0]), 'utf8')).prompt, prompt);
@@ -563,4 +576,66 @@ test('review and describe prompts: the plan and the change, what is asked back, 
     const long = 'x'.repeat(90_000), most = prompt({ ...t, md: long, criteria: [{ text: long, exclusions: [{ text: long }] }] }, r, { diff: { committed: { files: Array(500).fill({ add: '1', del: '1', file: 'y'.repeat(200) }), patch: long, log: [long] }, working: { patch: long, untracked: [long] } } });
     assert.ok(most.length < 40_000, `${most.length} characters`);
   }
+});
+
+test('three read failures suggest a pause only on unchanged evidence', () => {
+  const subject = { kind: 'triage', repo: 'api', branch: 'work', commit: 'a', url: 'build', prompt: 'same log' };
+  const runs = ['1', '2', '3'].map(startedAt => ({ ...subject, startedAt, finishedAt: '4', ok: false, error: 'timeout' }));
+  assert.equal(repeatedFailure(runs, subject), true);
+  assert.equal(repeatedFailure(runs, { ...subject, commit: 'b' }), false);
+  assert.equal(repeatedFailure(runs, { ...subject, prompt: 'new log' }), false);
+  assert.equal(repeatedFailure(runs, { ...subject, kind: 'fixbuild' }), false);
+  assert.equal(repeatedFailure([...runs, { ...runs[0], startedAt: '5', ok: true }], subject), false);
+});
+
+test('restart preserves a missing write result and refuses silent replay', async () => {
+  const { dir } = setup();
+  mkdirSync(dir);
+  const id = '2026-01-01_DEMO-1_deadbeef';
+  writeFileSync(join(dir, id + '.json'), JSON.stringify({ id, key: t.key, repo: 'api', branch: 'feature/DEMO-1',
+    kind: 'implement', startedAt: new Date().toISOString(), interrupted: true, runUsd: .5 }));
+  let status = 'Open';
+  const { runs, now } = setup({ dir, recoveryStatus: () => status, conflict: () => false, implementPreset: () => 'plan', limits: () => ({ writeRunUsd: .5, dayUsd: 3 }) });
+  now.checkedBranch = 'feature/DEMO-1';
+  const ticket = { ...t, plan: { status: 'in progress' } }, q = { kind: 'implement', repo: 0 };
+  const preview = await runs.draft(ticket, q);
+  assert.equal(preview.interrupted, id);
+  assert.match(preview.recovery, /Open/);
+  status = 'Closed';
+  await refused(runs.start(ticket, { ...preview, ...q, agent: 'claude', confirmInterrupted: id }), 409, /Recovery state changed/);
+  await refused(runs.start(ticket, { ...preview, ...q, agent: 'claude' }), 409, /interrupted/);
+  now.dirty = 1;
+  await refused(runs.draft(ticket, q), 409, /uncommitted/);
+  assert.equal(runs.list(t.key).length, 1);
+});
+
+test('transient reads stop at the retry cap', async () => {
+  const { retryRead } = await import('../lib/services/pipeline.mjs');
+  let calls = 0;
+  const timeout = () => { calls++; throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); };
+  await assert.rejects(retryRead(timeout, 1), /timeout/);
+  assert.equal(calls, 2);
+});
+
+test('runway separates presets and excludes unsupported costs', async () => {
+  const { runway } = await import('../lib/services/headless.mjs');
+  const runs = [.2, .1, .3, .9].map((costUsd, i) => ({ agent: 'claude', ok: true, kind: i === 3 ? 'review' : 'triage', costUsd }));
+  const ranges = runway([...runs, { ...runs[0], agent: 'codex', costUsd: 2 }], .4);
+  assert.deepEqual(ranges.map(x => [x.kind, x.fits, x.hits]), [['triage', true, 1], ['review', false, 0]]);
+});
+
+test('only a provider rejection pauses runs until its reset', async () => {
+  const { quotaPause, quotaEvent } = await import('../lib/services/headless.mjs');
+  assert.equal(quotaPause(quotaEvent('{"total_cost_usd":50}')), '');
+  const signal = quotaEvent('{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":10}}\n{}');
+  assert.match(quotaPause(signal, 1), /until/);
+  assert.equal(quotaPause(signal, 10000), '');
+});
+
+test('Claude stream keeps only the final result and structured provider signal', async () => {
+  const { claudeStream } = await import('../lib/services/headless.mjs');
+  const stream = claudeStream();
+  stream.accept('{"type":"assistant","message":"private"}\n{"type":"rate_limit_');
+  stream.accept('event","rate_limit_info":{"status":"rejected","resetsAt":30}}\n{"type":"result","result":"done"}\n{"type":"system"}');
+  assert.deepEqual(stream.finish(), { stdout: '{"type":"result","result":"done"}', quota: { rejected: true, until: 30000 } });
 });

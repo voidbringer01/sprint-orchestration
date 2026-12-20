@@ -150,7 +150,9 @@ function jobsCard(s, repos) {
     return `<tr data-repo="${esc(r.folder)}"><td><b>${esc(r.folder)}</b></td>
       <td>${input(JOB_FIELDS[0])}<label class="s-row k-meta"><input type="checkbox" data-job="multibranch" ${j.multibranch === false ? '' : 'checked'}> one job per branch</label>
         <label class="s-row k-meta"><input type="checkbox" data-job="ciBuildsArtifact" ${j.ciBuildsArtifact ? 'checked' : ''}> CI also builds the artifact</label></td>
-      <td>${input(JOB_FIELDS[1])}${input(JOB_FIELDS[2])}</td><td>${input(JOB_FIELDS[3])}${input(JOB_FIELDS[4])}</td></tr>`;
+      <td>${input(JOB_FIELDS[1])}${input(JOB_FIELDS[2])}</td><td>${input(JOB_FIELDS[3])}${input(JOB_FIELDS[4])}${input(['environment', 'Dedicated deploy environment', 'Dedicated environment, e.g. test'])}
+        ${input(['otherDeploys', 'Other dedicated deploy jobs (read only)', 'dev=job/dev;prod=job/prod'])}
+        ${input(['releaseOwner', 'Service owner', 'Service owner'])}${input(['smoke', 'Smoke job', 'job/my-repo/job/smoke'])}${input(['smokeParams', 'Smoke parameters', 'ENV=test'])}</td></tr>`;
   };
   return card({ title: 'Jenkins jobs per repo', flush: true,
     meta: 'Job URLs, full or relative to the Jenkins URL. CI = tests on every branch (a multibranch pipeline: one job per branch). Parameters: NAME=value, {branch} becomes the base branch.',
@@ -228,7 +230,7 @@ const sections = [
   { id: 'presets', title: 'Task presets', text: 'Edit, reset or remove prompts for new sessions',
     render: (s, data) => agentsOn(s) ? presetsCard(s, data.presets) : card({ body: 'Enable an agent in <a href="#/settings/agents">Agents</a> to edit task presets.' }) },
   { id: 'automation', title: 'Automation', text: 'Automatic Git fetch, background checks and startup apps',
-    render: (s, data) => card({ body: features(s, 'gitfetch') }) +
+    render: (s, data) => card({ body: features(s, 'gitfetch', 'testwarnings', 'taskhistory', 'diffnotes') }) +
       card({ title: 'Automatic checks', meta: 'After a failure, checks slow down for up to an hour. Saving a setting or token resets the delay.',
         flush: true, body: `<div id="set-polls">${pollTable(data.polls)}</div>` }) +
       card({ title: 'At startup', meta: 'Choose what the Sprint HQ shortcut opens alongside the app.', body: features(s, 'claudeapp', 'codexapp', 'trackertab') }) },

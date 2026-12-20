@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, realpathSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, realpathSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
@@ -9,7 +9,38 @@ import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseReposMd } from '../lib/parse.mjs';
 import { checkout, discover } from '../lib/services/task-commands.mjs';
-import { capture, createTasks } from '../lib/services/tasks.mjs';
+import { auditSummary, capture, createTasks, inconsistentTests, requiredResults, tapCases } from '../lib/services/tasks.mjs';
+
+test('TAP retries keep the midnight failure on the same clean revision and environment', () => {
+  const run = { head: 'a', environment: 'UTC', started: 1, state: 'failed', cases: tapCases('not ok 1 - midnight\nok 2 - slow # SKIP') };
+  const retry = { ...run, started: 2, state: 'passed', cases: tapCases('ok 1 - midnight') };
+  assert.deepEqual(inconsistentTests([retry, run])[0].failures, [1]);
+  for (const patch of [{ dirty: 1 }, { environment: 'local' }, { head: 'b' }])
+    assert.deepEqual(inconsistentTests([run, { ...retry, ...patch }]), []);
+});
+
+test('dependency audits are fixed read-only commands with a bounded severity summary', t => {
+  const cwd = temporary(t);
+  pkg(cwd, {});
+  assert.equal(discover({ cwd }).choices.length, 0);
+  writeFileSync(join(cwd, 'package-lock.json'), '{}');
+  assert.deepEqual(discover({ cwd }).choices[0].args.slice(1), ['audit', '--json']);
+  const metadata = { vulnerabilities: { critical: 1, moderate: 0, high: 0, low: 1, info: 0 } };
+  const vulnerabilities = { minor: { severity: 'low' }, major: { severity: 'critical' } };
+  assert.match(auditSummary(JSON.stringify({ metadata, vulnerabilities })), /1 critical.*major.*minor/);
+  assert.equal(auditSummary('{"error":"unavailable"}'), null);
+});
+
+test('each repository requires its own current checks and missing commands never pass', () => {
+  const [api, ui] = parseReposMd('| Repo | Path | Required checks |\n|---|---|---|\n| api | `api` | test |\n| ui | `ui` | lint, build |');
+  const choices = [{ id: 'test' }, { id: 'lint' }];
+  const receipts = [{ task: 'test', state: 'passed', head: 'abc123', freshness: 'current' }];
+  assert.deepEqual(requiredResults(api.requiredChecks, choices, receipts), [{ task: 'test', state: 'passed', head: 'abc123' }]);
+  assert.deepEqual(requiredResults(ui.requiredChecks, choices, receipts), [{ task: 'lint', state: 'missing' }, { task: 'build', state: 'unavailable' }]);
+  receipts[0].freshness = 'stale';
+  assert.equal(requiredResults(api.requiredChecks, choices, receipts)[0].state, 'stale');
+  assert.deepEqual(requiredResults(api.requiredChecks, choices, undefined), []);
+});
 
 const temporary = t => {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'HQ task test ')));
@@ -81,6 +112,64 @@ function fixture(t) {
 function fake() {
   return Object.assign(new EventEmitter(), { pid: 123, stdout: new PassThrough(), stderr: new PassThrough() });
 }
+
+test('task receipts survive restart without logs, locks or cross-ticket access', async t => {
+  const { options, path, cwd } = fixture(t);
+  writeFileSync(join(cwd, 'pom.xml'), '<project/>');
+  const file = join(path, 'receipts.json');
+  const child = fake();
+  const restart = () => createTasks({ ...options, receiptFile: file, start: () => child });
+  const tasks = restart();
+  const row = async service => (await service.list(ticket)).repos[0];
+  const choice = (await row(tasks)).choices[0];
+  await tasks.run(ticket, { repo: 0, task: choice.id, fingerprint: choice.fingerprint });
+  child.stdout.write('PRIVATE LOG\n');
+  try {
+    const fresh = restart();
+    assert.equal((await row(fresh)).receipts[0].state, 'interrupted');
+    assert.equal(fresh.busy(cwd), false);
+  } finally { child.emit('close', 0); }
+  const saved = (await row(restart())).receipts[0];
+  assert.equal(saved.freshness, 'unknown');
+  assert.equal(saved.task, 'build');
+  assert.equal(saved.code, 0);
+  assert.equal(saved.state, 'passed');
+  assert.match(saved.head, /^[a-f0-9]{40}$/);
+  assert.doesNotMatch(readFileSync(file, 'utf8'), /PRIVATE LOG|ticket tree/);
+  assert.deepEqual((await restart().list({ key: 'DEMO-456' })).repos[0].receipts, []);
+  assert.equal((await row(createTasks(options))).receipts, undefined);
+  const disabled = createTasks({ ...options, receiptFile: file, historyEnabled: () => false });
+  assert.equal((await row(disabled)).receipts, undefined);
+  writeFileSync(file, JSON.stringify(Array.from({ length: 205 }, (_, i) => ({ ...saved, id: String(i) }))));
+  assert.equal((await row(restart())).receipts.length, 200);
+});
+
+test('task evidence follows the revision and cannot verify local edits or a missing checkout', async t => {
+  const { options, path, cwd, r } = fixture(t);
+  const git = (...args) => execFileSync('git', ['-C', cwd, ...args], { windowsHide: true });
+  const commit = () => {
+    git('add', '.');
+    git('-c', 'user.name=demo', '-c', 'user.email=demo@example.com', 'commit', '-qm', 'fixture');
+  };
+  commit();
+  const child = fake();
+  const tasks = createTasks({ ...options, receiptFile: join(path, 'history.json'), start: () => child });
+  const row = async () => (await tasks.list(ticket)).repos[0];
+  const { id, fingerprint } = (await row()).choices[0];
+  await tasks.run(ticket, { repo: 0, task: id, fingerprint });
+  child.emit('close', 0);
+  assert.equal((await row()).run.freshness, 'current');
+  const disabled = createTasks({ ...options, receiptFile: join(path, 'history.json'),
+    repoList: () => [{ path, tasks: { test: '-' } }] });
+  assert.equal((await disabled.list(ticket)).repos[0].receipts[0].freshness, 'unknown');
+  writeFileSync(join(cwd, 'parser.js'), 'export default 42;');
+  assert.equal((await row()).run.freshness, 'unknown');
+  commit();
+  assert.equal((await row()).run.freshness, 'stale');
+  assert.equal((await row()).receipts[0].freshness, 'stale');
+  r.state.worktree = null;
+  assert.equal((await row()).receipts[0].freshness, 'unknown');
+});
 
 test('task lock, stale preview, cursor recovery, cancellation and ticket ownership', async t => {
   const { r, path, cwd, options, events } = fixture(t);
@@ -164,4 +253,41 @@ test('Windows wrapper receives only fixed arguments in the worktree, with no HQ 
   assert.equal(result.code, 7, JSON.stringify(result));
   assert.ok(result.text.includes('ticket tree'));
   assert.match(result.text, /-B package/);
+});
+
+test('repair repeats only the failed command once on the reviewed branch', async t => {
+  for (const exit of [0, 1]) {
+    const { path, r, options } = fixture(t);
+    let child;
+    const repair = { id: 'fix', repairOf: 'analysis', ok: true, repo: r.name };
+    const service = createTasks({ ...options, repairs: () => [repair], receiptFile: join(path, 'history.json'), start: () => (child = fake()) });
+    const row = async () => (await service.list(ticket)).repos[0];
+    const first = await row();
+    const input = { task: first.choices[0].id, repo: 0, fingerprint: first.choices[0].fingerprint };
+    const failed = await service.run(ticket, input);
+    child.emit('close', 1);
+    Object.assign(repair, { before: first.head, startedAt: new Date().toISOString() });
+    const retry = { ...input, retryOf: failed.id, repair: repair.id };
+    await assert.rejects(service.run(ticket, retry), { status: 409 });
+    repair.branch = first.branch;
+    await service.run(ticket, retry);
+    child.emit('close', exit);
+    assert.equal((await row()).receipts[0].state, exit ? 'failed' : 'passed');
+    await assert.rejects(service.run(ticket, retry), { status: 409 });
+  }
+});
+
+test('stderr and truncated names cannot supply passing assertions', async t => {
+  assert.deepEqual(tapCases('ok 1 - ' + 'a'.repeat(201)), []);
+  assert.deepEqual(tapCases(Array.from({ length: 201 }, (_, i) => 'ok ' + i + ' - test' + i).join('\n')), []);
+  const { options, path } = fixture(t);
+  const child = fake();
+  const tasks = createTasks({ ...options, receiptFile: join(path, 'history.json'), start: () => child });
+  const row = async () => (await tasks.list(ticket)).repos[0];
+  const { id, fingerprint } = (await row()).choices[0];
+  await tasks.run(ticket, { repo: 0, task: id, fingerprint });
+  child.stdout.write('ok 1 - real\n');
+  child.stderr.write('ok 2 - diagnostic\n');
+  child.emit('close', 0);
+  assert.deepEqual((await row()).receipts[0].cases, [{ name: 'real', passed: true }]);
 });

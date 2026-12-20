@@ -24,7 +24,9 @@ import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
 import { createTasks } from './lib/services/tasks.mjs';
+import { createEvidence } from './lib/services/evidence.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
+import { createDeployments } from './lib/services/deployments.mjs';
 import { createRemote } from './lib/services/remote.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
 import { isDone } from './lib/checks.mjs';
@@ -336,7 +338,7 @@ function assetFile(pathname) {
 }
 
 // --- routes ----------------------------------------------------------------
-const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError });
+const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError, testWarnings: () => isOn(loadSettings(), 'testwarnings') });
 const writesOn = () => claudeOn() && agentOn('runs') && Number(loadSettings().workspaces.claude?.writeRunUsd) > 0;
 const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
@@ -360,7 +362,7 @@ const flow = createFlow({ events, sprints, loadSprint });
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
-const headless = createHeadless({ writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
+const headless = createHeadless({ recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
   conflict: (sprint, cwd, key) => agents.conflict(allSessions(sprint), cwd, key),
   implementPreset: async (t, r) => {
     const context = await contextPack.write(t, [r], { files: [] });
@@ -404,7 +406,8 @@ const finder = createSearch({ sessionsSince: (since, options) => listSessions(si
 
 const findings = createFindings({ dir: join(HQ, 'findings'), on: () => isOn(loadSettings(), 'findings'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
 
-const tasks = createTasks({ ticketRepos, repoList, redact: services.redact, notify(message) {
+const tasks = createTasks({ ticketRepos, repoList, repairs: headless.list, redact: services.redact,
+  receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => isOn(loadSettings(), 'taskhistory'), notify(message) {
   const packet = 'data: ' + JSON.stringify(message) + '\n\n';
   for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);
 } });
@@ -415,6 +418,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
 
 const app = {
   tasks,
+  evidence: createEvidence({ dir: join(HQ, '.config', 'evidence'), tasks, enabled: () => isOn(loadSettings(), 'taskhistory'), httpError }),
   CACHE_MS,
   HQ,
   REVIEWS: prs.REVIEWS,
@@ -463,6 +467,7 @@ const app = {
   postReview: prs.postReview,
   removeReviews: prs.removeReviews,
   prChanges: prs.prChanges,
+  prInsights: prs.prInsights,
   prDraft: prs.prDraft,
   prList: prs.prList,
   prText: prs.prText,
@@ -474,7 +479,7 @@ const app = {
   reviewComment: prs.reviewComment,
   reviewName: prs.reviewName,
   root: () => ROOT,
-  runCiJob: remote.runCiJob,
+  deployments: createDeployments({ ci, events, ticketRepos, runCiJob: remote.runCiJob, httpError }),
   branchConflicts: gitRepos.branchConflicts,
   lastConflicts: gitRepos.lastConflicts,
   scanAt: gitRepos.scanAt,
@@ -643,5 +648,9 @@ http.createServer(async (req, res) => {
 }).listen(PORT, '127.0.0.1', () => {
   // Only once the port is ours: a second start that fails to bind must not replace the running server's secret.
   if (existsSync(HQ)) hooks.writeConfig();
+  app.deployments.resume(key => {
+    const n = app.sprintForKey(key);
+    return n && loadSprint(n).tickets.find(t => t.key === key);
+  }).catch(e => console.warn('[release]', e.message));
   console.log(`Sprint HQ: http://127.0.0.1:${PORT}  (HQ = ${HQ})`);
 });

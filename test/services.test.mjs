@@ -325,7 +325,7 @@ test('review with an agent: the PR head is checked out in the worktrees folder o
   const gitHost = { ...host, openPrs: async () => [{ id: 5, title: 'Retry', url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', destination: 'main', author: { name: 'Ana' }, reviewers: [] }], me: async () => null };
   const prs = createPrs({ hq: dir, root: () => repos, worktreeRoot: () => worktrees, gitWorkspace: () => '', codeHost: () => gitHost, httpError,
     ci: () => ({ ...ci, configured: () => false }), workingIn: () => [],
-    launchAgent: async (agent, cwd, prompt, title) => { asked.push([agent, prompt.slice(0, 20)]); started.push([cwd, title]); },
+    launchAgent: async (agent, cwd, prompt, title) => { asked.push([agent, prompt]); started.push([cwd, title]); },
     scans: async () => ({ known: [{ path }], map: new Map([[path.replace(/\\/g, '/').toLowerCase(), { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
   const wt = join(worktrees, 'review-api-PR5');
   assert.deepEqual(await prs.startReview('api', 5, 'claude'), { ok: true, folder: wt });
@@ -337,6 +337,14 @@ test('review with an agent: the PR head is checked out in the worktrees folder o
   assert.deepEqual(asked.map(([agent, p]) => [agent, p.split(' ')[0]]), [['claude', '/ponytail-review'], ['claude', 'Use'], ['codex', 'Review'], ['codex', 'Review']], 'only Claude Code gets its skills');
   writeFileSync(join(dir, 'reviews', 'api-PR5.code-review.json'), '{"summary":"Fine","findings":[]}');
   assert.match(prs.reviewComment('api-PR5'), /^\*\*Review by Codex\*\* of /);
+  await prs.startReview('api', 5, 'codex', true, 'blind export case');
+  assert.doesNotMatch(asked.at(-2)[1], /blind export case/);
+  assert.match(asked.at(-1)[1], /blind export case/);
+  writeFileSync(join(dir, 'reviews', 'api-PR5.code-review.json'), '{"summary":"Fine","findings":[]}');
+  assert.equal(prs.loadReview('api-PR5'), null);
+  assert.equal(prs.reviewComment('api-PR5'), null);
+  writeFileSync(join(dir, 'reviews', 'api-PR5.ponytail-review.json'), '{"summary":"Second","findings":[]}');
+  assert.match(prs.reviewComment('api-PR5'), /Second/);
   const git = (...args) => execFileSync('git', ['-C', path, ...args], { encoding: 'utf8' }).trim();
   const commit = git('rev-parse', 'feature/DEMO-1');
   git('update-ref', 'refs/pull/5/head', commit);
@@ -346,7 +354,7 @@ test('review with an agent: the PR head is checked out in the worktrees folder o
   assert.equal(git('-C', wt, 'rev-parse', 'HEAD'), commit);
   git('update-ref', 'refs/pull/5/head', git('rev-parse', 'refs/remotes/origin/release'));
   await assert.rejects(prs.startReview('api', 5), { status: 409, message: /PR head changed/ });
-  assert.equal(started.length, 6);
+  assert.equal(started.length, 8);
 });
 
 test('review worktrees: those of PRs no longer open can go, unless they have changes or a session works in them', async t => {

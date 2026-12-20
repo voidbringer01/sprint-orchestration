@@ -44,7 +44,7 @@ export function workflowCard(t, key) {
     <ol class="wf-steps">${w.steps.map(node).join('')}</ol>
     <div class="wf-panel">
       <div class="grow"><b>${esc(sel.label)}</b> ${chip(word(sel), flagged(sel) ? 'attn' : TONE[sel.state])}${sel.attention ? ` ${chip(sel.attention, 'attn', 'warn')}` : ''}${sel.marked ? ' <span class="muted small">marked by you</span>' : ''}
-        <p class="muted small">${esc(sel.hint)}</p></div>
+        <p class="muted small">${esc(sel.reason || sel.hint)}</p></div>
       <div class="t-actions">${sel.actions.map(a => action(a, key, sel, sel === now)).join('')}${marks(sel)}</div>
     </div>${pipelineRow(t.pipeline)}</section>`;
 }

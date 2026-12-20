@@ -1,5 +1,9 @@
 import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tLink, toast, STALE } from './core.js';
 import { jenkinsPill } from './render.js';
+import { reportsButton, bindReports } from './insights.js';
+import { documentation } from './documentation.js';
+import { mountDecisions } from './review-decisions.js';
+import { isOn } from '../../shell/features.js';
 
 const PR_WHO = { reviewer: 'Review requested from me', mine: 'Mine', all: 'All open' };
 export const SEV = { blocker: 'danger', major: 'attn', minor: '' };
@@ -30,6 +34,7 @@ async function list(el) {
       return `<tr>
         <td><b>${esc(p.repo)}</b> ${ext(p.url, `#${p.id} ${icon('ext', 'sm')}`)}<div><a href="${changesHref(p.repo, p.id)}">${esc(p.title)}</a></div>
           <div class="muted mono xs">${esc(p.source)} → ${esc(p.destination)}</div>
+          ${d.insights ? reportsButton(p.repo, p.id) : ''}
           ${p.jenkins ? `<div>${jenkinsPill({ jenkins: p.jenkins, links: { branch: `/branch/${p.source}` } }, d.jenkins)}</div>` : ''}</td>
         <td style="white-space:nowrap">${esc(p.author.name)}${p.mine ? ` ${chip('you')}` : ''}<div class="muted small">updated ${ago(p.updated)}</div></td>
         <td><div class="chips">${p.reviewers.map(r => chip(`${r.name}${REVIEWER_STATE[r.state] ? ` · ${REVIEWER_STATE[r.state][0]}` : ''}`, REVIEWER_STATE[r.state]?.[1] ?? (d.me && r.uuid === d.me.uuid ? 'attn' : ''))).join('') || '<span class="muted">—</span>'}</div>
@@ -41,6 +46,7 @@ async function list(el) {
       </tr>`;
     }).join('') || `<tr><td colspan="5"><div class="k-empty">${prFilter.who === 'reviewer' ? 'No open PR waits for your review.' : 'No open PR matches.'}</div></td></tr>`;
     el.querySelector('#prcount').textContent = `${shown.length} of ${d.prs.length} open`;
+    bindReports(el);
   };
   const who = !d.configured ? '' : d.me
     ? `You are <b>${esc(d.me.name)}</b> ${d.me.how === 'token' ? '(from the token)' : '(guessed from the PRs on your sprint ticket branches; add the <code>read:user:bitbucket</code> scope to the token to be sure)'}.`
@@ -74,6 +80,10 @@ async function list(el) {
 async function review(el, repo, id) {
   state.ctx.setTitle?.(`${decodeURIComponent(repo)} #${id}`);
   const r = await get(`/api/prs/review?repo=${repo}&id=${id}`);
+  if (r.pending) {
+    el.innerHTML = emptyCard('Waiting for both independent reviews. Check the two local sessions if one has stopped.');
+    return;
+  }
   const m = r.meta ?? {}, f = [...(r.review?.findings ?? [])].sort((a, b) => Object.keys(SEV).indexOf(a.severity) - Object.keys(SEV).indexOf(b.severity));
   const tok = m.usage ? (m.usage.input_tokens ?? 0) + (m.usage.output_tokens ?? 0) + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0) : 0;
   state.current.review = { repo: m.repo ?? decodeURIComponent(repo), id: Number(id), name: `${m.repo}-PR${id}`, findings: f.length, comment: r.comment, title: m.title,
@@ -121,12 +131,17 @@ function fileDiff(f, i, name) {
     ${f.lines.length ? f.lines.map((l, n) => codeLine(l) + (at.get(n) ?? '')).join('') : `<div class="muted small nolines">${none}</div>`}`;
 }
 
-async function changes(el, repo, id, fresh = false) {
+async function changes(el, repo, id, fresh = false, full = false) {
   const folder = decodeURIComponent(repo), api = `/api/prs/changes?repo=${repo}&id=${id}${fresh ? '&fresh=1' : ''}`;
   state.ctx.setTitle?.(`${folder} #${id}`);
   if (el.querySelector('#prchanges')?.dataset.pr !== `${repo}/${id}`) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Loading the changes and comments of ${esc(folder)} #${esc(id)}…</p></div>`;
-  const d = await get(api);
+  const key = 'hq-review:' + JSON.stringify([state.ctx.settings?.profile, folder, id]);
+  const checkpoints = isOn(state.ctx.settings, 'diffnotes');
+  let since;
+  try { if (checkpoints && !full) since = localStorage.getItem(key); } catch { /* storage disabled */ }
+  const d = await get(api + (since ? '&since=' + encodeURIComponent(since) : ''));
   if (!d.configured) { el.innerHTML = `<div class="k-page">${pageHead(`${folder} #${id}`)}${needsBitbucket()}</div>`; return; }
+  const docs = checkpoints ? documentation(d.files, d.reviewedCommit, d.pr.commit, since) : '';
   const p = d.pr, all = [...d.general, ...d.files.flatMap(f => f.threads)], threads = all.length;
   state.current.changes = { name: d.name, ticket: d.ticket, repo: folder, id: p.id, threads: all };
   const nav = d.files.map((f, i) => `<button type="button" data-jump="f-pr-${i}"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span> ${esc(f.path)}
@@ -141,14 +156,27 @@ async function changes(el, repo, id, fresh = false) {
         ${d.reviewed ? `<a class="k-btn" href="${reviewHref(folder, id)}">${icon('bot')}Agent review</a>` : ''}
         ${btn('Ask again', { ic: 'history', attrs: `id="prfresh" title="Asks ${esc(d.name)} for the changes and comments now. They are up to 5 minutes old otherwise."` })}</div>
     </div></div>
+    ${checkpoints && p.commit ? `<div class="k-card k-row">${d.since ? 'Changes since ' + esc(d.since.slice(0, 10)) : 'Full pull request'}
+      ${d.hasDiff && !d.files.some(f => f.hidden) ? '<button id="prsave" class="k-btn sm">Save reviewed commit</button>' : 'Checkpoint unavailable for incomplete diff'}
+      <button id="prscope" class="k-btn sm">${full ? 'Use checkpoint' : 'Show full diff'}</button></div>` : ''}
+    ${docs ? '<div class="k-card attn-text">' + esc(docs) + '</div>' : ''}
     ${d.problems.map(x => `<div class="k-card err" role="alert">${icon('warn')}${esc(x)}</div>`).join('')}
     ${d.general.length ? `<div class="k-card"><h3 class="sec">${icon('message')} Comments that are not in the code below</h3>${d.general.map(t =>
       threadBox(t, t.path ? `<span class="mono">${esc(t.path)}${t.line ? `:${t.line}` : ''}</span>` : '')).join('')}</div>` : ''}
     ${d.files.length ? `<div class="diffwrap"><nav class="k-card files" aria-label="Changed files">${nav}</nav>
-      <div class="k-card flush patch numbered">${d.files.map((f, i) => fileDiff(f, i, d.name)).join('')}</div></div>` : d.hasDiff ? emptyCard('This pull request changes no files.') : ''}</div>`;
+      <div class="k-card flush patch numbered">${d.files.map((f, i) => fileDiff(f, i, d.name)).join('')}</div></div>` : d.hasDiff ? emptyCard(d.since ? 'No changes since the checkpoint.' : 'This pull request changes no files.') : ''}</div>`;
+  if (checkpoints) mountDecisions(el.querySelector('#prchanges'), d, all);
+  el.querySelector('#prsave')?.addEventListener('click', () => {
+    if (!window.confirm('Save this reviewed commit in this browser for the next review?')) return;
+    try { localStorage.setItem(key, p.commit); toast('Review checkpoint saved'); }
+    catch { toast('Browser storage is unavailable.', 'error'); }
+  });
+  el.querySelector('#prscope')?.addEventListener('click', () => changes(el, repo, id, false, !full).catch(e => {
+    if (e !== STALE) toast(e.message, 'error');
+  }));
   el.querySelector('#prfresh').onclick = async ({ currentTarget: again }) => {
     again.disabled = true;
-    try { await changes(el, repo, id, true); } catch (x) { if (x !== STALE) { again.disabled = false; toast(x.message, 'error'); } }
+    try { await changes(el, repo, id, true, full); } catch (x) { if (x !== STALE) { again.disabled = false; toast(x.message, 'error'); } }
   };
 }
 

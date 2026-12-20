@@ -2,6 +2,7 @@ import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tLink, searchBox, pageHead, emptyCard,
   sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter,
 } from './core.js';
+import { mountOverview } from './deployments.js';
 import { answerButton, questionChip } from './ticket.js';
 import { pollTable } from '../../ui/kit.js';
 
@@ -221,6 +222,7 @@ export const reposPage = page('repos', async (el, params) => {
   };
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Repositories', '<span id="rcount"></span>')}
+    <div id="deployment-overview"></div>
     <div class="k-card"><div class="toolbar"><b>Branch conflicts</b><span class="spacer"></span>
       ${btn('Check branch conflicts', { ic: 'branch', sm: true, attrs: 'id="rconflicts"' })}</div>
       <div id="rconflicts-body" role="status">${conflictsBody(conflicts)}</div></div>
@@ -231,6 +233,7 @@ export const reposPage = page('repos', async (el, params) => {
         <thead><tr><th>Repo</th><th>Main clone</th><th>Worktrees</th><th>Sprint tickets</th></tr></thead>
         <tbody id="rrows"></tbody></table></div></div>
     ${note('Default view hides repos with no sprint ticket, no worktree and a clean main clone. Create a worktree from a ticket\'s Repos tab.')}</div>`;
+  mountOverview(el.querySelector('#deployment-overview'));
   el.querySelector('#rfilter').oninput = e => { filters.repos = e.target.value; paint(); };
   el.querySelector('#rall').onchange = e => { filters.reposAll = e.target.checked; paint(); };
   el.querySelector('#rconflicts').onclick = async ({ currentTarget: b }) => {
