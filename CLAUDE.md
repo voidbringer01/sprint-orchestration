@@ -95,6 +95,8 @@ lib/                       server-side modules, plain functions; one concern per
                            parseCriteria() in parse.mjs has the format of acceptance criteria and their "Must exclude" lines in a
                            plan; a session gets them as t.criteria, empty when the `exclusions` switch is off;
                            a wrong result named for a criterion with an amount (`numeric`) is a "Must exclude" line too
+                           addBoundaryCases() in edit.mjs: cases a person confirmed, as ⏳ rows under "### Boundary cases: <criterion>" in the test
+                           plan; public/ws/sprint/boundary.js suggests them (pure, in the page). Never write an expected result nobody confirmed
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
   ws/product/drift.mjs     what changed in a Product brief since a ticket was built locally from it, and taking one change into its plan
                            (pure). What was submitted, and the changes the user dismissed, are in the idea file with the ticket's key

@@ -44,6 +44,7 @@ with the same files, and Sprint HQ moves the rows of old done tickets to `board/
   done, write `sprint-<N>/{{PROJECT}}-<key>-test-plan.md` from `templates/test-plan.md` and execute it: result per case,
   results log, failures fixed and rerun. A ticket goes to PR only with an executed test plan (cases that need a
   deployed environment may stay ⏳ until deployed). Every plan ends with these two steps.
+  The file can be there before, with *Boundary cases* from HQ: the user confirmed their expected results, so run them but do not change those.
 - Update `sprint-<N>/README.md` status when a ticket moves (planned → in progress → PR → done).
 - **Commits name the ticket** (`{{PROJECT}}-<key> …`). Before a ticket moves to Done it needs a `RELEASE INFO:`
   comment in the tracker — rules and template in `templates/release-info.md`. Never a secret value.

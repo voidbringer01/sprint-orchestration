@@ -75,7 +75,7 @@ test('Settings assigns each field and feature once and loads only section data',
   t.after(() => { delete globalThis.window; });
   globalThis.window = browser;
   const expected = {
-    general: ['notes', 'vault', 'clarify'], project: ['exclusions'], services: ['tracker', 'wiki', 'bitbucket'],
+    general: ['notes', 'vault', 'clarify'], project: ['exclusions', 'boundary'], services: ['tracker', 'wiki', 'bitbucket'],
     builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'pipeline', 'mcp', 'findings'], presets: [],
     automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
   };

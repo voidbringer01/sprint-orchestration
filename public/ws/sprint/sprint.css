@@ -95,6 +95,7 @@ h2.person { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-it
 .aside-q { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .aside-q p { margin: 0; }
 .exclusion { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding-left: 12px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.bc-case { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } dialog.k-dialog .bc-case .k-field { margin: 0 0 8px 26px; }
 
 .session h2 { font-size: 17px; margin: 0; }
 .sblock { margin-top: 14px; }
