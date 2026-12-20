@@ -1,3 +1,6 @@
+import { get, kn } from './core.js';
+import { candidates } from './trace.js';
+
 export function incidentRows(text) {
   const rows = JSON.parse(text);
   if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw new Error('Supply 1–100 incident summaries.');
@@ -22,10 +25,22 @@ export function mountIncidents(parent, ticket) {
     <textarea rows="4" maxlength="100000" placeholder='[{"id":"E1","version":"v2","repo":"api","symptom":"Missing rows","count":2,"firstSeen":"2026-01-02T12:00:00Z"}]'></textarea>
     <button type="button" class="k-btn" id="link-errors">Link to ticket</button>
     <button type="button" class="k-btn" id="forget-errors">Remove links</button>
-    <p role="status"></p><pre class="cmd"></pre>`;
+    <button type="button" class="k-btn" id="trace">Compare with latest deploys</button>
+    <p role="status"></p><pre class="cmd"></pre><output style="white-space:pre-wrap"></output>`;
   parent.append(details);
   const output = details.querySelector('pre'), status = details.querySelector('p[role]'), input = details.querySelector('textarea');
+  const trace = details.querySelector('output');
+  let current = [];
+  details.querySelector('#trace').onclick = async () => {
+    try {
+      const snapshot = current;
+      const { rows } = await get('/api/deployments?key=' + kn(ticket.key));
+      if (snapshot === current) trace.textContent = current.map(r => candidates(r, rows)).join('\n\n') || 'Link an incident first.';
+    } catch (e) { trace.textContent = e.message; }
+  };
   function display(rows) {
+    current = rows;
+    trace.textContent = '';
     output.textContent = rows.map(r => [r.version, r.repo, r.id, r.symptom, r.count + ' occurrences', r.firstSeen].join(' · ')).join('\n');
     status.textContent = rows.length + ' linked to ' + ticket.key;
   }

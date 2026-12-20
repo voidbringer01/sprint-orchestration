@@ -49,3 +49,11 @@ test('incident import retains only the summary and rejects duplicate version lin
   assert.equal(incidentRows(JSON.stringify([row]))[0].token, undefined);
   assert.throws(() => incidentRows(JSON.stringify([row, row])));
 });
+
+test('incident trace shows two candidates in the affected service only', async () => {
+  const { candidates } = await import('../public/ws/sprint/trace.js');
+  const row = { name: 'api', at: '2026-01-01', owner: 'Search', changes: [1, 2].map(i => ({ hash: i, subject: 'sort', tickets: ['T-' + i] })) };
+  const text = candidates({ repo: 'api', firstSeen: '2026-01-02', symptom: 'Missing rows' }, [row, { ...row, name: 'ui', owner: 'Other' }]);
+  assert.match(text, /Search[\s\S]+T-1[\s\S]+T-2/);
+  assert.doesNotMatch(text, /Other/);
+});
