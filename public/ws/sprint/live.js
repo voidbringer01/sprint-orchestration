@@ -138,6 +138,8 @@ function onClick(e) {
       release: () => d.sessionDialog({ key: a.key }, 'release'),
       answer: () => { const q = state.current.questions.get(a.qid); d.answerDialog(q.key, q); },
       ask: () => d.askDialog(t),
+      'brief-accept': () => d.briefDialog(t, state.current.source, a.id, 'accept'),
+      'brief-dismiss': () => d.briefDialog(t, state.current.source, a.id, 'dismiss'),
       'exclusion-add': () => d.exclusionDialog(t, Number(a.criterion)),
       'exclusion-check': () => d.exclusionCheckDialog(t, Number(a.criterion), Number(a.exclusion)),
       worktree: () => d.worktreeDialog(t.key.replace(/^[A-Z][A-Z0-9_]*-/, ''), Number(a.repo)),

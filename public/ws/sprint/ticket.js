@@ -10,6 +10,7 @@ import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD }
 import { workflowCard } from './workflow.js';
 import { asks } from './pipeline.js';
 import { criteriaCard } from './criteria.js';
+import { briefCard } from './brief.js';
 
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', release: 'Release' };
 
@@ -77,6 +78,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
       </div>
     </div></div>
     <div id="tracker-details"></div>
+    <div id="brief-changes" style="display:contents"></div>
     ${workflowCard(t, key)}
     <nav class="k-tabs" role="tablist">${Object.entries(TABS).filter(([k]) => k !== 'release' || done || t.release).map(([k, v]) =>
       `<a role="tab" href="${tHref(key, k)}" aria-selected="${k === tab}">${v}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`).join('')}</nav>`;
@@ -97,8 +99,10 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
   if (state.ctx.both) {
     const origin = el.querySelector('#product-origin');
-    state.ctx.api('/api/product/source/' + encodeURIComponent(t.key)).then(({ id }) => {
-      if (id) origin.innerHTML = '<a class="back" href="#/product/idea/' + esc(id) + '">Open Product idea</a>';
+    get('/api/product/source/' + encodeURIComponent(t.key)).then(source => {
+      state.current.source = source;
+      if (source.id) origin.innerHTML = '<a class="back" href="#/product/idea/' + esc(source.id) + '">Open Product idea</a>';
+      el.querySelector('#brief-changes').innerHTML = briefCard(source.changes);
     }).catch(() => {});
   }
   el.querySelector('#repoPick')?.addEventListener('change', e => { location.hash = tHref(key, `changes/${e.target.value}`); });
