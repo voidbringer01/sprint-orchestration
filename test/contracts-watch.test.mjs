@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { contractChanges } from '../lib/contracts.mjs';
-import { consumerFields, impacted } from '../public/ws/sprint/contracts.js';
+import { combinations, consumerFields, impacted } from '../public/ws/sprint/contracts.js';
 
 test('changes to a tracked JSON schema identify consumers of removed fields', async t => {
   const path = mkdtempSync(join(tmpdir(), 'hq-schema-'));
@@ -21,6 +21,12 @@ test('changes to a tracked JSON schema identify consumers of removed fields', as
   const baseRef = commit('orderId'), head = commit('id');
   const [change] = await contractChanges({ path, baseRef }, head);
   assert.deepEqual(change.removed, ['orderId']);
+  const clients = consumerFields('UI: orderId'), newer = consumerFields('UI: id');
+  assert.deepEqual(combinations(change, clients, newer), [
+    { label: 'Old · UI', checks: ['Fields present', 'Missing orderId'] },
+    { label: 'New · UI', checks: ['Missing id', 'Fields present'] },
+  ]);
+  assert.deepEqual(combinations({ ...change, after: null }, clients, [])[0].checks, ['Fields present', 'Unknown']);
   assert.deepEqual(impacted(change.removed, consumerFields('Importer: orderId, date\nCalendar: date')), ['Importer']);
   assert.deepEqual(await contractChanges({ path, baseRef }, null), []);
 });
