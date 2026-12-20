@@ -159,6 +159,9 @@ test('task evidence follows the revision and cannot verify local edits or a miss
   await tasks.run(ticket, { repo: 0, task: id, fingerprint });
   child.emit('close', 0);
   assert.equal((await row()).run.freshness, 'current');
+  const disabled = createTasks({ ...options, receiptFile: join(path, 'history.json'),
+    repoList: () => [{ path, tasks: { test: '-' } }] });
+  assert.equal((await disabled.list(ticket)).repos[0].receipts[0].freshness, 'unknown');
   writeFileSync(join(cwd, 'parser.js'), 'export default 42;');
   assert.equal((await row()).run.freshness, 'unknown');
   commit();
@@ -272,4 +275,19 @@ test('repair repeats only the failed command once on the reviewed branch', async
     assert.equal((await row()).receipts[0].state, exit ? 'failed' : 'passed');
     await assert.rejects(service.run(ticket, retry), { status: 409 });
   }
+});
+
+test('stderr and truncated names cannot supply passing assertions', async t => {
+  assert.deepEqual(tapCases('ok 1 - ' + 'a'.repeat(201)), []);
+  assert.deepEqual(tapCases(Array.from({ length: 201 }, (_, i) => 'ok ' + i + ' - test' + i).join('\n')), []);
+  const { options, path } = fixture(t);
+  const child = fake();
+  const tasks = createTasks({ ...options, receiptFile: join(path, 'history.json'), start: () => child });
+  const row = async () => (await tasks.list(ticket)).repos[0];
+  const { id, fingerprint } = (await row()).choices[0];
+  await tasks.run(ticket, { repo: 0, task: id, fingerprint });
+  child.stdout.write('ok 1 - real\n');
+  child.stderr.write('ok 2 - diagnostic\n');
+  child.emit('close', 0);
+  assert.deepEqual((await row()).receipts[0].cases, [{ name: 'real', passed: true }]);
 });

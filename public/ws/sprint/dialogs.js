@@ -270,6 +270,7 @@ Additional notes: `;
   form.elements.preset.onchange = e => {
     const p = s.presets.find(x => x.id === e.target.value);
     if (ta.value === draft || window.confirm('Replace your edited prompt with the new task? Cancel keeps your text.')) ta.value = p.prompt;
+    if (from) form.elements.reviewed.checked = false;
     draft = p.prompt;
     form.querySelector('#ss-when').textContent = p.when;
     paint();

@@ -32,7 +32,8 @@ test('manual criterion links require specific current evidence and go stale with
   const receipt = { id: 'r1', repo: 'api', state: 'passed', head: 'abc123', freshness: 'current' };
   const ticket = { key: 'DEMO-1', md: 'All orders', testPlan: 'CSV' };
   let on = true;
-  const tasks = { list: async () => ({ repos: [{ receipts: [receipt] }] }) };
+  const receipts = [receipt];
+  const tasks = { list: async () => ({ repos: [{ receipts }] }) };
   const service = createEvidence({ dir, tasks, enabled: () => on, httpError: (status, message) => Object.assign(new Error(message), { status }) });
   const { revision, entries } = await service.view(ticket);
   assert.deepEqual(entries, []);
@@ -43,6 +44,12 @@ test('manual criterion links require specific current evidence and go stale with
   assert.equal((await first()).head, 'abc123');
   assert.equal((await first()).freshness, 'current');
   assert.deepEqual((await service.view({ ...ticket, key: 'DEMO-2' })).entries, []);
+  receipts.unshift({ ...receipt, id: 'newer', state: 'failed' });
+  assert.equal((await first()).freshness, 'superseded');
+  await assert.rejects(service.save(ticket, b), { status: 409 });
+  receipts[0].state = 'running';
+  assert.equal((await first()).freshness, 'superseded');
+  receipts.shift();
   receipt.freshness = 'stale';
   assert.equal((await first()).freshness, 'stale');
   await assert.rejects(service.save(ticket, b), { status: 409 });
