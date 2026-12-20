@@ -23,7 +23,7 @@ export function mountReplay(root) {
   panel.className = 'k-card';
   panel.innerHTML = `<summary>Compare two export captures</summary>
     <p>Run the same filtered-orders fixture on two disposable builds with external effects disabled.
-    Use sanitized IDs only. This offline comparison sends nothing to either build.</p>
+    For isolated service and client runs see scripts/export-replay.mjs and docs/local-preview.md. Use sanitized IDs only. This offline comparison sends nothing to either build.</p>
     <code>{"build":"a1","scenario":"all-pages","ids":[1,2]}</code>
     <div class="dgrid two"><label>Before<textarea maxlength="100000"></textarea></label>
     <label>After<textarea maxlength="100000"></textarea></label></div>
