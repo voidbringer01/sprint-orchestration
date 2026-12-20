@@ -405,7 +405,7 @@ const finder = createSearch({ sessionsSince: (since, options) => listSessions(si
 
 const findings = createFindings({ dir: join(HQ, 'findings'), on: () => isOn(loadSettings(), 'findings'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
 
-const tasks = createTasks({ ticketRepos, repoList, redact: services.redact,
+const tasks = createTasks({ ticketRepos, repoList, repairs: headless.list, redact: services.redact,
   receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => isOn(loadSettings(), 'taskhistory'), notify(message) {
   const packet = 'data: ' + JSON.stringify(message) + '\n\n';
   for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);

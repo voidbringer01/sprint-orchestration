@@ -431,7 +431,15 @@ export function runResultDialog(r) {
       const { repos } = await get('/api/tasks?key=' + kn(r.key));
       const row = repos.find(x => x.name === r.repo && x.branch === r.branch && x.head === r.before);
       if (!row?.choices.length) return fail(new Error('No matching task or the branch changed. Check Repos before verifying.'));
-      const failed = row.receipts?.find(x => x.state === 'failed' && x.head === r.before);
+      const rows = row.receipts ?? [];
+      if (rows.some(x => x.repair === r.id)) return fail(new Error('Verification already attempted. See Repos for the result.'));
+      const failed = rows.find(x => x.state === 'failed' && x.task !== 'audit' && x.commandId && x.head === r.before &&
+        x.ended <= Date.parse(r.startedAt) && rows.find(y => y.task === x.task && y.head === x.head)?.id === x.id);
+      if (failed) {
+        row.choices = row.choices.filter(c => c.id === failed.task);
+        if (!row.choices.length) return fail(new Error('The original check is unavailable.'));
+        row.retry = { retryOf: failed.id, repair: r.id };
+      }
       const preferred = failed?.task ?? row.required?.find(c => c.state !== 'passed')?.task;
       row.choices.sort((a, b) => Number(b.id === preferred) - Number(a.id === preferred));
       close();

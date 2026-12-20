@@ -21,11 +21,11 @@ function preview(row, choice) {
 export async function runDialog(key, row) {
   const done = confirm({
     title: 'Run task · ' + row.name, confirmLabel: 'Run',
-    body: field('Local task', `<select name="task">${row.choices.map(c => `<option value="${c.id}">${titles[c.id]}</option>`).join('')}</select>`) +
+    body: (row.retry ? '<p>Repeat the original failed local command once. A local result cannot verify remote CI.</p>' : '') + field('Local task', `<select name="task">${row.choices.map(c => `<option value="${c.id}">${titles[c.id]}</option>`).join('')}</select>`) +
       `<div id="task-preview">${preview(row, row.choices[0])}</div>`,
     run: async form => {
       const { id, fingerprint } = row.choices.find(c => c.id === form.get('task'));
-      await post('/api/tasks/run', { key, repo: row.repo, task: id, fingerprint });
+      await post('/api/tasks/run', { key, repo: row.repo, task: id, fingerprint, ...row.retry });
       return true;
     },
   });
@@ -124,7 +124,7 @@ export function mountTasks(root, key) {
   function history(rows) {
     if (!rows?.length) return '';
     return `<details class="k-meta"><summary>Task history · ${esc(rows[0].state)}</summary>${rows.map(r =>
-      `<div>${esc(new Date(r.started).toLocaleString())} · ${esc(r.task)} · ${esc(r.state)} · ${esc(r.head.slice(0, 9))}${r.dirty ? ' + local changes' : ''}${r.code == null ? '' : ' · exit ' + esc(String(r.code))}${warning(r.freshness)}</div>`).join('')}</details>`;
+      `<div>${esc(new Date(r.started).toLocaleString())} · ${esc(r.task)} · ${esc(r.state)} · ${esc(r.head.slice(0, 9))}${r.dirty ? ' + local changes' : ''}${r.code == null ? '' : ' · exit ' + esc(String(r.code))}${warning(r.freshness)}${r.repair ? ' · repair recheck ' + esc(r.repair.slice(-8)) + (r.state === 'failed' ? ' · stop and investigate' : '') : ''}</div>`).join('')}</details>`;
   }
 
   async function refresh() {

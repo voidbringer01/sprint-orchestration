@@ -251,3 +251,25 @@ test('Windows wrapper receives only fixed arguments in the worktree, with no HQ 
   assert.ok(result.text.includes('ticket tree'));
   assert.match(result.text, /-B package/);
 });
+
+test('repair repeats only the failed command once on the reviewed branch', async t => {
+  for (const exit of [0, 1]) {
+    const { path, r, options } = fixture(t);
+    let child;
+    const repair = { id: 'fix', repairOf: 'analysis', ok: true, repo: r.name };
+    const service = createTasks({ ...options, repairs: () => [repair], receiptFile: join(path, 'history.json'), start: () => (child = fake()) });
+    const row = async () => (await service.list(ticket)).repos[0];
+    const first = await row();
+    const input = { task: first.choices[0].id, repo: 0, fingerprint: first.choices[0].fingerprint };
+    const failed = await service.run(ticket, input);
+    child.emit('close', 1);
+    Object.assign(repair, { before: first.head, startedAt: new Date().toISOString() });
+    const retry = { ...input, retryOf: failed.id, repair: repair.id };
+    await assert.rejects(service.run(ticket, retry), { status: 409 });
+    repair.branch = first.branch;
+    await service.run(ticket, retry);
+    child.emit('close', exit);
+    assert.equal((await row()).receipts[0].state, exit ? 'failed' : 'passed');
+    await assert.rejects(service.run(ticket, retry), { status: 409 });
+  }
+});
