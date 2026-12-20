@@ -685,13 +685,18 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   ].map(o => JSON.stringify({ timestamp: at, cwd: dir, ...o })).join('\n'));
   mkdirSync(join(dir, 'runs'), { recursive: true });
   for (const [key, costUsd] of [['DEMO-4123', 0.25], ['DEMO-1', 0.5]])
-    writeFileSync(join(dir, 'runs', `${day}_${key}_x.json`), JSON.stringify({ key, startedAt: at, costUsd }));
+    writeFileSync(join(dir, 'runs', `${day}_${key}_x.json`), JSON.stringify({ key, startedAt: at, costUsd, kind: 'fixbuild', ok: true, verdict: 'green' }));
   const u = await (await fetch(`${BASE}/api/usage?sprint=57`)).json();
+  const results = await (await fetch(`${BASE}/api/usage/results?sprint=57`)).json();
   rmSync(join(dir, 'runs'), { recursive: true });
   const { usd, ...tokens } = u.tickets.find(t => t.key === 'DEMO-4123').usage[day];
   assert.deepEqual(tokens, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 });
   assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
+  assert.deepEqual([results.ci, results.codeHost], [null, null]);
+  const { title, done, ...r } = results.tickets.find(t => t.key === 'DEMO-4123');
+  assert.deepEqual(r, { key: 'DEMO-4123', sessions: 1, tokens: 100, models: ['claude-opus-5-5'], builds: null, fixRuns: { passed: 1, failed: 0, waiting: 0 }, changesRequested: null },
+    'without CI or a code host their columns are not available and the rest still answers');
   assert.deepEqual([u.runs, u.tickets.find(t => t.key === 'DEMO-4123').runs, u.tickets.find(t => t.key === 'DEMO-4033').runs, u.other.runs],
     [{ [day]: 0.75 }, { [day]: 0.25 }, {}, { [day]: 0.5 }]);
   const agents = (await (await fetch(`${BASE}/api/sessions?sprint=57`)).json()).sessions.find(s => s.id === 's3');

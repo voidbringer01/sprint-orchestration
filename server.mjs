@@ -511,6 +511,7 @@ const app = {
   threadText: prs.threadText,
   ticketRepos,
   ticketUsageOf: ticketViews.usageOf,
+  ticketResults: ticketViews.results,
   ticketView: ticketViews.ticketView,
   timeline: ticketViews.timeline,
   workflow,
