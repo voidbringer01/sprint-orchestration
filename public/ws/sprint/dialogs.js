@@ -129,6 +129,9 @@ Additional notes: `;
       try {
         await post('/api/session', payload);
         const id = payload.agent === 'claude' ? payload.requestId : payload.agent + ':' + payload.requestId;
+        try {
+          if (s.snapshot) localStorage.setItem('hq.launch.' + t.key + id, JSON.stringify(s.snapshot.map(x => x.hash)));
+        } catch { /* storage optional */ }
         state.launchDrafts.set(id, payload);
         setTimeout(() => state.launchDrafts.delete(id), 10 * 60_000);
       } catch (e) {
@@ -632,12 +635,26 @@ export function reviewCleanupDialog(items) {
   });
 }
 
-export function resumeDialog(t, s) {
+export async function resumeDialog(t, s) {
   if (!s) return;
   const history = resumeLabel(s) !== 'Resume';
-  dialog({
+  let delta = 'No verified launch snapshot.';
+  if (t && !history) {
+    try {
+      const before = JSON.parse(localStorage.getItem('hq.launch.' + t.key + s.id));
+      if (Array.isArray(before)) {
+        const { snapshot } = await get('/api/session/delta?key=' + kn(t.key));
+        const added = snapshot.filter(x => !before.includes(x.hash));
+        const removed = before.filter(hash => !snapshot.some(x => x.hash === hash));
+        delta = added.map(x => x.text).join('\n') || 'No new recorded decisions, branch tips or CI failures.';
+        if (removed.length) delta += '\n' + removed.length + ' previous entries changed or disappeared.';
+      }
+    } catch { delta = 'Comparison unavailable.'; }
+  }
+  const form = dialog({
     title: resumeLabel(s) + (t ? ' · ' + t.key : ''), confirm: 'Open in Windows Terminal',
     body: resumeBody(s, history ? 'Choose the conversation in Codex. HQ has no verified conversation ID.' : 'If this conversation is already open, continue there instead.')
+      + (t ? '<details open><summary>Since launch</summary><pre class="cmd">' + esc(delta) + '</pre><button type="button" id="full-handover">Full handover</button></details>' : '')
       + (s.state === 'unknown' ? `<label class="check attn-text"><input type="checkbox" name="unknown" value="1" required> HQ cannot tell whether this session is still open. I checked its terminal; resume anyway.</label>` : ''),
     run: async f => {
       const confirmUnknown = f.get('unknown') === '1';
@@ -646,6 +663,10 @@ export function resumeDialog(t, s) {
       return history ? 'Opened Codex history' : 'Opening ' + agentName(s);
     },
   });
+  if (t) form.querySelector('#full-handover').onclick = () => {
+    form.querySelector('[value=cancel]').click();
+    handoverDialog(t);
+  };
 }
 
 export function resumeAnyDialog(s) { resumeDialog(null, s); }
