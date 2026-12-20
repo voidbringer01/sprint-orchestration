@@ -490,7 +490,8 @@ export function runResultDialog(r) {
     body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result || r.error)}</div>
       ${changesFiles(r) ? `<p>Cost $${r.costUsd.toFixed(2)} · <a href="${tHref(r.key, 'changes')}" id="see-changes">See the changes</a></p>
         <pre class="cmd">${esc(r.changed?.join('\n') ?? 'Status unavailable') || 'No files changed'}</pre>` : ''}
-      ${r.repairOf && r.ok ? '<button type="button" id="verify-repair" class="k-btn">Verify with a local task</button>' : ''}
+      ${r.repairTree && r.ok ? '<p>Review, commit and push the exact repair yourself. Check for the same CI job on that commit. Starting a new build requires confirmation.</p><button type="button" id="verify-ci" class="k-btn">Check original CI job again</button><p role="status" id="ci-result"></p>' : ''}
+      ${r.repairOf && r.ok ? '<button type="button" id="verify-repair" class="k-btn">Run a separate local task</button>' : ''}
       ${next ? `<button type="button" id="follow-run" class="k-btn">${next}</button>` : ''}
       ${r.kind === 'review' ? '<p class="hint attn-text">The answer is not the list of findings that was asked for, so HQ shows it as it is.</p>' : ''}
       ${runNote(r)}`,
@@ -498,6 +499,18 @@ export function runResultDialog(r) {
   });
   const close = () => form.querySelector('[value=cancel]').click();
   form.querySelector('#see-changes')?.addEventListener('click', close);
+  form.querySelector('#verify-ci')?.addEventListener('click', async () => {
+    try {
+      const check = confirmSha => post('/api/run/recheck', { key: kn(r.key), id: r.id, confirmSha });
+      let result = await check();
+      if (result.candidate && window.confirm('Start the original CI job once? This can consume CI minutes.\n' + r.job + ' · ' + (r.workflow ?? r.build) + '\n' + r.branch + ' · ' + result.candidate))
+        result = await check(result.candidate);
+      form.querySelector('#ci-result').textContent = result.verdict
+        ? 'Build #' + result.build + ' at ' + result.sha + ' · ' + (result.verdict === 'green' ? 'passed' : 'failed again. Stop and investigate.')
+        : result.requested ? 'Rerun reserved for ' + result.requested + '. Check CI before taking further action.'
+          : 'No matching completed check yet. Check the clean branch, repaired files, push and CI status.';
+    } catch (e) { fail(e); }
+  });
   form.querySelector('#verify-repair')?.addEventListener('click', async () => {
     try {
       const { repos } = await get('/api/tasks?key=' + kn(r.key));

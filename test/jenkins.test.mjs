@@ -87,6 +87,9 @@ test('runJob: parameters with {branch}, plain build without them, CI builds the 
   assert.deepEqual(await runJob('api', 'deploy', 'develop'), { queued: 'q/3/' });
   assert.deepEqual(await runJob('web', 'artifact', 'main'), { queued: 'q/4/' });
   await assert.rejects(runJob('web', 'deploy', 'main'), /No deploy job for web/);
+  const ci = client({ user: 'me', token: 't' });
+  assert.deepEqual(await ci.rerun('web', 'main'), { queued: 'q/4/' });
+  await assert.rejects(ci.rerun('single', 'main'), /multibranch/);
   await assert.rejects(runJob('single', 'artifact', 'main'), /No artifact job for single/);
 });
 
