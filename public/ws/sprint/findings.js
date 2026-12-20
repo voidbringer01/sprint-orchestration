@@ -2,7 +2,7 @@ import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { state, STALE, ago, btn, chip, dialog, emptyCard, esc, ext, get, page, pageHead, post, tHref, toast } from './core.js';
 
 const WHO = { agent: 'agent session', run: 'background run', you: 'you', review: 'review thread' };
-const STATE = { dismissed: ['dismissed', ''], promoted: ['local work', 'ok'] };
+const STATE = { dismissed: ['dismissed', ''], promoted: ['local work', 'ok'], reminder: ['review reminder', 'info'] };
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
 const hint = html => `<p class="hint muted">${html}</p>`;
 const fail = e => { if (e !== STALE) toast(e.message, 'error'); };
@@ -16,12 +16,13 @@ const origin = o => `<li class="finding-origin"><div class="small">${/^https?:\/
 
 function findingCard(f) {
   const act = (label, name, tone = '') => btn(label, { act: `finding-${name}`, sm: true, tone, attrs: `data-id="${esc(f.id)}" aria-label="${esc(`${label} · ${title(f)}`)}"` });
-  const actions = { open: () => act('Create local work', 'draft', 'primary') + act('Merge', 'merge') + act('Dismiss', 'dismiss'), dismissed: () => act('Reopen', 'reopen'), promoted: () => '' }[f.state]();
+  const actions = { open: () => act('Create local work', 'draft', 'primary') + act('Merge', 'merge') + act('Dismiss', 'dismiss'), dismissed: () => act('Reopen', 'reopen'), promoted: () => '', reminder: () => '' }[f.state]();
   const others = f.titles.slice(1);
   return `<section class="k-card"><div class="k-card-head"><div class="k-row"><h2>${esc(title(f))}</h2>
       ${STATE[f.state] ? chip(...STATE[f.state]) : ''}${f.origins.length > 1 ? chip(`${f.origins.length} reports`, 'attn') : ''}</div><div class="k-row">${actions}</div></div>
     ${f.state === 'dismissed' ? `<p>Dismissed ${ago(f.decidedAt)}: ${esc(f.reason)}</p>` : ''}
     ${f.state === 'promoted' ? `<p>Local work <a class="mono" href="${tHref(f.draft.key)}">${esc(f.draft.key)}</a>, created ${ago(f.decidedAt)}</p>` : ''}
+    ${f.remind ? `<p>Reminder for <span class="mono">${f.remind.paths.map(esc).join(' ')}</span> in ${esc(f.remind.repo)}, owned by ${esc(f.remind.owners.join(', ') || 'nobody')} when it was kept</p>` : ''}
     ${others.length ? `<p class="small muted">Also reported as: ${others.map(esc).join(' · ')}</p>` : ''}
     <ul class="finding-origins">${f.origins.map(origin).join('')}</ul></section>`;
 }
@@ -37,7 +38,7 @@ export const findingsPage = page('findings', async el => {
   el.innerHTML = `<div class="k-page">
     ${pageHead('Findings', `${open.length} to sort · problems noticed outside the ticket at hand`, btn('Save a finding', { act: 'finding-new', tone: 'primary' }))}
     <div class="stack">${open.map(findingCard).join('') || emptyCard('Nothing to sort. Agent sessions and review runs can save what they notice here, and so can you, also from a thread of a pull request.')}
-    ${sorted.length ? `<details><summary>Dismissed or made local work (${sorted.length})</summary><div class="stack">${sorted.map(findingCard).join('')}</div></details>` : ''}</div></div>`;
+    ${sorted.length ? `<details><summary>Dismissed, made local work or kept as reminders (${sorted.length})</summary><div class="stack">${sorted.map(findingCard).join('')}</div></details>` : ''}</div></div>`;
 });
 
 export function newFindingDialog() {
@@ -79,6 +80,31 @@ export async function saveThreadsDialog({ repo, id }, comment) {
       return repeat ? `Added to the finding that was there${finding.state === 'open' ? '' : ` (${STATE[finding.state][0]})`}` : 'Finding saved';
     },
   });
+}
+
+const folderOf = path => (path?.includes('/') ? path.replace(/[^/]*$/, '') : path ?? '');
+const threadPick = t => `<span class="thread-pick">${t.path ? `<span class="mono xs muted">${esc(t.path)}${t.line ? `:${t.line}` : ''}</span><br>` : ''}<b>${esc(t.comments[0].author)}</b> ${esc(t.comments[0].text)}${t.finding ? `<br><span class="muted">In the inbox: ${esc(t.finding)}</span>` : ''}</span>`;
+
+export async function rememberDialog({ repo, id }) {
+  let d;
+  try { d = await get(`/api/findings/resolved?repo=${encodeURIComponent(repo)}&id=${id}`); } catch (e) { return fail(e); }
+  if (d.configured === false) return toast('Review reminders are turned off in Settings.', 'error');
+  if (!d.threads.length) return toast(`${repo} #${id} has no resolved threads on ${d.name}.`);
+  const name = esc(d.name);
+  const form = dialog({
+    title: `Remember in later reviews · ${repo} #${id}`, confirm: 'Keep reminder',
+    body: `<fieldset class="pick-fields"><legend>Resolved thread</legend><div class="pick-list">${d.threads.map((t, i) =>
+        `<label><input type="radio" name="thread" required value="${esc(t.id)}" data-folder="${esc(folderOf(t.path))}"${i ? '' : ' checked'}>${threadPick(t)}</label>`).join('')}</div></fieldset>
+      ${fld('What to check next time, in one line', '<input name="title" required maxlength="160" placeholder="Sort by a stable secondary key">')}
+      ${fld('Paths it applies to, one per line as in CODEOWNERS', `<textarea name="paths" rows="3" required>${esc(folderOf(d.threads[0].path))}</textarea>`)}
+      ${hint(`Shown next to matching files in later pull requests of ${esc(repo)}. It expires when none of these paths are on <code>${esc(d.to)}</code> any more, or when their code owners there change.`)}
+      ${hint(`Writes the line, the paths, their owners now and the link to the thread to <code>findings/</code> in the HQ folder. A thread that is in the inbox already gets the reminder there. Nothing is sent to ${name}.`)}`,
+    run: async f => {
+      const { finding, repeat } = await post('/api/findings/remind', { repo, id, thread: f.get('thread'), title: f.get('title'), paths: f.get('paths') });
+      return repeat ? `Reminder added to the finding: ${finding.titles[0]}` : 'Reminder kept';
+    },
+  });
+  form?.addEventListener('change', e => { if (e.target.name === 'thread') form.elements.paths.value = e.target.dataset.folder; });
 }
 
 export function dismissFindingDialog(id) {

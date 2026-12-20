@@ -120,7 +120,10 @@ const threadBox = (t, where = '') => `<div class="thread">${where ? `<div class=
       + btn('Start session', { act: 'pr-session', ic: 'bot', sm: true, attrs: `data-id="${esc(t.id)}"` }) : ''}</div></div>`;
 const codeLine = ({ kind, text, old, new: now }) => `<span class="l ${LINE[kind][0]}"><i>${old ?? ''}</i><i>${now ?? ''}</i>${LINE[kind][1]}${esc(text)}</span>`;
 
-function fileDiff(f, i, name) {
+const reminderNote = r => `<div class="reminder-note">${icon('history', 'sm')} <b>Earlier review:</b> ${esc(r.title)}
+  ${r.url && /^https?:\/\//i.test(r.url) ? ext(r.url, `original discussion ${icon('ext', 'sm')}`) : ''}<span class="muted small"> · ${esc(r.remind.paths.join(' '))}</span></div>`;
+
+function fileDiff(f, i, name, reminders) {
   const at = new Map();
   for (const t of f.threads) if (t.at !== null && !f.hidden) at.set(t.at, (at.get(t.at) ?? '') + threadBox(t));
   const under = f.threads.filter(t => t.at === null || f.hidden).map(t =>
@@ -128,7 +131,7 @@ function fileDiff(f, i, name) {
   const [word, tone] = STATUS[f.status] ?? [];
   const none = f.hidden ? `${plural(f.hidden, 'line')}, too long to show here: open it on ${esc(name)}.` : f.binary ? 'Binary file.' : 'No changed lines.';
   return `<div class="fh" id="f-pr-${i}">${esc(f.oldPath !== f.path ? `${f.oldPath} → ${f.path}` : f.path)} ${word ? chip(word, tone) : ''}
-      <span class="add">+${f.add}</span> <span class="del">−${f.del}</span></div>${under}
+      <span class="add">+${f.add}</span> <span class="del">−${f.del}</span></div>${reminders.filter(r => r.files.includes(f.path)).map(reminderNote).join('')}${under}
     ${f.lines.length ? f.lines.map((l, n) => codeLine(l) + (at.get(n) ?? '')).join('') : `<div class="muted small nolines">${none}</div>`}`;
 }
 
@@ -144,9 +147,10 @@ async function changes(el, repo, id, fresh = false, full = false) {
   if (!d.configured) { el.innerHTML = `<div class="k-page">${pageHead(`${folder} #${id}`)}${needsBitbucket()}</div>`; return; }
   const docs = checkpoints ? documentation(d.files, d.reviewedCommit, d.pr.commit, since) : '';
   const p = d.pr, all = [...d.general, ...d.files.flatMap(f => f.threads)], threads = all.length;
+  const live = (d.reminders ?? []).filter(r => !r.expired), expired = (d.reminders ?? []).filter(r => r.expired);
   state.current.changes = { name: d.name, ticket: d.ticket, repo: folder, id: p.id, threads: all };
   const nav = d.files.map((f, i) => `<button type="button" data-jump="f-pr-${i}"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span> ${esc(f.path)}
-    ${f.threads.length ? chip(plural(f.threads.length, 'thread'), 'attn', 'message') : ''}</button>`).join('');
+    ${f.threads.length ? chip(plural(f.threads.length, 'thread'), 'attn', 'message') : ''}${live.some(r => r.files.includes(f.path)) ? chip('reminder', 'info', 'history') : ''}</button>`).join('');
   el.innerHTML = `<div class="k-page wide" id="prchanges" data-pr="${esc(`${repo}/${id}`)}">
     <a class="back" href="#/sprint/prs">${icon('back', 'sm')}Pull requests</a>
     <div class="k-card"><div class="t-head">
@@ -155,6 +159,7 @@ async function changes(el, repo, id, fresh = false, full = false) {
           ${chip(plural(d.files.length, 'file'))}${chip(plural(threads, 'open thread'), threads ? 'attn' : '', 'message')}${d.ticket ? tLink(d.ticket) : ''}</div></div>
       <div class="t-actions">${p.url ? `<a class="k-btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open on ${esc(d.name)} ${icon('ext', 'sm')}</a>` : ''}
         ${d.reviewed ? `<a class="k-btn" href="${reviewHref(folder, id)}">${icon('bot')}Agent review</a>` : ''}
+        ${isOn(state.ctx.settings, 'reminders') ? btn('Remember a resolved thread', { act: 'pr-remember', attrs: 'title="Keeps a resolved thread as a reminder for later reviews of these paths. Nothing is sent to the code host."' }) : ''}
         ${btn('Ask again', { ic: 'history', attrs: `id="prfresh" title="Asks ${esc(d.name)} for the changes and comments now. They are up to 5 minutes old otherwise."` })}</div>
     </div></div>
     ${checkpoints && p.commit ? `<div class="k-card k-row">${d.since ? 'Changes since ' + esc(d.since.slice(0, 10)) : 'Full pull request'}
@@ -162,10 +167,12 @@ async function changes(el, repo, id, fresh = false, full = false) {
       <button id="prscope" class="k-btn sm">${full ? 'Use checkpoint' : 'Show full diff'}</button></div>` : ''}
     ${docs ? '<div class="k-card attn-text">' + esc(docs) + '</div>' : ''}
     ${d.problems.map(x => `<div class="k-card err" role="alert">${icon('warn')}${esc(x)}</div>`).join('')}
+    ${expired.length ? `<div class="k-card"><h3 class="sec">${icon('history')} Earlier review reminders that no longer apply</h3>${expired.map(r =>
+      `<p>${esc(r.title)}: ${esc(r.expired)}. ${r.url && /^https?:\/\//i.test(r.url) ? ext(r.url, 'Original discussion') : ''}</p>`).join('')}</div>` : ''}
     ${d.general.length ? `<div class="k-card"><h3 class="sec">${icon('message')} Comments that are not in the code below</h3>${d.general.map(t =>
       threadBox(t, t.path ? `<span class="mono">${esc(t.path)}${t.line ? `:${t.line}` : ''}</span>` : '')).join('')}</div>` : ''}
     ${d.files.length ? `<div class="diffwrap"><nav class="k-card files" aria-label="Changed files">${nav}</nav>
-      <div class="k-card flush patch numbered">${d.files.map((f, i) => fileDiff(f, i, d.name)).join('')}</div></div>` : d.hasDiff ? emptyCard(d.since ? 'No changes since the checkpoint.' : 'This pull request changes no files.') : ''}</div>`;
+      <div class="k-card flush patch numbered">${d.files.map((f, i) => fileDiff(f, i, d.name, live)).join('')}</div></div>` : d.hasDiff ? emptyCard(d.since ? 'No changes since the checkpoint.' : 'This pull request changes no files.') : ''}</div>`;
   if (checkpoints) mountDecisions(el.querySelector('#prchanges'), d, all);
   el.querySelector('#prsave')?.addEventListener('click', () => {
     if (!window.confirm('Save this reviewed commit in this browser for the next review?')) return;

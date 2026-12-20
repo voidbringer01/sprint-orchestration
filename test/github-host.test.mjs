@@ -127,6 +127,14 @@ test('comments: resolved threads are left out, over all pages; when GitHub does 
   assert.deepEqual(await ids(), [[3, true], [9, false], [1, true], [2, true]]);
 });
 
+test('comments resolved: only resolved threads with their replies, never conversation comments; an error when GitHub does not say', async () => {
+  const ids = async () => (await create({ token: 't' }).prComments(ref, 42, { resolved: true })).map(c => [c.id, c.thread]);
+  resolvedIds = [3, 1];
+  assert.deepEqual(await ids(), [[3, 3], [1, 1], [2, 1]]);
+  resolvedIds = null;
+  await assert.rejects(ids(), /did not say which threads are resolved/);
+});
+
 test('reply: in the review thread, or as a conversation comment for a general one', async () => {
   const host = create({ token: 't' });
   await host.replyComment(ref, 42, 1, 'Done');

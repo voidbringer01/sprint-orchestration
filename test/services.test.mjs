@@ -12,6 +12,7 @@ import { createBoard } from '../lib/services/board.mjs';
 import { ticketUsage } from '../lib/services/sessions.mjs';
 import { createPolls } from '../lib/services/polls.mjs';
 import { createPrs } from '../lib/services/prs.mjs';
+import { normPath } from '../lib/git.mjs';
 import { createLinks } from '../lib/services/links.mjs';
 import { createWikiViews } from '../lib/services/wiki.mjs';
 import { createContext } from '../lib/services/context.mjs';
@@ -987,6 +988,28 @@ test('openThreads: every open thread with its link and an id that does not depen
     ['acme git/acme/api/5/2', 'https://git.example.com/pr/5', [2]], ['acme git/acme/api/5/7', 'https://git.example.com/pr/5#8', [8]]]);
   gitHost.prComments = async () => { throw new Error('Acme Git 503'); };
   await assert.rejects(prs.openThreads({ tickets: [] }, 'api', 5), e => e.status === 502 && /503/.test(e.message));
+});
+
+test('resolved threads and the target branch: what a review reminder is checked against, read from origin as of the last fetch', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-tree-')), repo = join(root, 'api');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const run = (...args) => execFileSync('git', args, { cwd: repo, stdio: 'pipe' });
+  mkdirSync(join(repo, '.github'), { recursive: true });
+  mkdirSync(join(repo, 'src', 'orders'), { recursive: true });
+  writeFileSync(join(repo, '.github', 'CODEOWNERS'), 'src/orders/ @orders-team\n');
+  writeFileSync(join(repo, 'src', 'orders', 'OrderList.js'), 'x\n');
+  run('init', '-q'); run('add', '.'); run('-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'x'); run('update-ref', 'refs/remotes/origin/develop', 'HEAD');
+  const asked = [];
+  const gitHost = { ...host, openPrs: async () => [{ id: 5, url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', destination: 'develop' }],
+    prComments: async (ref, id, o) => { asked.push(o.resolved); return [{ id: 7, thread: 7, author: 'Ana', text: 'Add id as a second sort key', path: 'src/orders/OrderList.js', line: 3, side: 'new', outdated: false, reply: false, at: null, url: 'https://git.example.com/pr/5#7' }]; } };
+  const prs = createPrs({ hq: tmpdir(), root: () => root, gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    scans: async () => ({ known: [{ path: repo }], map: new Map([[normPath(repo), { scan: { origin: 'https://git.example.com/Acme/api.git' } }]]) }) });
+  const d = await prs.openThreads({ tickets: [] }, 'api', '5', { resolved: true });
+  assert.deepEqual([asked, d.to, d.threads.map(x => x.id)], [[true], 'develop', ['acme git/acme/api/5/7']]);
+  const { tree, rules } = await prs.treeAt('api', 'develop');
+  assert.deepEqual([tree, rules.map(r => [r.pattern, r.owners])], [['.github/CODEOWNERS', 'src/orders/OrderList.js'], [['src/orders/', ['@orders-team']]]]);
+  await assert.rejects(prs.treeAt('other', 'develop'), e => e.status === 400);
+  await assert.rejects(prs.treeAt('api', 'gone'));
 });
 
 test('work log service: the day from sessions, what is logged taken off, other tickets named; an entry sent twice is posted once', async () => {

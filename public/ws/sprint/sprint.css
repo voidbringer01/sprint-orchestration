@@ -144,6 +144,7 @@ h3.sec { font-size: 15px; margin: 4px 0 0; display: flex; gap: 8px; align-items:
 .patch .lh { background: var(--hunk-bg); color: var(--muted); }
 .patch.numbered .l { padding-left: 0; } .patch .l i { display: inline-block; width: 5ch; padding-right: 1ch; text-align: right; font-style: normal; color: var(--muted); user-select: none; }
 .patch .nolines { padding: 8px 12px; }
+.reminder-note { padding: 6px 12px; border-left: 3px solid var(--attn); font-size: 13px; }
 .thread { max-width: 760px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--raised); }
 .patch .thread { position: sticky; left: 12px; width: calc(100% - 24px); margin: 8px 12px; }
 .thread .cm + .cm { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }

@@ -405,7 +405,7 @@ const board = createBoard({ hq: HQ, events, httpError });
 
 const finder = createSearch({ sessionsSince: (since, options) => listSessions(since, { ...options, agents: agentIds.filter(agentOn) }), notes: () => noteEntries(loadSettings()) });
 
-const findings = createFindings({ dir: join(HQ, 'findings'), on: () => isOn(loadSettings(), 'findings'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
+const findings = createFindings({ dir: join(HQ, 'findings'), on: () => isOn(loadSettings(), 'findings'), remindersOn: () => isOn(loadSettings(), 'reminders'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
 
 const tasks = createTasks({ ticketRepos, repoList, repairs: headless.list, redact: services.redact,
   receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => isOn(loadSettings(), 'taskhistory'), notify(message) {
@@ -465,6 +465,7 @@ const app = {
   openPrComments,
   openTerminal,
   openThreads: prs.openThreads,
+  treeAt: prs.treeAt,
   pipeline,
   polls: scheduler.status,
   postReview: prs.postReview,
