@@ -92,3 +92,14 @@ test('PR checkpoint includes only later files and falls back after a rewrite', a
   assert.equal(await reviewDelta(path, head, base), null);
   assert.equal(await reviewDelta(path, '--bad', head), null);
 });
+
+test('historical selection uses only earlier failures and reports misses against the full suite', async () => {
+  const { backtest } = await import('../public/ws/sprint/test-selection.js');
+  const names = Array.from({ length: 11 }, (_, i) => 't' + i);
+  const change = { changed: ['api'], coverage: { api: names }, tests: names.map(name => ({ name, passed: name !== 't10' })) };
+  const result = backtest([change, change]);
+  assert.equal(result.failures, 2);
+  assert.equal(result.caught, 1);
+  assert.match(result.results[0], /missed failures t10/);
+  assert.match(result.results[1], /missed failures none/);
+});
