@@ -232,12 +232,13 @@ export async function runDialog(t, what) {
       ${r.outdated ? `<p class="hint attn-text">${what.kind === 'suggest' ? 'The pull request' : 'The branch on origin'} has commits that the worktree does not have. Pull them first, or the agent reads older files.</p>` : ''}
       ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
       <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal" id="run-command"></pre>
+      ${r.interrupted ? '<label><input type="checkbox" required name="checkedWriter"> I checked the ticket, branch and interrupted process. It has stopped and another write is safe.</label>' : ''}
       ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
       ${budgetNote(t.key, r.usage, 'Its sessions and background runs count together.')}
       <p class="hint attn-text" id="run-blocked"></p>
       ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
     run: async f => {
-      const started = await post('/api/run', { key, ...what, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
+      const started = await post('/api/run', { key, ...what, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
       if (what.kind === 'rework') pendingReplies.add(started.id);
       return `${r.about} started: HQ tells you when it is ready`;
     },
@@ -378,6 +379,7 @@ export async function pipelineDialog(t) {
     const blocked = auto.map(s => a.runs[s.id].blocked).find(Boolean);
     form.querySelector('#pl-runs').innerHTML = auto.length ? `${hint('Starts by itself, in the worktree of the repo, with the prompt as input:')}
       <pre class="cmd mono" style="word-break:normal">${[...Map.groupBy(auto, s => a.runs[s.id].command || 'not available')].map(([command, steps]) => `${esc(steps.map(s => s.label).join(', '))}\n  ${esc(command)}`).join('\n')}</pre>
+      ${r.interrupted ? '<label><input type="checkbox" required name="checkedWriter"> I checked the ticket, branch and interrupted process. It has stopped and another write is safe.</label>' : ''}
       ${hint(`Model · ${auto.map(s => `${esc(s.label)}: ${esc(a.runs[s.id].model || 'CLI default')}`).join(' · ')}. ${a.stopsAtLimit ? `Each stops after ${p.minutes} minutes or at the run limit.` : `Each stops after ${p.minutes} minutes. ${esc(a.name)} reports no cost, so the whole run limit counts.`}`)}
       ${blocked ? `<p class="hint attn-text">Would stop at once: ${esc(blocked)}</p>` : ''}` : hint('No step is automatic: HQ only reminds you.');
   };

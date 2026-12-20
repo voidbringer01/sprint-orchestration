@@ -584,3 +584,28 @@ test('three read failures suggest a pause only on unchanged evidence', () => {
   assert.equal(repeatedFailure(runs, { ...subject, kind: 'fixbuild' }), false);
   assert.equal(repeatedFailure([...runs, { ...runs[0], startedAt: '5', ok: true }], subject), false);
 });
+
+test('restart preserves a missing write result and refuses silent replay', async () => {
+  const { dir } = setup();
+  mkdirSync(dir);
+  const id = '2026-01-01_DEMO-1_deadbeef';
+  writeFileSync(join(dir, id + '.json'), JSON.stringify({ id, key: t.key, repo: 'api', branch: 'feature/DEMO-1',
+    kind: 'implement', startedAt: new Date().toISOString(), interrupted: true, runUsd: .5 }));
+  const { runs, now } = setup({ dir, conflict: () => false, implementPreset: () => 'plan', limits: () => ({ writeRunUsd: .5, dayUsd: 3 }) });
+  now.checkedBranch = 'feature/DEMO-1';
+  const ticket = { ...t, plan: { status: 'in progress' } }, q = { kind: 'implement', repo: 0 };
+  const preview = await runs.draft(ticket, q);
+  assert.equal(preview.interrupted, id);
+  await refused(runs.start(ticket, { ...preview, ...q, agent: 'claude' }), 409, /interrupted/);
+  now.dirty = 1;
+  await refused(runs.draft(ticket, q), 409, /uncommitted/);
+  assert.equal(runs.list(t.key).length, 1);
+});
+
+test('transient reads stop at the retry cap', async () => {
+  const { retryRead } = await import('../lib/services/pipeline.mjs');
+  let calls = 0;
+  const timeout = () => { calls++; throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); };
+  await assert.rejects(retryRead(timeout, 1), /timeout/);
+  assert.equal(calls, 2);
+});
