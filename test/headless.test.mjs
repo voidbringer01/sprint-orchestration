@@ -616,3 +616,11 @@ test('runway separates presets and excludes unsupported costs', async () => {
   const ranges = runway([...runs, { ...runs[0], agent: 'codex', costUsd: 2 }], .4);
   assert.deepEqual(ranges.map(x => [x.kind, x.fits, x.hits]), [['triage', true, 1], ['review', false, 0]]);
 });
+
+test('only a provider rejection pauses runs until its reset', async () => {
+  const { quotaPause, quotaEvent } = await import('../lib/services/headless.mjs');
+  assert.equal(quotaPause(quotaEvent('{"total_cost_usd":50}')), '');
+  const signal = quotaEvent('{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":10}}\n{}');
+  assert.match(quotaPause(signal, 1), /until/);
+  assert.equal(quotaPause(signal, 10000), '');
+});
