@@ -35,3 +35,10 @@ test('reviewed walkthrough shows revision without replaying private fields', asy
   assert.equal(walkthrough('abcdef0', '360', steps), 'Reported revision abcdef0 · 360px\n1. Select #filter\n2. Select #export');
   assert.equal(walkthrough('', '360', steps), null);
 });
+
+test('guide warning follows API changes and expires prior review after docs commit', async () => {
+  const { documentation } = await import('../public/ws/sprint/documentation.js');
+  assert.match(documentation([{ path: 'src/api/export.js' }], 'a', 'a'), /Check the guide/);
+  assert.match(documentation([{ path: 'guide.md' }], 'a', 'b'), /stale/);
+  assert.equal(documentation([], 'a', 'a'), '');
+});

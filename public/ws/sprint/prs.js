@@ -1,6 +1,7 @@
 import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tLink, toast, STALE } from './core.js';
 import { jenkinsPill } from './render.js';
 import { reportsButton, bindReports } from './insights.js';
+import { documentation } from './documentation.js';
 import { mountDecisions } from './review-decisions.js';
 import { isOn } from '../../shell/features.js';
 
@@ -140,6 +141,7 @@ async function changes(el, repo, id, fresh = false, full = false) {
   try { if (checkpoints && !full) since = localStorage.getItem(key); } catch { /* storage disabled */ }
   const d = await get(api + (since ? '&since=' + encodeURIComponent(since) : ''));
   if (!d.configured) { el.innerHTML = `<div class="k-page">${pageHead(`${folder} #${id}`)}${needsBitbucket()}</div>`; return; }
+  const docs = checkpoints ? documentation(d.files, since || d.reviewedCommit, d.pr.commit) : '';
   const p = d.pr, all = [...d.general, ...d.files.flatMap(f => f.threads)], threads = all.length;
   state.current.changes = { name: d.name, ticket: d.ticket, repo: folder, id: p.id, threads: all };
   const nav = d.files.map((f, i) => `<button type="button" data-jump="f-pr-${i}"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span> ${esc(f.path)}
@@ -157,6 +159,7 @@ async function changes(el, repo, id, fresh = false, full = false) {
     ${checkpoints && p.commit ? `<div class="k-card k-row">${d.since ? 'Changes since ' + esc(d.since.slice(0, 10)) : 'Full pull request'}
       <button id="prsave" class="k-btn sm">Save reviewed commit</button>
       <button id="prscope" class="k-btn sm">${full ? 'Use checkpoint' : 'Show full diff'}</button></div>` : ''}
+    ${docs ? '<div class="k-card attn-text">' + esc(docs) + '</div>' : ''}
     ${d.problems.map(x => `<div class="k-card err" role="alert">${icon('warn')}${esc(x)}</div>`).join('')}
     ${d.general.length ? `<div class="k-card"><h3 class="sec">${icon('message')} Comments that are not in the code below</h3>${d.general.map(t =>
       threadBox(t, t.path ? `<span class="mono">${esc(t.path)}${t.line ? `:${t.line}` : ''}</span>` : '')).join('')}</div>` : ''}
