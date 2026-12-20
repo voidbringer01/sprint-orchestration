@@ -4,6 +4,7 @@ import { mountTasks } from './tasks.js';
 import { mountEvidence } from './evidence.js';
 import { mountDiffNotes } from './diff-notes.js';
 import { groupFiles, mountBundle } from './review-bundle.js';
+import { mountContracts } from './contracts.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
@@ -399,8 +400,9 @@ async function jenkinsFailure(el, key, idx) {
 async function diff(el, key, idx, ticket) {
   const box = el.querySelector('#diff');
   box.innerHTML = skel(2);
-  const d = await get(`/api/diff?key=${key}&repo=${idx}`);
-  const annotate = !!d.anchor && isOn(state.ctx.settings, 'diffnotes');
+  const review = isOn(state.ctx.settings, 'diffnotes');
+  const d = await get(`/api/diff?key=${key}&repo=${idx}${review ? '&contracts=1' : ''}`);
+  const annotate = !!d.anchor && review;
   const part = (label, p) => {
     if (!p) return '';
     if (!p.files.length && !p.untracked?.length)
@@ -420,6 +422,7 @@ async function diff(el, key, idx, ticket) {
       if (nav) groupFiles(nav, part.files);
     }
     mountDiffNotes(box, d, (prompt, diffAnchor) => sessionDialog(ticket, 'implement', '', null, { prompt, diffAnchor }), idx);
+    mountContracts(box, d.contracts);
   }
 }
 
