@@ -68,6 +68,55 @@ test('a run spots a bug, it is triaged later: only the picked findings are saved
   }
 });
 
+const note = (n, text, more = {}) => ({ id: `bitbucket/acme/billing/87/${n}`, repo: 'billing', pr: 87, path: null, line: null, url: `https://bitbucket.org/acme/billing/pull-requests/87/_/diff#comment-${n}`,
+  comments: [{ id: n, author: 'Ana', text }], ...more });
+const NOTES = [note(1, 'Waits a fixed 5 s.', { path: 'it/ReconnectIT.java', line: 42, side: 'new', comments: [{ id: 1, author: 'Ana', text: 'Waits a fixed 5 s.' }, { id: 2, author: 'Ben', text: 'Later.' }] }),
+  note(3, 'OrderEventsIT sleeps too.'), note(4, 'One helper should wait for the consumer.')];
+const open = threads => async () => ({ key: 'DEMO-1', threads });
+const ids = NOTES.map(n => n.id);
+
+test('three PR notes with the same cause: one finding that links to each thread; importing them again adds nothing', async t => {
+  const { findings } = inbox(t);
+  const first = await findings.fromThreads('Broker tests wait a fixed time', ids, open(NOTES));
+  assert.deepEqual([first.saved, first.repeat], [3, false]);
+  const [f, ...rest] = findings.list();
+  assert.equal(rest.length, 0);
+  assert.deepEqual(f.origins.map(o => [o.by, o.id, o.key, o.source]), NOTES.map(n => ['review', n.id, 'DEMO-1', n.url]));
+  assert.equal(f.origins[0].steps, 'billing #87 · it/ReconnectIT.java:42\n\nAna: Waits a fixed 5 s.\n\nBen: Later.');
+  const edited = NOTES.map(n => ({ ...n, comments: [{ id: 9, author: 'Ana', text: 'Edited' }] }));
+  assert.deepEqual([(await findings.fromThreads('Other words', ids, open(edited))).saved, findings.list()], [0, [f]]);
+  assert.equal((await findings.fromThreads('broker tests wait a fixed time.', ['github/acme/orders/5/1'], open([note(1, 'Sleeps', { id: 'github/acme/orders/5/1' })]))).repeat, true);
+  assert.deepEqual(findings.list().map(x => x.origins.length), [4], 'the same cause in another pull request');
+});
+
+test('a saved thread stays known after its finding was merged, dismissed or made local work, and after a restart', async t => {
+  const { findings, open: again } = inbox(t);
+  const other = findings.report(REPORT, { by: 'you' }).finding, { finding } = await findings.fromThreads('Fixed waits', [ids[0]], open(NOTES));
+  const nothingNew = async () => {
+    const r = await again().fromThreads('Once more', [ids[0]], open(NOTES));
+    assert.deepEqual([r.saved, r.finding.id, findings.list().length], [0, other.id, 1]);
+  };
+  findings.merge(finding.id, other.id);
+  await nothingNew();
+  findings.dismiss(other.id, 'Known');
+  await nothingNew();
+  assert.equal(findings.list()[0].state, 'dismissed');
+  findings.reopen(other.id);
+  findings.promote(other.id, 57, link => link('DEMO-L1'));
+  await nothingNew();
+});
+
+test('threads: a resolved one, none, no problem line or a code host that is down save nothing; only http links are kept', async t => {
+  const { findings } = inbox(t);
+  await assert.rejects(findings.fromThreads('Fixed waits', ids, open(NOTES.slice(1))), e => e.status === 409 && /resolved or deleted/.test(e.message));
+  for (const [title, picked] of [['', ids], ['x', []], ['x', null]]) await assert.rejects(findings.fromThreads(title, picked, open(NOTES)), { status: 400 });
+  await assert.rejects(findings.fromThreads('x', ids, async () => { throw new Error('503'); }), /503/);
+  assert.deepEqual(findings.list(), []);
+  await assert.rejects(inbox(t, { on: () => false }).findings.fromThreads('x', ids, () => assert.fail('asked the code host')), { status: 409 });
+  const { finding } = await findings.fromThreads('Odd link', [ids[1]], open([note(3, 'x', { url: 'javascript:alert(1)' })]));
+  assert.equal(finding.origins[0].source, 'billing #87');
+});
+
 test('promoting closes the finding only once the local work exists', t => {
   const { findings } = inbox(t);
   const { id } = findings.report(REPORT, { by: 'you' }).finding;

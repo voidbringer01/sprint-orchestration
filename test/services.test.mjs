@@ -976,6 +976,19 @@ test('threadText: one whole thread, asked now and short enough for a prompt; gon
   await assert.rejects(prs.threadText('api', '5', '1'), status(409));
 });
 
+test('openThreads: every open thread with its link and an id that does not depend on its text; nothing is written to the code host', async () => {
+  const c = (id, thread, text, more = {}) => ({ id, thread, author: 'Ana', text, path: 'src/a.js', line: 3, side: 'new', outdated: false, reply: id !== thread, at: null, url: `https://git.example.com/pr/5#${id}`, ...more });
+  const gitHost = { ...host, openPrs: async () => [{ id: 5, url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1' }], prComments: async () => [c(1, 1, 'Rename'), c(2, 2, 'Why?', { url: null }), c(3, 1, 'To what?'), c(8, 7, 'the first one was deleted')] };
+  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+    scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/Acme/api.git' } }]]) }) });
+  const d = await prs.openThreads({ tickets: [{ key: 'DEMO-1' }] }, 'api', '5');
+  assert.deepEqual([d.name, d.key], ['Acme Git', 'DEMO-1']);
+  assert.deepEqual(d.threads.map(t => [t.id, t.url, t.comments.map(x => x.id)]), [['acme git/acme/api/5/1', 'https://git.example.com/pr/5#1', [1, 3]],
+    ['acme git/acme/api/5/2', 'https://git.example.com/pr/5', [2]], ['acme git/acme/api/5/7', 'https://git.example.com/pr/5#8', [8]]]);
+  gitHost.prComments = async () => { throw new Error('Acme Git 503'); };
+  await assert.rejects(prs.openThreads({ tickets: [] }, 'api', 5), e => e.status === 502 && /503/.test(e.message));
+});
+
 test('work log service: the day from sessions, what is logged taken off, other tickets named; an entry sent twice is posted once', async () => {
   const day = new Date(Date.now() - 864e5).toLocaleDateString('sv-SE');
   const minute = hhmm => Date.parse(`${day}T${hhmm}:00`) / 60_000;

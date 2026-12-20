@@ -6,9 +6,9 @@ import { createGitHub, githubRepo, webHost } from '../lib/code-host/github.mjs';
 import { createCodeHost } from '../lib/code-host/index.mjs';
 import { codeHostContract } from './contracts/code-host.contract.mjs';
 
-let server, api, calls = [], source = 'def456', reviewersDown = false;
+let server, api, calls = [], source = 'def456', reviewersDown = false, resolvedIds = [];
 const DIFF = 'diff --git a/src/A.java b/src/A.java\n--- a/src/A.java\n+++ b/src/A.java\n@@ -12 +12 @@\n-int n = 5;\n+int n = MAX;\n';
-const REPO = '/repos/acme/billing';
+const REPO = '/repos/acme/billing', PR42 = 'https://github.com/acme/billing/pull/42';
 before(async () => {
   server = http.createServer(async (req, res) => {
     let body = '';
@@ -16,6 +16,12 @@ before(async () => {
     calls.push({ url: req.url, method: req.method, auth: req.headers.authorization, accept: req.headers.accept, version: req.headers['x-github-api-version'], body: body && JSON.parse(body) });
     const json = (b, status = 200, headers = {}) => res.writeHead(status, { 'content-type': 'application/json', ...headers }).end(JSON.stringify(b));
     const { method, url } = req, diff = /diff/.test(req.headers.accept ?? '');
+    if (url === '/graphql') {
+      if (!resolvedIds) return json({ errors: [{ message: 'no' }] });
+      const { variables: v } = JSON.parse(body), page = Number(v.after ?? 0), node = (id, isResolved) => ({ isResolved, comments: { nodes: [{ fullDatabaseId: String(id) }] } });
+      return json({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: page < resolvedIds.length, endCursor: String(page + 1) },
+        nodes: page ? [node(resolvedIds[page - 1], true)] : [node(1, false)] } } } } });
+    }
     if (url === REPO + '/commits/paged/status?per_page=100') return json({ statuses: [] });
     if (url === REPO + '/commits/paged/check-runs?per_page=100') return json({ check_runs: [] }, 200, { link: '<' + api + '/more>; rel="next"' });
     if (url === '/more') return json({ check_runs: [{ name: 'late failure', status: 'completed', conclusion: 'failure' }] });
@@ -43,14 +49,14 @@ before(async () => {
     if (method === 'GET' && url === `${REPO}/commits/${source}/check-runs?per_page=100`) return json({ check_runs: [
       { name: 'pr-check', status: 'completed', conclusion: 'cancelled', html_url: 'https://github.com/acme/billing/runs/7', completed_at: '2026-11-30T10:03:00Z' }] });
     if (method === 'GET' && url === `${REPO}/pulls/42/comments?per_page=100`) return json([
-      { id: 1, user: { login: 'ana' }, body: 'Use a constant', path: 'src/A.java', line: 12, original_line: 12, side: 'RIGHT', created_at: '2026-11-30T10:00:00Z' }],
+      { id: 1, html_url: `${PR42}#discussion_r1`, user: { login: 'ana' }, body: 'Use a constant', path: 'src/A.java', line: 12, original_line: 12, side: 'RIGHT', created_at: '2026-11-30T10:00:00Z' }],
     200, { link: `<${api}${REPO}/pulls/42/comments?per_page=100&page=2>; rel="next"` });
     if (method === 'GET' && url === `${REPO}/pulls/42/comments?per_page=100&page=2`) return json([
-      { id: 2, in_reply_to_id: 1, user: { login: 'me' }, body: 'ok', path: 'src/A.java', line: 12, original_line: 12, side: 'RIGHT', created_at: '2026-11-30T10:05:00Z' },
-      { id: 3, user: { login: 'ben' }, body: 'why remove this?', path: 'a.sql', line: null, original_line: 5, side: 'LEFT', created_at: '2026-11-30T09:10:00Z' },
+      { id: 2, html_url: `${PR42}#discussion_r2`, in_reply_to_id: 1, user: { login: 'me' }, body: 'ok', path: 'src/A.java', line: 12, original_line: 12, side: 'RIGHT', created_at: '2026-11-30T10:05:00Z' },
+      { id: 3, html_url: `${PR42}#discussion_r3`, user: { login: 'ben' }, body: 'why remove this?', path: 'a.sql', line: null, original_line: 5, side: 'LEFT', created_at: '2026-11-30T09:10:00Z' },
       { id: 4, user: { login: 'ben' }, body: '  ', path: 'a.sql', line: 1, side: 'RIGHT', created_at: '2026-11-30T09:11:00Z' }]);
     if (method === 'GET' && url === `${REPO}/issues/42/comments?per_page=100`) return json([
-      { id: 9, user: { login: 'cy' }, body: 'General remark', created_at: '2026-11-30T09:30:00Z' }]);
+      { id: 9, html_url: `${PR42}#issuecomment-9`, user: { login: 'cy' }, body: 'General remark', created_at: '2026-11-30T09:30:00Z' }]);
     if (method === 'POST' && /^\/repos\/acme\/billing\/pulls\/42\/comments\/[1-4]\/replies$/.test(url)) return json({ id: 99 }, 201);
     if (method === 'POST' && url === `${REPO}/pulls/42/comments/9/replies`) return json({ message: 'Not Found' }, 404);
     if (method === 'POST' && url === `${REPO}/issues/42/comments`) return json({ id: 100 }, 201);
@@ -70,7 +76,7 @@ before(async () => {
   api = `http://127.0.0.1:${server.address().port}`;
 });
 after(() => server.close());
-beforeEach(() => { calls = []; source = 'def456'; reviewersDown = false; });
+beforeEach(() => { calls = []; source = 'def456'; reviewersDown = false; resolvedIds = []; });
 
 const create = auth => createGitHub({ ...auth, api, host: 'github.com' });
 const ref = { owner: 'acme', name: 'billing' };
@@ -106,6 +112,19 @@ test('comments: pages, replies in the thread, outdated lines, removed lines and 
     [9, 9, 'cy', null, null, null, false, false],
     [1, 1, 'ana', 'src/A.java', 12, 'new', false, false],
     [2, 1, 'me', 'src/A.java', 12, 'new', false, true]]);
+});
+
+test('comments: resolved threads are left out, over all pages; when GitHub does not say, all are there and marked', async () => {
+  const ids = async () => (await create({ token: 't' }).prComments(ref, 42)).map(c => [c.id, !!c.mayBeResolved]);
+  resolvedIds = [3];
+  assert.deepEqual(await ids(), [[9, false], [1, false], [2, false]]);
+  resolvedIds = [3, 1];
+  assert.deepEqual(await ids(), [[9, false]], 'a thread goes with its replies');
+  resolvedIds = [3, 2];
+  assert.deepEqual(await ids(), [[9, false]], 'the first comment GitHub lists can be a reply, when the one before it was deleted');
+  assert.deepEqual(calls.findLast(c => c.url === '/graphql').body.variables, { owner: 'acme', name: 'billing', id: 42, after: '2' });
+  resolvedIds = null;
+  assert.deepEqual(await ids(), [[3, true], [9, false], [1, true], [2, true]]);
 });
 
 test('reply: in the review thread, or as a conversation comment for a general one', async () => {

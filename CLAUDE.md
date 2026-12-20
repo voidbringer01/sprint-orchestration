@@ -69,7 +69,8 @@ lib/                       server-side modules, plain functions; one concern per
                            (docs/plan-ticket-pipeline.md)
   findings.mjs             problems noticed outside the active ticket: one report, which reports are the same problem, merging
                            (pure); services/findings.mjs keeps them in workspace/findings/<id>.json. They come from the page,
-                           the save_finding MCP tool and review runs; only the local work dialog makes a ticket of one
+                           the save_finding MCP tool, review runs and open PR threads (by: 'review', id = host/owner/repo/pr/thread, saved once);
+                           only the local work dialog makes a ticket of one
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to

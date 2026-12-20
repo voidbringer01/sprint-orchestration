@@ -481,7 +481,8 @@ each. No report means no published evidence. It does not imply a pass.
 
 **Pull requests** lists the PRs waiting on your review. Open one to read its changes in HQ, with the open comments next
 to the lines they are about, and **Reply** to them there. When the PR is for a ticket of the sprint, **Start
-session** starts an agent on that one comment. Very long files are left to Bitbucket. **Review with agent** checks the PR
+session** starts an agent on that one comment. **Save for later** keeps a thread in the [findings inbox](#all-features) instead of
+handling it now. Very long files are left to Bitbucket. **Review with agent** checks the PR
 out into its own worktree and runs two read-only review sessions. Their findings come back sorted by severity, with file,
 line and a suggested fix. Reply, approve, request changes, decline or post the review to Bitbucket, each through a dialog.
 
@@ -552,10 +553,15 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   once before it starts the project's server. HQ must be running; turning the switch off removes only its entry.
 - **Findings** (Sprint → Findings; switch in Settings → Agents, on by default): problems noticed outside the ticket at hand,
   with where they are and how to reproduce them. They come from agent sessions (the `save_finding` tool), from a background
-  review (**Save ticked for later** in its answer) and from you (**Save a finding**, also in Ctrl K). The same problem
+  review (**Save ticked for later** in its answer), from a pull request and from you (**Save a finding**, also in Ctrl K). The same problem
   reported again joins the finding that is there and keeps both origins; **Merge** joins two that are worded differently.
   **Dismiss** asks for a reason and lasts, also when the problem is reported again. Only **Create local work** makes a
   ticket of one. No finding changes the ticket it was noticed on.
+  **Save for later** on an open thread of a pull request asks for the problem in one line and which other open threads of that
+  PR have the same cause; they become one finding that links to each thread. For the same cause in another PR, choose the same
+  problem line or use **Merge**. A thread is saved once, also when its text was edited or its finding was merged, dismissed or
+  made local work. Resolved threads are not offered; when the code host does not say which those are, the dialog tells you. HQ sends nothing
+  to the code host, and does not look again: a thread that is resolved later stays in the inbox until you dismiss it.
 - **Issue tracker** (Settings → Services): Jira Cloud or Data Center. Board vs the active sprint, ticket status and
   transitions, posting RELEASE INFO and test results as comments, and the next sprint's tickets in **Plan next sprint**.
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).
