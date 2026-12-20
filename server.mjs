@@ -423,6 +423,7 @@ const app = {
   board,
   boardView: ticketViews.boardView,
   delivered: ticketViews.delivered,
+  ci,
   ciDetail: remote.ciDetail,
   ciFailures,
   decisions,
