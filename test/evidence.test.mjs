@@ -5,6 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createEvidence, criteriaOf } from '../lib/services/evidence.mjs';
 import { verdict } from '../public/ws/sprint/evidence.js';
+import { replay } from '../public/ws/sprint/replay.js';
+
+test('a deterministic export replay identifies missing rows despite the same count', () => {
+  const a = { build: 'old', scenario: 'filtered orders', ids: [1, 2, 3] };
+  const b = { ...a, build: 'new', ids: [3, 1, 1] };
+  assert.deepEqual(replay(a, b), { missing: ['2'], added: [], duplicatesBefore: 0, duplicatesAfter: 1, orderChanged: true });
+  assert.throws(() => replay(a, { ...b, scenario: 'all orders' }));
+  assert.throws(() => replay(a, a));
+});
 
 test('each promise needs a separate comparison even with a green suite', () => {
   assert.deepEqual(criteriaOf('## Acceptance criteria\n\n- All pages\n- Unique IDs\n\n## Plan\n- Implement'), ['All pages', 'Unique IDs']);

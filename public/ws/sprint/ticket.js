@@ -6,6 +6,7 @@ import { mountDiffNotes } from './diff-notes.js';
 import { groupFiles, mountBundle } from './review-bundle.js';
 import { mountContracts } from './contracts.js';
 import { selectionPanel } from './test-selection.js';
+import { mountReplay } from './replay.js';
 import { reportsButton, bindReports } from './insights.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
@@ -102,6 +103,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
   if (tab === 'repos') bindReports(el);
   if (tab === 'tests') mountEvidence(el.querySelector('#acceptance-evidence'), t.key);
+  if (tab === 'tests' && isOn(state.ctx.settings, 'diffnotes')) mountReplay(el.querySelector('.ticket'));
   if (state.ctx.both) {
     const origin = el.querySelector('#product-origin');
     state.ctx.api('/api/product/source/' + encodeURIComponent(t.key)).then(({ id }) => {
