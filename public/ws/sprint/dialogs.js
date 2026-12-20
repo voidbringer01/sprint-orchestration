@@ -6,6 +6,7 @@ import { pinContext, localServer } from './session-tools.js';
 import { runDialog as verifyTask } from './tasks.js';
 import { SEV } from './prs.js';
 import { asksWrongResult } from './criteria.js';
+import { briefChange } from './brief.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
 import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
@@ -94,15 +95,38 @@ export async function worktreeDialog(key, idx) {
   });
 }
 
+const reopens = t => (t.plan.scope && t.plan.questions.some(q => !q.open && q.text.includes('ANSWERED (scope ')) ? ' It changes the scope, so the answered questions of this ticket come back for review.' : '');
+
+const BRIEF_EDIT = {
+  replace: 'Replaces the earlier text with the new one',
+  remove: 'Removes the earlier text',
+  add: 'Adds the new text and leaves every line that is there as it is',
+};
+
+export function briefDialog(t, source, id, action) {
+  const c = source.changes.find(x => x.id === id), accept = action === 'accept';
+  dialog({
+    title: `${accept ? 'Accept into the plan' : 'Keep the plan'} · ${t.key}`, confirm: accept ? 'Change the plan' : 'Keep the plan',
+    body: `${briefChange(c)}
+      ${hint(accept ? `${BRIEF_EDIT[c.how]}, in <code>${esc(source.planPath)}</code>. Nothing else in the plan changes, so check that its criteria and steps still fit.${reopens(t)}`
+        : 'The plan stays as it is. HQ hides this change on this ticket until the brief says something else.')}
+      ${hint(`HQ notes the decision in <code>product/ideas/${esc(source.id)}.md</code>.`)}
+      ${accept && c.checked && t.criteria.length ? hint('The check recorded under this line was made for the old text. It stays in the plan: check it again.') : ''}`,
+    run: async () => {
+      await post(`/api/product/source/${encodeURIComponent(t.key)}/${action}`, { id, how: c.how });
+      return accept ? 'The plan has the change' : 'The plan stays as it is';
+    },
+  });
+}
+
 export function exclusionDialog(t, index) {
   const c = t.criteria[index], ask = asksWrongResult(c, t.done);
-  const answered = t.plan.scope && t.plan.questions.some(q => !q.open && q.text.includes('ANSWERED (scope '));
   dialog({
     title: `Must exclude · ${t.key}`, confirm: 'Add to the plan',
     body: `<div class="quote">${inlineMd(c.text)}</div>
       ${ask ? fld('Which wrong result would still meet this criterion?', '<input name="text" required maxlength="500" placeholder="e.g. 86 copies of the first order">')
         : fld('A result that meets this criterion must not contain', '<input name="text" required maxlength="500" placeholder="e.g. Hidden columns">')}
-      ${hint(`Adds <code>- Must exclude: …</code> under the criterion in <code>${esc(t.planPath)}</code>. Agent sessions, test plans and reviews get the line.${answered ? ' It changes the scope, so the answered questions of this ticket come back for review.' : ''}`)}`,
+      ${hint(`Adds <code>- Must exclude: …</code> under the criterion in <code>${esc(t.planPath)}</code>. Agent sessions, test plans and reviews get the line.${reopens(t)}`)}`,
     run: async f => {
       await post('/api/ticket/exclusion', { key: kn(t.key), criterion: index, expect: c.text, text: f.get('text') });
       return 'Added to the plan';

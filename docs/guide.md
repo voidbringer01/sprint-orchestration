@@ -62,6 +62,20 @@ Enable **Both** workspaces. On an idea without drafts, choose **Build locally** 
 
 Review the title, brief and repositories. Choose an existing sprint or use the continuous board. With no sprint, the dialog explains the switch to Kanban. **Plan first** and **Start implementation** open the session preview in Development. **Save for later** keeps you in Product. Use **Open in Development** and **Open Product idea** to move between the linked files. The plan captures the brief as submitted. Later edits to the idea do not rewrite it or publish anything.
 
+**When the brief changes after the handoff.** HQ keeps the *Success measure* and *Out of scope* as they were when you built the
+ticket. When you edit them later, every ticket built from the idea before that edit shows **The Product brief changed after this plan was made**,
+with the text before and after for each changed line. Formatting, the order of lines and line breaks do not count. For each change, on each ticket:
+
+- **Accept into the plan** replaces the earlier text in the plan's Goal or Acceptance criteria with the new one, or removes it.
+  Nothing else in the plan changes, so check that the criteria and steps still fit. It changes the scope, so earlier answers come back for
+  review (see [Answer the agent's questions](#6-answer-the-agents-questions)).
+- **Add to the plan** shows instead when the plan no longer has the earlier text, for example after a developer edited it. It adds the new
+  text and leaves what is there. When a line should go and HQ cannot find it, or it has lines under it such as *Must exclude*, edit the plan yourself.
+- **Keep the plan** hides the change on that ticket until the brief says something else.
+
+A recorded *Must exclude* check stays under a line you accept a change for: check it again. The card needs both workspaces and does not show on
+done tickets, on tickets pushed to the issue tracker, or on tickets built before HQ kept the submitted text.
+
 Try the demo with **Product → Questions → Include every matching page?**. Answer the question and review
 the export ticket. The demo uses a simulated Jira.
 

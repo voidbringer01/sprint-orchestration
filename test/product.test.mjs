@@ -7,6 +7,9 @@ import { addLocalWork } from '../lib/services/issue-import.mjs';
 import { readyCheck } from '../lib/ready.mjs';
 import { handle } from '../lib/ws/product/routes.mjs';
 import { inspect, readIdea } from '../lib/ws/product/ideas.mjs';
+import { acceptInPlan, acceptInSnapshot, briefChanges, snapshot } from '../lib/ws/product/drift.mjs';
+import { parseCriteria, parsePlan } from '../lib/parse.mjs';
+import { brief } from '../public/ws/product/brief.js';
 
 test('ready check blocks missing facts and XL, but a vague word only warns', () => {
   const issues = readyCheck({ size: 'XL', story: 'Fast results', questions: [{ answer: '' }] });
@@ -75,4 +78,56 @@ test('a failed Product link rolls back the new local plan and board row', t => {
   }), /Idea changed/);
   assert.equal(board(), before);
   assert.equal(existsSync(join(dir, 'DEMO-L1.md')), false);
+});
+
+const empty = { problem: 'Exports are slow', who: 'Managers', evidence: '', success: '', scope: '', risk: 'Large files', impact: '', questions: [] };
+const planOf = (idea, criteria = '') => `# DEMO-L1: Export\n\n- **Status:** planned\n\n## Goal\n\n${brief(idea)}\n\n## Acceptance criteria\n\n${criteria}\n\n## Plan\n1. Export current page\n\n## Open questions\n`;
+const drift = (was, now, md = planOf({ ...empty, ...was })) => briefChanges({ ...empty, ...now }, { submitted: snapshot({ ...empty, ...was }) }, md);
+
+test('brief changes: each changed line is one change, formatting is none', () => {
+  const was = { success: 'The export has the current page.\nNo manual cleanup.', scope: 'PDF\nEmailing the file to\nthe customer' };
+  assert.deepEqual(drift(was, was), []);
+  assert.deepEqual(drift(was, { success: '- No  manual cleanup.\r\n- The **export** has the\r\n  current page.', scope: '1. Emailing the file to the customer\n2. `PDF`' }), []);
+  const list = drift(was, { success: 'The export has all matching pages.\nNo manual cleanup.', scope: 'Emailing the file to the customer\nArchived orders' });
+  assert.deepEqual(list.map(c => [c.label, c.was, c.now, c.how]), [
+    ['Success measure', 'The export has the current page.', 'The export has all matching pages.', 'replace'],
+    ['Out of scope', 'PDF', 'Archived orders', 'replace']]);
+  assert.deepEqual(drift(was, { ...was, scope: 'PDF' }).map(c => [c.was, c.now, c.how]), [['Emailing the file to the customer', '', 'remove']]);
+  assert.deepEqual(briefChanges({ ...empty, success: 'New' }, {}, planOf(empty)), [], 'built before HQ kept what was submitted');
+});
+
+test('brief changes: accepting one changes only its line; text a developer changed stays and gets the new line next to it', () => {
+  const was = { success: 'The export has the current page.', scope: 'PDF' }, now = { success: 'The export has all matching pages.', scope: 'PDF' };
+  const md = planOf({ ...empty, ...was }, '- A manager exports the list').replaceAll('\n', '\r\n');
+  const [c] = drift(was, now, md), after = acceptInPlan(md, c);
+  assert.equal(after, md.replace('has the current page.', 'has all matching pages.'));
+  assert.deepEqual(briefChanges({ ...empty, ...now }, { submitted: acceptInSnapshot(snapshot(was), c) }, after), []);
+  assert.deepEqual(drift(was, now, after), [], 'a plan that already says it has nothing to accept');
+
+  const edited = md.replace('has the current page.', 'has the current page, 50 rows at most.'), [d] = drift(was, now, edited);
+  assert.equal(d.how, 'add');
+  assert.equal(acceptInPlan(edited, d), edited.replace('50 rows at most.', '50 rows at most.\r\n\r\nThe export has all matching pages.'));
+  const rewritten = '## Goal\nExport one page.\n\n## Plan\n1. Export\n', [e] = drift(was, now, rewritten);
+  assert.equal(acceptInPlan(rewritten, e), '## Goal\nExport one page.\n\nSuccess measure\nThe export has all matching pages.\n\n## Plan\n1. Export\n');
+  assert.equal(drift(was, { ...was, scope: '' }, rewritten)[0].how, 'hand', 'nothing to remove');
+  assert.equal(drift(was, now, '# Plan\n')[0].how, 'hand', 'no Goal to add it to');
+
+  const same = { success: 'None', scope: 'None' }, [n] = drift(same, { ...same, scope: 'PDF' });
+  assert.match(acceptInPlan(planOf({ ...empty, ...same }), n), /Success measure\nNone\n\nOut of scope\nPDF\n/, 'the same words in another section stay');
+  assert.equal(drift(same, { ...same, scope: 'PDF' }, '## Goal\nSuccess measure\nNone\n')[0].how, 'add');
+});
+
+test('brief changes and "Must exclude" lines: they and their checks stay under the changed criterion, and HQ never takes the criterion away from them', () => {
+  const was = { success: '- Export the current page\n- No manual cleanup' };
+  const md = planOf({ ...empty, ...was }).replace('current page\n', 'current page\n  - Must exclude: Deleted orders\n    - CLEAR (by hand, 2026-12-20): looked at 3 files\n');
+  const [c] = drift(was, { success: '- Export all matching pages\n- No manual cleanup' }, md);
+  assert.deepEqual([c.how, c.checked], ['replace', true]);
+  const [first, second] = parseCriteria(acceptInPlan(md, c));
+  assert.deepEqual([first.text, first.exclusions[0].text, first.exclusions[0].check.result, second.text], ['Export all matching pages', 'Deleted orders', 'clear', 'No manual cleanup']);
+  const gone = drift(was, { success: '- No manual cleanup' }, md);
+  assert.deepEqual(gone.map(x => x.how), ['hand']);
+  const [more] = drift(was, { success: was.success + '\n- One row per order' }, md), added = acceptInPlan(md, more);
+  assert.deepEqual(parseCriteria(added).map(x => [x.text, x.exclusions.length]), [['Export the current page', 1], ['No manual cleanup', 0], ['One row per order', 0]]);
+  const scope = text => parsePlan(text, { clarify: true }).scope;
+  assert.notEqual(scope(added), scope(md));
 });

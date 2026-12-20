@@ -96,6 +96,8 @@ lib/                       server-side modules, plain functions; one concern per
                            plan; a session gets them as t.criteria, empty when the `exclusions` switch is off;
                            a wrong result named for a criterion with an amount (`numeric`) is a "Must exclude" line too
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
+  ws/product/drift.mjs     what changed in a Product brief since a ticket was built locally from it, and taking one change into its plan
+                           (pure). What was submitted, and the changes the user dismissed, are in the idea file with the ticket's key
 public/                    the page: no framework, no bundler; ES modules served as is
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
   ui/kit.js, ui/tokens.css shared components and design tokens

@@ -2,11 +2,11 @@ import { button, card, chip, empty, esc, field } from '../../ui/kit.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { agentPicker } from '../../ui/agents.js';
 import { agentsOn } from '../../shell/features.js';
+import { brief, labels as info } from './brief.js';
 
 const base = '/api/product/ideas';
 const href = idea => '#/product/idea/' + idea.id;
 const stages = { inbox: 'Inbox', 'shaped': 'Shaped', ready: 'Ready', pushed: 'Pushed', linked: 'In Development', dropped: 'Dropped' };
-const info = { problem: 'Problem', who: 'Who', success: 'Success measure', scope: 'Out of scope', risk: 'Risk', impact: 'Code impact' };
 const text = value => `<div class="idea-text">${esc(value)}</div>`;
 const head = (title, meta, actions = '') => `<div class="k-page-head"><div><h1>${esc(title)}</h1><p>${esc(meta)}</p></div><div class="k-row">${actions}</div></div>`;
 const act = (label, action, index = 0, tone = '') => button(label, { act: action, attrs: `data-index="${index}"`, tone });
@@ -103,16 +103,6 @@ async function review(ctx, post, index) {
       ${text('Labels · ' + (fields.labels.join(', ') || 'None'))}<div class="k-meta">No sprint will be assigned.</div></div>`,
     run: async () => { const result = await post('publish', { token }); return 'Created ' + result.key; },
   });
-}
-
-function brief(idea, draft) {
-  const parts = [draft?.story || idea.problem || idea.evidence];
-  if (draft?.repos.length) parts.push('Repositories: ' + draft.repos.join(', '));
-  for (const [key, label] of Object.entries(info)) {
-    if (idea[key] && idea[key] !== parts[0]) parts.push(label + '\n' + idea[key]);
-  }
-  for (const q of idea.questions) parts.push(q.question + '\n' + (q.answer || 'Unanswered'));
-  return parts.join('\n\n');
 }
 
 async function buildLocally(ctx, idea, post, index) {

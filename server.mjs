@@ -2,7 +2,7 @@
 // lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
 import { createAgents } from './lib/agents/index.mjs';
 import http from 'node:http';
-import { readFileSync, readdirSync, existsSync, watch } from 'node:fs';
+import { readFileSync, readdirSync, existsSync, watch, writeFileSync } from 'node:fs';
 import { join, dirname, relative, resolve, extname, sep } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -97,6 +97,7 @@ const sprints = () => (isKanban() ? (existsSync(join(HQ, 'board')) ? [1] : [])
   : (existsSync(HQ) ? readdirSync(HQ) : []).map(d => /^sprint-(\d+)$/.exec(d)?.[1]).filter(Boolean).map(Number).sort((a, b) => b - a));
 const num = keyNum;
 
+const ticketOf = key => { const n = app.sprintForKey(key), sprint = n && loadSprint(n); return sprint ? { sprint, t: sprint.tickets.find(t => t.key === key) } : null; };
 const sprintCache = new Map(); // n -> parsed sprint; emptied by the plans watcher and before every write
 function loadSprint(n) {
   if (!watchStats.plans?.active) return readSprint(n);
@@ -376,7 +377,7 @@ const headless = createHeadless({ recoveryStatus: trackerViews.recoveryStatus, w
   },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
 const pipeline = createPipeline({ dir: join(HQ, 'pipelines'), enabled: () => isOn(loadSettings(), 'pipeline'), defaults: () => loadSettings().workspaces.pipeline, headless,
-  ticketOf: key => { const n = app.sprintForKey(key), sprint = n && loadSprint(n); return sprint ? { sprint, t: sprint.tickets.find(t => t.key === key) } : null; },
+  ticketOf,
   factsOf: ticketViews.pipelineFacts, events, changed, httpError });
 const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
   sessionsSince: async since => {
@@ -575,6 +576,16 @@ const workspaceCtx = (req, res) => ({
     changed('plans', 0);
     return result;
   },
+  ticketOf: key => {
+    if (req.method === 'POST') sprintCache.clear();
+    return ticketOf(key);
+  },
+  savePlan(t, md) {
+    writeFileSync(join(HQ, t.planPath), md);
+    sprintCache.clear();
+    changed('plans', 0);
+  },
+  log: (key, text) => events.append({ kind: 'hq.product.source', key, text }).catch(e => console.warn(`[events] hq.product.source: ${e.message}`)),
   changed: kind => changed(kind, 0), httpError, req, res, launchAgent: agents.open,
 });
 
