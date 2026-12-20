@@ -52,3 +52,18 @@ test('manual criterion links require specific current evidence and go stale with
   assert.equal(await service.view(ticket), null);
   await assert.rejects(service.save(ticket, b), { status: 409 });
 });
+
+test('read-only verdict follows the exact TAP assertion and never accepts a self-reported pass', async () => {
+  const { assertionVerdict } = await import('../lib/services/evidence.mjs');
+  const entry = { test: 'all rows', repo: 'orders', head: 'abc', run: 'x', source: 'export.test.js:12', assertion: 'met' };
+  const run = { task: 'test', id: 'x', repo: 'orders', head: 'abc', state: 'passed', cases: [] };
+  const read = () => assertionVerdict(entry, run, 'current');
+  assert.equal(read(), 'unknown');
+  run.cases.push({ name: 'all rows', passed: false });
+  assert.equal(read(), 'unmet');
+  run.cases[0].passed = true;
+  assert.equal(read(), 'met');
+  assert.equal(assertionVerdict(entry, run, 'stale'), 'unknown');
+  run.cases.push(run.cases[0]);
+  assert.equal(read(), 'unknown');
+});

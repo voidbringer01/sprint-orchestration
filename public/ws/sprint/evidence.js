@@ -11,7 +11,8 @@ function link(key, data, runs, criterion) {
   return confirm({
     title: 'Link a test result · ' + key, confirmLabel: 'Save link',
     body: field('Criterion', `<textarea required maxlength="400" name="criterion">${esc(criterion)}</textarea>`) +
-      field('Named test', '<input required maxlength="400" name="test">') +
+      field('Exact test name from the TAP report', '<input required maxlength="400" name="test" list="case-names"><datalist id="case-names">' +
+        [...new Set(runs.flatMap(r => (r.cases ?? []).map(c => c.name)))].map(n => '<option value="' + esc(n) + '"></option>').join('') + '</datalist>') +
       field('File and line or test artifact', '<input required maxlength="400" name="source">') +
       field('Current local result', '<select name="run">' + runs.map(r =>
         `<option value="${esc(r.id)}">${esc(r.repo)} · ${esc(r.task)} · ${esc(r.state)} · ${esc(r.head.slice(0, 9))} · ${esc(new Date(r.started).toLocaleString())}</option>`).join('') + '</select>') +
@@ -27,14 +28,16 @@ export async function mountEvidence(root, key) {
     const runs = evidence.receipts.filter(r => r.freshness === 'current');
     root.innerHTML = `<section class="k-card"><strong>Acceptance evidence</strong>
       <p class="k-meta">A suite result alone cannot verify an individual assertion.</p>
-      <p>Check the expected value against the named test’s actual output. This private comparison resets on refresh.</p>
+      <p>HQ reads the named assertion from the saved TAP report. Missing, ambiguous or stale evidence stays unknown. Check that the test covers the promise.</p>
       ${evidence.criteria.map((criterion, n) => {
         const links = evidence.entries.filter(e => e.criterion === criterion);
         return `<div><strong>${esc(criterion)}</strong> ${runs.length ? `<button class="k-btn sm" data-criterion="${n}">Link evidence</button>` : ''}
           ${links.length ? links.map(e => `<fieldset><legend>${esc(e.test)} · ${esc(e.source)}</legend>
             <p>${esc(e.repo)} · ${esc(e.head.slice(0, 9))} · suite ${esc(e.state)} · ${esc(e.freshness)}</p>
+            <strong>Recorded assertion · ${esc(e.assertion)}</strong>
+            <details><summary>Manual comparison only · resets on refresh</summary>
             ${e.freshness === 'current' ? '<label>Expected <input autocomplete="off"></label> <label>Observed <input autocomplete="off"></label>' : ''}
-            <output data-entry="${evidence.entries.indexOf(e)}">unknown</output></fieldset>`).join('') : '<p>Unknown · no linked assertion</p>'}</div>`;
+            <output data-entry="${evidence.entries.indexOf(e)}">unknown</output></details></fieldset>`).join('') : '<p>Unknown · no linked assertion</p>'}</div>`;
       }).join('')}
       ${runs.length ? button('Link test result', { size: 'sm' }) : 'Run a local task on a clean ticket worktree to link evidence.'}</section>`;
     for (const output of root.querySelectorAll('[data-entry]')) {
