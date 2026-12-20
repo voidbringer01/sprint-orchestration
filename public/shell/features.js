@@ -24,7 +24,7 @@ export const FEATURES = [
   { id: 'sprint', group: 'workspace', label: 'Sprint', text: 'Sprint board, tickets, plans, PRs, standup and review from the workspace folder.' },
   { id: 'notes', group: 'workspace', label: 'Notes', text: 'Lists, topics, learning tracks and Quick add (workspace\\notes).' },
   { id: 'vault', group: 'workspace', needs: 'notes', label: 'Vault', text: 'Encrypted logins and tokens inside Notes (DPAPI, workspace\\.config\\vault.bin).' },
-  { id: 'findings', group: 'workspace', needs: 'sprint', label: 'Findings inbox', text: 'Keeps problems noticed outside the active ticket, from you, agent sessions and review runs, until you dismiss them or make them local work. Saved only in the workspace folder (findings).' },
+  { id: 'findings', group: 'workspace', needs: 'sprint', label: 'Findings inbox', text: 'Keeps problems noticed outside the active ticket, from you, agent sessions, review runs and pull request threads, until you dismiss them or make them local work. Saved only in the workspace folder (findings).' },
 
   { id: 'clarify', group: 'workspace', needs: 'sprint', label: 'Clarify requirements', text: 'Ask about vague requirements on a ticket, or let an agent look for them. An answer is kept with the scope it was given for: when the Goal or Acceptance criteria of the plan change, it waits for your review. Written only to the plan.' },
 

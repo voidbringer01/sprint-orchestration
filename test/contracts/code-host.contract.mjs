@@ -71,6 +71,7 @@ export function codeHostContract(name, { create, auth, remoteUrl, foreignUrl, br
       assert.ok(typeof c.author === 'string' && c.text && typeof c.reply === 'boolean');
       assert.ok((c.path === null || typeof c.path === 'string') && (c.line === null || Number.isInteger(c.line)));
       assert.equal(typeof c.outdated, 'boolean');
+      assert.match(c.url, /^https?:\/\//, 'a link to the comment');
       assert.ok(c.line === null ? c.side === null : ['new', 'old'].includes(c.side));
       assert.ok(c.reply ? c.thread !== c.id : c.thread === c.id, 'thread = the id of its first comment');
     }

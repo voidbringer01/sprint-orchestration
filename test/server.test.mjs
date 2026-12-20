@@ -1155,9 +1155,13 @@ test('findings: two agent sessions, one finding; tickets stay as they are until 
     assert.equal((await post('/api/findings/reopen', { id: f.id })).status, 200);
     assert.equal((await post('/api/findings/run', { key: '4109', run: 'none', picked: [0] })).status, 409);
     assert.equal((await post('/api/findings', { ...report, key: 'not a key' })).status, 400);
+    assert.match((await get('/api/findings/threads?sprint=57&repo=repo-a&id=1')).error, /not set up/);
+    assert.equal((await post('/api/findings/threads', { repo: 'repo-a', id: 1, title: 'x', threads: ['t'] })).status, 409);
     assert.deepEqual(files(), before, 'no ticket changed');
 
     assert.equal((await post('/api/settings', { features: { findings: false } })).status, 200);
+    assert.deepEqual(await get('/api/findings/threads?sprint=57&repo=repo-a&id=1'), { configured: false });
+    assert.equal((await post('/api/findings/threads', { repo: 'repo-a', id: 1, title: 'x', threads: ['t'] })).status, 409);
     assert.deepEqual(await get('/api/findings'), { configured: false });
     assert.equal((await get('/api/palette?sprint=57')).findings, null);
     assert.equal((await post('/api/findings', report)).status, 409);

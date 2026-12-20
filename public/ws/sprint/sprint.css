@@ -158,6 +158,7 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
 .pick-list { max-height: 240px; overflow: auto; }
 .pick-fields { border: 0; padding: 0; margin: 12px 0; min-width: 0; } .pick-fields legend { font-size: 12px; color: var(--muted); padding: 0 0 5px; }
 .pick-list label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 4px; border-top: 1px solid var(--line); cursor: pointer; font-size: 13.5px; }
+.thread-pick { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pick-list label:has(:disabled) { cursor: default; opacity: .6; }
 .drow { display: flex; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
 .drow .hint { margin: 0; flex: 1; min-width: 200px; }

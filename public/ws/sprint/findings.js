@@ -1,7 +1,7 @@
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { state, STALE, ago, btn, chip, dialog, emptyCard, esc, ext, get, page, pageHead, post, tHref, toast } from './core.js';
 
-const WHO = { agent: 'agent session', run: 'background run', you: 'you' };
+const WHO = { agent: 'agent session', run: 'background run', you: 'you', review: 'review thread' };
 const STATE = { dismissed: ['dismissed', ''], promoted: ['local work', 'ok'] };
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
 const hint = html => `<p class="hint muted">${html}</p>`;
@@ -36,7 +36,7 @@ export const findingsPage = page('findings', async el => {
   const open = findings.filter(f => f.state === 'open'), sorted = findings.filter(f => f.state !== 'open');
   el.innerHTML = `<div class="k-page">
     ${pageHead('Findings', `${open.length} to sort · problems noticed outside the ticket at hand`, btn('Save a finding', { act: 'finding-new', tone: 'primary' }))}
-    <div class="stack">${open.map(findingCard).join('') || emptyCard('Nothing to sort. Agent sessions and review runs can save what they notice here, and so can you.')}
+    <div class="stack">${open.map(findingCard).join('') || emptyCard('Nothing to sort. Agent sessions and review runs can save what they notice here, and so can you, also from a thread of a pull request.')}
     ${sorted.length ? `<details><summary>Dismissed or made local work (${sorted.length})</summary><div class="stack">${sorted.map(findingCard).join('')}</div></details>` : ''}</div></div>`;
 });
 
@@ -52,6 +52,31 @@ export function newFindingDialog() {
     run: async f => {
       const { repeat } = await post('/api/findings', Object.fromEntries(f));
       return repeat ? 'Added to the finding that was there' : 'Finding saved';
+    },
+  });
+}
+
+export async function saveThreadsDialog({ repo, id }, comment) {
+  let d;
+  try { d = await get(`/api/findings/threads?repo=${encodeURIComponent(repo)}&id=${id}`); } catch (e) { return fail(e); }
+  if (d.configured === false) return toast('The findings inbox is turned off in Settings.', 'error');
+  const from = d.threads.find(t => t.comments.some(c => c.id === comment));
+  if (!from) return toast('That thread is resolved or deleted by now: ask again.', 'error');
+  if (from.finding) return toast(`Already in the findings inbox: ${from.finding}`);
+  const name = esc(d.name);
+  dialog({
+    title: `Save for later · ${repo} #${id}`, confirm: 'Save finding',
+    body: `${fld('Problem, in one line', '<input name="title" required maxlength="160" autofocus list="finding-titles">')}
+      <datalist id="finding-titles">${d.titles.map(x => `<option value="${esc(x)}"></option>`).join('')}</datalist>
+      <fieldset class="pick-fields"><legend>Open threads with this cause</legend><div class="pick-list">${d.threads.map(t =>
+        `<label><input type="checkbox" name="thread" value="${esc(t.id)}"${t === from ? ' checked' : t.finding ? ' disabled' : ''}><span class="thread-pick">${t.path ? `<span class="mono xs muted">${esc(t.path)}${t.line ? `:${t.line}` : ''}</span><br>` : ''}<b>${esc(t.comments[0].author)}</b> ${esc(t.comments[0].text)}${t.finding ? `<br><span class="muted">In the inbox: ${esc(t.finding)}</span>` : ''}</span></label>`).join('')}</div></fieldset>
+      ${d.threads.some(t => t.mayBeResolved) ? hint(`${name} did not say which threads are resolved, so resolved ones can be in this list.`) : ''}
+      ${hint(`The ticked threads become one finding, each with its link, in <code>findings/</code> in the HQ folder. A problem line that is in the inbox already adds them to that finding.`)}
+      ${hint(`Nothing is sent to ${name}: no reply, and the threads stay open there.`)}`,
+    run: async f => {
+      const { saved, repeat, finding } = await post('/api/findings/threads', { repo, id, title: f.get('title'), threads: f.getAll('thread') });
+      if (!saved) return 'Already in the findings inbox';
+      return repeat ? `Added to the finding that was there${finding.state === 'open' ? '' : ` (${STATE[finding.state][0]})`}` : 'Finding saved';
     },
   });
 }

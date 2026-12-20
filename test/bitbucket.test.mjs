@@ -7,6 +7,7 @@ import { codeHostContract } from './contracts/code-host.contract.mjs';
 
 let server, api, calls = [], down = null, openComments = 2, refuse = null, checksDown = false, source = 'abc123', mergeAnswer = 200;
 const DIFF = 'diff --git a/src/A.java b/src/A.java\n--- a/src/A.java\n+++ b/src/A.java\n@@ -12 +12 @@\n-int n = 5;\n+int n = MAX; // größer\n';
+const PR42 = 'https://bitbucket.org/acme/billing/pull-requests/42';
 before(async () => {
   server = http.createServer(async (req, res) => {
     let body = '';
@@ -80,10 +81,10 @@ before(async () => {
         { id: 14, user: { display_name: 'Ben' }, content: { raw: '' }, deleted: true, inline: { path: 'b.sql', from: null, to: 8 } },
         { id: 15, user: { display_name: 'Ben' }, content: { raw: 'whole file' }, inline: { path: 'c.sql' } }] });
     if (req.url.startsWith('/repositories/acme/billing/pullrequests/42/comments')) return json({ values: [
-      { id: 1, user: { display_name: 'Ben' }, content: { raw: 'Use a constant here' }, inline: { path: 'src/A.java', to: 12 } },
+      { id: 1, user: { display_name: 'Ben' }, content: { raw: 'Use a constant here' }, inline: { path: 'src/A.java', to: 12 }, links: { html: { href: `${PR42}/_/diff#comment-1` } } },
       { id: 2, user: { display_name: 'Ana' }, content: { raw: 'done' }, resolution: { type: 'comment_resolution' } },
       { id: 3, user: { display_name: 'Ben' }, content: { raw: '' }, deleted: true },
-      { id: 4, user: { display_name: 'Me' }, content: { raw: 'Will do' }, parent: { id: 1 } }] });
+      { id: 4, user: { display_name: 'Me' }, content: { raw: 'Will do' }, parent: { id: 1 }, links: { html: { href: `${PR42}/_/diff#comment-4` } } }] });
     if (req.url.startsWith('/repositories/acme/billing/pullrequests/42/statuses')) return json({ values: [
       { state: 'INPROGRESS', name: 'billing/Multibranch-Pipeline/PR-42 #3', url: 'https://jenkins/pr', updated_on: '2026-11-30T12:00:00Z' }] });
     if (req.url.startsWith('/repositories/acme/billing/commit/abc123/statuses')) return json({ values: [
@@ -126,8 +127,8 @@ test('branchStatus: null without token; PRs + worst build first with one; errors
     approvals: ['Ana'], changesRequested: ['Ben'], reviewers: ['Ana', 'Ben'], comments: 3, tasks: 1, conflicts: 1 }]);
   assert.match(decodeURIComponent(calls.find(c => c.url.includes('pullrequests?')).url), /fields=\+values\.participants/);
   assert.deepEqual(await basic.prComments({ owner: 'acme', name: 'billing' }, 42), [
-    { id: 1, thread: 1, author: 'Ben', text: 'Use a constant here', path: 'src/A.java', line: 12, side: 'new', outdated: false, reply: false, at: undefined },
-    { id: 4, thread: 1, author: 'Me', text: 'Will do', path: 'src/A.java', line: 12, side: 'new', outdated: false, reply: true, at: undefined }]); // resolved + deleted left out
+    { id: 1, thread: 1, author: 'Ben', text: 'Use a constant here', path: 'src/A.java', line: 12, side: 'new', outdated: false, reply: false, at: undefined, url: `${PR42}/_/diff#comment-1` },
+    { id: 4, thread: 1, author: 'Me', text: 'Will do', path: 'src/A.java', line: 12, side: 'new', outdated: false, reply: true, at: undefined, url: `${PR42}/_/diff#comment-4` }]); // resolved + deleted left out
   assert.deepEqual(s.builds.map(b => [b.on, b.state, b.url]),
     [['branch', 'FAILED', 'https://jenkins/2'], ['pr', 'INPROGRESS', 'https://jenkins/pr'], ['branch', 'SUCCESSFUL', 'https://jenkins/1']]);
   assert.equal(calls.at(-1).auth, `Basic ${Buffer.from('me@example.com:tok').toString('base64')}`);

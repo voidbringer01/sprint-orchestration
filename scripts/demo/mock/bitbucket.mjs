@@ -29,7 +29,7 @@ const seedPrs = () => ({
     pr(219, 'orders-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'approved'], [GRACE, 'approved']], comments: 1, created: 50 * H }),
     pr(221, 'orders-service', 'feature/DEMO-4140', 'DEMO-4140 Retry policy for the payment client', { author: LINUS, people: [[ME, null], [ALAN, null]], comments: 4, created: 20 * H }),
   ],
-  'billing-service': [pr(87, 'billing-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'changes_requested'], [GRACE, null]], comments: 3, tasks: 1, created: 48 * H })],
+  'billing-service': [pr(87, 'billing-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'changes_requested'], [GRACE, null]], comments: 6, tasks: 1, created: 48 * H })],
   'inventory-service': [pr(64, 'inventory-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[LINUS, 'approved']], created: 30 * H })],
   'notification-service': [pr(41, 'notification-service', 'feature/DEMO-4094', 'DEMO-4094 events-lib 2.4', { people: [[GRACE, null], [LINUS, null]], created: 4 * 24 * H, conflicts: true })],
   'customer-service': [pr(133, 'customer-service', 'feature/DEMO-4087', 'DEMO-4087 Address validation for EU postcodes', { author: GRACE, people: [[ME, null], [LINUS, 'approved']], comments: 6, created: 70 * H })],
@@ -40,6 +40,9 @@ const seedComments = () => ({
     { id: 2, user: LINUS, created_on: iso(19 * H), content: { raw: 'Please drop the explicit jackson version now that events-lib 2.4 brings it.' }, inline: { path: 'pom.xml', to: 61 } },
     { id: 3, user: ME, created_on: iso(18 * H), content: { raw: 'Agreed, it should wait on the consumer state. I will change it with the jackson cleanup.' },
       inline: { path: 'src/test/java/ReconnectIT.java', to: 42 }, parent: { id: 1 } },
+    { id: 4, user: GRACE, created_on: iso(17 * H), content: { raw: 'OrderEventsIT sleeps before it reads as well, so it fails on a slow agent.' } },
+    { id: 5, user: LINUS, created_on: iso(16 * H), content: { raw: 'Not for this PR: the broker tests need one helper that waits for the consumer.' } },
+    { id: 6, user: GRACE, created_on: iso(15 * H), content: { raw: 'Typo in the changelog.' }, resolution: { type: 'comment_resolution', user: ME } },
   ],
 });
 let PRS, COMMENTS, nextId = 300;
@@ -163,7 +166,7 @@ export async function handle(url, init) {
     if (on) on.comment_count++;
     return json(list.at(-1), 201);
   }
-  if (c) return json({ values: COMMENTS[`${repo}/${c[1]}`] ?? [] });
+  if (c) return json({ values: (COMMENTS[`${repo}/${c[1]}`] ?? []).map(x => ({ ...x, links: { html: { href: `https://bitbucket.org/acme/${repo}/pull-requests/${c[1]}/_/diff#comment-${x.id}` } } })) });
   c = /^pullrequests\/(\d+)\/diff$/.exec(rest);
   if (c) return new Response(DIFFS[`${repo}/${c[1]}`] ?? SMALL_DIFF, { headers: { 'content-type': 'text/plain' } });
   c = /^pullrequests\/(\d+)\/activity$/.exec(rest);
