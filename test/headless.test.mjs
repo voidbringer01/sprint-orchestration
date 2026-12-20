@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHeadless } from '../lib/services/headless.mjs';
+import { createHeadless, repeatedFailure } from '../lib/services/headless.mjs';
 import { describePrompt, reviewPrompt, suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
@@ -560,4 +560,14 @@ test('review and describe prompts: the plan and the change, what is asked back, 
     const long = 'x'.repeat(90_000), most = prompt({ ...t, md: long }, r, { diff: { committed: { files: Array(500).fill({ add: '1', del: '1', file: 'y'.repeat(200) }), patch: long, log: [long] }, working: { patch: long, untracked: [long] } } });
     assert.ok(most.length < 40_000, `${most.length} characters`);
   }
+});
+
+test('three read failures suggest a pause only on unchanged evidence', () => {
+  const subject = { kind: 'triage', repo: 'api', branch: 'work', commit: 'a', url: 'build', prompt: 'same log' };
+  const runs = ['1', '2', '3'].map(startedAt => ({ ...subject, startedAt, finishedAt: '4', ok: false, error: 'timeout' }));
+  assert.equal(repeatedFailure(runs, subject), true);
+  assert.equal(repeatedFailure(runs, { ...subject, commit: 'b' }), false);
+  assert.equal(repeatedFailure(runs, { ...subject, prompt: 'new log' }), false);
+  assert.equal(repeatedFailure(runs, { ...subject, kind: 'fixbuild' }), false);
+  assert.equal(repeatedFailure([...runs, { ...runs[0], startedAt: '5', ok: true }], subject), false);
 });

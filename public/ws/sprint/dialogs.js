@@ -224,6 +224,7 @@ export async function runDialog(t, what) {
   const form = dialog({
     title: r.about, confirm: 'Start in the background',
     body: `${picker.html}
+      ${r.pause ? '<p class="hint attn-text" role="alert">Three attempts failed the same way on this revision. Pause and review the last run in Sessions, or add new evidence before retrying.</p>' : ''}
       ${!write && local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')}${RUN_LOCAL[what.kind]}. The agent reads the files as they are now.</p>` : ''}
       ${r.outdated ? `<p class="hint attn-text">${what.kind === 'suggest' ? 'The pull request' : 'The branch on origin'} has commits that the worktree does not have. Pull them first, or the agent reads older files.</p>` : ''}
       ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}

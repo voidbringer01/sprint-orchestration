@@ -256,6 +256,9 @@ changes opens a reply draft for the original thread. **Review reply** reopens it
 Use **See the changes** to review the diff, then test, commit and push manually. After a build fix, the first
 finished build on a descendant commit gives the branch a green or red verdict. HQ checks recent Jenkins Git
 revisions during the normal build poll. Missing revision data can leave the verdict pending.
+When three read-only attempts fail with the same error, prompt and revision, the next preview suggests
+pausing for new evidence. A changed commit, updated prompt or successful run resets the warning.
+
 **The ticket pipeline** lets HQ start the next step of a ticket. It is off until you press **Turn on** under the workflow on the
 ticket page. The steps are fixed: implement, test plan, review, fix the findings, PR description; the triage of failed builds
 runs next to them. Per step you choose *off*, *ask me* (it shows on Today with a button that opens its dialog) or, for the
