@@ -15,7 +15,7 @@ import {
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
 } from './core.js';
 import { mountScout } from './maintenance.js';
-import { agentIds, FEATURE_IDS, isOn } from '../../shell/features.js';
+import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { workflowCard } from './workflow.js';
 import { asks } from './pipeline.js';
@@ -441,8 +441,8 @@ async function diff(el, key, idx, ticket) {
     if (isOn(state.ctx.settings, 'taskhistory')) {
       const { repos } = await get('/api/tasks?key=' + key);
       if (box.isConnected) selectionPanel(box, d, repos[idx]?.receipts ?? []);
-      if (box.isConnected && FEATURE_IDS.includes('findings') && isOn(state.ctx.settings, 'findings'))
-        mountScout(box, repos[idx]?.receipts ?? []);
+      if (box.isConnected && isOn(state.ctx.settings, 'findings'))
+        mountScout(box, repos[idx]?.receipts ?? [], d, ticket.repos[idx].name, ticket.key);
     }
   }
 }

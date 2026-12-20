@@ -50,3 +50,22 @@ test('manual maintenance scan requires a measured gap at a clean revision', asyn
   assert.match(scanTimings(samples)[0].steps, /70s per run/);
   assert.deepEqual(scanTimings(samples.map(r => ({ ...r, dirty: true }))), []);
 });
+
+test('maintenance proposals reuse findings deduplication and never save source code', async t => {
+  const { measuredRoutine, repeatedBlocks } = await import('../public/ws/sprint/maintenance.js');
+  const { createFindings } = await import('../lib/services/findings.mjs');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const dir = mkdtempSync(join(tmpdir(), 'hq-scout-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const inbox = createFindings({ dir, on: () => true, redact: s => s, changed: () => {} });
+  const block = Array.from({ length: 9 }, (_, i) => '+privateLine' + i).join('\n');
+  const [draft] = repeatedBlocks('+++ b/a.js\n' + block + '\n+++ b/b.js\n' + block, 'api');
+  assert.doesNotMatch(JSON.stringify(draft), /privateLine/);
+  assert.equal(inbox.report(draft, { by: 'you' }).repeat, false);
+  assert.equal(inbox.report(draft, { by: 'you' }).repeat, true);
+  assert.equal(inbox.list().length, 1);
+  assert.deepEqual(measuredRoutine('api', 'CI stage', 'build', '10,11,12'), []);
+  assert.match(measuredRoutine('api', 'Manual routine', 'setup', '10,90,100')[0].steps, /80s/);
+});
