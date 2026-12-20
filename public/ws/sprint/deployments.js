@@ -27,3 +27,32 @@ export function mountDeployments(el, t) {
     } catch (e) { output.textContent = e.message; } finally { button.disabled = false; }
   };
 }
+
+export function mountOverview(root) {
+  root.innerHTML = '<button type="button" class="k-btn">Check sprint deployments</button><div role="status"></div>';
+  const button = root.querySelector('button'), out = root.querySelector('div');
+  button.onclick = async () => {
+    button.disabled = true;
+    try {
+      const { rows } = await get('/api/deployments/sprint');
+      if (!rows.length) {
+        out.textContent = 'No dedicated deploy jobs for sprint repos. Configure Jenkins environments in Settings → Builds.';
+        return;
+      }
+      const envs = [...new Set(rows.map(r => r.environment))];
+      const names = [...new Set(rows.map(r => r.name))];
+      const cell = r => {
+        if (!r) return '—';
+        const verdict = v => v == null ? 'unknown' : v ? 'included' : 'absent';
+        const job = r.number ? '#' + r.number : 'No successful build found';
+        return '<b>' + esc(job) + '</b> ' + esc(r.sha?.slice(0, 12) || '') + ' ' + esc(r.artifact || '') +
+          r.tickets.map(t => '<div>' + esc(t.key) + ' · ' + verdict(t.included) + '</div>').join('');
+      };
+      out.innerHTML = '<p>Last successful deployments by Git ancestry. Squash merges may hide ancestry. Runtime versions unconfirmed.</p>' +
+        '<div class="k-table-box"><table class="k-table"><thead><tr><th>Repository</th>' +
+        envs.map(e => '<th>' + esc(e) + '</th>').join('') + '</tr></thead><tbody>' +
+        names.map(name => '<tr><td>' + esc(name) + '</td>' + envs.map(e =>
+          '<td>' + cell(rows.find(r => r.name === name && r.environment === e)) + '</td>').join('') + '</tr>').join('') + '</tbody></table></div>';
+    } catch (e) { out.textContent = e.message; } finally { button.disabled = false; }
+  };
+}

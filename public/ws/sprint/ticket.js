@@ -225,7 +225,7 @@ function jobsCard(t) {
     <td>${r.jobs.ciBuildsArtifact ? '<span class="muted">by CI</span>' : link(r.jobs.artifact, 'Artifact')}
       ${t.jenkins && r.jobs.artifact ? btn('Build artifact', { act: 'jenkins-run', ic: 'jenkins', sm: true, attrs: `data-repo="${i}" data-kind="artifact"` }) : ''}</td>
     <td>${link(r.jobs.deploy, 'Deploy')}${t.jenkins && r.jobs.deploy ? btn('Deploy', { act: 'jenkins-run', ic: 'jenkins', sm: true, attrs: `data-repo="${i}" data-kind="deploy"` }) : ''}</td></tr>`).join('');
-  return `<div class="k-card flush" style="margin-top:16px"><div class="k-card-head" style="padding:14px 18px 0"><h2>CI jobs</h2>${withJobs.some(x => x.r.jobs.environment) ? '<button class="k-btn" type="button" id="deployment-read">Check deployments</button><div id="deployment-results"></div>' : ''}
+  return `<div class="k-card flush" style="margin-top:16px"><div class="k-card-head" style="padding:14px 18px 0"><h2>CI jobs</h2>${withJobs.some(x => x.r.jobs.environment || x.r.jobs.environments?.length) ? '<button class="k-btn" type="button" id="deployment-read">Check deployments</button><div id="deployment-results"></div>' : ''}
     <span class="k-meta">set per repo in <a href="#/settings/builds">Settings → Builds</a>${t.jenkins ? '' : ' · configure CI access to start jobs'}</span></div>
     <div class="k-table-box"><table class="k-table"><thead><tr><th>Repo</th><th>CI</th><th>Artifact</th><th>Deploy</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }

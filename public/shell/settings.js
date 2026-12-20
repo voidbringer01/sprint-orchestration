@@ -151,6 +151,7 @@ function jobsCard(s, repos) {
       <td>${input(JOB_FIELDS[0])}<label class="s-row k-meta"><input type="checkbox" data-job="multibranch" ${j.multibranch === false ? '' : 'checked'}> one job per branch</label>
         <label class="s-row k-meta"><input type="checkbox" data-job="ciBuildsArtifact" ${j.ciBuildsArtifact ? 'checked' : ''}> CI also builds the artifact</label></td>
       <td>${input(JOB_FIELDS[1])}${input(JOB_FIELDS[2])}</td><td>${input(JOB_FIELDS[3])}${input(JOB_FIELDS[4])}${input(['environment', 'Dedicated deploy environment', 'Dedicated environment, e.g. test'])}
+        ${input(['otherDeploys', 'Other dedicated deploy jobs (read only)', 'dev=job/dev;prod=job/prod'])}
         ${input(['releaseOwner', 'Service owner', 'Service owner'])}${input(['smoke', 'Smoke job', 'job/my-repo/job/smoke'])}${input(['smokeParams', 'Smoke parameters', 'ENV=test'])}</td></tr>`;
   };
   return card({ title: 'Jenkins jobs per repo', flush: true,

@@ -637,5 +637,9 @@ http.createServer(async (req, res) => {
 }).listen(PORT, '127.0.0.1', () => {
   // Only once the port is ours: a second start that fails to bind must not replace the running server's secret.
   if (existsSync(HQ)) hooks.writeConfig();
+  app.deployments.resume(key => {
+    const n = app.sprintForKey(key);
+    return n && loadSprint(n).tickets.find(t => t.key === key);
+  }).catch(e => console.warn('[release]', e.message));
   console.log(`Sprint HQ: http://127.0.0.1:${PORT}  (HQ = ${HQ})`);
 });

@@ -57,3 +57,51 @@ test('incident trace shows two candidates in the affected service only', async (
   assert.match(text, /Search[\s\S]+T-1[\s\S]+T-2/);
   assert.doesNotMatch(text, /Other/);
 });
+
+test('sprint deployments query each dedicated job once and distinguish two ticket tips', async t => {
+  const { createJenkins } = await import('../lib/ci/jenkins.mjs');
+  const { createDeployments } = await import('../lib/services/deployments.mjs');
+  const { execFileSync } = await import('node:child_process');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join, basename } = await import('node:path');
+  const cwd = mkdtempSync(join(tmpdir(), 'hq-deploy-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=demo@example.invalid', ...args], { cwd }).toString().trim();
+  git('init', '-q', '-b', 'main');
+  for (const title of ['first', 'second']) git('commit', '--allow-empty', '-qm', title);
+  const before = git('rev-parse', 'HEAD~1'), after = git('rev-parse', 'HEAD');
+  const folder = basename(cwd);
+  const jenkins = createJenkins({ url: 'https://ci.example', repoJobs: {
+    [folder]: { environment: 'test', deploy: 'job/test', otherDeploys: 'dev=job/dev;bad=https://other.example/job' },
+  } });
+  const calls = [];
+  const service = createDeployments({ ci: () => ({ ...jenkins, jobBuilds: async job => {
+    calls.push(job);
+    return [{ number: 2, state: 'SUCCESS', sha: job.endsWith('/dev/') ? after : before }];
+  } }), ticketRepos: async t => [{ name: 'api', path: cwd, state: { localSha: t.sha } }] });
+  const { rows } = await service.overview({ tickets: [{ key: 'T-1', sha: before }, { key: 'T-2', sha: after }] });
+  assert.deepEqual(calls, ['https://ci.example/job/test/', 'https://ci.example/job/dev/']);
+  assert.deepEqual(rows.map(r => r.tickets.map(t => t.included)), [[true, false], [true, true]]);
+});
+
+test('restart follows the saved queue without repeating dispatch or accepting a stale smoke request', async () => {
+  const { createDeployments } = await import('../lib/services/deployments.mjs');
+  const log = [], events = { append: async e => log.push({ ...e, at: new Date().toISOString() }), read: async () => log };
+  const provider = { repoJobsOf: () => ({ environment: 'test', deploy: 'job', smoke: 'check' }),
+    jobBuilds: async () => [{ queueId: 34, number: 55, state: 'SUCCESS' }] };
+  let launches = 0;
+  const ticket = { key: 'T-1' };
+  const options = { events, ci: () => provider, ticketRepos: async () => [repo],
+    httpError: (status, message) => Object.assign(new Error(message), { status }),
+    runCiJob: async () => { launches++; return { queued: '/queue/item/34/' }; } };
+  await createDeployments(options).start(ticket, repo, 'deploy', {});
+  const fresh = createDeployments(options);
+  await fresh.resume(() => ticket, async () => {});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(log.map(e => e.kind), ['release.queued', 'release.passed']);
+  await fresh.resume(() => ticket, async () => {});
+  await assert.rejects(fresh.start(ticket, repo, 'smoke', { deploy: 54, job: 'check', environment: 'test' }), { status: 409 });
+  assert.equal(launches, 1);
+  assert.equal(log.length, 2);
+});
