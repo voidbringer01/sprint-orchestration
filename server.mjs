@@ -105,11 +105,11 @@ function readSprint(n) {
   const dir = join(HQ, sprintDir(n));
   const readme = existsSync(join(dir, 'README.md')) ? read(join(dir, 'README.md')) : '';
   const board = parseSprintReadme(readme);
-  const links = issueLinks(HQ);
+  const links = issueLinks(HQ), clarify = isOn(loadSettings(), 'clarify');
   const tickets = board.tickets.map(t => {
     const file = join(dir, t.planFile ?? `${t.key}.md`);
     const md = existsSync(file) ? read(file) : null;
-    const plan = md ? parsePlan(md) : null;
+    const plan = md ? parsePlan(md, { clarify }) : null;
     // Plan paths outside the root (e.g. from before the root moved) point at the same repo under the root.
     if (plan) plan.repos = plan.repos.map(r => ({ ...r, planPath: r.path, path: resolveRepoPath(r.path, ROOT) }));
     const releaseFile = join(dir, `${t.key}-release.md`), testFile = join(dir, `${t.key}-test-plan.md`);

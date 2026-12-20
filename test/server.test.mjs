@@ -128,7 +128,50 @@ test('answer a question', async () => {
   assert.equal(r.status, 200);
   const after = await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json();
   assert.equal(after.plan.questions[1].open, false);
-  assert.match(after.md, /ANSWERED \(\d{4}-\d{2}-\d{2}\): Keep settings\.global\.manage\./);
+  assert.match(after.md, /ANSWERED \(scope [0-9a-f]{8}, \d{4}-\d{2}-\d{2}\): Keep settings\.global\.manage\./);
+});
+
+test('clarify: export which? → ask the owner → a changed goal asks for a review → all matching; off, plans work as before', async () => {
+  const plan = 'sprint-57/DEMO-4061.md', before = read(plan), other = read('sprint-57/DEMO-4033.md');
+  const ticket = async () => (await fetch(`${BASE}/api/ticket?key=4061&sprint=57`)).json();
+  const asked = t => t.plan.questions.findIndex(q => q.text.startsWith('Export which'));
+  const board = async () => (await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets.find(t => t.key === 'DEMO-4061').openQuestions;
+  const answer = (index, q, text) => post('/api/ticket/answer', { key: '4061', index, expect: q.text, scope: q.scope, answer: text });
+  const open = await board();
+  try {
+    assert.equal((await post('/api/ticket/question', { key: '4061', text: 'Export which? Who to ask: Ada.' })).status, 200);
+    let t = await ticket();
+    const i = asked(t), q = t.plan.questions[i];
+    assert.deepEqual([q.open, q.who, await board()], [true, 'Ada', open + 1], 'a missing answer stays visible');
+    assert.equal((await answer(i, q, 'Current page')).status, 200);
+    assert.deepEqual([(await ticket()).plan.questions[i].open, await board()], [false, open]);
+
+    writeFileSync(join(dir, plan), read(plan).replace(/^## Goal\r?\n/m, '$&Managers export every matching order. '));
+    assert.equal((await answer(i, q, 'Current page')).status, 409, 'a page from before the change cannot confirm it');
+    t = await ticket();
+    const stale = t.plan.questions[i];
+    assert.deepEqual([stale.open, stale.who, stale.review.answer, await board()], [true, 'Ada', 'Current page', open + 1]);
+    const people = await (await fetch(`${BASE}/api/questions?sprint=57`)).json();
+    assert.ok(people.find(g => g.person.startsWith('Ada')).questions.some(x => x.key === 'DEMO-4061' && x.review));
+    assert.match((await (await fetch(`${BASE}/api/mcp/read?key=4061&part=questions`)).json()).text, /Answered on .*"Current page".*confirm it before use/);
+
+    assert.equal((await post('/api/settings', { features: { clarify: false } })).status, 200);
+    t = await ticket();
+    assert.deepEqual([t.plan.scope, t.plan.questions[i].open, t.plan.questions[i].review, await board()], [undefined, false, undefined, open]);
+    assert.ok(!(await (await fetch(`${BASE}/api/session?key=4061&sprint=57`)).json()).presets.some(p => p.id === 'clarify'));
+    const text = read(plan);
+    assert.equal((await post('/api/ticket/question', { key: '4061', text: 'Another?' })).status, 409);
+    assert.equal(read(plan), text);
+
+    assert.equal((await post('/api/settings', { features: { clarify: true } })).status, 200);
+    assert.equal((await answer(i, stale, 'All matching')).status, 200);
+    assert.deepEqual([(await ticket()).plan.questions[i].open, await board()], [false, open]);
+    assert.match(read(plan), /ANSWERED \(scope [^)]*\): Current page\r?\n {2}ANSWERED \(scope [^)]*\): All matching/, 'the earlier answer stays in the plan');
+    assert.equal(read('sprint-57/DEMO-4033.md'), other);
+  } finally {
+    await post('/api/settings', { features: { clarify: true } });
+    writeFileSync(join(dir, plan), before);
+  }
 });
 
 test('workflow: the ticket says where it stands; skipping a step moves it on, is kept and logged; undo brings it back', async () => {
@@ -196,7 +239,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   assert.equal((await post('/api/session', { key: '4109', path: dir + '-stale', prompt: 'test' })).status, 400);
   assert.equal(s.folders[0].path, dir);
   assert.match(s.prompt, /^DEMO-4109: /);
-  assert.deepEqual(s.presets.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh']);
+  assert.deepEqual(s.presets.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'clarify']);
   // Workflow: implementing ends with writing and running the test plan.
   assert.match(s.presets[0].prompt, /write the full test plan sprint-57\/DEMO-4109-test-plan\.md in .* from templates\/test-plan\.md.*Then execute it/);
   assert.match(s.presets.find(p => p.id === 'testplan').prompt, /^DEMO-4109: .*set ✅\/❌ per case/);
@@ -220,7 +263,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
 test('task presets: edit one in Settings, a session uses it; bad saves are refused; reset brings the built-in back', async () => {
   const presets = async () => (await (await fetch(BASE + '/api/settings/presets')).json());
   const first = await presets();
-  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh'].map(id => [id, true, false]));
+  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'clarify'].map(id => [id, true, false]));
   assert.ok(first.vars.some(([name]) => name === 'branches'));
   const file = join('templates', 'presets', 'review.md');
 
@@ -253,7 +296,7 @@ test('task presets: edit one in Settings, a session uses it; bad saves are refus
   assert.equal((await post('/api/settings/presets/reset', { id: 'notes' })).status, 200, 'a missing file is fine');
   assert.equal((await post('/api/settings/presets/reset', { id: '../x' })).status, 400);
   const back = await presets();
-  assert.deepEqual([back.presets.length, back.presets.find(p => p.id === 'review').label, back.presets.some(p => p.edited)], [8, 'Review the branch', false]);
+  assert.deepEqual([back.presets.length, back.presets.find(p => p.id === 'review').label, back.presets.some(p => p.edited)], [9, 'Review the branch', false]);
   const texts = readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l).text);
   for (const t of ['Saved task preset review', 'Reset task preset review to built-in', 'Deleted task preset notes']) assert.ok(texts.includes(t), t);
 });

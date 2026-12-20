@@ -90,6 +90,8 @@ lib/                       server-side modules, plain functions; one concern per
   codeowners.mjs           CODEOWNERS files: which owners the changed files have
   patch.mjs                unified diffs: files and lines, the review threads next to them, how much a page shows
   git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
+                           parse.mjs: the plan. With the `clarify` switch plan.scope is a hash of its Goal and Acceptance criteria;
+                           `ANSWERED (scope <hash>, <date>): …` with another hash is an open question again (question.review)
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
 public/                    the page: no framework, no bundler; ES modules served as is
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)

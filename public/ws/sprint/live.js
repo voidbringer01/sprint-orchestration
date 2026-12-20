@@ -137,6 +137,7 @@ function onClick(e) {
       'jenkins-run': () => d.jenkinsRunDialog(t, Number(a.repo), a.kind),
       release: () => d.sessionDialog({ key: a.key }, 'release'),
       answer: () => { const q = state.current.questions.get(a.qid); d.answerDialog(q.key, q); },
+      ask: () => d.askDialog(t),
       worktree: () => d.worktreeDialog(t.key.replace(/^[A-Z][A-Z0-9_]*-/, ''), Number(a.repo)),
       cleanup: () => d.cleanupDialog(t, a.repo == null ? null : Number(a.repo)),
       handoff: () => d.sessionDialog(t, 'handoff', '', t.sessions.find(s => s.id === a.id)),

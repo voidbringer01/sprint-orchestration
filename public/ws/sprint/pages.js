@@ -2,7 +2,7 @@ import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tLink, searchBox, pageHead, emptyCard,
   sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter,
 } from './core.js';
-import { answerButton } from './ticket.js';
+import { answerButton, questionChip } from './ticket.js';
 import { pollTable } from '../../ui/kit.js';
 
 const copyBtn = (text, label, tone = '') => `<button type="button" class="k-btn sm ${tone}" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
@@ -18,7 +18,7 @@ export const questionsPage = page('questions', async el => {
         ${/^\p{Lu}/u.test(g.person) && g.person !== 'Unassigned' && g.questions.some(q => q.open)
           ? `<span title="All open questions for ${esc(g.person)} as one message, ready to paste">${copyBtn(personMessage(g), 'Copy as message')}</span>` : ''}</h2>
       ${g.qs.map(q => `<div class="q ${q.open ? '' : 'done'}">
-        <span class="st">${q.open ? chip('open', 'attn', 'help') : chip('answered', '', 'check')}</span>
+        <span class="st">${questionChip(q)}</span>
         <div class="txt"><div class="small">${tLink(q.key)} <span class="muted">${esc(q.title)}</span></div>${inlineMd(q.text)}</div>
         ${answerButton(q)}</div>`).join('')}
     </section>`).join('') || emptyCard('No open questions in this sprint.');

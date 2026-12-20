@@ -531,7 +531,7 @@ test('presets: shipped files use known placeholders only; workspace files replac
   writeFileSync(join(dir, 'README.txt'), 'x');
   writeFileSync(join(dir, 'Bad_Name.md'), 'x');
   const list = createPresets({ dir, builtinDir: BUILTIN_PRESETS, httpError }).list();
-  assert.deepEqual(list.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'zz-notes']);
+  assert.deepEqual(list.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'clarify', 'zz-notes']);
   assert.deepEqual(list.filter(p => p.edited).map(p => p.id), ['review', 'prcomments']);
   assert.deepEqual(list.at(-1), { id: 'zz-notes', label: 'zz-notes', when: '', body: 'Write notes to {{hq}}. {{unknown}} stays.', text: 'Write notes to {{hq}}. {{unknown}} stays.', edited: false, builtin: false });
 

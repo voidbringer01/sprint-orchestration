@@ -187,7 +187,7 @@ read-only sandbox. Copilot starts in plan mode when its version has that option;
 The ticket page has the plan, each repo's stage, the ticket's sessions and its open questions. Its tabs show
 the timeline, the diff against the base branch, the test plan, checks and git history. **Start session** has
 task presets: implement, write and run the test plan, review, PR description, fix the build, address PR comments,
-release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
+release info, refresh from the tracker, clarify the requirements. Their texts are editable in **Settings → Task presets**, and a Markdown file
 of your own there becomes an extra task. Choose Claude Code, Codex or Copilot. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
 
 Under **Settings → Agents**, choose the default for new tickets. Without one, HQ offers the first agent that is ready. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates all three agents.
@@ -273,8 +273,20 @@ report a final cost.
 ![Answering a question](screenshots/answer.png)
 
 When the agent needs a decision, it writes the question into the plan's *Open questions* together with who to ask.
-**Answer** ticks the question and writes `ANSWERED (date): …` under it. Then resume the session and tell it to go on.
+**Answer** ticks the question and writes `ANSWERED (scope …, date): …` under it. Then resume the session and tell it to go on.
 The **Questions** page groups all open questions by person, which is handy before you meet the product owner.
+
+**Clear up vague requirements before coding.** On the ticket's **Questions** tab, **Ask a question** adds one of your own with
+who to ask. **Clarify the requirements** on the Plan step starts a session that looks for requirements with more than one
+reading and writes a question for each. It changes no code.
+
+The `scope` mark in an answer stands for the plan's *Goal* and *Acceptance criteria* at that moment. When their wording changes,
+the answer turns into an open question again, marked **review answer**, on the ticket, the board, Today and in what agents read.
+**Review answer** shows the earlier answer: save it again if it still holds, or write the new one. Both stay in the plan.
+HQ cannot tell which answers a change affects, so all marked answers of that ticket come back. Formatting, ticked criteria and
+the rest of the plan do not count as a change. A change in the tracker counts once the plan has it (**Refresh plan**), and
+an answer without the mark, such as one an agent wrote into the plan, never comes back. The switch is **Settings → General →
+Clarify requirements** (on by default). Off, answers have no mark and stay answered.
 
 ### 7. Follow PRs and builds
 
@@ -385,9 +397,9 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   pushed → merged), plan checks, linked agent sessions (working / waiting for you), last build, open questions.
   The Stuck filter: why a ticket waits, since when, and the tab that unblocks it.
 - **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release.
-- **Write actions**, each behind a dialog: set status, answer a question, create / clean up worktrees, fetch all,
+- **Write actions**, each behind a dialog: set status, ask or answer a question, create / clean up worktrees, fetch all,
   commit plans, start or resume an agent session with task presets (implement, test plan, review, PR description, fix
-  build, PR comments, release info, refresh from the tracker), plan the next sprint, add tickets to a sprint.
+  build, PR comments, release info, refresh from the tracker, clarify the requirements), plan the next sprint, add tickets to a sprint.
 - **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):
   the agent you choose reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
   answer is on the ticket's Sessions tab. The run can only read files and stops after five minutes or at its cost limit.
