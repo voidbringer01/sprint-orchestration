@@ -7,12 +7,12 @@ export function sentryIssue(issue, repo) {
     firstSeen: issue.firstSeen, version: issue.firstRelease?.version, count: Number(issue.count) };
 }
 
-export function incidentRows(text, repo) {
+export function incidentRows(text, mappedRepo) {
   const rows = JSON.parse(text);
   if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw new Error('Supply 1–100 incident summaries.');
   const seen = new Set();
   return rows.map(raw => {
-    const row = raw?.firstRelease ? sentryIssue(raw, repo) : raw;
+    const row = raw?.firstRelease ? sentryIssue(raw, mappedRepo) : raw;
     const { id, version, repo, symptom, count, firstSeen } = row;
     if (![id, version, repo, symptom, firstSeen].every(v => typeof v === 'string' && v.trim() && v.length <= 200) ||
       !Number.isSafeInteger(count) || count < 1 || !Number.isFinite(Date.parse(firstSeen))) throw new Error('Invalid incident summary.');

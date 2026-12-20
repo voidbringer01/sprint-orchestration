@@ -15,6 +15,6 @@ The lower priority experiments use disposable repositories and synthetic data. N
 
 ## Integration gaps
 
-A39 #193 uses the report format from Thread B PR #219. The timing scanner is available only where the findings feature exists, local diff notes are enabled and task history is available. Findings owns duplicate review. Three matching clean timings of 10, 80 and 90 seconds suggest investigating up to 70 seconds per run. That is an optimistic bound. No changes are applied. Repeated source blocks, CI stage data and measured manual routines still need inputs. Do not schedule this scan yet.
+A39 #193 uses the merged findings service from Thread B PR #219. The timing scanner is available only where the findings feature exists, local diff notes are enabled and task history is available. Findings owns duplicate review. Three matching clean timings of 10, 80 and 90 seconds suggest investigating up to 70 seconds per run. That is an optimistic bound. No changes are applied. The scan also compares repeated added blocks in the diff and accepts measured CI or manual step timings. Schedule work remains with B46.
 
 For B47 #210, A23 persists a provisional background write receipt and blocks a silent retry. The operator still needs to confirm the old process is gone and reconcile the ticket. Automated recovery across machines remains out of scope.
