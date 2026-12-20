@@ -1,6 +1,7 @@
 import { taskEvent } from './tasks.js';
 import { state, toast, icon, notify, currentPage, rerender, inSprint, tHref, post, kn } from './core.js';
 import * as d from './dialogs.js';
+import * as f from './findings.js';
 import { notification, awaySummary, NOTIFY_KINDS } from './events.js';
 import { pickStep, workflowCard } from './workflow.js';
 
@@ -75,6 +76,7 @@ function liveUpdate(kind) {
   if (!state.ctx.development) return;
   if (kind === 'reviews') checkReviews();
   if (kind === 'plans') { refreshCommit(); state.ctx.refreshMenu?.(); }
+  if (kind === 'findings') state.ctx.refreshMenu?.();
   if (kind === 'sessions' && location.hash.startsWith('#/agents')) state.ctx.refreshMenu?.();
   if (kind === 'fetch' || kind === 'git') pollJob();
   if (kind === 'fetch') return;
@@ -83,9 +85,10 @@ function liveUpdate(kind) {
   const tab = v.params?.[1] ?? 'plan';
   const fits = v.name === 't' ? (LIVE_TABS[kind] ?? []).includes(tab)
     : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews'
+    : v.name === 'findings' ? kind === 'findings'
     : v.name === 'prs' ? kind === 'reviews' || kind === 'remote' : v.name === 'usage' ? kind === 'sessions'
     : v.name === 'agents' ? ['sessions', 'git', 'remote'].includes(kind)
-    : v.name === 'board' && kind !== 'reviews';
+    : v.name === 'board' && kind !== 'reviews' && kind !== 'findings';
   if (!fits) return;
   if (state.newWork?.opening || busy()) { livePending = kind; return; }
   livePending = null;
@@ -118,6 +121,11 @@ function onClick(e) {
       'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),
       'run-stop': () => d.stopRunDialog(state.current.runs.find(r => r.id === a.id)),
       newwork: () => d.newWorkDialog(),
+      'finding-new': () => f.newFindingDialog(),
+      'finding-draft': () => f.draftFindingDialog(a.id),
+      'finding-merge': () => f.mergeFindingDialog(a.id),
+      'finding-dismiss': () => f.dismissFindingDialog(a.id),
+      'finding-reopen': () => f.reopenFindingDialog(a.id),
       newsprint: () => d.newSprintDialog(),
       addticket: () => d.addTicketDialog(a.keys),
       tidy: () => d.tidyDialog(state.board),
@@ -129,6 +137,9 @@ function onClick(e) {
       'jenkins-run': () => d.jenkinsRunDialog(t, Number(a.repo), a.kind),
       release: () => d.sessionDialog({ key: a.key }, 'release'),
       answer: () => { const q = state.current.questions.get(a.qid); d.answerDialog(q.key, q); },
+      ask: () => d.askDialog(t),
+      'exclusion-add': () => d.exclusionDialog(t, Number(a.criterion)),
+      'exclusion-check': () => d.exclusionCheckDialog(t, Number(a.criterion), Number(a.exclusion)),
       worktree: () => d.worktreeDialog(t.key.replace(/^[A-Z][A-Z0-9_]*-/, ''), Number(a.repo)),
       cleanup: () => d.cleanupDialog(t, a.repo == null ? null : Number(a.repo)),
       handoff: () => d.sessionDialog(t, 'handoff', '', t.sessions.find(s => s.id === a.id)),

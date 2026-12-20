@@ -21,6 +21,11 @@ export const FEATURES = [
   { id: 'sprint', group: 'workspace', label: 'Sprint', text: 'Sprint board, tickets, plans, PRs, standup and review from the workspace folder.' },
   { id: 'notes', group: 'workspace', label: 'Notes', text: 'Lists, topics, learning tracks and Quick add (workspace\\notes).' },
   { id: 'vault', group: 'workspace', needs: 'notes', label: 'Vault', text: 'Encrypted logins and tokens inside Notes (DPAPI, workspace\\.config\\vault.bin).' },
+  { id: 'findings', group: 'workspace', needs: 'sprint', label: 'Findings inbox', text: 'Keeps problems noticed outside the active ticket, from you, agent sessions and review runs, until you dismiss them or make them local work. Saved only in the workspace folder (findings).' },
+
+  { id: 'clarify', group: 'workspace', needs: 'sprint', label: 'Clarify requirements', text: 'Ask about vague requirements on a ticket, or let an agent look for them. An answer is kept with the scope it was given for: when the Goal or Acceptance criteria of the plan change, it waits for your review. Written only to the plan.' },
+
+  { id: 'exclusions', group: 'workspace', needs: 'sprint', label: 'Forbidden outcomes', text: 'Adds "Must exclude" lines under the acceptance criteria of a plan, with what checking them found. Off: HQ ignores the lines, and they stay in the plan files.' },
 
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
@@ -74,7 +79,7 @@ export const FEATURES = [
       { path: 'pipeline.describe', type: 'select', label: 'PR description', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off] },
       { path: 'pipeline.triage', type: 'select', label: 'Triage a failed build', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off], help: 'Only runs that can just read files can be automatic. Nothing here changes code, pushes or posts.' },
     ] },
-  { id: 'mcp', group: 'service', needs: agentIds, label: 'HQ tools for agents (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json for Claude Code and passes it to the Codex and Copilot sessions HQ starts: sessions in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, and add an open question to the plan.' },
+  { id: 'mcp', group: 'service', needs: agentIds, label: 'HQ tools for agents (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json for Claude Code and passes it to the Codex and Copilot sessions HQ starts: sessions in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, add an open question to the plan, and save a finding for later.' },
 
   { id: 'claudeapp', group: 'start', label: 'Claude app', text: 'Starts the Claude desktop app.' },
   { id: 'codexapp', group: 'start', label: 'Codex app', text: 'Starts the Codex desktop app.' },

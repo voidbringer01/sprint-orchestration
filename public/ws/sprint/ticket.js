@@ -9,6 +9,7 @@ import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { workflowCard } from './workflow.js';
 import { asks } from './pipeline.js';
+import { criteriaCard } from './criteria.js';
 
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', release: 'Release' };
 
@@ -85,7 +86,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'repos') body = reposTable(t, key);
   if (tab === 'release') body = releaseTab(t);
   if (tab === 'tests') body = testsTab(t);
-  if (tab === 'questions') body = questions(qs);
+  if (tab === 'questions') body = questions(qs, t);
   if (tab === 'checks') body = checksList(t.checks);
   if (tab === 'sessions') body = '<div id="runs"></div>' + sessionsList(t.sessions);
   if (tab === 'changes') body = changesPicker(t, repoIdx) + '<div id="jfail"></div><div id="diff"></div>';
@@ -228,6 +229,7 @@ function planTab(t, key, qs) {
     <section class="k-card"><div class="k-card-head"><h2>Open questions</h2><span class="k-meta">${open.length}</span></div>
       ${open.map(q => `<div class="aside-q">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}<div class="small">${inlineMd(q.text)}</div>${answerButton(q)}</div>`).join('')
         || '<p class="muted small">None open.</p>'}</section>
+    ${criteriaCard(t.criteria)}
     ${isOn(state.ctx.settings, 'wiki') ? '<section class="k-card" id="wiki"><div class="k-card-head"><h2>Wiki pages</h2></div></section>' : ''}
   </aside>`;
   return `<div class="t-plan"><div class="k-card">${t.md ? `<div class="md">${md(t.md)}</div>` : '<div class="k-empty">No plan file for this ticket.</div>'}</div>${aside}</div>`;
@@ -303,17 +305,20 @@ export function answerButton(q) {
   if (!q.open) return '';
   const id = `${q.key}#${q.index}`;
   state.current.questions.set(id, q);
-  return btn('Answer', { act: 'answer', ic: 'pencil', sm: true, attrs: `data-qid="${esc(id)}"` });
+  return btn(q.review ? 'Review answer' : 'Answer', { act: 'answer', ic: 'pencil', sm: true, attrs: `data-qid="${esc(id)}"` });
 }
 
-function questions(qs) {
-  if (!qs.length) return emptyCard('No questions in the plan.');
+export const questionChip = q => (q.review ? chip('review answer', 'attn', 'warn') : q.open ? chip('open', 'attn', 'help') : chip('answered', '', 'check'));
+
+function questions(qs, t) {
+  const ask = t.plan?.scope ? btn('Ask a question', { act: 'ask', ic: 'help', sm: true }) : '';
+  if (!qs.length) return emptyCard(`No questions in the plan.${ask && `<div style="margin-top:12px">${ask}</div>`}`);
   const item = q => `<div class="q ${q.open ? '' : 'done'}">
-    <span class="st">${q.open ? chip('open', 'attn', 'help') : chip('answered', '', 'check')}</span>
+    <span class="st">${questionChip(q)}</span>
     <div class="txt">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}${inlineMd(q.text)}</div>
     ${answerButton(q)}</div>`;
   const open = qs.filter(q => q.open), done = qs.filter(q => !q.open);
-  return `<div class="k-card">
+  return `<div class="k-card">${ask && `<div class="k-card-head"><h2>Questions</h2>${ask}</div>`}
     ${open.length ? `<div class="group-h">Open · ${open.length}</div>${open.map(item).join('')}` : ''}
     ${done.length ? `<div class="group-h">Answered · ${done.length}</div>${done.map(item).join('')}` : ''}</div>`;
 }

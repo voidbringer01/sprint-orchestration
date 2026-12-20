@@ -483,6 +483,9 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   const t = { key: 'DEMO-1', title: 'T', planPath: 'sprint-1/DEMO-1.md', prPath: 'sprint-1/DEMO-1-pr.md', releasePath: 'sprint-1/DEMO-1-release.md', testPlanPath: 'sprint-1/DEMO-1-test-plan.md', plan: null };
   const ctx = { hq: 'C:\\hq', worktreeRoot: 'C:\\code\\_worktrees', tracker: null, ci: 'Acme CI', today: '2026-12-11', presets: builtinPresets() };
   const presets = Object.fromEntries(sessionPresets(t, [], null, ['Acme CI api #3 failed'], [], [], ctx).map(p => [p.id, p]));
+  const criteria = [{ text: 'Export CSV', exclusions: [{ text: 'Hidden columns' }] }], testplan = c => sessionPresets({ ...t, criteria: c }, [], null, [], [], [], ctx).find(p => p.id === 'testplan').prompt;
+  assert.match(testplan(criteria), /Each "Must exclude" line under an acceptance criterion gets a case/);
+  assert.equal(testplan([{ text: 'Export CSV', exclusions: [] }]), presets.testplan.prompt);
   assert.match(presets.fixbuild.prompt, /Acme CI fails on this ticket's branches\. Acme CI api #3 failed\./);
   assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
   assert.match(presets.release.prompt, /with the issue tracker MCP tools/);
@@ -531,7 +534,7 @@ test('presets: shipped files use known placeholders only; workspace files replac
   writeFileSync(join(dir, 'README.txt'), 'x');
   writeFileSync(join(dir, 'Bad_Name.md'), 'x');
   const list = createPresets({ dir, builtinDir: BUILTIN_PRESETS, httpError }).list();
-  assert.deepEqual(list.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'zz-notes']);
+  assert.deepEqual(list.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'clarify', 'zz-notes']);
   assert.deepEqual(list.filter(p => p.edited).map(p => p.id), ['review', 'prcomments']);
   assert.deepEqual(list.at(-1), { id: 'zz-notes', label: 'zz-notes', when: '', body: 'Write notes to {{hq}}. {{unknown}} stays.', text: 'Write notes to {{hq}}. {{unknown}} stays.', edited: false, builtin: false });
 

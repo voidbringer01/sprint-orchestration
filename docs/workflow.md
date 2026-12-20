@@ -5,7 +5,7 @@ which steps are done, where the ticket stands now and what comes next. Pick a st
 
 | # | Step | Done when | Actions |
 |---|---|---|---|
-| 1 | Plan | the plan exists and the ticket moved past `planned` (or work started) | answer questions, approve (set in progress), refresh plan from the tracker |
+| 1 | Plan | the plan exists and the ticket moved past `planned` (or work started) | answer questions, clarify the requirements, approve (set in progress), refresh plan from the tracker |
 | 2 | Implement | a repo has commits and nothing is left uncommitted | Implement the plan, fix a failed local build with subagents, see the changes |
 | 3 | Review | you mark it done (HQ cannot see when a review is finished) | Review the branch (the `review` preset) |
 | 4 | Test plan | the test plan exists and no case fails | Write and run the test plan |

@@ -187,7 +187,7 @@ read-only sandbox. Copilot starts in plan mode when its version has that option;
 The ticket page has the plan, each repo's stage, the ticket's sessions and its open questions. Its tabs show
 the timeline, the diff against the base branch, the test plan, checks and git history. **Start session** has
 task presets: implement, write and run the test plan, review, PR description, fix the build, address PR comments,
-release info, refresh from the tracker. Their texts are editable in **Settings → Task presets**, and a Markdown file
+release info, refresh from the tracker, clarify the requirements. Their texts are editable in **Settings → Task presets**, and a Markdown file
 of your own there becomes an extra task. Choose Claude Code, Codex or Copilot. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
 
 Under **Settings → Agents**, choose the default for new tickets. Without one, HQ offers the first agent that is ready. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates all three agents.
@@ -273,8 +273,46 @@ report a final cost.
 ![Answering a question](screenshots/answer.png)
 
 When the agent needs a decision, it writes the question into the plan's *Open questions* together with who to ask.
-**Answer** ticks the question and writes `ANSWERED (date): …` under it. Then resume the session and tell it to go on.
+**Answer** ticks the question and writes `ANSWERED (scope …, date): …` under it. Then resume the session and tell it to go on.
 The **Questions** page groups all open questions by person, which is handy before you meet the product owner.
+
+**Clear up vague requirements before coding.** On the ticket's **Questions** tab, **Ask a question** adds one of your own with
+who to ask. **Clarify the requirements** on the Plan step starts a session that looks for requirements with more than one
+reading and writes a question for each. It changes no code.
+
+The `scope` mark in an answer stands for the plan's *Goal* and *Acceptance criteria* at that moment. When their wording changes,
+the answer turns into an open question again, marked **review answer**, on the ticket, the board, Today and in what agents read.
+**Review answer** shows the earlier answer: save it again if it still holds, or write the new one. Both stay in the plan.
+HQ cannot tell which answers a change affects, so all marked answers of that ticket come back. Formatting, ticked criteria,
+recorded exclusion checks and the rest of the plan do not count as a change; a new *Must exclude* line does. A change in the tracker counts once the plan has it (**Refresh plan**), and
+an answer without the mark, such as one an agent wrote into the plan, never comes back. The switch is **Settings → General →
+Clarify requirements** (on by default). Off, answers have no mark and stay answered.
+
+### Say what a correct result must not contain
+
+A result can meet a criterion and still be wrong: an export with every order that also shows the hidden columns. The
+**Acceptance criteria** card on the Plan tab lists the criteria of the plan. **Add must exclude** writes the forbidden outcome
+under its criterion:
+
+```markdown
+## Acceptance criteria
+- Export CSV: one row per order that matches the filter
+  - Must exclude: Hidden columns
+    - VIOLATED (by hand, 2026-12-20): the file has the column internal_margin
+```
+
+Open the result, then choose **Record check** and say whether it contains the excluded thing and what you looked at. HQ
+does not check the result itself. The card shows **not checked**, **violated** or **not found** beside the criterion, with who
+recorded it and when. A violation is also a plan check, so it shows on the board, even when every test case passes. With the ticket in PR,
+the lines nobody checked are listed there too. The last check counts and earlier ones stay in the plan. After a
+change to the code, check again: HQ does not know that a check is out of date.
+
+The lines go to agents as well. **Review** looks for changes that can produce a forbidden outcome and lists them with its findings,
+and the test plan gets a case per line. Neither marks a line as checked.
+
+HQ reads the criteria from the list or the paragraphs under `## Acceptance criteria`, or else from the list under `## Goal`. You can
+also type the lines in the plan, or in the criteria of a Product draft before you build it locally. A plan without criteria
+shows no card. The switch is **Settings → Project → Forbidden outcomes**. When it is off, HQ ignores the lines and leaves them in the files.
 
 ### 7. Follow PRs and builds
 
@@ -370,6 +408,7 @@ workspace/
   wiki-cache/                       copies of linked wiki pages for agent sessions (git-ignored; safe to delete)
   runs/                             answers of background runs (git-ignored; safe to delete)
   pipelines/                        the tickets whose pipeline you turned on, and what it started (git-ignored)
+  findings/                         problems noticed outside the active ticket, one file each (git-ignored)
   context/                          what HQ gathered per ticket for agent sessions (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
   .mcp.json                         the sprint-hq MCP server for sessions started here (written by HQ; other entries kept)
@@ -384,16 +423,22 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   pushed → merged), plan checks, linked agent sessions (working / waiting for you), last build, open questions.
   The Stuck filter: why a ticket waits, since when, and the tab that unblocks it.
 - **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release.
-- **Write actions**, each behind a dialog: set status, answer a question, create / clean up worktrees, fetch all,
+- **Write actions**, each behind a dialog: set status, ask or answer a question, add and check a "Must exclude" line, create / clean up worktrees, fetch all,
   commit plans, start or resume an agent session with task presets (implement, test plan, review, PR description, fix
-  build, PR comments, release info, refresh from the tracker), plan the next sprint, add tickets to a sprint.
+  build, PR comments, release info, refresh from the tracker, clarify the requirements), plan the next sprint, add tickets to a sprint.
 - **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):
   the agent you choose reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
   answer is on the ticket's Sessions tab. The run can only read files and stops after five minutes or at its cost limit.
 - **HQ tools for agents** (Settings → Agents, on by default): HQ registers itself in the workspace's `.mcp.json`, next to
   any servers already there. A session in the HQ folder can then read a ticket, its plan, open questions,
-  PR comments and the last failed build, and add an open question to the plan (it shows in the inbox). Claude Code asks
+  PR comments and the last failed build, add an open question to the plan (it shows in the inbox), and save a finding. Claude Code asks
   once before it starts the project's server. HQ must be running; turning the switch off removes only its entry.
+- **Findings** (Sprint → Findings; switch in Settings → Agents, on by default): problems noticed outside the ticket at hand,
+  with where they are and how to reproduce them. They come from agent sessions (the `save_finding` tool), from a background
+  review (**Save ticked for later** in its answer) and from you (**Save a finding**, also in Ctrl K). The same problem
+  reported again joins the finding that is there and keeps both origins; **Merge** joins two that are worded differently.
+  **Dismiss** asks for a reason and lasts, also when the problem is reported again. Only **Create local work** makes a
+  ticket of one. No finding changes the ticket it was noticed on.
 - **Issue tracker** (Settings → Services): Jira Cloud or Data Center. Board vs the active sprint, ticket status and
   transitions, posting RELEASE INFO and test results as comments, and the next sprint's tickets in **Plan next sprint**.
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).
