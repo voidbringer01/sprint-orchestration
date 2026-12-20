@@ -141,7 +141,7 @@ async function changes(el, repo, id, fresh = false, full = false) {
   try { if (checkpoints && !full) since = localStorage.getItem(key); } catch { /* storage disabled */ }
   const d = await get(api + (since ? '&since=' + encodeURIComponent(since) : ''));
   if (!d.configured) { el.innerHTML = `<div class="k-page">${pageHead(`${folder} #${id}`)}${needsBitbucket()}</div>`; return; }
-  const docs = checkpoints ? documentation(d.files, since || d.reviewedCommit, d.pr.commit) : '';
+  const docs = checkpoints ? documentation(d.files, d.reviewedCommit, d.pr.commit, since) : '';
   const p = d.pr, all = [...d.general, ...d.files.flatMap(f => f.threads)], threads = all.length;
   state.current.changes = { name: d.name, ticket: d.ticket, repo: folder, id: p.id, threads: all };
   const nav = d.files.map((f, i) => `<button type="button" data-jump="f-pr-${i}"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span> ${esc(f.path)}

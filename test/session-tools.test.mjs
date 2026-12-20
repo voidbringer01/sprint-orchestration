@@ -41,6 +41,8 @@ test('guide warning follows API changes and expires prior review after docs comm
   assert.match(documentation([{ path: 'src/api/export.js' }], 'a', 'a'), /Check the guide/);
   assert.match(documentation([{ path: 'guide.md' }], 'a', 'b'), /stale/);
   assert.equal(documentation([], 'a', 'a'), '');
+  assert.match(documentation([], 'a', 'b', 'b'), /stale/);
+  assert.match(documentation([], 'b', 'b', 'a'), /stale/);
 });
 
 test('manual maintenance scan requires a measured gap at a clean revision', async () => {
