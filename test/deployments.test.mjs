@@ -114,3 +114,24 @@ test('Sentry imports group by first release and discard private fields', async (
   assert.deepEqual(row, { id: 'API-7', version: 'v1', repo: 'api', symptom: 'Missing rows', count: 9, firstSeen: '2026-01-01T00:00:00.000Z' });
   assert.throws(() => incidentRows(JSON.stringify([{ ...raw[0], firstRelease: null }])));
 });
+
+test('smoke verification stays with one build and the latest request after a job change', async () => {
+  const { createDeployments } = await import('../lib/services/deployments.mjs');
+  const jobs = { environment: 'test', deploy: 'deploy', smoke: 'check', smokeConfig: 'a' };
+  const build = { state: 'SUCCESS', number: 9, at: '2026-01-01' };
+  const provider = { repoJobsOf: () => jobs, jobBuilds: async () => [build] };
+  const log = [], events = { read: async () => log };
+  const service = createDeployments({ ci: () => provider, events, ticketRepos: async () => [repo],
+    httpError: (status, message) => Object.assign(new Error(message), { status }) });
+  const ticket = { key: 'T-1' };
+  const row = async () => (await service.list(ticket)).rows[0];
+  const target = (await row()).smokeTarget;
+  const request = { repo: repo.name, kind: 'release.queued', ref: 'old', data: { kind: 'smoke', target } };
+  log.push({ kind: 'release.passed', ref: 'old', data: { state: 'SUCCESS' } }, request);
+  assert.equal((await row()).smoke, 'SUCCESS');
+  log.unshift({ ...request, ref: 'new' });
+  assert.equal((await row()).smoke, 'Queued');
+  jobs.smokeConfig = 'b';
+  assert.equal((await row()).smoke, undefined);
+  await assert.rejects(service.start(ticket, repo, 'smoke', { environment: 'test', deploy: 9, job: 'check', target }), { status: 409 });
+});

@@ -20,7 +20,7 @@ export function mountDeployments(el, t) {
         dialog({ title: 'Start smoke job?', confirm: 'Start smoke',
           body: '<p>' + esc(row.name + ' · ' + row.environment + ' · deploy #' + row.number + ' · ' + job) + '</p>',
           run: async () => {
-            await post('/api/jenkins/run', { key: kn(t.key), kind: 'smoke', repo, job, environment: row.environment, deploy: row.number });
+            await post('/api/jenkins/run', { key: kn(t.key), kind: 'smoke', repo, job, environment: row.environment, deploy: row.number, target: row.smokeTarget });
             return 'Smoke job requested';
           } });
       };

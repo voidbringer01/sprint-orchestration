@@ -87,6 +87,7 @@ test('PR checkpoint includes only later files and falls back after a rewrite', a
   const base = add('orders'), head = add('date-filter');
   const diff = await reviewDelta(path, base, head);
   assert.match(diff, /date-filter/);
+  assert.equal(await reviewDelta(path, base.slice(0, 12), head.slice(0, 12)), diff);
   assert.doesNotMatch(diff, /orders/);
   assert.equal(await reviewDelta(path, head, head), '');
   assert.equal(await reviewDelta(path, head, base), null);

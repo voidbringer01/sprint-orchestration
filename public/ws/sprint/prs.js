@@ -157,7 +157,7 @@ async function changes(el, repo, id, fresh = false, full = false) {
         ${btn('Ask again', { ic: 'history', attrs: `id="prfresh" title="Asks ${esc(d.name)} for the changes and comments now. They are up to 5 minutes old otherwise."` })}</div>
     </div></div>
     ${checkpoints && p.commit ? `<div class="k-card k-row">${d.since ? 'Changes since ' + esc(d.since.slice(0, 10)) : 'Full pull request'}
-      <button id="prsave" class="k-btn sm">Save reviewed commit</button>
+      ${d.hasDiff && !d.files.some(f => f.hidden) ? '<button id="prsave" class="k-btn sm">Save reviewed commit</button>' : 'Checkpoint unavailable for incomplete diff'}
       <button id="prscope" class="k-btn sm">${full ? 'Use checkpoint' : 'Show full diff'}</button></div>` : ''}
     ${docs ? '<div class="k-card attn-text">' + esc(docs) + '</div>' : ''}
     ${d.problems.map(x => `<div class="k-card err" role="alert">${icon('warn')}${esc(x)}</div>`).join('')}
@@ -176,7 +176,7 @@ async function changes(el, repo, id, fresh = false, full = false) {
   }));
   el.querySelector('#prfresh').onclick = async ({ currentTarget: again }) => {
     again.disabled = true;
-    try { await changes(el, repo, id, true); } catch (x) { if (x !== STALE) { again.disabled = false; toast(x.message, 'error'); } }
+    try { await changes(el, repo, id, true, full); } catch (x) { if (x !== STALE) { again.disabled = false; toast(x.message, 'error'); } }
   };
 }
 
