@@ -343,6 +343,9 @@ For up to 20 committed `*.schema.json` changes, enter supported old and new cons
 `Importer: orderId, date`. The browser compares top-level field names against the merge base
 and branch head without executing either version. Names alone cannot verify types, nested objects,
 required fields or runtime behavior. Added, deleted or unreadable schemas can leave results unknown.
+With Review tools and Local task history enabled, **Changes → Which tests should run first?**
+accepts a local JSON coverage map. Include `changed` file names and `failures` from a previous full
+run to replay the selection. The ten suggestions prioritize previous failures. Always run full CI.
 
 On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
 

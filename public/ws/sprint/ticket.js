@@ -5,6 +5,7 @@ import { mountEvidence } from './evidence.js';
 import { mountDiffNotes } from './diff-notes.js';
 import { groupFiles, mountBundle } from './review-bundle.js';
 import { mountContracts } from './contracts.js';
+import { selectionPanel } from './test-selection.js';
 import { reportsButton, bindReports } from './insights.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
@@ -425,6 +426,10 @@ async function diff(el, key, idx, ticket) {
     }
     mountDiffNotes(box, d, (prompt, diffAnchor) => sessionDialog(ticket, 'implement', '', null, { prompt, diffAnchor }), idx);
     mountContracts(box, d.contracts);
+    if (isOn(state.ctx.settings, 'taskhistory')) {
+      const { repos } = await get('/api/tasks?key=' + key);
+      if (box.isConnected) selectionPanel(box, d, repos[idx]?.receipts ?? []);
+    }
   }
 }
 
