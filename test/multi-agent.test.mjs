@@ -70,6 +70,8 @@ test('PowerShell keeps Claude hook settings, plan mode, session ID and exact res
   assert.deepEqual(run(['-SessionId', id, '-PromptFile', prompt, '-PermissionMode', 'plan']),
     ['--settings', 'hooks.json', '--session-id', id, '--permission-mode', 'plan', 'DEMO-123: verify this ticket']);
   assert.deepEqual(run(['-Resume', id]), ['--settings', 'hooks.json', '--resume', id]);
+  writeFileSync(prompt, 'Keep the edits & check the export');
+  assert.deepEqual(run(['-Resume', id, '-PromptFile', prompt]), ['--settings', 'hooks.json', '--resume', id, '--', 'Keep the edits & check the export']);
 });
 
 test('CLI discovery skips unrelated shims and requires OpenAI version and login', async () => {
@@ -247,4 +249,19 @@ test('Copilot accepts the native GitHub executable and rejects batch shims and u
   assert.equal((await probeCopilot(cli, fake)).ready, true);
   assert.equal((await probeCopilot(resolve('copilot.cmd'), fake)).ready, false);
   assert.equal((await probeCopilot(cli, async () => ({ stdout: 'unrelated' }))).ready, false);
+});
+
+test('Claude stops, reviewed guidance resumes that conversation and only the new prompt crosses to Codex', async t => {
+  const { agents, hq, start, calls, status, path } = setup(t);
+  const id = randomUUID(), s = { agent: 'claude', id, cwd: hq, state: 'closed' };
+  const guidance = 'Continue with my local edits';
+  await assert.rejects(agents.resume({ ...s, state: 'working' }, false, guidance), /terminal/);
+  await agents.resume(s, false, guidance);
+  assert.deepEqual(calls[0].args.slice(0, 3), ['-Resume', id, '-PromptFile']);
+  assert.equal(readFileSync(calls[0].args[3], 'utf8'), guidance);
+  assert.equal(calls[0].args.includes(guidance), false);
+  const prompt = 'Review export tests only';
+  await start({ prompt });
+  assert.equal(readFileSync(path(1, '.prompt'), 'utf8'), prompt);
+  status(1, 'closed');
 });

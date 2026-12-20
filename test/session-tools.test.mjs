@@ -1,6 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sessionFacts } from '../lib/routes/sessions.mjs';
+import sessionRoutes, { sessionFacts } from '../lib/routes/sessions.mjs';
+
+test('guided resume refuses a changed conversation or folder before opening a writer', async () => {
+  const id = '11111111-1111-1111-1111-111111111111';
+  const app = { num: () => 1, sessionsByKey: () => new Map([[1, [{ id, agent: 'claude', cwd: 'other' }]]]),
+    httpError: (_, message) => new Error(message), ticketRepos: async () => [] };
+  const resume = sessionRoutes(app).find(x => x.path === '/api/session/resume').handler;
+  const b = { id, guidance: 'Keep my edits', destination: 'old' };
+  await assert.rejects(resume({ t: {}, b }), /guidance/);
+  await assert.rejects(resume({ t: {}, b: { ...b, destination: id } }), /Worktree/);
+});
 
 test('resume identifies a new pagination decision without repeating the branch tip', () => {
   const facts = decision => sessionFacts([{ name: 'app', state: { branch: 'fix', localSha: 'abc' } }],
@@ -26,6 +36,17 @@ test('preview accepts a selected identifier and ignores field values', async () 
   const { selectedLocator } = await import('../public/ws/sprint/preview.js');
   assert.equal(selectedLocator({ type: 'hq-selection', locator: '#export', value: 'private' }), '#export');
   assert.equal(selectedLocator({ type: 'hq-selection', locator: '[value=private]' }), '');
+});
+
+test('only a fresh response with the exact running build and clean worktree permits saving', async () => {
+  const { matchesBuild, walkthrough } = await import('../public/ws/sprint/preview.js');
+  const sha = 'a'.repeat(40), target = { dirty: 0, head: sha };
+  const reply = { type: 'hq-build', nonce: 'new', sha };
+  assert.equal(matchesBuild(reply, 'new', target), true);
+  assert.equal(matchesBuild(reply, 'old', target), false);
+  assert.equal(matchesBuild(reply, 'new', { ...target, dirty: 1 }), false);
+  assert.equal(matchesBuild(reply, 'new', { ...target, head: 'b'.repeat(40) }), false);
+  assert.match(walkthrough(sha, '360', ['#filter', '#export'], 'ticket'), /Build matched ticket/);
 });
 
 test('reviewed walkthrough shows revision without replaying private fields', async () => {
