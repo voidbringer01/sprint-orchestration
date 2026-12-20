@@ -152,6 +152,9 @@ test('a later successful build never overrides the first red descendant', async 
   git('update-ref', 'refs/remotes/origin/' + run.branch, next);
   history.push({ number: 42, url: run.url, state: 'FAILURE', sha: before });
   assert.deepEqual(await runs.recheck(t, run.id), { candidate: next });
+  history.push({ number: 43, state: 'RUNNING' });
+  assert.deepEqual(await runs.recheck(t, run.id, next), {});
+  history.pop();
   assert.equal(requests, 0);
   await refused(runs.recheck(t, run.id, before), 409, /target changed/);
   await runs.recheck(t, run.id, next);
@@ -166,6 +169,11 @@ test('a later successful build never overrides the first red descendant', async 
   await verify();
   assert.equal(log.length, 0);
   now.checkedBranch = run.branch;
+  provider.jobBuilds = async () => { now.checkedBranch = 'switched-while-reading-ci'; return history; };
+  await verify();
+  assert.equal(log.length, 0);
+  now.checkedBranch = run.branch;
+  provider.jobBuilds = async () => history;
   await verify();
   await verify();
   assert.equal(runs.list(t.key)[0].verdict, 'red');

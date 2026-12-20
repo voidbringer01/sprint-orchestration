@@ -255,6 +255,10 @@ test('Claude stops, reviewed guidance resumes that conversation and only the new
   const { agents, hq, start, calls, status, path } = setup(t);
   const id = randomUUID(), s = { agent: 'claude', id, key: 'DEMO-123', cwd: hq, state: 'closed' };
   const guidance = 'Continue with my local edits';
+  const moved = () => { throw new Error('Worktree changed during agent probe'); };
+  await assert.rejects(agents.resume(s, false, guidance, moved), /during agent probe/);
+  await assert.rejects(agents.start({ agent: 'codex', prompt: guidance }, s.key, hq, 'Handoff', () => [], moved), /during agent probe/);
+  assert.equal(calls.length, 0);
   await assert.rejects(agents.resume({ ...s, state: 'working' }, false, guidance), /terminal/);
   await agents.resume(s, false, guidance);
   assert.deepEqual(calls[0].args.slice(-4, -1), ['-Resume', id, '-PromptFile']);

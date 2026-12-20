@@ -2,10 +2,17 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { createJenkins } from '../lib/ci/jenkins.mjs';
+import { buildRevision, createJenkins } from '../lib/ci/jenkins.mjs';
 import { ciContract } from './contracts/ci.contract.mjs';
 
 let server, url, calls = [], down = null, number = 7;
+test('multiple distinct Jenkins checkouts cannot identify a single tested revision', () => {
+  const entry = char => ({ lastBuiltRevision: { SHA1: char.repeat(40) } });
+  assert.equal(buildRevision([{}, entry('a'), entry('a')]), 'a'.repeat(40));
+  assert.equal(buildRevision([entry('a'), entry('b')]), undefined);
+  assert.equal(buildRevision(undefined), undefined);
+});
+
 const REPO_JOBS = {
   api: { ci: 'job/api/job/ci', artifact: 'job/api/job/release', artifactParams: 'BRANCH={branch}, BUMP=patch', deploy: '/job/api/job/deploy/' },
   web: { ci: 'job/web/job/ci', ciBuildsArtifact: true },

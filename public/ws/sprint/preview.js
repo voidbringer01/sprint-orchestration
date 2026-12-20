@@ -91,11 +91,14 @@ export function bindPreview(form, key, inspect) {
     form.querySelector('#step-' + action).onclick = async () => {
       try {
         if (action === 'save') {
+          if (pending) return status('Checking the current build. Wait for the result.');
           const first = verified;
           if (!first || !steps.length) return status('Open a matching build and capture at least one step.');
           const last = await check();
-          if (verified !== first || !last || first.path !== last.path || first.head !== last.head || first.branch !== last.branch)
+          if (verified !== first || !last || first.path !== last.path || first.head !== last.head || first.branch !== last.branch) {
+            if (verified === first) reset();
             return status('Build changed or unavailable. Reopen the preview before saving.');
+          }
           const text = walkthrough(last.head, frame?.width, steps, last.branch);
           if (!text) return status('Capture at least one step.');
           if (!window.confirm('Save or replace this local walkthrough? Check for sensitive identifiers.\n\n' + text)) return;
@@ -135,6 +138,7 @@ export function bindPreview(form, key, inspect) {
     frame.style.maxWidth = 'none';
     frame.src = url;
     const opened = frame;
+    // Each navigation invalidates the previous document’s proof and captured controls.
     let generation = 0;
     frame.onload = async () => {
       if (opened !== frame) return;
