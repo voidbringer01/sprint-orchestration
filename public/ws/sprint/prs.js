@@ -1,5 +1,6 @@
 import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tLink, toast, STALE } from './core.js';
 import { jenkinsPill } from './render.js';
+import { isOn } from '../../shell/features.js';
 
 const PR_WHO = { reviewer: 'Review requested from me', mine: 'Mine', all: 'All open' };
 export const SEV = { blocker: 'danger', major: 'attn', minor: '' };
@@ -121,11 +122,15 @@ function fileDiff(f, i, name) {
     ${f.lines.length ? f.lines.map((l, n) => codeLine(l) + (at.get(n) ?? '')).join('') : `<div class="muted small nolines">${none}</div>`}`;
 }
 
-async function changes(el, repo, id, fresh = false) {
+async function changes(el, repo, id, fresh = false, full = false) {
   const folder = decodeURIComponent(repo), api = `/api/prs/changes?repo=${repo}&id=${id}${fresh ? '&fresh=1' : ''}`;
   state.ctx.setTitle?.(`${folder} #${id}`);
   if (el.querySelector('#prchanges')?.dataset.pr !== `${repo}/${id}`) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Loading the changes and comments of ${esc(folder)} #${esc(id)}…</p></div>`;
-  const d = await get(api);
+  const key = 'hq-review:' + JSON.stringify([state.ctx.settings?.profile, folder, id]);
+  const checkpoints = isOn(state.ctx.settings, 'diffnotes');
+  let since;
+  try { if (checkpoints && !full) since = localStorage.getItem(key); } catch { /* storage disabled */ }
+  const d = await get(api + (since ? '&since=' + encodeURIComponent(since) : ''));
   if (!d.configured) { el.innerHTML = `<div class="k-page">${pageHead(`${folder} #${id}`)}${needsBitbucket()}</div>`; return; }
   const p = d.pr, all = [...d.general, ...d.files.flatMap(f => f.threads)], threads = all.length;
   state.current.changes = { name: d.name, ticket: d.ticket, repo: folder, id: p.id, threads: all };
@@ -141,11 +146,22 @@ async function changes(el, repo, id, fresh = false) {
         ${d.reviewed ? `<a class="k-btn" href="${reviewHref(folder, id)}">${icon('bot')}Agent review</a>` : ''}
         ${btn('Ask again', { ic: 'history', attrs: `id="prfresh" title="Asks ${esc(d.name)} for the changes and comments now. They are up to 5 minutes old otherwise."` })}</div>
     </div></div>
+    ${checkpoints && p.commit ? `<div class="k-card k-row">${d.since ? 'Changes since ' + esc(d.since.slice(0, 10)) : 'Full pull request'}
+      <button id="prsave" class="k-btn sm">Save reviewed commit</button>
+      <button id="prscope" class="k-btn sm">${full ? 'Use checkpoint' : 'Show full diff'}</button></div>` : ''}
     ${d.problems.map(x => `<div class="k-card err" role="alert">${icon('warn')}${esc(x)}</div>`).join('')}
     ${d.general.length ? `<div class="k-card"><h3 class="sec">${icon('message')} Comments that are not in the code below</h3>${d.general.map(t =>
       threadBox(t, t.path ? `<span class="mono">${esc(t.path)}${t.line ? `:${t.line}` : ''}</span>` : '')).join('')}</div>` : ''}
     ${d.files.length ? `<div class="diffwrap"><nav class="k-card files" aria-label="Changed files">${nav}</nav>
-      <div class="k-card flush patch numbered">${d.files.map((f, i) => fileDiff(f, i, d.name)).join('')}</div></div>` : d.hasDiff ? emptyCard('This pull request changes no files.') : ''}</div>`;
+      <div class="k-card flush patch numbered">${d.files.map((f, i) => fileDiff(f, i, d.name)).join('')}</div></div>` : d.hasDiff ? emptyCard(d.since ? 'No changes since the checkpoint.' : 'This pull request changes no files.') : ''}</div>`;
+  el.querySelector('#prsave')?.addEventListener('click', () => {
+    if (!window.confirm('Save this reviewed commit in this browser for the next review?')) return;
+    try { localStorage.setItem(key, p.commit); toast('Review checkpoint saved'); }
+    catch { toast('Browser storage is unavailable.', 'error'); }
+  });
+  el.querySelector('#prscope')?.addEventListener('click', () => changes(el, repo, id, false, !full).catch(e => {
+    if (e !== STALE) toast(e.message, 'error');
+  }));
   el.querySelector('#prfresh').onclick = async ({ currentTarget: again }) => {
     again.disabled = true;
     try { await changes(el, repo, id, true); } catch (x) { if (x !== STALE) { again.disabled = false; toast(x.message, 'error'); } }

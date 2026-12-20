@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import sessions from '../lib/routes/sessions.mjs';
 import { repoDiff } from '../lib/git.mjs';
+import { reviewDelta } from '../lib/services/prs.mjs';
 import { noteText } from '../public/ws/sprint/diff-notes.js';
 import { renderPatch } from '../public/ws/sprint/render.js';
 
@@ -41,4 +42,24 @@ test('a moved local diff prevents session dispatch', async t => {
   writeFileSync(join(path, 'a'), 'after');
   await assert.rejects(route.handler(request), { status: 409 });
   assert.equal(starts, 1);
+});
+
+test('PR checkpoint includes only later files and falls back after a rewrite', async t => {
+  const path = mkdtempSync(join(tmpdir(), 'hq-delta-'));
+  t.after(() => rmSync(path, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd: path, windowsHide: true }).toString().trim();
+  git('init', '-q', '-b', 'main');
+  const add = name => {
+    writeFileSync(join(path, name), name);
+    git('add', name);
+    git('-c', 'user.name=HQ', '-c', 'user.email=hq@example.com', 'commit', '-qm', name);
+    return git('rev-parse', 'HEAD');
+  };
+  const base = add('orders'), head = add('date-filter');
+  const diff = await reviewDelta(path, base, head);
+  assert.match(diff, /date-filter/);
+  assert.doesNotMatch(diff, /orders/);
+  assert.equal(await reviewDelta(path, head, head), '');
+  assert.equal(await reviewDelta(path, head, base), null);
+  assert.equal(await reviewDelta(path, '--bad', head), null);
 });
