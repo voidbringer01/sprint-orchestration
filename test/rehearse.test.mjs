@@ -56,3 +56,11 @@ test('a clean combination can break the approved ordering and pagination fixture
   git(cwd, 'commit', '-qm', 'combined');
   assert.throws(() => checkResolution(cwd, process.execPath, ['-e', "if(String(require('./rows.cjs')) !== '1,2')process.exit(1)"]));
 });
+
+test('conflict suggestions combine only independent JSON properties and preserve deletions', async () => {
+  const { mergeObject } = await import('../scripts/rehearse.mjs');
+  const base = { order: 'name', limit: 10, obsolete: true };
+  const api = { order: 'id', limit: 10 };
+  assert.deepEqual({ ...mergeObject(base, api, { ...base, limit: 20 }) }, { order: 'id', limit: 20 });
+  assert.equal(mergeObject(base, api, { ...base, order: 'date' }), null);
+});
