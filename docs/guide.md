@@ -276,6 +276,32 @@ When the agent needs a decision, it writes the question into the plan's *Open qu
 **Answer** ticks the question and writes `ANSWERED (date): …` under it. Then resume the session and tell it to go on.
 The **Questions** page groups all open questions by person, which is handy before you meet the product owner.
 
+### Say what a correct result must not contain
+
+A result can meet a criterion and still be wrong: an export with every order that also shows the hidden columns. The
+**Acceptance criteria** card on the Plan tab lists the criteria of the plan. **Add must exclude** writes the forbidden outcome
+under its criterion:
+
+```markdown
+## Acceptance criteria
+- Export CSV: one row per order that matches the filter
+  - Must exclude: Hidden columns
+    - VIOLATED (by hand, 2026-12-20): the file has the column internal_margin
+```
+
+Open the result, then choose **Record check** and say whether it contains the excluded thing and what you looked at. HQ
+does not check the result itself. The card shows **not checked**, **violated** or **not found** beside the criterion, with who
+recorded it and when. A violation is also a plan check, so it shows on the board, even when every test case passes. With the ticket in PR,
+the lines nobody checked are listed there too. The last check counts and earlier ones stay in the plan. After a
+change to the code, check again: HQ does not know that a check is out of date.
+
+The lines go to agents as well. **Review** looks for changes that can produce a forbidden outcome and lists them with its findings,
+and the test plan gets a case per line. Neither marks a line as checked.
+
+HQ reads the criteria from the list or the paragraphs under `## Acceptance criteria`, or else from the list under `## Goal`. You can
+also type the lines in the plan, or in the criteria of a Product draft before you build it locally. A plan without criteria
+shows no card. The switch is **Settings → Project → Forbidden outcomes**. When it is off, HQ ignores the lines and leaves them in the files.
+
 ### 7. Follow PRs and builds
 
 ![Repos, PRs and Jenkins builds of a ticket](screenshots/ticket-repos.png)
@@ -384,7 +410,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   pushed → merged), plan checks, linked agent sessions (working / waiting for you), last build, open questions.
   The Stuck filter: why a ticket waits, since when, and the tab that unblocks it.
 - **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release.
-- **Write actions**, each behind a dialog: set status, answer a question, create / clean up worktrees, fetch all,
+- **Write actions**, each behind a dialog: set status, answer a question, add and check a "Must exclude" line, create / clean up worktrees, fetch all,
   commit plans, start or resume an agent session with task presets (implement, test plan, review, PR description, fix
   build, PR comments, release info, refresh from the tracker), plan the next sprint, add tickets to a sprint.
 - **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):

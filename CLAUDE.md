@@ -87,6 +87,8 @@ lib/                       server-side modules, plain functions; one concern per
   codeowners.mjs           CODEOWNERS files: which owners the changed files have
   patch.mjs                unified diffs: files and lines, the review threads next to them, how much a page shows
   git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
+                           parseCriteria() in parse.mjs has the format of acceptance criteria and their "Must exclude" lines in a
+                           plan; a session gets them as t.criteria, empty when the `exclusions` switch is off
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
 public/                    the page: no framework, no bundler; ES modules served as is
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)

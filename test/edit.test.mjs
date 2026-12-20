@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { archiveRows, setPlanStatus, setReadmeStatus, answerQuestion, addQuestion, readmeNote, flatPrompt } from '../lib/edit.mjs';
-import { parsePlan, parseSprintReadme } from '../lib/parse.mjs';
+import { archiveRows, setPlanStatus, setReadmeStatus, answerQuestion, addQuestion, addExclusion, checkExclusion, readmeNote, flatPrompt } from '../lib/edit.mjs';
+import { parseCriteria, parsePlan, parseSprintReadme } from '../lib/parse.mjs';
 
 const hq = p => readFileSync(new URL(`fixtures/hq/${p}`, import.meta.url), 'utf8');
 
@@ -93,4 +93,24 @@ test('archiveRows keeps the archive\'s line endings', () => {
   const md = '| Ticket | Status |\n|---|---|\n| DEMO-9 | done |\n';
   const out = archiveRows(md, '# Done\r\n\r\nNotes\r\n', ['DEMO-9'], 'x');
   assert.equal(out.archive, '# Done\r\n\r\nNotes\r\n\r\n| Ticket | Status |\r\n|---|---|\r\n| DEMO-9 | done |\r\n');
+});
+
+test('exclusions: added under their criterion and checked again and again; the rest of the plan and its CRLF stay', () => {
+  const md = '# DEMO-1: T\r\n\r\n## Acceptance criteria\r\n1. Export CSV\r\n\r\n2. Button\r\n\r\n## Plan\r\n1. x\r\n';
+  const one = addExclusion(md, 0, 'Export CSV', ' Hidden\n columns ');
+  assert.equal(one, md.replace('1. Export CSV\r\n', '1. Export CSV\r\n   - Must exclude: Hidden columns\r\n'));
+  const two = addExclusion(one, 0, 'Export CSV', 'Emails'), expect = { criterion: 'Export CSV', exclusion: 'Hidden columns' };
+  const bad = checkExclusion(two, 0, 0, expect, { result: 'violated', note: 'margin is in the file', source: 'by hand', date: '2026-12-20' });
+  assert.ok(bad.includes('   - Must exclude: Hidden columns\r\n     - VIOLATED (by hand, 2026-12-20): margin is in the file\r\n   - Must exclude: Emails\r\n'));
+  assert.deepEqual(parseCriteria(bad)[0].exclusions.map(x => x.check?.result), ['violated', undefined]);
+  const fixed = checkExclusion(bad, 0, 0, expect, { result: 'clear', note: 'new export', source: 'by hand', date: '2026-12-21' });
+  assert.match(fixed, /VIOLATED [^\n]*\n     - CLEAR \(by hand, 2026-12-21\): new export/);
+  assert.equal(parseCriteria(fixed)[0].exclusions[0].check.result, 'clear');
+
+  assert.throws(() => addExclusion(one, 0, 'Export CSV', 'hidden columns'), { status: 409 });
+  assert.throws(() => addExclusion(md, 1, 'Export CSV', 'x'), { status: 409 });
+  assert.throws(() => addExclusion(md, 0, 'Export CSV', '  '), { status: 400 });
+  assert.throws(() => checkExclusion(two, 0, 1, expect, { result: 'clear', note: 'x' }), { status: 409 });
+  assert.throws(() => checkExclusion(two, 0, 0, expect, { result: 'passed', note: 'x' }), { status: 400 });
+  assert.throws(() => checkExclusion(two, 0, 0, expect, { result: 'clear', note: '' }), { status: 400 }, 'never clear without saying what was checked');
 });

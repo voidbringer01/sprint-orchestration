@@ -7,7 +7,7 @@ import { join, dirname, relative, resolve, extname, sep } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { parsePlan, parseSprintReadme } from './lib/parse.mjs';
+import { parseCriteria, parsePlan, parseSprintReadme } from './lib/parse.mjs';
 import { listSessions, warmSessions, ROOTS } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
@@ -79,6 +79,7 @@ const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, local time
 const agentOn = id => isOn(loadSettings(), id);
 const claudeOn = () => agentOn('claude');
+const exclusionsOn = () => agentOn('exclusions');
 
 const gitRepos = createRepoState({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, cacheMs: CACHE_MS, changed: (kind, ms) => changed(kind, ms), httpError });
 const { repoList, scans, dirty, ticketRepos, worktreeFor, startFetch } = gitRepos;
@@ -104,7 +105,7 @@ function readSprint(n) {
   const dir = join(HQ, sprintDir(n));
   const readme = existsSync(join(dir, 'README.md')) ? read(join(dir, 'README.md')) : '';
   const board = parseSprintReadme(readme);
-  const links = issueLinks(HQ);
+  const links = issueLinks(HQ), exclusions = exclusionsOn();
   const tickets = board.tickets.map(t => {
     const file = join(dir, t.planFile ?? `${t.key}.md`);
     const md = existsSync(file) ? read(file) : null;
@@ -112,7 +113,7 @@ function readSprint(n) {
     // Plan paths outside the root (e.g. from before the root moved) point at the same repo under the root.
     if (plan) plan.repos = plan.repos.map(r => ({ ...r, planPath: r.path, path: resolveRepoPath(r.path, ROOT) }));
     const releaseFile = join(dir, `${t.key}-release.md`), testFile = join(dir, `${t.key}-test-plan.md`);
-    return { ...t, issueUrl: links[t.key], md, planPath: relative(HQ, file).replace(/\\/g, '/'), plan,
+    return { ...t, issueUrl: links[t.key], md, criteria: md && exclusions ? parseCriteria(md) : [], planPath: relative(HQ, file).replace(/\\/g, '/'), plan,
       releasePath: relative(HQ, releaseFile).replace(/\\/g, '/'), release: existsSync(releaseFile) ? read(releaseFile) : null,
       prPath: relative(HQ, join(dir, `${t.key}-pr.md`)).replace(/\\/g, '/'),
       testPlanPath: relative(HQ, testFile).replace(/\\/g, '/'), testPlan: existsSync(testFile) ? read(testFile) : null };
@@ -431,6 +432,7 @@ const app = {
   dirty,
   eventStats,
   events,
+  exclusionsOn,
   fetchEvery,
   flow,
   fetchJob: gitRepos.fetchJob,

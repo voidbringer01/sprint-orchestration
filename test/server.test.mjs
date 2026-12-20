@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
+import { criteriaCard } from '../public/ws/sprint/criteria.js';
 
 const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
 const APP = fileURLToPath(new URL('../server.mjs', import.meta.url));
@@ -129,6 +130,48 @@ test('answer a question', async () => {
   const after = await (await fetch(`${BASE}/api/ticket?key=4123&sprint=57`)).json();
   assert.equal(after.plan.questions[1].open, false);
   assert.match(after.md, /ANSWERED \(\d{4}-\d{2}-\d{2}\): Keep settings\.global\.manage\./);
+});
+
+test('Export CSV → Hidden columns → Must exclude: an export that passes its tests shows the violation beside the criterion; off, nothing of it shows', async () => {
+  const ticket = async key => (await fetch(`${BASE}/api/ticket?key=${key}&sprint=57`)).json();
+  const codes = t => t.checks.map(c => c.code).filter(c => c.startsWith('exclusion'));
+  const plan = 'sprint-57/DEMO-4033.md', tests = 'sprint-57/DEMO-4033-test-plan.md', before = read(plan), other = await ticket('4123');
+  writeFileSync(join(dir, tests), '| T1 | Export CSV | L2 | export | 86 rows | ✅ |\n');
+  globalThis.marked = await import('marked');
+  try {
+    const start = (await ticket('4033')).criteria[0], expect = { criterion: start.text, exclusion: 'Hidden columns' };
+    assert.match(criteriaCard([start]), /Export CSV[^]*not checked[^]*Hidden columns/);
+    assert.doesNotMatch(criteriaCard([start]), /not found/, 'unchecked never shows as passed');
+
+    const note = 'Column internal_margin is hidden on the page and is in the file';
+    assert.equal((await post('/api/ticket/exclusion/check', { key: '4033', criterion: 0, exclusion: 0, expect, result: 'violated', note })).status, 200);
+    const bad = await ticket('4033');
+    assert.deepEqual(codes(bad), ['exclusion-violated']);
+    const [first, second] = [criteriaCard([bad.criteria[0]]), criteriaCard([bad.criteria[1]])];
+    assert.match(first, /Export CSV[^]*violated[^]*Hidden columns[^]*internal_margin[^]*Recorded by hand · \d{4}-/);
+    assert.doesNotMatch(second, /violated/);
+    assert.match(read(plan), /  - Must exclude: Hidden columns\n    - VIOLATED \(by hand, \d{4}-\d{2}-\d{2}\): Column internal_margin/);
+
+    assert.equal((await post('/api/ticket/exclusion', { key: '4033', criterion: 0, expect: start.text, text: 'Deleted orders' })).status, 200);
+    assert.deepEqual((await ticket('4033')).criteria[0].exclusions.map(x => [x.text, x.check?.result ?? null]), [['Hidden columns', 'violated'], ['Deleted orders', null]]);
+    assert.equal((await post('/api/ticket/exclusion/check', { key: '4033', criterion: 0, exclusion: 1, expect, result: 'clear', note: 'x' })).status, 409);
+
+    const saved = read(plan);
+    assert.equal((await post('/api/settings', { features: { exclusions: false } })).status, 200);
+    const off = await ticket('4033');
+    assert.deepEqual([off.criteria, codes(off), criteriaCard(off.criteria)], [[], [], '']);
+    assert.equal((await post('/api/ticket/exclusion', { key: '4033', criterion: 0, expect: start.text, text: 'Emails' })).status, 409);
+    assert.equal((await post('/api/ticket/exclusion/check', { key: '4033', criterion: 0, exclusion: 0, expect, result: 'clear', note: 'x' })).status, 409);
+    assert.equal(read(plan), saved, 'off leaves the plan file alone');
+  } finally {
+    delete globalThis.marked;
+    await post('/api/settings', { features: { exclusions: true } });
+    writeFileSync(join(dir, plan), before);
+    rmSync(join(dir, tests));
+    await post('/api/refresh', {});
+  }
+  const { plan: p, md, checks } = await ticket('4123');
+  assert.deepEqual([p, md, checks], [other.plan, other.md, other.checks], 'a ticket without exclusions stays as it was');
 });
 
 test('workflow: the ticket says where it stands; skipping a step moves it on, is kept and logged; undo brings it back', async () => {
@@ -1101,7 +1144,7 @@ test('Product builds an idea or individual drafts locally without a tracker', as
     const { id } = await (await post('/api/product/ideas', { title, evidence: 'Original request' })).json();
     return '/api/product/ideas/' + id;
   };
-  const fields = { title: 'Export results', description: 'CSV for selected rows', criteria: 'Only selected rows appear', index: null };
+  const fields = { title: 'Export results', description: 'CSV for selected rows', criteria: 'Only selected rows appear\n  - Must exclude: Hidden columns', index: null };
   try {
     await post('/api/settings', { features: { product: true, sprint: true, tracker: false } });
     const path = await create('Export');
@@ -1118,6 +1161,7 @@ test('Product builds an idea or individual drafts locally without a tracker', as
     assert.equal((await get('/api/product/source/' + result.key)).id, idea.id);
     assert.deepEqual(await get('/api/product/ticket/' + result.key), result);
     assert.match(read('sprint-57/' + result.key + '.md'), /CSV for selected rows[^]*## Acceptance criteria\s+Only selected rows appear/);
+    assert.deepEqual((await get('/api/ticket?sprint=57&key=' + result.key.replace('DEMO-', ''))).criteria.map(c => [c.text, c.exclusions[0].text, c.exclusions[0].check]), [['Only selected rows appear', 'Hidden columns', null]]);
     assert.equal((await post(path + '/build', { ...request, version: saved.version, index: 0 })).status, 409);
 
     const multi = await create('Reports');
