@@ -1,5 +1,6 @@
 import { runRow } from './runs.js';
 import { pipelineStepDialog, sessionDialog } from './dialogs.js';
+import { mountRelease } from './release-plan.js';
 import { mountDeployments } from './deployments.js';
 import { mountTasks } from './tasks.js';
 import { mountEvidence } from './evidence.js';
@@ -91,7 +92,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   let body = '';
   if (tab === 'plan') body = planTab(t, key, qs);
   if (tab === 'repos') body = reposTable(t, key);
-  if (tab === 'release') body = releaseTab(t);
+  if (tab === 'release') body = '<div id="release-plan"></div>' + releaseTab(t);
   if (tab === 'tests') body = '<div id="acceptance-evidence"></div>' + testsTab(t);
   if (tab === 'questions') body = questions(qs);
   if (tab === 'checks') body = checksList(t.checks);
@@ -101,6 +102,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'decisions') body = '<div id="dec"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
+  if (tab === 'release') mountRelease(el, t);
   if (tab === 'repos') mountDeployments(el, t);
   if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
   if (tab === 'repos') bindReports(el);

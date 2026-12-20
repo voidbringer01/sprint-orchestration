@@ -27,3 +27,11 @@ test('only the exact queued job can finish a smoke follow-up', async () => {
   assert.equal(reads, 2);
   assert.equal((await deployment(ci, repo)).smokeReady, false);
 });
+
+test('rollback needs an owner and a concrete check and preserves audit rows', async () => {
+  const { recovery } = await import('../public/ws/sprint/release-plan.js');
+  const plan = { owner: 'Ana', previous: '1.1', reverse: 'Restore exporter', irreversible: 'Keep audit rows', verify: 'Export two rows, verify two audit entries' };
+  assert.match(recovery(plan), /Keep audit rows/);
+  assert.throws(() => recovery({ ...plan, owner: ' ' }));
+  assert.throws(() => recovery({ ...plan, verify: '' }));
+});
