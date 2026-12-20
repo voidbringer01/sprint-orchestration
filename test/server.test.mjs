@@ -39,10 +39,12 @@ before(async () => {
     HQ_NOTES_DATA: join(dir, 'notes-data'),
     HQ_SECRETS: join(dir, '.config', 'secrets.bin'), // nor read the real tokens
     HQ_REPOS_ROOT: fileURLToPath(new URL('../../../', import.meta.url)) } }); // the real repo root, not the temp dir's parent
-  for (let i = 0; i < 50; i++) {
+  let startup = '';
+  server.stderr.on('data', chunk => { startup = (startup + chunk).slice(-1000); });
+  for (let i = 0; i < 150 && server.exitCode === null; i++) {
     try { await fetch(BASE + '/api/sprints'); return; } catch { await new Promise(r => setTimeout(r, 100)); }
   }
-  throw new Error('server did not start');
+  throw new Error('server did not start ' + startup);
 });
 after(() => { server?.kill(); rmSync(dir, { recursive: true, force: true }); });
 
@@ -303,6 +305,13 @@ test('attention: a ticket session whose turn ended is waiting, with its last bui
   const board = (await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets;
   const t = board.find(x => x.key === 'DEMO-4122');
   assert.deepEqual([t.sessions.waiting, t.sessions.build.ok, t.done], [1, false, false]);
+  const key = t.key.split('-').at(-1);
+  const ticket = await (await fetch(BASE + '/api/ticket?sprint=57&key=' + key)).json();
+  const [repo] = ticket.repos;
+  const plan = await fetch(BASE + '/api/worktree?sprint=57&repo=0&key=' + key);
+  assert.equal(plan.status, 409, 'missing fixture clone cannot start a worktree');
+  const draft = await (await fetch(BASE + '/api/prs/text?sprint=57&key=' + key + '&repo=' + encodeURIComponent(repo.name))).json();
+  assert.equal(draft.file, 'sprint-57/' + t.key + '-pr.md', 'the same waiting ticket still has a local draft');
   assert.equal(board.find(x => x.key === 'DEMO-4109').done, true); // README says done
 
   // A done ticket's sessions stop asking for attention.
