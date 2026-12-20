@@ -28,7 +28,7 @@ export async function mountEvidence(root, key) {
     const runs = evidence.receipts.filter(r => r.freshness === 'current');
     root.innerHTML = `<section class="k-card"><strong>Acceptance evidence</strong>
       <p class="k-meta">A suite result alone cannot verify an individual assertion.</p>
-      <p>HQ reads the named assertion from the saved TAP report. Missing, ambiguous or stale evidence stays unknown. Check that the test covers the promise.</p>
+      <p>HQ reads the named assertion from the saved TAP report. A recorded violation overrides a pass. Unchecked exclusions and missing, ambiguous or stale evidence stay unknown. Check that the test covers the promise.</p>
       ${evidence.criteria.map((criterion, n) => {
         const links = evidence.entries.filter(e => e.criterion === criterion);
         return `<div><strong>${esc(criterion)}</strong> ${runs.length ? `<button class="k-btn sm" data-criterion="${n}">Link evidence</button>` : ''}

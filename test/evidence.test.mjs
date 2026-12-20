@@ -63,6 +63,9 @@ test('read-only verdict follows the exact TAP assertion and never accepts a self
   assert.equal(read(), 'unmet');
   run.cases[0].passed = true;
   assert.equal(read(), 'met');
+  assert.deepEqual(criteriaOf('## Acceptance criteria\n- All rows\n  - Must exclude: Repeated IDs'), ['All rows']);
+  assert.equal(assertionVerdict(entry, run, 'current', [{ check: null }]), 'unknown');
+  assert.equal(assertionVerdict(entry, run, 'current', [{ check: { result: 'violated' } }]), 'unmet');
   assert.equal(assertionVerdict(entry, run, 'stale'), 'unknown');
   run.cases.push(run.cases[0]);
   assert.equal(read(), 'unknown');
