@@ -15,3 +15,15 @@ test('last successful deploy records artifact and ancestry separately from runti
   assert.equal(await deployment({ repoJobsOf: () => ({ deploy: 'job' }) }, repo), null);
   assert.equal((await deployment({ ...ci, jobBuilds: async () => [] }, repo)).included, null);
 });
+
+test('only the exact queued job can finish a smoke follow-up', async () => {
+  const { followJob } = await import('../lib/services/deployments.mjs');
+  let reads = 0;
+  const provider = { jobBuilds: async () => [{ queueId: 7, state: 'SUCCESS' }, { queueId: 9, number: 12, state: ++reads === 1 ? 'RUNNING' : 'FAILURE' }] };
+  const result = await followJob(provider, { append: e => e }, { key: 'T-1', repo: 'api', job: 'smoke', kind: 'smoke',
+    deploy: 3, queued: 'https://ci.example/queue/item/9/' }, async () => {});
+  assert.equal(result.kind, 'release.failed');
+  assert.equal(result.data.deploy, 3);
+  assert.equal(reads, 2);
+  assert.equal((await deployment(ci, repo)).smokeReady, false);
+});
