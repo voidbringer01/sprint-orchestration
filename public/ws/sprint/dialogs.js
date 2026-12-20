@@ -1,6 +1,6 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
 import { changesFiles } from './runs.js';
-import { pinContext } from './session-tools.js';
+import { pinContext, localServer } from './session-tools.js';
 import { runDialog as verifyTask } from './tasks.js';
 import { SEV } from './prs.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
@@ -115,7 +115,11 @@ Additional notes: `;
         ${fld('Task', `<select name="preset">${s.presets.map(p => `<option value="${esc(p.id)}" ${p === initial ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`)}
         ${fld('Start in', `<select name="folder">${s.folders.map((f, i) => `<option value="${i}" ${f.path === (retry?.path ?? from?.cwd) ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>`)}</div>
       <p class="hint muted" id="ss-when">${esc(initial.when)}</p>
+      <p id="ss-target" class="hint"></p>
       <div id="ss-conflict"></div>
+      ${fld('Trusted app port on 127.0.0.1 (optional)', '<input name="appPort" type="number" min="1024" max="65535">')}
+      <p class="hint" id="ss-server"></p>
+      ${from ? '<label><input type="checkbox" name="reviewed" required> I reviewed the prompt and confirmed the previous writer stopped or is working elsewhere.</label>' : ''}
       ${fld('Optional paths to reserve for 30 minutes', '<input name="claim" maxlength="300" placeholder="src/query.js, test/export.js">')}
       ${budgetNote(t.key, s.usage)}
       ${fld('Prompt', `<textarea name="prompt" rows="8" required maxlength="8000">${esc(retry?.prompt ?? initial.prompt)}</textarea>`)}
@@ -160,7 +164,11 @@ Additional notes: `;
     form.querySelector('#ss-copy').hidden = !selected.ready;
   }
   function conflict() {
-    const c = s.folders[Number(form.elements.folder.value)].conflict;
+    const folder = s.folders[Number(form.elements.folder.value)];
+    const c = folder.conflict;
+    form.querySelector('#ss-target').textContent = [from && 'From ' + agentName(from) + ' ' + from.id,
+      'New Windows Terminal · ' + selected.name, folder.label, folder.path].filter(Boolean).join(' → ');
+    if (from) form.elements.reviewed.checked = false;
     form.querySelector('#ss-conflict').innerHTML = c && selected.ready
       ? `<label class="check attn-text"><input type="checkbox" name="share" value="${esc(c.id)}" required> ${agentName(c)} may be using this folder (${esc(c.title || c.state)}). ${c.claim ? 'Reserved ' + esc(c.claim.paths) + ' until ' + esc(new Date(c.claim.until).toLocaleTimeString()) + '. ' : ''}Share it anyway.</label>` : '';
   }
@@ -179,6 +187,11 @@ Additional notes: `;
     } catch (e) { fail(e); }
   };
   form.elements.folder.onchange = conflict;
+  form.elements.appPort.oninput = () => {
+    const url = localServer(form.elements.appPort.value, location.port);
+    form.querySelector('#ss-server').textContent = url ? 'Selected server · ' + url + ' (unverified)' : 'No local server selected';
+  };
+  if (from) ta.addEventListener('input', () => { form.elements.reviewed.checked = false; });
   let draft = initial.prompt;
   form.elements.preset.onchange = e => {
     const p = s.presets.find(x => x.id === e.target.value);

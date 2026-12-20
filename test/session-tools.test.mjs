@@ -15,3 +15,9 @@ test('a pinned decision replaces only selected log text and counts against the l
   assert.equal(pinContext(full, 0, 0, 'All pages'), null);
   assert.match(pinContext(full, 3, full.length, 'All pages'), /^log\n\nPinned context\nAll pages$/);
 });
+
+test('session target accepts only an explicit local app port', async () => {
+  const { localServer } = await import('../public/ws/sprint/session-tools.js');
+  for (const port of ['3000', '3001/path', '3001@remote', '08080', '99999', '22']) assert.equal(localServer(port, '3000'), null);
+  assert.equal(localServer('5173', '3000'), 'http://127.0.0.1:5173');
+});
