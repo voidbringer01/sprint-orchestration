@@ -182,6 +182,11 @@ read-only sandbox. Copilot starts in plan mode when its version has that option;
 
 ### 4. Work a ticket
 
+**Test plan warnings** keeps unfinished results visible in the workflow. Use the template’s Result column.
+At least one pass is required, with no pending, unreadable or failing cases. Skip the step to defer it
+and record a reason, or mark it done manually. Undo restores the check. Turning off Test plan warnings
+in Settings restores the check for failures alone.
+
 ![A ticket page](screenshots/ticket.png)
 
 The ticket page has the plan, each repo's stage, the ticket's sessions and its open questions. Its tabs show

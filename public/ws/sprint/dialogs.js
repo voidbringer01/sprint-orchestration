@@ -34,8 +34,9 @@ export function workflowMarkDialog(t, id, mark) {
     title: `${mark ? (mark === 'done' ? 'Mark done' : 'Skip') : 'Undo'} · ${s.label} · ${t.key}`, confirm: mark === 'skipped' ? 'Skip step' : mark ? 'Mark done' : 'Undo',
     body: `<p>${mark === 'done' ? `The workflow of ${esc(t.key)} counts <b>${esc(s.label)}</b> as done.`
       : mark ? `The workflow of ${esc(t.key)} skips <b>${esc(s.label)}</b>.` : `<b>${esc(s.label)}</b> counts as done again only when HQ sees it done.`}</p>
+      ${id === 'testplan' && mark === 'skipped' ? '<label>Reason for deferring tests<input name="reason" maxlength="300"></label>' : ''}
       ${hint(`Writes <code>workflows/${esc(t.key)}.json</code> in the HQ folder. Nothing else changes.`)}`,
-    run: async () => { await post('/api/workflow/mark', { key: kn(t.key), step: id, state: mark }); return `${s.label}: ${mark ?? 'mark taken away'}`; },
+    run: async f => { await post('/api/workflow/mark', { key: kn(t.key), step: id, state: mark, reason: f.get('reason') }); return `${s.label}: ${mark ?? 'mark taken away'}`; },
   });
 }
 

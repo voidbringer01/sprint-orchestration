@@ -9,6 +9,20 @@ import { loadAdapters } from '../lib/runtime/adapters.mjs';
 import { pickStep, workflowCard } from '../public/ws/sprint/workflow.js';
 
 const facts = (over = {}) => ({ key: 'DEMO-1', status: 'in progress', done: false, hasPlan: true, openQuestions: 0, testPlan: null, release: false, localBuildFailed: false, repos: [], ...over });
+
+test('written plans need positive results without pending or unreadable cases', () => {
+  const plan = (text, testWarnings = true) => evaluate(workflowSteps(), {
+    ...factsOf({ key: 'DEMO-1', testPlan: text }, [], [], () => null), testWarnings,
+  }).steps.find(s => s.id === 'testplan');
+  const table = '| # | Result |\n|---|---|\n| T1 | ✅ |\n| T2 | ✅ |\n';
+  for (const text of ['', 'No results', '| T1 | ⏳ |', table + '| T3 | ⏳ |', table + '| T3 | ? |', table + '| T3 | |']) {
+    assert.notEqual(plan(text).state, 'done');
+    assert.ok(plan(text).attention);
+  }
+  assert.equal(plan(table + '| T3 | ➖ |').state, 'done');
+  assert.equal(plan(table + '| T3 | ⏳ |', false).state, 'done');
+  assert.equal(plan(null).attention, null);
+});
 const repo = (stage, pr = null, extra = {}) => ({ name: 'api', stage, dirty: 0, ci: null, pr, ...extra });
 const pr = (over = {}) => ({ state: 'OPEN', approvals: 0, changes: 0, comments: 0, conflicts: false, ...over });
 const states = w => Object.fromEntries(w.steps.map(s => [s.id, s.state]));
@@ -156,6 +170,11 @@ test('service: keeps the current step and its moves, logs a move but not the fir
     assert.equal(wf.mark(f, 'review', null).current, 'review');
     assert.throws(() => wf.mark(f, 'nope', 'done'), { status: 400 });
     assert.throws(() => wf.mark(f, 'review', 'later'), { status: 400 });
+    wf.mark(f, 'testplan', 'skipped', ' Wait for staging ');
+    const deferred = wf.view(f).steps.find(s => s.id === 'testplan');
+    assert.equal(deferred.reason, 'Wait for staging');
+    assert.equal(deferred.state, 'skipped');
+    assert.equal(wf.mark(f, 'testplan', null).steps.find(s => s.id === 'testplan').reason, undefined);
     assert.deepEqual(await wf.run(f, 'e2e', 0, { key: 'DEMO-1' }), { label: 'Run e2e', text: 'ran for DEMO-1' });
     await assert.rejects(wf.run(f, 'e2e', 1, {}), { status: 502, message: 'Fails: boom' });
     await assert.rejects(wf.run(f, 'review', 0, {}), { status: 400 });

@@ -333,7 +333,7 @@ function assetFile(pathname) {
 }
 
 // --- routes ----------------------------------------------------------------
-const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError });
+const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError, testWarnings: () => isOn(loadSettings(), 'testWarnings') });
 const writesOn = () => claudeOn() && agentOn('runs') && Number(loadSettings().workspaces.claude?.writeRunUsd) > 0;
 const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
