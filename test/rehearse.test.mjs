@@ -33,3 +33,26 @@ test('conflict rehearsal isolates dirty originals and requires a fresh test', t 
   assert.equal(checkResolution(result.cwd, process.execPath, ['-e', "require('assert').equal(require('fs').readFileSync('query','utf8'),'sort then page')"]).verified, true);
   assert.equal(readFileSync(join(root, 'query'), 'utf8'), 'unsaved');
 });
+
+test('a clean combination can break the approved ordering and pagination fixture', t => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-combined-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Demo', '-c', 'user.email=test@example.invalid', ...args], { cwd, stdio: 'pipe' });
+  git(root, 'init', '-q', '-b', 'base');
+  writeFileSync(join(root, 'rows.cjs'), "module.exports = require('./order.cjs')(require('./page.cjs')([3,1,2]))");
+  for (const name of ['page', 'order']) writeFileSync(join(root, name + '.cjs'), 'module.exports = rows => rows');
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'base');
+  for (const [name, op, expected] of [['page', '.slice(0,2)', [3, 1]], ['order', '.sort()', [1, 2, 3]]]) {
+    git(root, 'switch', '-c', name, 'base');
+    writeFileSync(join(root, name + '.cjs'), 'module.exports = rows => rows' + op);
+    git(root, 'commit', '-qam', name);
+    assert.equal(execFileSync(process.execPath, ['-p', "JSON.stringify(require('./rows.cjs'))"], { cwd: root }).toString().trim(), JSON.stringify(expected));
+  }
+  const { cwd, conflicts, verified } = rehearse(root, 'page', 'order');
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  assert.equal(conflicts, '');
+  assert.equal(verified, false);
+  git(cwd, 'commit', '-qm', 'combined');
+  assert.throws(() => checkResolution(cwd, process.execPath, ['-e', "if(String(require('./rows.cjs')) !== '1,2')process.exit(1)"]));
+});
