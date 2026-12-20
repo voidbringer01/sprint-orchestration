@@ -662,8 +662,14 @@ export async function reviewPrDialog(p) {
     body: `${picker.html}<p><b>${esc(p.title)}</b><br><span class="muted">${esc(p.author.name)} · <span class="mono">${esc(p.source)} → ${esc(p.destination)}</span></span></p>
       <p>Fetches both branches, checks the PR head out in <code>${esc(state.prs?.worktrees ?? 'the worktrees folder')}\\review-${esc(p.name)}</code> and opens two sessions there
         in Windows Terminal: <b>ponytail-review</b> and <b>code-review</b>, both on <code>origin/${esc(p.destination)}...HEAD</code>.
-        Talk the findings through in each session. Nothing is posted to the pull request.</p>`,
-    run: async () => { await post('/api/prs/review', { repo: p.repo, id: p.id, agent: picker.agent.id }); return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`; },
+        Talk the findings through in each session. Nothing is posted to the pull request.</p>
+      <label><input type="checkbox" name="paired" checked> Hold results until both verdicts arrive</label>
+      ${fld('Optional case for the second reviewer only', '<textarea name="example" maxlength="1000"></textarea>')}
+      <p class="hint">HQ withholds paired results. Both sessions share filesystem access. Keep sensitive examples out.</p>`,
+    run: async f => {
+      await post('/api/prs/review', { repo: p.repo, id: p.id, agent: picker.agent.id, paired: f.has('paired'), example: f.get('example') });
+      return `Two review sessions for ${p.repo} #${p.id} opened in Windows Terminal`;
+    },
   });
   picker.bind(form, a => { form.querySelector('[type=submit]').disabled = !a?.ready; });
 }

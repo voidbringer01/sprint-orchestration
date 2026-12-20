@@ -75,6 +75,10 @@ async function list(el) {
 async function review(el, repo, id) {
   state.ctx.setTitle?.(`${decodeURIComponent(repo)} #${id}`);
   const r = await get(`/api/prs/review?repo=${repo}&id=${id}`);
+  if (r.pending) {
+    el.innerHTML = emptyCard('Waiting for both independent reviews. Check the two local sessions if one has stopped.');
+    return;
+  }
   const m = r.meta ?? {}, f = [...(r.review?.findings ?? [])].sort((a, b) => Object.keys(SEV).indexOf(a.severity) - Object.keys(SEV).indexOf(b.severity));
   const tok = m.usage ? (m.usage.input_tokens ?? 0) + (m.usage.output_tokens ?? 0) + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0) : 0;
   state.current.review = { repo: m.repo ?? decodeURIComponent(repo), id: Number(id), name: `${m.repo}-PR${id}`, findings: f.length, comment: r.comment, title: m.title,

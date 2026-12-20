@@ -324,6 +324,9 @@ prompt before starting the agent. HQ checks the diff again at launch. Refreshing
 On an open PR use **Save reviewed commit** to remember a checkpoint in this browser. The next review
 shows the cumulative diff since then if both commits are local and the checkpoint is an ancestor.
 Use **Show full diff** at any time. Missing commits or rewritten history restore the full view.
+**Review with agent** holds paired verdicts until both reports are complete. An optional extra case
+goes to the second prompt only. The agents still share local filesystem access, so this is not a
+security boundary. Uncheck the hold option to use the previous single-result behavior.
 
 On **Repos**, choose **Run task** next to a repository. Create the ticket worktree first if needed. Choose the task and check the command, script text, folder, branch and uncommitted changes. Confirm **Run** only for a project you trust. Build tools, plugins, wrappers and npm lifecycle hooks run as your Windows user and can change files or access the network. HQ does not install dependencies for you.
 
