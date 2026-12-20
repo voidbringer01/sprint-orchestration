@@ -9,7 +9,19 @@ import { EventEmitter, once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { parseReposMd } from '../lib/parse.mjs';
 import { checkout, discover } from '../lib/services/task-commands.mjs';
-import { capture, createTasks, requiredResults } from '../lib/services/tasks.mjs';
+import { auditSummary, capture, createTasks, requiredResults } from '../lib/services/tasks.mjs';
+
+test('dependency audits are fixed read-only commands with a bounded severity summary', t => {
+  const cwd = temporary(t);
+  pkg(cwd, {});
+  assert.equal(discover({ cwd }).choices.length, 0);
+  writeFileSync(join(cwd, 'package-lock.json'), '{}');
+  assert.deepEqual(discover({ cwd }).choices[0].args.slice(1), ['audit', '--json']);
+  const metadata = { vulnerabilities: { critical: 1, moderate: 0, high: 0, low: 1, info: 0 } };
+  const vulnerabilities = { minor: { severity: 'low' }, major: { severity: 'critical' } };
+  assert.match(auditSummary(JSON.stringify({ metadata, vulnerabilities })), /1 critical.*major.*minor/);
+  assert.equal(auditSummary('{"error":"unavailable"}'), null);
+});
 
 test('each repository requires its own current checks and missing commands never pass', () => {
   const [api, ui] = parseReposMd('| Repo | Path | Required checks |\n|---|---|---|\n| api | `api` | test |\n| ui | `ui` | lint, build |');

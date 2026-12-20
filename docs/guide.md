@@ -298,6 +298,10 @@ worktrees and start the artifact or deploy job.
 
 #### Run a local test, lint or build
 
+For an npm project with a package lock, choose **Dependency audit** to run `npm audit --json`.
+This sends dependency information to the configured registry. HQ never applies fixes. With Local task
+history on, the latest dated severity summary and top five affected packages appear in Repos.
+
 With **Local task history** enabled, expand **Task history** in Repos to see results after a restart.
 HQ keeps the latest 200 task records across the workspace in `.config/task-history.json`, without console
 output. An interrupted run had no recorded finish when HQ restarted. Check the process before retrying.

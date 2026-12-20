@@ -1,7 +1,7 @@
 import { get, post, esc, STALE, toast } from './core.js';
 import { confirm, button, chip, field } from '../../ui/kit.js';
 
-const titles = { test: 'Test', lint: 'Lint', build: 'Build' };
+const titles = { test: 'Test', lint: 'Lint', build: 'Build', audit: 'Dependency audit' };
 const active = r => r?.state === 'running' || r?.state === 'stopping';
 const warning = status => status === 'stale' ? ' · revision changed, rerun' : status === 'unknown' ? ' · unverified changes, check worktree' : '';
 const label = r => `${titles[r.task]} · ${r.state}${r.code == null ? '' : ' · exit ' + r.code}`;
@@ -9,6 +9,7 @@ const elapsed = r => Math.floor(((r.ended ?? Date.now()) - r.started) / 1000) + 
 
 function preview(row, choice) {
   return `<div class="task-preview">
+    ${choice.id === 'audit' ? '<p>npm sends dependency information to the configured registry. No fixes will be applied.</p>' : ''}
     <p class="k-meta">${esc(choice.source)} · ${esc(row.branch)} · ${row.dirty ? row.dirty + ' uncommitted changes' : 'clean worktree'}</p>
     <code>${esc(row.cwd)}</code><pre>${esc(choice.command)}</pre>
     ${choice.script ? `<pre>${esc(choice.script)}</pre>` : ''}
@@ -143,6 +144,8 @@ export function mountTasks(root, key) {
         if (row.required?.length) slot.insertAdjacentHTML('beforeend', '<div class="k-meta">Required checks ' +
           row.required.map(c => chip(c.task + ' · ' + c.state + (c.head ? ' · ' + c.head.slice(0, 9) : ''), c.state === 'passed' ? 'green' : 'attn')).join(' ') + '</div>');
         if (row.receipts?.length) slot.insertAdjacentHTML('beforeend', history(row.receipts));
+        const audit = row.receipts?.find(r => r.audit);
+        if (audit) slot.insertAdjacentHTML('beforeend', `<p class="k-meta">Dependency audit · ${esc(new Date(audit.started).toLocaleString())}${warning(audit.freshness)}<br>${esc(audit.audit)}</p>`);
         slot.querySelector('button').onclick = async () => { await runDialog(key, row); if (here()) refresh(); };
         if (row.run) logs.push(panel(row));
       }
