@@ -105,3 +105,12 @@ test('restart follows the saved queue without repeating dispatch or accepting a 
   assert.equal(launches, 1);
   assert.equal(log.length, 2);
 });
+
+test('Sentry imports group by first release and discard private fields', async () => {
+  const { incidentRows } = await import('../public/ws/sprint/incidents.js');
+  const raw = [{ shortId: 'API-7', firstRelease: { version: 'v1' }, lastRelease: { version: 'v2' },
+    title: 'Missing rows', count: '9', firstSeen: '2026-01-01T00:00:00Z', user: 'private', project: { slug: 'backend' } }];
+  const [row] = incidentRows(JSON.stringify(raw), 'api');
+  assert.deepEqual(row, { id: 'API-7', version: 'v1', repo: 'api', symptom: 'Missing rows', count: 9, firstSeen: '2026-01-01T00:00:00.000Z' });
+  assert.throws(() => incidentRows(JSON.stringify([{ ...raw[0], firstRelease: null }])));
+});

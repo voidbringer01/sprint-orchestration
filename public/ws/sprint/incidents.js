@@ -1,11 +1,18 @@
 import { get, kn } from './core.js';
 import { candidates } from './trace.js';
 
-export function incidentRows(text) {
+// A Sentry issue's count spans the issue lifetime. Attribute discovery to firstRelease only.
+export function sentryIssue(issue, repo) {
+  return { id: issue.shortId || issue.id, repo: repo || issue.project?.slug, symptom: issue.title,
+    firstSeen: issue.firstSeen, version: issue.firstRelease?.version, count: Number(issue.count) };
+}
+
+export function incidentRows(text, repo) {
   const rows = JSON.parse(text);
   if (!Array.isArray(rows) || !rows.length || rows.length > 100) throw new Error('Supply 1–100 incident summaries.');
   const seen = new Set();
-  return rows.map(row => {
+  return rows.map(raw => {
+    const row = raw?.firstRelease ? sentryIssue(raw, repo) : raw;
     const { id, version, repo, symptom, count, firstSeen } = row;
     if (![id, version, repo, symptom, firstSeen].every(v => typeof v === 'string' && v.trim() && v.length <= 200) ||
       !Number.isSafeInteger(count) || count < 1 || !Number.isFinite(Date.parse(firstSeen))) throw new Error('Invalid incident summary.');
@@ -22,6 +29,8 @@ export function mountIncidents(parent, ticket) {
   details.className = 'k-card';
   details.innerHTML = `<summary>Incidents linked to this ticket</summary>
     <p>Paste sanitized summaries only. Omit personal data and stack traces. Saving replaces this ticket’s local links.</p>
+    <p>Also accepts an array of sanitized Sentry issue exports with firstRelease.version. Counts are issue totals. Check titles for personal data before importing.</p>
+    <label>Repository for Sentry issues (defaults to project slug)<input maxlength="200" name="sentry-repo"></label>
     <textarea rows="4" maxlength="100000" placeholder='[{"id":"E1","version":"v2","repo":"api","symptom":"Missing rows","count":2,"firstSeen":"2026-01-02T12:00:00Z"}]'></textarea>
     <button type="button" class="k-btn" id="link-errors">Link to ticket</button>
     <button type="button" class="k-btn" id="forget-errors">Remove links</button>
@@ -44,10 +53,28 @@ export function mountIncidents(parent, ticket) {
     output.textContent = rows.map(r => [r.version, r.repo, r.id, r.symptom, r.count + ' occurrences', r.firstSeen].join(' · ')).join('\n');
     status.textContent = rows.length + ' linked to ' + ticket.key;
   }
-  try { display(incidentRows(localStorage.getItem(key) || '[]')); } catch { display([]); }
+  try {
+    const stored = localStorage.getItem(key);
+    display(stored ? incidentRows(stored) : []);
+  } catch { status.textContent = 'Unable to load saved incidents.'; }
+  const scope = document.createElement('details');
+  scope.innerHTML = '<summary>All linked incidents in this sprint</summary><pre class="cmd"></pre>';
+  details.append(scope);
+  scope.ontoggle = async () => {
+    if (!scope.open) return;
+    const target = scope.querySelector('pre');
+    try {
+      const { tickets } = await get('/api/sprint');
+      const links = tickets.flatMap(t => {
+        const saved = localStorage.getItem('hq.incidents.' + t.key);
+        return saved ? incidentRows(saved).map(r => [r.version, r.repo, r.id, t.key, r.symptom, r.count + ' total', r.firstSeen].join(' · ')) : [];
+      });
+      target.textContent = links.sort().join('\n') || 'No incidents linked in this browser.';
+    } catch { target.textContent = 'Sprint incident data unavailable.'; }
+  };
   details.querySelector('#link-errors').onclick = () => {
     try {
-      const rows = incidentRows(input.value);
+      const rows = incidentRows(input.value, details.querySelector('input').value.trim());
       localStorage.setItem(key, JSON.stringify(rows));
       display(rows);
       input.value = '';
