@@ -24,6 +24,7 @@ import { createContainer } from './lib/runtime/container.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
 import { createTasks } from './lib/services/tasks.mjs';
+import { createEvidence } from './lib/services/evidence.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
 import { createRemote } from './lib/services/remote.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
@@ -411,6 +412,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
 
 const app = {
   tasks,
+  evidence: createEvidence({ dir: join(HQ, '.config', 'evidence'), tasks, enabled: () => isOn(loadSettings(), 'taskhistory'), httpError }),
   CACHE_MS,
   HQ,
   REVIEWS: prs.REVIEWS,

@@ -1,6 +1,7 @@
 import { runRow } from './runs.js';
 import { pipelineStepDialog, sessionDialog } from './dialogs.js';
 import { mountTasks } from './tasks.js';
+import { mountEvidence } from './evidence.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
@@ -84,7 +85,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'plan') body = planTab(t, key, qs);
   if (tab === 'repos') body = reposTable(t, key);
   if (tab === 'release') body = releaseTab(t);
-  if (tab === 'tests') body = testsTab(t);
+  if (tab === 'tests') body = '<div id="acceptance-evidence"></div>' + testsTab(t);
   if (tab === 'questions') body = questions(qs);
   if (tab === 'checks') body = checksList(t.checks);
   if (tab === 'sessions') body = '<div id="runs"></div>' + sessionsList(t.sessions);
@@ -94,6 +95,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
   if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
+  if (tab === 'tests') mountEvidence(el.querySelector('#acceptance-evidence'), t.key);
   if (state.ctx.both) {
     const origin = el.querySelector('#product-origin');
     state.ctx.api('/api/product/source/' + encodeURIComponent(t.key)).then(({ id }) => {

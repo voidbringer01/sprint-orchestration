@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createEvidence } from '../lib/services/evidence.mjs';
+
+test('manual criterion links require specific current evidence and go stale with the plan or checkout', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-evidence-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const receipt = { id: 'r1', repo: 'api', state: 'passed', head: 'abc123', freshness: 'current' };
+  const ticket = { key: 'DEMO-1', md: 'All orders', testPlan: 'CSV' };
+  let on = true;
+  const tasks = { list: async () => ({ repos: [{ receipts: [receipt] }] }) };
+  const service = createEvidence({ dir, tasks, enabled: () => on, httpError: (status, message) => Object.assign(new Error(message), { status }) });
+  const { revision, entries } = await service.view(ticket);
+  assert.deepEqual(entries, []);
+  const b = { revision, run: 'r1', criterion: '86 distinct matching IDs', test: 'export.unique', source: 'orders.test.js:42' };
+  await assert.rejects(service.save(ticket, { ...b, source: '' }), { status: 400 });
+  await service.save(ticket, b);
+  const first = async () => (await service.view(ticket)).entries[0];
+  assert.equal((await first()).head, 'abc123');
+  assert.equal((await first()).freshness, 'current');
+  assert.deepEqual((await service.view({ ...ticket, key: 'DEMO-2' })).entries, []);
+  receipt.freshness = 'stale';
+  assert.equal((await first()).freshness, 'stale');
+  await assert.rejects(service.save(ticket, b), { status: 409 });
+  ticket.md = 'Current page only';
+  assert.equal((await first()).freshness, 'plan changed');
+  on = false;
+  assert.equal(await service.view(ticket), null);
+  await assert.rejects(service.save(ticket, b), { status: 409 });
+});
