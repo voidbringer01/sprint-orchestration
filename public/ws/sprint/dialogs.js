@@ -89,6 +89,35 @@ export async function worktreeDialog(key, idx) {
   });
 }
 
+export function exclusionDialog(t, index) {
+  const c = t.criteria[index];
+  dialog({
+    title: `Must exclude · ${t.key}`, confirm: 'Add to the plan',
+    body: `<div class="quote">${inlineMd(c.text)}</div>
+      ${fld('A result that meets this criterion must not contain', '<input name="text" required maxlength="500" placeholder="e.g. Hidden columns">')}
+      ${hint(`Adds <code>- Must exclude: …</code> under the criterion in <code>${esc(t.planPath)}</code>. Agent sessions, test plans and reviews get the line.`)}`,
+    run: async f => {
+      await post('/api/ticket/exclusion', { key: kn(t.key), criterion: index, expect: c.text, text: f.get('text') });
+      return 'Added to the plan';
+    },
+  });
+}
+
+export function exclusionCheckDialog(t, index, at) {
+  const c = t.criteria[index], x = c.exclusions[at];
+  dialog({
+    title: `Check · ${t.key}`, confirm: 'Save check',
+    body: `<div class="quote">${c.text ? `${inlineMd(c.text)}<br>` : ''}<b>Must exclude:</b> ${inlineMd(x.text)}</div>
+      ${fld('Does the result contain it?', '<select name="result" required><option value="">Choose…</option><option value="violated">Yes, this is a violation</option><option value="clear">No, I checked and did not find it</option></select>')}
+      ${fld('What you checked and what you saw', '<textarea name="note" rows="3" required maxlength="500"></textarea>')}
+      ${hint(`HQ does not check the result itself. This adds <code>- VIOLATED (by hand, date): …</code> or <code>- CLEAR (by hand, date): …</code> under the line in <code>${esc(t.planPath)}</code>. The last check counts.`)}`,
+    run: async f => {
+      await post('/api/ticket/exclusion/check', { key: kn(t.key), criterion: index, exclusion: at, expect: { criterion: c.text, exclusion: x.text }, result: f.get('result'), note: f.get('note') });
+      return 'Check saved to the plan';
+    },
+  });
+}
+
 const pagesNote = ({ files, failed }) => [
   files.length && hint(`The linked wiki page${files.length > 1 ? 's are' : ' is'} saved as Markdown for the session: ${files.map(p => `<code title="${esc(p.title)}">${esc(p.file)}</code>`).join(', ')}.`),
   ...failed.map(p => `<p class="hint attn-text">${esc(p.title)}: ${esc(p.error.replace(/\.?$/, '.'))} ${p.copy ? 'The prompt names the copy saved earlier.' : 'It is not in the prompt.'}</p>`),

@@ -92,6 +92,8 @@ lib/                       server-side modules, plain functions; one concern per
   git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
                            parse.mjs: the plan. With the `clarify` switch plan.scope is a hash of its Goal and Acceptance criteria;
                            `ANSWERED (scope <hash>, <date>): …` with another hash is an open question again (question.review)
+                           parseCriteria() in parse.mjs has the format of acceptance criteria and their "Must exclude" lines in a
+                           plan; a session gets them as t.criteria, empty when the `exclusions` switch is off
   ws/<id>/routes.mjs       workspace modules: handle() for /api/<id>/…, summary() for the Today page
 public/                    the page: no framework, no bundler; ES modules served as is
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)

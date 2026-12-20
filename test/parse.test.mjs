@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parsePlan, parseSprintReadme, parseReposMd, parseQuestions, parsePrText, setPrText, parseFindings } from '../lib/parse.mjs';
+import { parseCriteria, parsePlan, parseSprintReadme, parseReposMd, parseQuestions, parsePrText, setPrText, parseFindings } from '../lib/parse.mjs';
 
 const hq = p => readFileSync(new URL(`fixtures/hq/${p}`, import.meta.url), 'utf8');
 
@@ -89,4 +89,41 @@ test('parseFindings: the JSON a review run answers with, worst first; anything e
   assert.deepEqual(r.findings[2], { file: '', line: null, severity: 'minor', category: '', issue: 'c', suggested_fix: '' });
   assert.deepEqual(parseFindings('{"summary":"Fine","findings":[]}'), { summary: 'Fine', findings: [] });
   for (const bad of ['Looks fine', '{"summary":"x"}', '{"findings":["text"]}', '{"findings":[{"file":"a"}]}', '{"findings":[']) assert.equal(parseFindings(bad), null, bad);
+});
+
+const seen = md => parseCriteria(md).map(c => [c.text, ...c.exclusions.map(x => [x.text, x.check && [x.check.result, x.check.source, x.check.date, x.check.text]])]);
+
+test('acceptance criteria: each with what it must exclude; an exclusion nobody checked has no check', () => {
+  assert.deepEqual(seen(hq('sprint-57/DEMO-4033.md')), [
+    ['Export CSV: the file has one row per record stored about the customer', ['Hidden columns', null]], ['The export button shows only for users who may export']]);
+  assert.deepEqual(seen(`## Acceptance criteria
+<!-- - Must exclude: an example -->
+1. Export CSV has
+   every matching order
+   - **Must exclude:** Hidden columns the
+     user turned off
+     - CLEAR (by hand, 2026-12-01): first export
+     - VIOLATED (by hand, 2026-12-02): \`margin\` is in
+       the file
+   - Must exclude: Deleted orders
+     - VIOLATED (2026-12-02): order 7
+   - A plain note
+     - CLEAR (by hand, 2026-12-03): belongs to the note
+   - Must exclude: Other tenants
+     - CLEAR: no date, so not a check
+     - clear, I think
+
+## Plan
+- Must exclude: not a criterion
+`), [['Export CSV has every matching order',
+    ['Hidden columns the user turned off', ['violated', 'by hand', '2026-12-02', '`margin` is in the file']],
+    ['Deleted orders', ['violated', null, '2026-12-02', 'order 7']],
+    ['Other tenants', null]]]);
+});
+
+test('acceptance criteria: paragraphs of local work, the list in Goal, and an exclusion without a criterion', () => {
+  assert.deepEqual(seen('## Goal\n- a goal\n\n## Acceptance criteria\nGiven 86 orders\nWhen I export\nThen 86 rows\n  - Must exclude: Hidden columns\n\nOnly managers export\n\n### Later\n- Must exclude: Emails\n'),
+    [['Given 86 orders When I export Then 86 rows', ['Hidden columns', null]], ['Only managers export'], ['', ['Emails', null]]]);
+  assert.deepEqual(seen('## Goal\nExport orders.\n\nCriteria from the tracker:\n- Export CSV\n  - Must exclude: Hidden columns\n\nMore text.\n\n## Plan\n1. x\n'), [['Export CSV', ['Hidden columns', null]]]);
+  assert.deepEqual(seen(hq('sprint-57/DEMO-4094.md')), []);
 });
