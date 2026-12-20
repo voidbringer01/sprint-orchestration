@@ -253,14 +253,17 @@ test('Copilot accepts the native GitHub executable and rejects batch shims and u
 
 test('Claude stops, reviewed guidance resumes that conversation and only the new prompt crosses to Codex', async t => {
   const { agents, hq, start, calls, status, path } = setup(t);
-  const id = randomUUID(), s = { agent: 'claude', id, cwd: hq, state: 'closed' };
+  const id = randomUUID(), s = { agent: 'claude', id, key: 'DEMO-123', cwd: hq, state: 'closed' };
   const guidance = 'Continue with my local edits';
   await assert.rejects(agents.resume({ ...s, state: 'working' }, false, guidance), /terminal/);
   await agents.resume(s, false, guidance);
-  assert.deepEqual(calls[0].args.slice(0, 3), ['-Resume', id, '-PromptFile']);
-  assert.equal(readFileSync(calls[0].args[3], 'utf8'), guidance);
+  assert.deepEqual(calls[0].args.slice(-4, -1), ['-Resume', id, '-PromptFile']);
+  assert.equal(readFileSync(path(0, '.prompt'), 'utf8'), guidance);
   assert.equal(calls[0].args.includes(guidance), false);
+  await assert.rejects(agents.resume(s, false, guidance), /Session changed/);
   const prompt = 'Review export tests only';
+  await assert.rejects(start({ prompt }), /using this folder/);
+  status(0, 'closed');
   await start({ prompt });
   assert.equal(readFileSync(path(1, '.prompt'), 'utf8'), prompt);
   status(1, 'closed');
