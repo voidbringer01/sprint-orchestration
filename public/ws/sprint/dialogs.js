@@ -234,6 +234,7 @@ export async function runDialog(t, what) {
       <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal" id="run-command"></pre>
       ${r.interrupted ? '<label><input type="checkbox" required name="checkedWriter"> I checked the ticket, branch and interrupted process. It has stopped and another write is safe.</label>' : ''}
       ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
+      <p class="hint" id="run-range"></p>
       ${budgetNote(t.key, r.usage, 'Its sessions and background runs count together.')}
       <p class="hint attn-text" id="run-blocked"></p>
       ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
@@ -245,6 +246,9 @@ export async function runDialog(t, what) {
   });
   picker.bind(form, a => {
     form.querySelector('#run-command').textContent = a.command;
+    const estimates = a.id === 'claude' && r.ranges?.map(x =>
+      x.kind + ' ' + usd(x.low) + '–' + usd(x.high) + ' (' + x.count + ' runs, ' + (x.fits ? 'within remaining budget' : 'may exceed budget') + ')');
+    form.querySelector('#run-range').textContent = estimates?.length ? 'Recent costs · ' + estimates.join(' · ') + '. Launch still reserves the full limit.' : 'Cost estimate unknown';
     form.querySelector('#run-model').textContent = a.model || 'CLI default';
     form.querySelector('#run-blocked').textContent = a.blocked;
     form.querySelector('#run-stop').textContent = a.stopsAtLimit ? `It stops after ${r.minutes} minutes or at the run limit.`

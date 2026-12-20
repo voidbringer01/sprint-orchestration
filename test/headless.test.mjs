@@ -609,3 +609,10 @@ test('transient reads stop at the retry cap', async () => {
   await assert.rejects(retryRead(timeout, 1), /timeout/);
   assert.equal(calls, 2);
 });
+
+test('runway separates presets and excludes unsupported costs', async () => {
+  const { runway } = await import('../lib/services/headless.mjs');
+  const runs = [.2, .1, .3, .9].map((costUsd, i) => ({ agent: 'claude', ok: true, kind: i === 3 ? 'review' : 'triage', costUsd }));
+  const ranges = runway([...runs, { ...runs[0], agent: 'codex', costUsd: 2 }], .4);
+  assert.deepEqual(ranges.map(x => [x.kind, x.fits, x.hits]), [['triage', true, 1], ['review', false, 0]]);
+});
