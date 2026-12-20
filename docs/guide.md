@@ -307,6 +307,13 @@ recorded it and when. A violation is also a plan check, so it shows on the board
 the lines nobody checked are listed there too. The last check counts and earlier ones stay in the plan. After a
 change to the code, check again: HQ does not know that a check is out of date.
 
+**Name a wrong result.** Numbers are easy to meet by accident: a file with 86 copies of the first order still has 86 rows. Under
+a criterion with an amount (*86 rows*, *within 2 seconds*, *one row per order*) the card asks which wrong result would still meet
+it. What you enter becomes an ordinary *Must exclude* line, here `- Must exclude: 86 copies of the first order`, and
+the question goes away. It is only a question: it blocks nothing and is not a plan check. HQ does not ask under criteria without an
+amount, where the number only names something (a date, a ticket key, a version, HTTP 404), where something is excluded already, or on a done ticket.
+A new line changes the scope, so name wrong results before you answer the open questions, or the answers come back for review.
+
 The lines go to agents as well. **Review** looks for changes that can produce a forbidden outcome and lists them with its findings,
 and the test plan gets a case per line. Neither marks a line as checked.
 

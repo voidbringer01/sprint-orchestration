@@ -25,7 +25,7 @@ export const FEATURES = [
 
   { id: 'clarify', group: 'workspace', needs: 'sprint', label: 'Clarify requirements', text: 'Ask about vague requirements on a ticket, or let an agent look for them. An answer is kept with the scope it was given for: when the Goal or Acceptance criteria of the plan change, it waits for your review. Written only to the plan.' },
 
-  { id: 'exclusions', group: 'workspace', needs: 'sprint', label: 'Forbidden outcomes', text: 'Adds "Must exclude" lines under the acceptance criteria of a plan, with what checking them found. Off: HQ ignores the lines, and they stay in the plan files.' },
+  { id: 'exclusions', group: 'workspace', needs: 'sprint', label: 'Forbidden outcomes', text: 'Adds "Must exclude" lines under the acceptance criteria of a plan, with what checking them found, and asks for one under a criterion with an amount. Off: HQ ignores the lines, and they stay in the plan files.' },
 
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
