@@ -494,6 +494,9 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   const criteria = [{ text: 'Export CSV', exclusions: [{ text: 'Hidden columns' }] }], testplan = c => sessionPresets({ ...t, criteria: c }, [], null, [], [], [], ctx).find(p => p.id === 'testplan').prompt;
   assert.match(testplan(criteria), /Each "Must exclude" line under an acceptance criterion gets a case/);
   assert.equal(testplan([{ text: 'Export CSV', exclusions: [] }]), presets.testplan.prompt);
+  const withPlan = testPlan => sessionPresets({ ...t, testPlan }, [], null, [], [], [], ctx).find(p => p.id === 'testplan').prompt;
+  assert.match(withPlan('## Test cases\n\n### Boundary cases: Pages of 50\n'), /I confirmed the cases under "### Boundary cases"[^.]*change no expected result/);
+  assert.doesNotMatch(withPlan('## Test cases\n'), /Boundary/);
   assert.match(presets.fixbuild.prompt, /Acme CI fails on this ticket's branches\. Acme CI api #3 failed\./);
   assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
   assert.match(presets.release.prompt, /with the issue tracker MCP tools/);

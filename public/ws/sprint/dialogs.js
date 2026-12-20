@@ -6,6 +6,7 @@ import { pinContext, localServer } from './session-tools.js';
 import { runDialog as verifyTask } from './tasks.js';
 import { SEV } from './prs.js';
 import { asksWrongResult } from './criteria.js';
+import { boundaryCases, readLimit } from './boundary.js';
 import { briefChange } from './brief.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
@@ -147,6 +148,52 @@ export function exclusionCheckDialog(t, index, at) {
       return 'Check saved to the plan';
     },
   });
+}
+
+const option = (value, label, selected) => `<option value="${value}" ${value === selected ? 'selected' : ''}>${label}</option>`;
+
+export function boundaryDialog(t, index) {
+  const c = t.criteria[index], read = readLimit(c.text), limit = read ?? {};
+  let view;
+  const form = dialog({
+    title: `Boundary cases · ${t.key}`, confirm: 'Add confirmed cases',
+    body: `<div class="quote">${inlineMd(c.text)}</div>
+      ${hint(read ? 'HQ read this limit from the words of the criterion. Check it.' : 'HQ cannot read one clear limit from this criterion, so enter it. If you are not sure either, ask a question in the plan first.')}
+      <div id="bc-limit"><div class="dgrid two">
+        ${fld('What it limits', `<select name="kind">${option('', 'Choose…', limit.kind ?? '')}${option('page', 'Page size', limit.kind)}${option('count', 'A count', limit.kind)}${option('dates', 'A date range', limit.kind)}</select>`)}
+        ${fld('Of what', '<input name="what" maxlength="60" placeholder="e.g. matches, rows, orders">')}</div>
+        <div data-kind="page">${fld('Page size', `<input name="size" type="number" min="1" step="1" value="${esc(limit.size ?? '')}">`)}</div>
+        <div class="dgrid two" data-kind="count">${fld('Smallest number allowed <span class="muted">(empty: not stated)</span>', `<input name="min" type="number" min="0" step="1" value="${esc(limit.min ?? '')}">`)}
+          ${fld('Largest number allowed <span class="muted">(empty: not stated)</span>', `<input name="max" type="number" min="0" step="1" value="${esc(limit.max ?? '')}">`)}</div>
+        <div data-kind="dates"><div class="dgrid two">${fld('First date, included', `<input name="from" type="date" value="${esc(limit.from ?? '')}">`)}${fld('Last date', `<input name="to" type="date" value="${esc(limit.to ?? '')}">`)}</div>
+          ${fld('Does the last date belong to the range?', `<select name="end">${option('', 'Choose…')}${option('included', 'Yes, the whole day')}${option('not included', 'No, it ends when that date starts')}</select>`)}
+          ${hint('The times are in the time zone the app uses. HQ does not know it, so it suggests no cases for clock changes.')}</div></div>
+      <div id="bc-cases"></div>
+      ${hint(`Adds the ticked cases with your expected results, as ⏳ not run yet, to <code>${esc(t.testPlanPath)}</code>${t.testPlan ? '' : ', which HQ creates'}: a <b>Boundary cases</b> table under <b>Test cases</b>. The plan does not change.`)}`,
+    run: async f => {
+      if (view.error) throw new Error(view.error);
+      const cases = f.getAll('ok').map(i => ({ name: view.cases[i].name, expected: f.get(`expected-${i}`).trim() }));
+      if (!cases.length) throw new Error('Tick each case whose expected result you confirm.');
+      const blank = cases.find(x => !x.expected);
+      if (blank) throw new Error(`Enter what should happen: ${blank.name}.`);
+      await post('/api/ticket/boundary', { key: kn(t.key), criterion: index, expect: c.text, cases });
+      return `${cases.length} case${cases.length === 1 ? '' : 's'} added to the test plan, not run yet`;
+    },
+  });
+  const limits = form.querySelector('#bc-limit');
+  function paint() {
+    const kind = form.elements.kind.value;
+    limits.querySelectorAll('[data-kind]').forEach(el => {
+      el.hidden = el.dataset.kind !== kind;
+      el.querySelectorAll('input, select').forEach(x => { x.disabled = el.hidden; });
+    });
+    view = boundaryCases(Object.fromEntries(new FormData(form)));
+    form.querySelector('#bc-cases').innerHTML = view.error ? hint(view.error) : `${hint('Change the expected results where needed, then tick each one you confirm. Cases without a tick are left out.')}
+      ${view.cases.map((x, i) => `<div class="bc-case"><label class="check"><input type="checkbox" name="ok" value="${i}"> <span>${esc(x.name)}</span></label>
+        ${fld(`Expected ${x.suggested ? '· suggested by HQ, not confirmed' : '· the criterion does not say'}`, `<input name="expected-${i}" maxlength="500" value="${esc(x.suggested)}" placeholder="${esc(x.ask)}">`)}</div>`).join('')}`;
+  }
+  limits.addEventListener('input', paint);
+  paint();
 }
 
 const pagesNote = ({ files, failed }) => [

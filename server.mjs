@@ -83,6 +83,7 @@ const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, local
 const agentOn = id => isOn(loadSettings(), id);
 const claudeOn = () => agentOn('claude');
 const exclusionsOn = () => agentOn('exclusions');
+const boundaryOn = () => agentOn('boundary');
 
 const gitRepos = createRepoState({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, cacheMs: CACHE_MS, changed: (kind, ms) => changed(kind, ms), httpError });
 const { repoList, scans, dirty, ticketRepos, worktreeFor, startFetch } = gitRepos;
@@ -428,6 +429,7 @@ const app = {
   changed,
   board,
   boardView: ticketViews.boardView,
+  boundaryOn,
   delivered: ticketViews.delivered,
   ciDetail: remote.ciDetail,
   ciFailures,

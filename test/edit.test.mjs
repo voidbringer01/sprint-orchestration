@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { archiveRows, setPlanStatus, setReadmeStatus, answerQuestion, addQuestion, addExclusion, checkExclusion, readmeNote, flatPrompt } from '../lib/edit.mjs';
+import { addBoundaryCases, archiveRows, setPlanStatus, setReadmeStatus, answerQuestion, addQuestion, addExclusion, checkExclusion, readmeNote, flatPrompt } from '../lib/edit.mjs';
 import { parseCriteria, parsePlan, parseSprintReadme } from '../lib/parse.mjs';
 
 const hq = p => readFileSync(new URL(`fixtures/hq/${p}`, import.meta.url), 'utf8');
@@ -153,4 +153,24 @@ test('recording what an exclusion check found is no scope change; a new exclusio
     assert.deepEqual([open(answered), open(bad), open(fixed)], [[false], [false], [false]], heading);
     assert.deepEqual(open(addExclusion(fixed, 0, 'Export CSV', 'Emails')), [true], heading);
   }
+});
+
+test('boundary cases: their own table under Test cases, not run yet; the rows that are there and the CRLF stay, none is added twice', () => {
+  const t = { key: 'DEMO-1', title: 'Order list', planFile: 'DEMO-1.md' }, criterion = 'The list shows pages of 50';
+  const cases = [{ name: 'Number of matches: 49, page size 50', expected: '1 page, 49 on it' }, { name: 'Number of matches: 50, page size 50', expected: 'one page | no\nsecond ✅' }];
+  const md = '# DEMO-1 test plan\r\n\r\n## Test cases\r\n\r\n| # | Case | Level | Steps | Expected | Result |\r\n|---|---|---|---|---|---|\r\n| T1 | a | L1 | x | y | ✅ |\r\n\r\n## Results log\r\n- T1 ran\r\n';
+  const one = addBoundaryCases(md, t, criterion, cases, '2026-12-20');
+  const [before, after] = md.split('\r\n\r\n## Results log');
+  const block = ['### Boundary cases: The list shows pages of 50', 'Expected results confirmed by hand, 2026-12-20.', '', '| # | Case | Level | Steps | Expected | Result |', '|---|---|---|---|---|---|',
+    '| B1 | Number of matches: 49, page size 50 |  |  | 1 page, 49 on it | ⏳ |', '| B2 | Number of matches: 50, page size 50 |  |  | one page / no second | ⏳ |'];
+  assert.equal(one, [before, '', ...block, '', '## Results log' + after].join('\r\n'), 'a pass mark in the expected result never lands in the file');
+
+  assert.throws(() => addBoundaryCases(one, t, criterion, [cases[1], { name: 'new', expected: 'x' }], '2026-12-21'), { status: 409, message: /Already in the test plan: Number of matches: 50/ });
+  const two = addBoundaryCases(one, t, 'Another criterion', [cases[0]], '2026-12-21');
+  assert.match(two, /\| B3 \| Number of matches: 49, page size 50 \|/, 'the same values for another criterion are other cases');
+  assert.throws(() => addBoundaryCases(md, t, criterion, [cases[0], cases[0]], '2026-12-20'), { status: 409 });
+  for (const bad of [[], undefined, [{ name: 'x', expected: ' ' }], [{ name: 'x', expected: '✅' }], [{ name: '', expected: 'x' }]]) assert.throws(() => addBoundaryCases(md, t, criterion, bad, '2026-12-20'), { status: 400 });
+
+  assert.match(addBoundaryCases(null, t, criterion, [cases[0]], '2026-12-20'), /^# DEMO-1 test plan: Order list\n\nPlan: \[DEMO-1\.md\]\(DEMO-1\.md\)\n[^]*\n## Test cases\n\n### Boundary cases: The list shows pages of 50\n[^]*\| ⏳ \|\n?$/);
+  assert.match(addBoundaryCases('# Notes only\n', t, criterion, [cases[0]], '2026-12-20'), /^# Notes only\n\n## Test cases\n\n### Boundary cases/);
 });

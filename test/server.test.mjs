@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
 import { brief as handoff } from '../public/ws/product/brief.js';
 import { briefCard } from '../public/ws/sprint/brief.js';
+import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
 import { criteriaCard } from '../public/ws/sprint/criteria.js';
 
 const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
@@ -258,6 +259,58 @@ test('a file with 86 copies of the first order still has 86 rows: HQ asks for th
     rmSync(join(dir, tests));
     await post('/api/refresh', {});
   }
+});
+
+test('page size of 50, tried with 0, 1, 49, 50 and 51 matches: only confirmed cases reach the test plan, not run yet, and the plan keeps its scope; off, nothing shows or is written', async () => {
+  const ticket = async key => (await fetch(`${BASE}/api/ticket?key=${key}&sprint=57`)).json();
+  const plan = 'sprint-57/DEMO-4033.md', tests = 'sprint-57/DEMO-4033-test-plan.md', before = read(plan), criterion = 'The order list has a page size of 50', other = await ticket('4123');
+  const button = /data-act="boundary"/;
+  globalThis.marked = await import('marked');
+  try {
+    writeFileSync(join(dir, plan), before.replace('## Repositories', `- ${criterion}\n\n## Repositories`));
+    await post('/api/refresh', {});
+    const start = await ticket('4033'), index = start.criteria.findIndex(c => c.text === criterion);
+    assert.match(criteriaCard(start.criteria, start.done, true), button);
+    assert.equal((await post('/api/ticket/answer', { key: '4033', index: 0, expect: start.plan.questions[0].text, scope: start.plan.scope, answer: 'export:read' })).status, 200);
+    const planned = read(plan), { cases } = boundaryCases({ what: 'matches', ...readLimit(criterion) });
+    assert.deepEqual(cases.map(c => Number(/: (\d+),/.exec(c.name)[1])), [0, 1, 49, 50, 51]);
+
+    const add = list => post('/api/ticket/boundary', { key: '4033', criterion: index, expect: criterion, cases: list.map(c => ({ name: c.name, expected: c.suggested })) });
+    const blank = await add(cases);
+    assert.deepEqual([blank.status, existsSync(join(dir, tests))], [400, false], 'no expected result for 0 matches: nothing is written');
+    cases[0].suggested = 'The text "No orders found"';
+    assert.equal((await add(cases.slice(0, 4))).status, 200);
+    const added = await ticket('4033');
+    assert.equal(added.testPlan.match(/\| ⏳ \|/g).length, 4);
+    assert.match(added.testPlan, /\| B1 \| Number of matches: 0, page size 50 \|  \|  \| The text "No orders found" \| ⏳ \|/);
+    assert.doesNotMatch(added.testPlan, /\|\s*✅\s*\||Number of matches: 51/);
+    assert.notEqual(added.workflow.steps.find(s => s.id === 'testplan').state, 'done');
+    assert.deepEqual([read(plan), added.plan.scope, added.plan.questions[0].open], [planned, start.plan.scope, false]);
+
+    const saved = read(tests);
+    assert.equal((await add(cases)).status, 409);
+    assert.equal((await post('/api/ticket/boundary', { key: '4033', criterion: 0, expect: criterion, cases: [{ name: 'x', expected: 'y' }] })).status, 409);
+    assert.equal(read(tests), saved);
+    assert.equal((await add(cases.slice(4))).status, 200);
+    assert.ok(read(tests).startsWith(saved.trimEnd()), 'the rows that were there stay');
+
+    const last = read(tests);
+    for (const id of ['boundary', 'exclusions']) {
+      assert.equal((await post('/api/settings', { features: { [id]: false } })).status, 200);
+      assert.equal((await post('/api/ticket/boundary', { key: '4033', criterion: index, expect: criterion, cases: [{ name: 'x', expected: 'y' }] })).status, 409);
+      await post('/api/settings', { features: { [id]: true } });
+    }
+    assert.equal(read(tests), last);
+    assert.doesNotMatch(criteriaCard(start.criteria, start.done, false), button);
+  } finally {
+    delete globalThis.marked;
+    await post('/api/settings', { features: { exclusions: true, boundary: true } });
+    writeFileSync(join(dir, plan), before);
+    rmSync(join(dir, tests), { force: true });
+    await post('/api/refresh', {});
+  }
+  const { plan: p, testPlan, checks, workflow } = await ticket('4123');
+  assert.deepEqual([p, testPlan, checks, workflow], [other.plan, other.testPlan, other.checks, other.workflow], 'another ticket stays as it was');
 });
 
 test('workflow: the ticket says where it stands; skipping a step moves it on, is kept and logged; undo brings it back', async () => {

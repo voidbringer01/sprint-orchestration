@@ -30,6 +30,8 @@ export const FEATURES = [
 
   { id: 'exclusions', group: 'workspace', needs: 'sprint', label: 'Forbidden outcomes', text: 'Adds "Must exclude" lines under the acceptance criteria of a plan, with what checking them found, and asks for one under a criterion with an amount. Off: HQ ignores the lines, and they stay in the plan files.' },
 
+  { id: 'boundary', group: 'workspace', needs: 'exclusions', label: 'Boundary cases', text: 'Suggests the values around a count, a page size or a date range in an acceptance criterion. You confirm what should happen; only then the cases go into the test plan of the ticket, not run yet.' },
+
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
     secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). For GitHub Actions, grant Actions read, or read and write to start workflows. A classic token needs the repo scope.' } },

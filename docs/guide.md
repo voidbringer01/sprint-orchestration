@@ -351,6 +351,27 @@ HQ reads the criteria from the list or the paragraphs under `## Acceptance crite
 also type the lines in the plan, or in the criteria of a Product draft before you build it locally. A plan without criteria
 shows no card. The switch is **Settings → Project → Forbidden outcomes**. When it is off, HQ ignores the lines and leaves them in the files.
 
+### Try the values around a limit
+
+Mistakes hide next to a limit: a list with a page size of 50 works for 12 matches and shows an empty second page for exactly 50.
+**Boundary cases** under a criterion on the Plan tab suggests what to try for three kinds of limit:
+
+- **Page size**: 0, 1, one less, exactly the size and one more. For 50 that is 0, 1, 49, 50 and 51.
+- **A count**: 0, 1, and the numbers around the smallest and the largest allowed.
+- **A date range**: the end of the day before, the start of the first day, the end of the last day, the start of the day after, and a 29 February in between.
+
+When the criterion states exactly one limit (*page size of 50*, *at most 10 files*, *from 2026-03-01 to 2026-03-31*), HQ fills it in for you to
+check. Otherwise it leaves the fields empty and you enter the limit. For a date range it always asks whether the last date belongs to it.
+Dates are calendar days. HQ does not know the time zone of your app, so add cases for clock changes yourself.
+
+Each case has an expected result that you can change. HQ suggests one only when it follows from the limit, and leaves it empty when the
+criterion does not say, such as what a list with no matches shows. Tick the cases you confirm: only those are written, as ⏳ not run yet,
+to a *Boundary cases* table under *Test cases* in the ticket's test plan. HQ creates that file when there is none. The rows already there and the plan do
+not change, and the same case is not added twice for one criterion. A session that writes and runs the test plan is told to keep your expected
+results. While no case in a test plan was run, the *Test plan* step is not done.
+
+The switch is **Settings → Project → Boundary cases**. It needs *Forbidden outcomes*, which shows the criteria. Off, the button is gone and the cases stay in the test plans.
+
 ### 7. Follow PRs and builds
 
 ![Repos, PRs and Jenkins builds of a ticket](screenshots/ticket-repos.png)
@@ -519,7 +540,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   pushed → merged), plan checks, linked agent sessions (working / waiting for you), last build, open questions.
   The Stuck filter: why a ticket waits, since when, and the tab that unblocks it.
 - **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release.
-- **Write actions**, each behind a dialog: set status, ask or answer a question, add and check a "Must exclude" line, create / clean up worktrees, fetch all,
+- **Write actions**, each behind a dialog: set status, ask or answer a question, add and check a "Must exclude" line, add boundary cases to the test plan, create / clean up worktrees, fetch all,
   commit plans, start or resume an agent session with task presets (implement, test plan, review, PR description, fix
   build, PR comments, release info, refresh from the tracker, clarify the requirements), plan the next sprint, add tickets to a sprint.
 - **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):

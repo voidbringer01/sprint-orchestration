@@ -57,6 +57,12 @@ test('review has nothing to see: it is next after the commits until marked, then
   assert.equal(w.steps.find(s => s.id === 'review').marked, 'done');
 });
 
+test('a test plan with only cases nobody ran, such as confirmed boundary cases, does not finish the step, also without test warnings', () => {
+  const at = testPlan => evaluate(steps, facts({ testPlan, testWarnings: false, repos: [repo('commits')] }), { review: { state: 'done' } }).current;
+  assert.equal(at({ passed: 0, failed: 0, pending: 5 }), 'testplan');
+  assert.equal(at({ passed: 1, failed: 0, pending: 5 }), 'pr');
+});
+
 test('a step passed by later ones still shows what is wrong with it, not a check mark', () => {
   const w = evaluate(steps, facts({ status: 'pr', testPlan: { passed: 2, failed: 1, pending: 1 }, repos: [repo('pushed', pr())] }));
   assert.equal(w.steps.find(s => s.id === 'testplan').state, 'passed');

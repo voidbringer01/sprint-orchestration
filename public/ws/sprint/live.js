@@ -143,6 +143,7 @@ function onClick(e) {
       'brief-dismiss': () => d.briefDialog(t, state.current.source, a.id, 'dismiss'),
       'exclusion-add': () => d.exclusionDialog(t, Number(a.criterion)),
       'exclusion-check': () => d.exclusionCheckDialog(t, Number(a.criterion), Number(a.exclusion)),
+      boundary: () => d.boundaryDialog(t, Number(a.criterion)),
       worktree: () => d.worktreeDialog(t.key.replace(/^[A-Z][A-Z0-9_]*-/, ''), Number(a.repo)),
       cleanup: () => d.cleanupDialog(t, a.repo == null ? null : Number(a.repo)),
       handoff: () => d.sessionDialog(t, 'handoff', '', t.sessions.find(s => s.id === a.id)),

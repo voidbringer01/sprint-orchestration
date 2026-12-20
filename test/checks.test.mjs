@@ -54,6 +54,7 @@ test('test plan: missing in PR is a warning; failing and not-run cases are count
   assert.deepEqual(checkTicket({ plan, testPlan }, []).map(c => [c.code, c.text]), [
     ['test-failures', 'Test plan has 1 failing case(s).'],
     ['tests-pending', 'Test plan has 2 case(s) not run yet (cases that need a deployed environment wait for the deploy).']]);
+  assert.deepEqual(codes(checkTicket({ plan, testPlan: '| B1 | a |  |  | y | ⏳ |' }, [])), ['no-test-plan', 'tests-pending'], 'nothing in it was run');
 });
 
 test('exclusions: a violated one is a warning although every case passes; in PR the ones nobody checked are counted', () => {
