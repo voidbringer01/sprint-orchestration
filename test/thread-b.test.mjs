@@ -21,3 +21,16 @@ test('a later decision suggests reviewing a learned export rule', () => {
   assert.deepEqual(ruleConflicts([note, later]), [[note, later]]);
   assert.deepEqual(ruleConflicts([later, note]), []);
 });
+
+test('release notes include completed repos and separate operator-only details', async () => {
+  const { releaseDrafts } = await import('../lib/review.mjs');
+  const { audienceNotes } = await import('../public/ws/sprint/release-drafts.js');
+  const drafts = releaseDrafts([{ key: 'A', done: true, repos: ['api', 'ui'], release: 'Download', events: [{ kind: 'build' }] },
+    { key: 'B', done: false, release: 'Pending', events: [] }]);
+  assert.equal(drafts['CHANGELOG.md'].match(/Download/g).length, 2);
+  assert.doesNotMatch(drafts['CHANGELOG.md'], /Pending/);
+  assert.match(drafts['retro.md'], /build 1/);
+  const rows = [{ line: 'Download', to: 'both' }, { line: 'Timeout', to: 'operator' }, { line: 'Secret', to: 'internal' }];
+  assert.equal(audienceNotes(rows, 'customer'), 'Download');
+  assert.equal(audienceNotes(rows, 'operator'), 'Download\nTimeout');
+});

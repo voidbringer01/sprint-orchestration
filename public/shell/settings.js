@@ -232,7 +232,7 @@ const sections = [
   { id: 'presets', title: 'Task presets', text: 'Edit, reset or remove prompts for new sessions',
     render: (s, data) => agentsOn(s) ? presetsCard(s, data.presets) : card({ body: 'Enable an agent in <a href="#/settings/agents">Agents</a> to edit task presets.' }) },
   { id: 'automation', title: 'Automation', text: 'Automatic Git fetch, background checks and startup apps',
-    render: (s, data) => card({ body: features(s, 'gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis') }) +
+    render: (s, data) => card({ body: features(s, 'gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis', 'releasedrafts') }) +
       card({ title: 'Automatic checks', meta: 'After a failure, checks slow down for up to an hour. Saving a setting or token resets the delay.',
         flush: true, body: `<div id="set-polls">${pollTable(data.polls)}</div>` }) +
       card({ title: 'At startup', meta: 'Choose what the Sprint HQ shortcut opens alongside the app.', body: features(s, 'claudeapp', 'codexapp', 'trackertab') }) },
