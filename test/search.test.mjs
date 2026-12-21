@@ -66,3 +66,19 @@ test('session matches come newest first', async () => {
   const { results } = await searcher({ sessions })('retry', { tickets: [] }, 1000);
   assert.deepEqual(results.map(r => r.hint), ['2026-12-09', '2026-12-05', '2026-12-01']);
 });
+
+test('plan, note and session results read as text, not as Markdown; code stays as it is', async t => {
+  const path = repoWith(t, { 'a.md': '**needle** `x`\n' });
+  const sprint = { tickets: [{ key: 'DEMO-123', plan: { repos: [{ name: 'demo', path }] },
+    md: '## Goal\n- [ ] **Export**: needle in `customer_export` ([plan](https://example.com/a/b/c/d/e/f/g/h/i))',
+    testPlan: '| 1 | needle | ok |' }] };
+  const { results } = await searcher({ notes: async () => [{ text: 'See [the needle page](https://example.com) - now', list: 'L', href: '#/n' },
+    { text: `needle${' word'.repeat(10)} a ## Heading`, list: 'L', href: '#/m' }] })('needle', sprint, 5000);
+  assert.deepEqual(results.map(r => [r.kind, r.label]), [
+    ['Plan', 'Goal Export: needle in customer_export (plan'],
+    ['Plan', '1 needle ok'],
+    ['Note', 'See the needle page - now'],
+    ['Note', `needle${' word'.repeat(10)} a …`],
+    ['Code', '**needle** `x`'],
+  ]);
+});
