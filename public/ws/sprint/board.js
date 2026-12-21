@@ -82,6 +82,22 @@ function driftCard(g) {
 const hiddenCard = d => (d.hidden?.length ? `<div class="k-card toolbar-card"><span class="muted">${d.hidden.length} done ticket${d.hidden.length > 1 ? 's' : ''} older than ${d.keepDoneDays} days ${d.hidden.length > 1 ? 'are' : 'is'} hidden:
   ${d.hidden.map(h => `<a href="${tHref(h.key)}" title="${esc(h.title)}">${esc(h.key)}</a>`).join(', ')}</span><span class="spacer"></span>${btn('Tidy board', { act: 'tidy', ic: 'history', sm: true })}</div>` : '');
 
+export function nextCard(x) {
+  if (!x) return '';
+  const pick = x.ready.find(r => r.key === x.next);
+  const ticket = r => `<a href="${tHref(r.key)}">${esc(r.key)}</a> ${esc(r.title)}`;
+  const head = x.full ? `${chip(`${x.wip}/${x.wipLimit} in progress`, 'attn', 'warn')}<span class="muted small">At your limit: finish one before you start another.</span>`
+    : pick ? `<b>${ticket(pick)}</b><span class="muted small">${esc(pick.why)}</span><span class="spacer"></span>
+      ${btn('Start session', { act: 'start-next', ic: 'bot', tone: 'primary', sm: true, attrs: `data-key="${esc(pick.key)}" title="Opens the start dialog: pick the agent and confirm there"` })}`
+      : '<span class="muted">No ticket is ready to start.</span>';
+  return `<div class="k-card"><div class="k-card-head"><h2>Start next</h2><span class="k-meta">nothing starts until you confirm</span></div>
+    <p class="muted small" style="margin:0 0 8px">No open blocker (<code>- **Blocked by:** KEY</code> at the top of a plan), its repositories there; then priority, then board order.</p>
+    <div class="toolbar-card" style="padding:0 0 8px">${head}</div>
+    ${x.ready.filter(r => r !== pick).map(r => `<p class="small" style="margin:0 0 4px">${ticket(r)} <span class="muted">· ${esc(r.why)}</span></p>`).join('')}
+    ${x.skipped.map(s => `<p class="small" style="margin:0 0 4px">${ticket(s)} ${chip(s.cycle ? 'cycle' : 'skipped', s.cycle ? 'danger' : 'attn', 'warn')} <span class="muted">${esc(s.reason)}</span></p>`).join('')}
+  </div>`;
+}
+
 function rows(tickets) {
   const f = state.filters.board.toLowerCase();
   const shown = tickets
@@ -134,6 +150,7 @@ export const board = page('board', async el => {
     ${pageHead(name, dates ? `<span class="mono">${esc(dates)}</span>` : '',
       `${newWork}${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}${d.method === 'kanban' ? '' : btn('Plan next sprint', { act: 'newsprint', ic: 'bot' })}`)}
     ${kpis(d)}
+    ${nextCard(d.next)}
     <div id="tracker-drift"></div>
     ${hiddenCard(d)}
     <div class="k-card flush">

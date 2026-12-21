@@ -39,7 +39,7 @@ export const FEATURES = [
 
   { id: 'replies', group: 'workspace', needs: 'sprint', label: 'Replies to requesters', text: 'Once the release of a ticket is confirmed (its Done and Release info steps are done), draft a reply to the person who asked for it, with where the request came from. One reply per person, never a combined message. HQ never sends it: copy it into your own mail or chat. Saved only in the workspace folder (replies).' },
 
-  { id: 'unblock', group: 'workspace', needs: 'sprint', label: 'Questions that unblock tickets', text: 'Ranks the open questions by how many tickets each answer frees. A plan names what it waits for in a line "- **Blocked by:** KEY, KEY" at its top. A ticket reached along two paths counts once; blocked-by lines that go round in a loop show as a cycle. Read only from the plans.' },
+  { id: 'unblock', group: 'workspace', needs: 'sprint', label: 'Blocked-by links between tickets', text: 'A plan names what it waits for in a line "- **Blocked by:** KEY, KEY" at its top. Ranks the open questions by how many tickets each answer frees, and the board suggests the next ticket to start: none of its blockers open, its repositories there, highest priority first, then board order, and none while you are at your work in progress limit. The suggestion only opens the start dialog. A ticket reached along two paths counts once; blocked-by lines that go round in a loop show as a cycle and are never suggested. Read only from the plans.' },
 
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],

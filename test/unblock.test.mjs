@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePlan } from '../lib/parse.mjs';
-import { blockGraph, blockedBy, unblocks } from '../lib/unblock.mjs';
+import { blockGraph, blockedBy, nextTickets, priorityOf, unblocks } from '../lib/unblock.mjs';
 
 const plan = (key, blocked) => `# ${key}: work\n\n- **Status:** planned\n${blocked ? `- **Blocked by:** ${blocked}\n` : ''}\n## Goal\nx\n`;
 const sprint = specs => specs.map(([key, blocked]) => ({ key, plan: parsePlan(plan(key, blocked)) }));
@@ -35,4 +35,95 @@ test('the line names only keys of the project; a plan without it blocks nothing'
   assert.deepEqual(blockedBy(parsePlan('# DEMO-7: x\n\n- **blocked BY:** DEMO-9\n')), ['DEMO-9']);
   assert.deepEqual(blockedBy(parsePlan(plan('DEMO-7'))), []);
   assert.deepEqual(blockedBy(null), []);
+});
+
+const board = specs => specs.map(({ key, title = 'work', status = 'planned', priority, blocked }) => ({ key, title, status,
+  plan: parsePlan(`# ${key}: ${title}\n\n- **Type / SP / Priority:** story / 3${priority ? ` / ${priority}` : ''}\n- **Status:** ${status}\n${blocked ? `- **Blocked by:** ${blocked}\n` : ''}\n## Goal\nx\n`) }));
+const keys = list => list.map(x => x.key);
+
+test('API blocked → Docs ready → offer Docs; once the schema is done, API comes first', () => {
+  const specs = [
+    { key: 'DEMO-1', title: 'API', priority: 'High', blocked: 'DEMO-3' },
+    { key: 'DEMO-2', title: 'Docs', priority: 'Low' },
+    { key: 'DEMO-3', title: 'Schema', status: 'in progress' },
+  ];
+  const now = nextTickets(board(specs));
+  assert.equal(now.next, 'DEMO-2');
+  assert.deepEqual(now.ready, [{ key: 'DEMO-2', title: 'Docs', priority: 'Low', why: 'Low priority' }]);
+  assert.deepEqual(now.skipped, [{ key: 'DEMO-1', title: 'API', reason: 'waits for DEMO-3' }]);
+  assert.equal(now.wip, 1, 'the schema in progress counts against capacity and is not offered');
+
+  const later = nextTickets(board(specs.map(s => (s.key === 'DEMO-3' ? { ...s, status: 'done' } : s))));
+  assert.equal(later.next, 'DEMO-1');
+  assert.deepEqual(keys(later.ready), ['DEMO-1', 'DEMO-2']);
+});
+
+test('tickets in a cycle, and those waiting on one, are never offered; the cycle is shown', () => {
+  const x = nextTickets(board([
+    { key: 'DEMO-1', priority: 'Highest', blocked: 'DEMO-2' },
+    { key: 'DEMO-2', priority: 'Highest', blocked: 'DEMO-1' },
+    { key: 'DEMO-3', priority: 'Highest', blocked: 'DEMO-1' },
+    { key: 'DEMO-5', priority: 'High', blocked: 'DEMO-5' },
+    { key: 'DEMO-4', priority: 'Lowest' },
+  ]));
+  assert.equal(x.next, 'DEMO-4');
+  assert.deepEqual(x.skipped.map(s => [s.key, s.reason]), [
+    ['DEMO-1', 'in a cycle: DEMO-1 → DEMO-2 → DEMO-1'],
+    ['DEMO-2', 'in a cycle: DEMO-2 → DEMO-1 → DEMO-2'],
+    ['DEMO-3', 'waits for DEMO-1'],
+    ['DEMO-5', 'in a cycle: DEMO-5 → DEMO-5'],
+  ]);
+  assert.deepEqual(x.skipped[0].cycle, ['DEMO-1', 'DEMO-2', 'DEMO-1']);
+});
+
+test('a ticket whose repository is unavailable is skipped with the reason', () => {
+  const x = nextTickets(board([{ key: 'DEMO-1', priority: 'High' }, { key: 'DEMO-2', priority: 'Low' }]),
+    { unavailable: { 'DEMO-1': ['api-service: path not found'], 'DEMO-2': [] } });
+  assert.equal(x.next, 'DEMO-2');
+  assert.deepEqual(x.skipped, [{ key: 'DEMO-1', title: 'work', reason: 'repository unavailable: api-service: path not found' }]);
+});
+
+test('two equal priorities: board order breaks the tie, and both say so; no priority comes last', () => {
+  const x = nextTickets(board([
+    { key: 'DEMO-9' },
+    { key: 'DEMO-7', priority: 'Medium' },
+    { key: 'DEMO-8', priority: 'medium' },
+    { key: 'DEMO-6', priority: 'High' },
+  ]));
+  assert.equal(x.next, 'DEMO-6');
+  assert.deepEqual(x.ready.map(r => [r.key, r.why]), [
+    ['DEMO-6', 'High priority'],
+    ['DEMO-7', 'Medium priority; ties with DEMO-8, so board order decides'],
+    ['DEMO-8', 'medium priority; ties with DEMO-7, so board order decides'],
+    ['DEMO-9', 'no priority in the plan'],
+  ]);
+  assert.deepEqual(nextTickets(board([{ key: 'DEMO-8', priority: 'Medium' }, { key: 'DEMO-7', priority: 'Medium' }])).next, 'DEMO-8', 'the same input always gives the same answer');
+});
+
+test('two tickets sharing a blocker both wait for it; at the work in progress limit nothing is offered', () => {
+  const specs = [
+    { key: 'DEMO-1', status: 'PR (web #12)' },
+    { key: 'DEMO-2', blocked: 'DEMO-1' },
+    { key: 'DEMO-3', blocked: 'DEMO-1, DEMO-40' },
+    { key: 'DEMO-4', status: 'blocked — waiting for access' },
+    { key: 'DEMO-5', status: 'done', blocked: 'DEMO-2' },
+    { key: 'DEMO-6' },
+  ];
+  const x = nextTickets(board(specs), { wipLimit: 2 });
+  assert.deepEqual(x.skipped.map(s => [s.key, s.reason]), [
+    ['DEMO-2', 'waits for DEMO-1'],
+    ['DEMO-3', 'waits for DEMO-1, DEMO-40 (not on this board)'],
+    ['DEMO-4', 'its status is blocked'],
+  ]);
+  assert.deepEqual([x.next, x.wip, x.full], ['DEMO-6', 1, false]);
+  const full = nextTickets(board([...specs, { key: 'DEMO-7', status: 'in progress' }]), { wipLimit: 2 });
+  assert.deepEqual([full.next, full.wip, full.full, keys(full.ready)], [null, 2, true, ['DEMO-6']]);
+  assert.equal(nextTickets(board([...specs, { key: 'DEMO-7', status: 'in progress' }]), { wipLimit: 0 }).next, 'DEMO-6', '0: no limit');
+});
+
+test('priority comes from the Type / SP / Priority line or a Priority field', () => {
+  assert.equal(priorityOf(parsePlan('# DEMO-1: x\n\n- **Type / SP / Priority:** story / 2 / Low\n')), 'Low');
+  assert.equal(priorityOf(parsePlan('# DEMO-1: x\n\n- **Priority:** Blocker\n')), 'Blocker');
+  assert.equal(priorityOf(parsePlan('# DEMO-1: x\n\n- **Type / SP / Priority:** Local\n')), null);
+  assert.equal(priorityOf(null), null);
 });

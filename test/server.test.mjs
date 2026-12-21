@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
 import { brief as handoff } from '../public/ws/product/brief.js';
 import { briefCard } from '../public/ws/sprint/brief.js';
+import { nextCard } from '../public/ws/sprint/board.js';
 import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
 import { criteriaCard } from '../public/ws/sprint/criteria.js';
 import { measureCard } from '../public/ws/sprint/measure.js';
@@ -197,6 +198,43 @@ test('one export answer unblocks both API work and QA: on, its questions free bo
     assert.deepEqual(on.filter(q => q.key === 'DEMO-4033').map(q => [q.unblocks.toSorted(), q.cycles]), Array(3).fill([['DEMO-4061', 'DEMO-4122'], []]));
     assert.ok(on.filter(q => q.key === 'DEMO-4123').every(q => !q.unblocks.length && !q.cycles.length), 'an unrelated ticket frees nothing');
     assert.deepEqual(on.map(({ unblocks: _u, cycles: _c, ...q }) => q), off, 'the questions themselves stay as they were');
+  } finally {
+    await post('/api/settings', { features: { unblock: false } });
+    plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
+  }
+});
+
+test('start next: on, the board offers the one ready ticket and says why the others wait; the button only opens the start dialog; off, the board is as before', async () => {
+  const plans = ['sprint-57/DEMO-4061.md', 'sprint-57/DEMO-4122.md', 'sprint-57/DEMO-4123.md', 'sprint-57/DEMO-4033.md'], before = plans.map(read);
+  const sprint = async () => (await fetch(`${BASE}/api/sprint?sprint=57`)).json();
+  const blockedBy = (i, keys) => writeFileSync(join(dir, plans[i]), before[i].replace(/^- \*\*Status:\*\*.*$/m, `- **Status:** planned\n- **Blocked by:** ${keys}`));
+  const working = t => !t.done && /^(in progress|pr)\b/i.test(t.planStatus ?? t.status);
+  const volatile = ({ next: _n, scannedAt: _s, ...view }) => view;
+  try {
+    blockedBy(0, 'DEMO-4033, DEMO-4122');
+    blockedBy(1, 'DEMO-4061');
+    writeFileSync(join(dir, plans[2]), before[2].replace(/^\| (calendar-service|web-app) \|.*\n/gm, ''));
+    writeFileSync(join(dir, plans[3]), before[3].replace(/`C:\\code\\demo\\([\w-]+)`/g, '`C:\\no-such-root\\$1-gone`'));
+    const off = await sprint();
+    assert.ok(!('next' in off), 'off by default: no suggestion');
+
+    await post('/api/settings', { features: { unblock: true } });
+    const on = await sprint();
+    assert.deepEqual(volatile(on), volatile(off), 'the board itself stays as it was');
+    assert.deepEqual([on.next.next, on.next.wip, on.next.full], ['DEMO-4123', on.tickets.filter(working).length, false]);
+    assert.deepEqual(on.next.ready.map(r => [r.key, r.why]), [['DEMO-4123', 'Low priority']]);
+    const reasons = Object.fromEntries(on.next.skipped.map(s => [s.key, s.reason]));
+    assert.deepEqual(Object.keys(reasons).sort(), ['DEMO-4033', 'DEMO-4061', 'DEMO-4122'], 'done DEMO-4109 and DEMO-4094 in review are not offered');
+    assert.equal(reasons['DEMO-4061'], 'in a cycle: DEMO-4061 → DEMO-4122 → DEMO-4061');
+    assert.equal(reasons['DEMO-4122'], 'in a cycle: DEMO-4122 → DEMO-4061 → DEMO-4122');
+    assert.match(reasons['DEMO-4033'], /^repository unavailable: customer-service: path not found; web-app: path not found; config-repo: path not found$/);
+
+    const card = nextCard(on.next);
+    assert.match(card, /data-act="start-next" data-key="DEMO-4123"/);
+    assert.equal(card.match(/data-act=/g).length, 1, 'one button, and it only opens the start dialog');
+    assert.match(card, /cycle<\/span>/);
+    assert.doesNotMatch(nextCard({ ...on.next, next: null, full: true, wip: 3, wipLimit: 3 }), /data-act/, 'at the limit nothing can be started from here');
+    assert.equal(nextCard(off.next), '');
   } finally {
     await post('/api/settings', { features: { unblock: false } });
     plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
