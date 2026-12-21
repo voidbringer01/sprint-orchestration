@@ -13,6 +13,7 @@ import { holdFocus, pollLine, pollTable } from '../public/ui/kit.js';
 import { historyFilter } from '../public/ws/sprint/sessions.js';
 import { agentCards, backgroundRuns, todayChip } from '../public/ws/sprint/agents.js';
 import { boardChipState, inlineMd, linkedFilter, md, menuTickets, withoutWho } from '../public/ws/sprint/core.js';
+import { repoRows } from '../public/ws/sprint/pages.js';
 import { byFile } from '../public/ws/sprint/prs.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { scrollMemory } from '../public/shell/scroll.js';
@@ -688,4 +689,13 @@ test('sprint menu: tickets in progress first, then PR, blocked, planned; done ke
 test('Review findings are grouped by file, the file with the worst finding first', () => {
   const [a, b, c, d] = [{ file: 'A.java' }, { file: null }, { file: 'B.java' }, { file: 'A.java', line: 9 }];
   assert.deepEqual(byFile([a, b, c, d]), [['A.java', [a, d]], ['', [b]], ['B.java', [c]]]);
+});
+
+test('Repositories that are not cloned here fold away, unless a ticket, a filter or Show all needs them', () => {
+  const row = (name, more) => ({ name, path: `C:/code/${name}`, tickets: [], worktrees: [], ...more });
+  const rows = [row('orders', { tickets: ['DEMO-1'] }), row('gone', { error: 'path not found' }), row('needed', { error: 'path not found', tickets: ['DEMO-2'] }), row('broken', { error: 'not a git repo' }), row('idle')];
+  const names = (...args) => { const { shown, missing } = repoRows(rows, ...args); return [shown.map(r => r.name), missing.map(r => r.name)]; };
+  assert.deepEqual(names('', false), [['orders', 'needed', 'broken'], ['gone']]);
+  assert.deepEqual(names('GONE', false), [['gone'], []]);
+  assert.deepEqual(names('', true), [rows.map(r => r.name), []]);
 });

@@ -171,7 +171,7 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 24px; }
 .day-bars .day-l { width: 100%; border-top: 1px solid var(--line-strong); } .day-bars .day-n { white-space: nowrap; color: var(--text); }
 .day-bars:has([aria-pressed="true"]) button:not([aria-pressed="true"]) i { opacity: .4; }
 .day-bars [aria-pressed="true"] { color: var(--text); font-weight: 600; }
-.in-card > summary { padding: 10px 20px; }
+.in-card > summary { padding: 10px 20px; } .in-card > ul { margin: 0; padding: 0 20px 14px 38px; }
 .budget > span { display: block; width: 130px; height: 8px; border-radius: 4px; background: var(--raised); overflow: hidden; }
 .budget i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--viz-1); }
 .budget.near i { background: var(--attn); } .budget.over i { background: var(--red); }

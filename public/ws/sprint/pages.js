@@ -225,15 +225,25 @@ function conflictsBody(c) {
     ${p.error ? chip(p.error, 'danger', 'warn') : `${chip(`${p.files.length} file${p.files.length > 1 ? 's' : ''} conflict`, 'danger', 'warn')}<div class="muted mono xs">${p.files.map(esc).join('<br>')}</div>`}</div>`).join('');
 }
 
+/** Repos the page lists; ones that are not cloned here and no ticket needs are only named, unless a filter or "Show all" asks for them. */
+export function repoRows(rows, text, all) {
+  const f = text.toLowerCase(), gone = r => !all && !f && r.error === 'path not found' && !r.tickets.length;
+  return {
+    missing: rows.filter(gone),
+    shown: rows.filter(r => !gone(r) && (all || r.tickets.length || r.worktrees.length || r.mainDirty || r.error)
+      && (!f || [r.name, r.path, r.head, ...r.tickets, ...r.worktrees.map(w => `${w.branch} ${w.path}`)].join(' ').toLowerCase().includes(f))),
+  };
+}
+
 export const reposPage = page('repos', async (el, params) => {
   linkedFilter(params, state.filters, repos => ({ repos, reposAll: true }));
   el.innerHTML = `<div class="k-page"><p class="muted" role="status">Scanning every repo and worktree in REPOS.md — first load takes a few seconds…</p></div>`;
   const { rows, conflicts } = await get('/api/repos');
   const { filters } = state;
   const paint = () => {
-    const f = filters.repos.toLowerCase();
-    const shown = rows.filter(r => (filters.reposAll || r.tickets.length || r.worktrees.length || r.mainDirty || r.error)
-      && (!f || [r.name, r.path, r.head, ...r.tickets, ...r.worktrees.map(w => `${w.branch} ${w.path}`)].join(' ').toLowerCase().includes(f)));
+    const { shown, missing } = repoRows(rows, filters.repos, filters.reposAll);
+    el.querySelector('#rmissing').innerHTML = missing.length ? `<details class="in-card"><summary>${missing.length} repo${missing.length === 1 ? ' in REPOS.md is' : 's in REPOS.md are'} not cloned here</summary>
+      <ul>${missing.map(r => `<li><b>${esc(r.name)}</b> <span class="muted mono xs">${esc(r.path)}</span></li>`).join('')}</ul></details>` : '';
     el.querySelector('#rrows').innerHTML = shown.map(r => `<tr>
       <td><b>${esc(r.name)}</b><div class="muted mono xs">${esc(r.path)}</div>${r.error || !r.listed ? `<div class="chips">${r.error ? chip(r.error, 'danger', 'warn') : ''}${r.listed ? ''
         : `<span title="Found in the repo root; add it to REPOS.md with its base branch">${chip('not in REPOS.md', 'attn')}</span>`}</div>` : ''}</td>
@@ -252,10 +262,10 @@ export const reposPage = page('repos', async (el, params) => {
     <div class="k-card flush">
       <div class="toolbar">${searchBox('rfilter', 'Filter by repo, branch, ticket', filters.repos)}
         <label class="check"><input id="rall" type="checkbox" ${filters.reposAll ? 'checked' : ''}> Show all of REPOS.md</label></div>
-      <div class="k-table-box"><table class="k-table">
+      <div class="k-table-box stick"><table class="k-table">
         <thead><tr><th>Repo</th><th>Main clone</th><th>Worktrees</th><th>Sprint tickets</th></tr></thead>
-        <tbody id="rrows"></tbody></table></div></div>
-    ${note('Default view hides repos with no sprint ticket, no worktree and a clean main clone. Create a worktree from a ticket\'s Repos tab.')}</div>`;
+        <tbody id="rrows"></tbody></table></div><div id="rmissing"></div></div>
+    ${note('Default view hides repos with no sprint ticket, no worktree and a clean main clone, and lists repos that are not cloned here under the table. Create a worktree from a ticket\'s Repos tab.')}</div>`;
   mountOverview(el.querySelector('#deployment-overview'));
   el.querySelector('#rfilter').oninput = e => { filters.repos = e.target.value; paint(); };
   el.querySelector('#rall').onchange = e => { filters.reposAll = e.target.checked; paint(); };

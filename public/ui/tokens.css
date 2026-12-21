@@ -90,6 +90,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
 .k-table td { padding: 12px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
 
+/* The header stays under the top bar; that needs a table without its own sideways scroll, so only where there is room. */
+@media (min-width: 1101px) {
+  .k-card.flush:has(> .k-table-box.stick) { overflow: clip; }
+  .k-table-box.stick { overflow-x: clip; } .k-table-box.stick th { top: 60px; } .k-table-box.stick td { overflow-wrap: anywhere; }
+}
+
 .k-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
 .k-field input, .k-field select, .k-field textarea { min-height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-strong);
   background: var(--input); color: var(--text); font-size: 13.5px; }
