@@ -142,7 +142,7 @@ export function settings({ repos, worktrees }) {
     reposRoot: repos, worktreesRoot: worktrees, gitWorkspace: 'acme', onboarded: true };
   const jobs = Object.fromEntries(['orders-service', 'billing-service', 'inventory-service', 'notification-service', 'customer-service', 'web-app', 'simulator-common']
     .map(r => [r, { ci: `job/${r}`, artifact: `job/${r}-artifact`, artifactParams: 'BRANCH={branch}', deploy: 'job/deploy-test', deployParams: `SERVICE=${r}` }]));
-  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: { copilot: true }, workspaces: {
+  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: { copilot: true, calendar: true }, workspaces: {
     bitbucket: { user: 'dev@example.com' },
     jenkins: { url: 'https://jenkins.example.com', user: 'sam', repos: jobs },
     tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com' },

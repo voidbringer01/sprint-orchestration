@@ -24,7 +24,7 @@ const files = prefix => Object.keys(graph).filter(f => f.startsWith(prefix));
 
 const SHARED = ['public/shell/features.js', 'public/ws/product/brief.js', 'public/ws/notes/model.js', 'public/ws/notes/core/scheduler.js'];
 const PURE = ['lib/ready.mjs', 'lib/parse.mjs', 'lib/worklog.mjs', 'lib/checks.mjs', 'lib/edit.mjs', 'lib/standup.mjs', 'lib/review.mjs', 'lib/prompts.mjs', 'lib/context.mjs', 'lib/keys.mjs', 'lib/codeowners.mjs', 'lib/patch.mjs', 'lib/observe.mjs', 'lib/scheduler.mjs', 'lib/http/router.mjs', 'lib/prices.mjs', 'lib/workflow.mjs', 'lib/risk.mjs', 'lib/handover.mjs', 'lib/decisions.mjs', 'lib/flow.mjs', 'lib/pipeline.mjs', 'lib/findings.mjs', 'lib/results.mjs', 'lib/measure.mjs', 'lib/reply.mjs', 'lib/unblock.mjs'];
-const ADAPTERS = ['lib/tracker/github.mjs', 'lib/tracker/jira.mjs', 'lib/code-host/bitbucket.mjs', 'lib/code-host/github.mjs', 'lib/ci/github-actions.mjs', 'lib/ci/jenkins.mjs', 'lib/wiki/confluence.mjs'];
+const ADAPTERS = ['lib/tracker/github.mjs', 'lib/tracker/jira.mjs', 'lib/code-host/bitbucket.mjs', 'lib/code-host/github.mjs', 'lib/ci/github-actions.mjs', 'lib/ci/jenkins.mjs', 'lib/wiki/confluence.mjs', 'lib/calendar/ics.mjs'];
 const IO = /^node:(fs|fs\/promises|child_process|http|https|net|os|worker_threads)$/;
 
 function violations(from, bad) {
@@ -63,18 +63,18 @@ test('only its port registry imports an adapter', () => {
 });
 
 test('routes make no integration calls: they use services from app', () => {
-  assert.deepEqual(violations(files('lib/routes/'), i => /^lib\/(code-host|ci|tracker|wiki|runtime)\//.test(i)), []);
-  const calls = files('lib/routes/').filter(f => /\.(codeHost|ci|tracker|wiki)\(\)/.test(readFileSync(join(ROOT, f), 'utf8')));
+  assert.deepEqual(violations(files('lib/routes/'), i => /^lib\/(code-host|ci|tracker|wiki|calendar|runtime)\//.test(i)), []);
+  const calls = files('lib/routes/').filter(f => /\.(codeHost|ci|tracker|wiki|calendar)\(\)/.test(readFileSync(join(ROOT, f), 'utf8')));
   assert.deepEqual(calls, []);
 });
 
 test('services get their ports passed in: no adapter, container, router or route imports', () => {
-  assert.deepEqual(violations(files('lib/services/'), i => ADAPTERS.includes(i) || /^lib\/(code-host|ci|wiki|runtime|routes|http)\//.test(i)), []);
+  assert.deepEqual(violations(files('lib/services/'), i => ADAPTERS.includes(i) || /^lib\/(code-host|ci|wiki|calendar|runtime|routes|http)\//.test(i)), []);
 });
 
 test('only the composition root builds clients, and nothing writes process.env', () => {
-  const builders = Object.keys(graph).filter(f => /\b(createBitbucket|createJenkins|createCodeHost|createCi|createTracker|createConfluence|createWiki|setInstance)\(/.test(readFileSync(join(ROOT, f), 'utf8')));
-  assert.deepEqual(builders.filter(f => !['lib/runtime/container.mjs', ...ADAPTERS, 'lib/code-host/index.mjs', 'lib/ci/index.mjs', 'lib/tracker/index.mjs', 'lib/wiki/index.mjs', 'lib/project.mjs'].includes(f)), []);
+  const builders = Object.keys(graph).filter(f => /\b(createBitbucket|createJenkins|createCodeHost|createCi|createTracker|createConfluence|createWiki|createIcs|createCalendar|setInstance)\(/.test(readFileSync(join(ROOT, f), 'utf8')));
+  assert.deepEqual(builders.filter(f => !['lib/runtime/container.mjs', ...ADAPTERS, 'lib/code-host/index.mjs', 'lib/ci/index.mjs', 'lib/tracker/index.mjs', 'lib/wiki/index.mjs', 'lib/calendar/index.mjs', 'lib/project.mjs'].includes(f)), []);
   const writes = /process\.env(\.\w+|\[[^\]]+\])\s*(=(?!=)|\?\?=|\|\|=)|Object\.assign\(\s*process\.env|delete\s+process\.env/;
   assert.deepEqual(Object.keys(graph).filter(f => writes.test(readFileSync(join(ROOT, f), 'utf8'))), []);
 });

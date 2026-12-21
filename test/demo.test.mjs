@@ -16,10 +16,13 @@ import { createCodeHost } from '../lib/code-host/index.mjs';
 import { parsePatch, placeThreads } from '../lib/patch.mjs';
 import { createTracker } from '../lib/tracker/index.mjs';
 import { createCi } from '../lib/ci/index.mjs';
+import { createCalendar } from '../lib/calendar/index.mjs';
+import { LINK } from '../scripts/demo/mock/calendar.mjs';
 import { trackerContract } from './contracts/tracker.contract.mjs';
 import { codeHostContract } from './contracts/code-host.contract.mjs';
 import { ciContract } from './contracts/ci.contract.mjs';
 import { wikiContract } from './contracts/wiki.contract.mjs';
+import { calendarContract } from './contracts/calendar.contract.mjs';
 import { cycleTimes, flowTimes } from '../lib/risk.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'hq-demo-'));
@@ -164,6 +167,8 @@ codeHostContract('demo Bitbucket', { create: (a = {}) => createCodeHost(a), auth
 ciContract('demo Jenkins', { create: (a = {}) => createCi({ url: demo.jenkins.url, repoJobs: demo.jenkins.repos, ...a }), auth, repo: 'billing-service', branch: 'feature/DEMO-4094' });
 wikiContract('demo Confluence', { create: (a = {}) => createWiki({ url: demo.wiki.url, ...a }), auth, text: 'customer export', id: '98311',
   pageUrl: 'https://wiki.example.com/wiki/spaces/ACME/pages/98311/Customer+data+export', missing: '404', space: 'ACME' });
+
+calendarContract('demo ICS calendar', { create: (a = {}) => createCalendar(a), auth: { url: LINK }, day: new Date().toLocaleDateString('sv-SE'), title: 'Release day', cancelled: 'Design review' });
 
 test('the demo mock answered every call the kits made', () => assert.deepEqual(unanswered, []));
 

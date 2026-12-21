@@ -103,3 +103,14 @@ test('Sentry only connects in enabled profiles and masks the stored token', asyn
   await c.rebuild(settings({ sentry: false }, ws));
   assert.equal(c.errors(), null);
 });
+
+test('the calendar is off by default, reads its link from the token file only when on, and masks it', async () => {
+  const link = 'https://calendar.example.com/private-x9/basic.ics';
+  const c = createContainer({ legacyEnv: {}, secrets: secrets({ CALENDAR_URL: link }) });
+  await c.rebuild(settings({}));
+  assert.equal(c.calendar().configured(), false);
+  assert.equal((await c.check('calendar', settings({}))).ok, false);
+  await c.rebuild(settings({ calendar: true }));
+  assert.equal(c.calendar().configured(), true);
+  assert.equal(c.redact(`fetch ${link} failed`), 'fetch [redacted] failed');
+});
