@@ -8,7 +8,7 @@ export async function mountFlags(parent, ticket) {
   const list = box.querySelector('div'), status = box.querySelector('[role=status]');
   function editor(row) {
     const form = document.createElement('form');
-    form.innerHTML = `<h4>${row ? esc(row.key + ' · ' + row.name + (row.due ? ' · Review due' : '')) : 'Register a flag'}</h4>
+    form.innerHTML = `<h4>${row ? esc(row.key + ' · Sprint ' + row.sprint + ' · ' + row.name + (row.due ? ' · Review due' : '')) : 'Register a flag'}</h4>
       <div class="dgrid two">
       <label>Flag name<input name="flag" required maxlength="80" pattern="[a-zA-Z0-9_.\\-]+" value="${esc(row?.name ?? '')}" ${row ? 'readonly' : ''}></label>
       <label>Owner<input name="owner" required maxlength="80" value="${esc(row?.owner ?? '')}"></label>
@@ -34,7 +34,7 @@ export async function mountFlags(parent, ticket) {
   }
   async function refresh() {
     try {
-      const { flags, totals } = await get('/api/release/flags');
+      const { flags, totals, unreadable = [] } = await get('/api/release/flags');
       const rows = flags.filter(f => !ticket || f.key === ticket.key);
       list.replaceChildren();
       for (const row of rows) editor(row);
@@ -46,7 +46,8 @@ export async function mountFlags(parent, ticket) {
         list.append(history);
       }
       box.querySelector('summary').textContent = 'Temporary flag reviews · ' + rows.filter(r => r.due).length + ' due';
-      if (!ticket && rows.some(r => r.due)) box.open = true;
+      if (unreadable.length) status.textContent = 'Partial results. Cannot read ' + unreadable.join(', ');
+      if (!ticket && (unreadable.length || rows.some(r => r.due))) box.open = true;
     } catch (e) { status.textContent = e.message; }
   }
   await refresh();

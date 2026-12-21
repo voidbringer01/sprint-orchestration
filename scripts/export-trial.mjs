@@ -29,7 +29,11 @@ for (const count of [0, 1, 1000, 50000]) {
 
 export function exportTrial() {
   const root = mkdtempSync(join(tmpdir(), 'hq-export-trial-'));
-  const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', windowsHide: true, timeout: 15000 }).trim();
+  // A caller inside a Git hook may have exported its own repository and index.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)));
+  env.GIT_CONFIG_NOSYSTEM = '1';
+  env.GIT_CONFIG_GLOBAL = join(root, 'empty.gitconfig');
+  const git = (...args) => execFileSync('git', args, { env, cwd: root, encoding: 'utf8', windowsHide: true, timeout: 15000 }).trim();
   try {
     git('init', '-q');
     writeFileSync(join(root, 'check.mjs'), fixture);

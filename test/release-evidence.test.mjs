@@ -1,6 +1,32 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { compareCanary, replayInventory, cohorts, inventory } from '../public/ws/sprint/release-evidence.js';
+import { archiveStatus, compareCanary, replayInventory, cohorts, inventory } from '../public/ws/sprint/release-evidence.js';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { flagRegister } from '../lib/release-flags.mjs';
+import { projectKey, sprintDir } from '../lib/project.mjs';
+
+test('a missing archived sprint does not hide other overdue flags', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-flag-register-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, sprintDir(1)));
+  writeFileSync(join(root, sprintDir(1), projectKey() + '-123-release.md'),
+    'HQ flag | legacy.csv | Ana | 2026-01-10 | pending | All tenants migrated | 2026-01-01');
+  const result = await flagRegister(root, [2, 1], '2026-01-10');
+  assert.deepEqual(result.unreadable, [sprintDir(2)]);
+  assert.equal(result.flags[0].due, true);
+});
+
+test('archive checks compare original file bytes and reject edited inputs', async () => {
+  const file = Buffer.from(JSON.stringify(inventory) + '\r\n');
+  const digest = createHash('sha256').update(file).digest('hex');
+  assert.match(await archiveStatus(file, digest), /matches/);
+  assert.match(await archiveStatus(file, ''), /Unverified/);
+  await assert.rejects(archiveStatus(file.subarray(0, -2), digest), /mismatch/);
+  await assert.rejects(archiveStatus(undefined, digest), /original/);
+});
 
 test('the export mix can create a gap even with identical within-segment timeout rates', () => {
   const report = compareCanary(cohorts);

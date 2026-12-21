@@ -45,10 +45,23 @@ test('lead reconciles three simulated workers without recycling failed reservati
 });
 
 test('staging dry run refuses each missing safeguard independently', () => {
-  const ready = { protectedBranch: true, freshApproval: true, checks: true, rollback: true, permission: true, firstTrigger: true, online: true };
-  const decision = record => Object.keys(ready).every(k => record[k] === true) ? 'human review' : 'hold';
-  for (const key of Object.keys(ready)) assert.equal(decision({ ...ready, [key]: false }), 'hold');
-  assert.equal(decision(ready), 'human review');
+  const head = 'a'.repeat(40), previous = 'b'.repeat(40);
+  const ready = { head, approved: head, tested: head, checks: 'passed', rollback: previous, trigger: 'stage-1',
+    protectedBranch: true, trustedChecks: true, audit: true, permission: true, online: true };
+  const seen = new Set();
+  function dryRun(r) {
+    if (!r.protectedBranch || !r.trustedChecks || !r.audit || !r.permission || !r.online ||
+        !r.trigger || seen.has(r.trigger) || !r.head || r.approved !== r.head || r.tested !== r.head ||
+        r.checks !== 'passed' || !r.rollback || r.rollback === r.head) return 'hold';
+    seen.add(r.trigger);
+    return 'human review for staging';
+  }
+  for (const missing of [{ approved: previous }, { tested: previous }, { checks: 'failed' }, { rollback: null },
+    { protectedBranch: false }, { trustedChecks: false }, { audit: false }, { permission: false }, { online: false }]) {
+    assert.equal(dryRun({ ...ready, ...missing }), 'hold');
+  }
+  assert.equal(dryRun(ready), 'human review for staging');
+  assert.equal(dryRun(ready), 'hold');
 });
 
 test('pilot timeouts rise solely from a different mix of large exports', () => {

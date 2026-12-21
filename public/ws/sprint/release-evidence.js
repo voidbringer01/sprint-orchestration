@@ -22,7 +22,7 @@ export function compareCanary(rows) {
       lines.push('  ' + group + ' · ' + describe(values));
     }
   }
-  const mix = rows.some(r => Math.abs(r.pilot[0] / sum.pilot[0] - r.control[0] / sum.control[0]) > 0.05);
+  const mix = rows.some(r => Math.abs(r.pilot[0] / sum.pilot[0] - r.control[0] / sum.control[0]) > 0.05 + Number.EPSILON);
   const adjusted = (group, i) => rows.reduce((total, r) => total + r[group][i] / r[group][0] * (r.control[0] / sum.control[0]), 0);
   const delta = i => ((adjusted('pilot', i) - adjusted('control', i)) * 100).toFixed(2) + ' pp';
   return [
@@ -77,6 +77,15 @@ export const inventory = { environment: 'staging', services: ['exporter', 'ui'],
   { id: 'manual', environment: 'staging', service: 'exporter', kind: 'gap', at: '2026-12-14T09:00:00Z' },
 ] };
 
+export async function archiveStatus(bytes, expected) {
+  if (!expected) return 'Unverified input · check against the original inventory.';
+  if (!bytes || !/^[a-f0-9]{64}$/i.test(expected)) throw new Error('Import the original JSON file and enter its 64-character SHA-256 from a trusted archive.');
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  const actual = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('');
+  if (actual !== expected.toLowerCase()) throw new Error('Archive checksum mismatch. Check the original inventory.');
+  return 'File matches supplied archive SHA-256 · ' + actual;
+}
+
 export function mountReleaseEvidence(parent) {
   for (const historical of [false, true]) {
     const box = document.createElement('details');
@@ -87,13 +96,28 @@ export function mountReleaseEvidence(parent) {
     box.innerHTML = '<summary>' + title + '</summary><p>' + help + '</p><p>Local JSON only. No uploads or automatic actions.</p>' +
       '<button type="button" class="k-btn sm">Load example</button> <input type="file" accept=".json" aria-label="Import JSON">' +
       '<textarea rows="7" maxlength="500000" aria-label="Evidence JSON"></textarea>' +
-      (historical ? '<label>Incident time (UTC)<input type="text" placeholder="2026-12-14T10:00:00Z"></label>' : '') +
+      (historical ? '<label>Incident time (UTC)<input type="text" placeholder="2026-12-14T10:00:00Z"></label>' +
+        '<label>Expected SHA-256 from trusted archive (optional)<input name="checksum" maxlength="64"></label>' : '') +
       '<button type="button" class="k-btn">Analyze</button><pre class="cmd" role="status"></pre>';
     const input = box.querySelector('textarea'), out = box.querySelector('pre'), file = box.querySelector('[type=file]');
     const time = box.querySelector('[type=text]'), [example, analyze] = box.querySelectorAll('button');
-    box.oninput = () => { out.textContent = ''; };
+    const checksum = box.querySelector('[name=checksum]');
+    let bytes, synthetic = false, revision = 0;
+    box.oninput = e => {
+      revision++;
+      out.textContent = '';
+      if (e.target === input) {
+        bytes = undefined;
+        synthetic = false;
+        file.value = '';
+      }
+    };
     example.onclick = () => {
       if (input.value && !window.confirm('Replace the current input with synthetic data?')) return;
+      revision++;
+      synthetic = true;
+      bytes = undefined;
+      if (checksum) checksum.value = '';
       input.value = JSON.stringify(historical ? inventory : cohorts, null, 2);
       if (time) time.value = '2026-12-14T10:00:00Z';
       file.value = '';
@@ -102,18 +126,30 @@ export function mountReleaseEvidence(parent) {
     file.onchange = async () => {
       const source = file.files[0];
       if (!source) return;
+      revision++;
+      synthetic = false;
+      bytes = undefined;
+      out.textContent = '';
       input.value = '';
       if (source.size > 500000) { out.textContent = 'Choose a file under 500 KB.'; return; }
       try {
-        const text = await source.text();
-        if (file.files[0] === source && !input.value) input.value = text;
+        const buffer = await source.arrayBuffer();
+        if (file.files[0] !== source) return;
+        input.value = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+        bytes = buffer;
+        revision++;
+        out.textContent = 'File loaded. Analyze to see results.';
       } catch { out.textContent = 'Cannot read this file.'; }
     };
-    analyze.onclick = () => {
+    analyze.onclick = async () => {
+      const current = ++revision;
       try {
-        const data = JSON.parse(input.value);
-        out.textContent = historical ? replayInventory(data, time.value.trim()) : compareCanary(data);
-      } catch (e) { out.textContent = e instanceof SyntaxError ? 'Check the JSON format.' : e.message; }
+        const data = JSON.parse(bytes ? new TextDecoder().decode(bytes) : input.value);
+        const source = synthetic ? 'Synthetic example' : historical ? await archiveStatus(bytes, checksum.value.trim()) : 'Local input';
+        if (revision === current) out.textContent = source + '\n' + (historical ? replayInventory(data, time.value.trim()) : compareCanary(data));
+      } catch (e) {
+        if (revision === current) out.textContent = e instanceof SyntaxError ? 'Check the JSON format.' : e.message;
+      }
     };
     parent.append(box);
   }
