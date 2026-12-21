@@ -1,3 +1,5 @@
+import { protectDraft } from './protect-draft.js';
+
 const steps = new Map([
   ['plan', 'Agree the scope of {change} and record the decision.'],
   ['implement', 'Request fresh approval before changing {repository}.'],
@@ -23,6 +25,7 @@ export function mountPlaybook(el, get) {
   host.innerHTML = '<h2>Reusable checklist</h2><p>Compare two similar completed deliveries. Only shared standard steps are included.</p>' +
     '<label>First ticket number<input></label><label>Second ticket number<input></label>' +
     '<button type="button">Compare</button><pre></pre><button type="button" disabled>Copy reviewed checklist</button>';
+  protectDraft(host);
   const [compare, copy] = host.querySelectorAll('button');
   const output = host.querySelector('pre');
   host.oninput = () => { copy.disabled = true; output.textContent = ''; };
@@ -32,7 +35,7 @@ export function mountPlaybook(el, get) {
     compare.disabled = true;
     try {
       if (keys.some(k => !/^L?\d+$/.test(k))) throw Error('Enter two ticket numbers.');
-      const tickets = await Promise.all(keys.map(k => get('/api/ticket?key=' + k)));
+      const tickets = await Promise.all(keys.map(k => get('/api/playbook/ticket?key=' + k, { anySprint: true })));
       if ([...host.querySelectorAll('input')].some((i, n) => i.value.trim() !== keys[n])) return;
       output.textContent = playbook(...tickets);
       copy.disabled = false;

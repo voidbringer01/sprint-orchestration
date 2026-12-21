@@ -1,3 +1,5 @@
+import { STALE } from './core.js';
+
 export function audienceNotes(rows, audience) {
   return rows.filter(row => row.to === audience || row.to === 'both').map(row => row.line).join('\n');
 }
@@ -12,6 +14,7 @@ export function mountDrafts(host, get, post) {
     load.disabled = true;
     try {
       const drafts = await get('/api/review/drafts');
+      while (box.lastChild !== load) box.lastChild.remove();
       for (const [file, content] of Object.entries(drafts)) {
         const preview = document.createElement('pre'), save = document.createElement('button');
         preview.textContent = content;
@@ -22,7 +25,11 @@ export function mountDrafts(host, get, post) {
             await post('/api/review/drafts', { file, content });
             save.disabled = true;
             save.textContent = 'Created ' + file;
-          } catch (err) { window.alert(err.message); }
+          } catch (err) {
+            if (err === STALE || !box.isConnected) return;
+            load.disabled = false;
+            window.alert(err.message);
+          }
         };
         box.append(preview, save);
       }
@@ -53,6 +60,10 @@ export function mountDrafts(host, get, post) {
         };
         box.append(copy);
       }
-    } catch (err) { load.disabled = false; window.alert(err.message); }
+    } catch (err) {
+      if (err === STALE || !box.isConnected) return;
+      load.disabled = false;
+      window.alert(err.message);
+    }
   };
 }

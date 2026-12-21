@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { parseSprintReadme } from '../lib/parse.mjs';
 
 export function inspectBackup(root) {
-  const issues = [], files = new Map(), plans = new Set(), decisions = new Set(), references = [];
+  const issues = [], info = [], files = new Map(), plans = new Set(), decisions = new Set(), references = [];
   if (lstatSync(root).isSymbolicLink() || !lstatSync(root).isDirectory()) throw Error('Select a regular backup directory.');
   function walk(dir, prefix = '') {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -20,7 +20,7 @@ export function inspectBackup(root) {
     if (!name.endsWith('.md')) continue;
     if (lstatSync(path).size > 2 << 20) { issues.push('Oversize ' + name); continue; }
     const text = readFileSync(path, 'utf8').replaceAll('\r\n', '\n');
-    if (/^(sprint-\d+|board)\/README\.md$/.test(name)) {
+    if (/^(?:(?:sprint-\d+|board)\/README|board\/done-\d{4}-\d{2})\.md$/.test(name)) {
       for (const t of parseSprintReadme(text).tickets) {
         const plan = posix.join(posix.dirname(name), t.planFile ?? t.key + '.md');
         if (!files.has(plan)) issues.push(name + ' missing plan ' + plan);
@@ -39,10 +39,12 @@ export function inspectBackup(root) {
     for (const m of text.matchAll(/\[(decision-[\w-]+)\]/g)) references.push([name, m[1]]);
   }
   for (const [name, id] of references) {
-    if (!(id.startsWith('decision-') ? decisions : plans).has(id)) issues.push(name + ' unresolved ' + id);
+    if (id.startsWith('decision-') ? decisions.has(id) : plans.has(id)) continue;
+    if (/^[A-Z][A-Z0-9_]*-\d+$/.test(id)) info.push(name + ' tracker ticket outside local boards: ' + id);
+    else issues.push(name + ' unresolved ' + id);
   }
-  if (!plans.size) issues.push('No board plans verified.');
-  return { plans: plans.size, decisions: decisions.size, issues };
+  if (!plans.size) info.push('No board plans verified.');
+  return { plans: plans.size, decisions: decisions.size, info, issues };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

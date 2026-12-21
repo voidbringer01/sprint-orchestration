@@ -1,3 +1,5 @@
+import { protectDraft } from './protect-draft.js';
+
 export function comparison(rows) {
   const cohorts = new Map();
   for (const r of rows) {
@@ -23,6 +25,7 @@ export function mountRetrospective(host, runs, storageKey) {
     '<label>Run<select></select></label><label>Model<input></label><label>Difficulty<input></label><label>Check<input></label>' +
     '<label>Replay case<input></label><label>Preset version<input></label><label>Result<select><option>miss</option><option>pass</option><option>clean</option></select></label>' +
     '<button type="button">Record reviewed run</button><div></div>';
+  const saved = protectDraft(section);
   const [picker, result] = section.querySelectorAll('select');
   for (const r of completed) picker.add(new Option(r.key + ' / ' + r.about + ' / ' + r.id, r.id));
   const [model, difficulty, check, caseId, version] = section.querySelectorAll('input');
@@ -61,6 +64,7 @@ export function mountRetrospective(host, runs, storageKey) {
     rows.push({ id: r.id, ticket: r.key, agent: r.agent, kind: r.kind, model: model.value.trim(), difficulty: difficulty.value.trim(),
       check: check.value.trim(), caseId: caseId.value.trim(), version: version.value.trim(), result: result.value });
     localStorage.setItem(key, JSON.stringify(rows));
+    saved();
     render();
   };
   render();

@@ -25,11 +25,11 @@ test('a later decision suggests reviewing a learned export rule', () => {
 test('release notes include completed repos and separate operator-only details', async () => {
   const { releaseDrafts } = await import('../lib/review.mjs');
   const { audienceNotes } = await import('../public/ws/sprint/release-drafts.js');
-  const drafts = releaseDrafts([{ key: 'A', done: true, repos: ['api', 'ui'], release: 'Download', events: [{ kind: 'build' }] },
+  const drafts = releaseDrafts([{ key: 'A', done: true, repos: ['api', 'ui'], release: 'Download', events: [{ kind: 'build' }, { kind: 'jenkins' }] },
     { key: 'B', done: false, release: 'Pending', events: [] }]);
   assert.equal(drafts['CHANGELOG.md'].match(/Download/g).length, 2);
   assert.doesNotMatch(drafts['CHANGELOG.md'], /Pending/);
-  assert.match(drafts['retro.md'], /build 1/);
+  assert.match(drafts['retro.md'], /build 1, CI 1/);
   const rows = [{ line: 'Download', to: 'both' }, { line: 'Timeout', to: 'operator' }, { line: 'Secret', to: 'internal' }];
   assert.equal(audienceNotes(rows, 'customer'), 'Download');
   assert.equal(audienceNotes(rows, 'operator'), 'Download\nTimeout');
@@ -37,6 +37,9 @@ test('release notes include completed repos and separate operator-only details',
 
 test('handover keeps only reviewed fields and rejects credential-shaped text', async () => {
   const { handover } = await import('../public/ws/sprint/handover.js');
+  for (const plan of ['{"password": "example"}', "'passwd': 'sample'", 'Bearer abc.def', 'API_KEY = value']) {
+    assert.throws(() => handover({ format: 'hq-1', plan, decision: '', revision: '' }), /credentials/);
+  }
   const data = { format: 'hq-1', decision: 'All pages', plan: '', revision: 'abc' };
   assert.deepEqual(handover({ ...data, evidence: 'Customer email', transcript: 'raw' }), data);
   assert.throws(() => handover({ ...data, plan: 'token=secret' }));
@@ -54,7 +57,7 @@ test('wiki freshness compares the session cache without overwriting it and repor
   writeFileSync(join(hq, sprintDir(1), 'A-1-pages.json'), JSON.stringify([{ id: '1', title: 'Retention', url: 'https://example.org' }]));
   let version = 1;
   const views = createWikiViews({ hq, trackVersions: () => true, sprints: () => [], wiki: () => ({ configured: () => !!version,
-    page: () => ({ title: 'Retention', version, markdown: version + ' days' }) }) });
+    page: (_, opts) => ({ title: 'Retention', version: opts?.fresh ? version : 1, markdown: (opts?.fresh ? version : 1) + ' days' }) }) });
   await views.copies(1, 'A-1');
   version = 2;
   await views.copies(1, 'A-1');
@@ -81,7 +84,13 @@ test('backup inspection reports a missing idea plan without running restored scr
   const dir = mkdtempSync(join(tmpdir(), 'backup-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'product', 'ideas'), { recursive: true });
-  writeFileSync(join(dir, 'product', 'ideas', 'idea.md'), '## Tickets\n~~~json\n[{"key":"DEMO-1"}]\n~~~');
+  writeFileSync(join(dir, 'product', 'ideas', 'idea.md'), '## Tickets\n~~~json\n[{"key":"DEMO-L1"},{"key":"DEMO-120"},{"key":"DEMO-L3"}]\n~~~');
   writeFileSync(join(dir, 'server.mjs'), 'throw Error("unexpected execution")');
-  assert.match(inspectBackup(dir).issues[0], /unresolved DEMO-1/);
+  mkdirSync(join(dir, 'board'));
+  writeFileSync(join(dir, 'board', 'done-2026-12.md'), '| Ticket | Plan |\n|---|---|\n| DEMO-L3 | [plan](DEMO-L3.md) |\n');
+  writeFileSync(join(dir, 'board', 'DEMO-L3.md'), 'Archived');
+  const report = inspectBackup(dir);
+  assert.deepEqual(report.issues, ['product/ideas/idea.md unresolved DEMO-L1']);
+  assert.match(report.info[0], /DEMO-120/);
+  assert.equal(report.plans, 1);
 });

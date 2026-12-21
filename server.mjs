@@ -465,6 +465,7 @@ const app = {
   calendar: createCalendarView({ calendar: services.calendar, on: () => isOn(loadSettings(), 'calendar') }),
   deadlinesOn: () => isOn(loadSettings(), 'deadlines'),
   sharingOn: () => isOn(loadSettings(), 'sharingreview') && isOn(loadSettings(), 'wiki'),
+  playbooksOn: () => isOn(loadSettings(), 'playbooks'),
   releaseDraftsOn: () => isOn(loadSettings(), 'releasedrafts'),
   reviewcapOn: () => isOn(loadSettings(), 'reviewcap'),
   capacity: createCapacity({ ticketRepos, slots: () => loadSettings().instance.reviewSlots ?? '', today }),

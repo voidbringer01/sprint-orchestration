@@ -1,9 +1,11 @@
+import { protectDraft } from './protect-draft.js';
+
 export function handover(data) {
   const fields = ['plan', 'decision', 'revision'];
   if (data?.format !== 'hq-1' || !fields.every(k => typeof data[k] === 'string' && data[k].length <= 12000)) throw Error('Invalid handover.');
   const { plan, decision, revision } = data;
   if (!plan.trim() && !decision.trim()) throw Error('Select a reviewed excerpt first.');
-  if (/(?:password|secret|authorization|api[_-]?key|token)\s*[:=]|-----BEGIN .*PRIVATE KEY|gh[pousr]_|sk-[\w-]{16}/i.test(plan + '\n' + decision + '\n' + revision))
+  if (/(?:password|passwd|pwd|secret|authorization|api[_-]?key|token)["']?\s*[:=]|\bbearer\s+\S+|-----BEGIN .*PRIVATE KEY|gh[pousr]_|sk-[\w-]{16}/i.test(plan + '\n' + decision + '\n' + revision))
     throw Error('Remove possible credentials first.');
   return { format: 'hq-1', plan, decision, revision };
 }
@@ -14,6 +16,7 @@ export function mountHandover(el, t, ctx) {
   host.innerHTML = '<h2>Portable handover</h2><p>Paste reviewed excerpts only. Omit customer evidence, credentials and transcripts. Check wiki freshness first.</p>' +
     '<label>Plan excerpt<textarea></textarea></label><label>Decision<textarea></textarea></label><label>Revision reference<input></label>' +
     '<button type="button">Review export</button><label>Preview incoming handover<input type="file" accept=".json"></label><pre></pre><button disabled>Keep as separate browser note</button>';
+  protectDraft(host);
   const [plan, decision, revision, file] = host.querySelectorAll('textarea,input');
   const [save, keep] = host.querySelectorAll('button'), output = host.querySelector('pre');
   const key = JSON.stringify([ctx.storageKey, 'handover', t.key]);

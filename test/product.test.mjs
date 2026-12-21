@@ -244,3 +244,24 @@ test('Product trials store only consented observations and keep a peer rejection
   assert.equal(current().demand.reason, 'Hidden menu');
   assert.equal(current().tickets.length, 1);
 });
+
+test('Product escapes ticket metadata and highlights Unicode evidence across case and punctuation', async t => {
+  const { highlightEvidence, ideaPage } = await import('../public/ws/product/pages.js');
+  const highlighted = highlightEvidence('Northwind, Árvíz!', 'NORTHWIND (árvíz) <img>');
+  assert.match(highlighted, /<mark>NORTHWIND<\/mark> \(<mark>árvíz<\/mark>\)/);
+  assert.doesNotMatch(highlighted, /<img>/);
+  const root = mkdtempSync(join(tmpdir(), 'hq-escape-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(new URL('./fixtures/hq/product', import.meta.url), join(root, 'product'), { recursive: true });
+  const { saveIdea } = await import('../lib/ws/product/ideas.mjs');
+  const original = readIdea(root, 'export-orders');
+  Object.assign(original.tickets[0], { design: '<img>', type: '<img>', size: '<img>' });
+  saveIdea(root, original);
+  const idea = inspect(readIdea(root, original.id));
+  assert.equal(idea.tickets[0].design, undefined);
+  const el = { querySelector: () => null, querySelectorAll: () => [] };
+  await ideaPage(el, [idea.id], { settings: {}, stale: () => false, setTitle() {},
+    api: async () => ({ idea, slices: true, tracker: { supported: true } }) });
+  assert.doesNotMatch(el.innerHTML, /<img>/);
+  assert.match(el.innerHTML, /&lt;img&gt;/);
+});

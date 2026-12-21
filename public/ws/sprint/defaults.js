@@ -1,3 +1,5 @@
+import { protectDraft } from './protect-draft.js';
+
 export function previewDefaults(raw, plan = '') {
   const parse = source => {
     const data = JSON.parse(source);
@@ -22,6 +24,7 @@ export function mountDefaults(el, ticket, ctx) {
     section.className = 'k-card';
     section.innerHTML = '<h2></h2><p>Choose repository workflow.json. Plan overrides use a ~~~workflow JSON block. Advisory only. No actions run.</p><input type="file" accept=".json"><pre></pre><button type="button" disabled>Keep defaults in this browser</button><p role="status"></p>';
     section.querySelector('h2').textContent = 'Workflow - ' + repo.name;
+    const saved = protectDraft(section);
     const save = section.querySelector('button'), status = section.querySelector('[role=status]');
     const show = raw => {
       const preview = previewDefaults(raw, ticket.md ?? '');
@@ -44,6 +47,7 @@ export function mountDefaults(el, ticket, ctx) {
         save.onclick = () => {
           if (!window.confirm('Keep these defaults for ' + repo.name + '?')) return;
           localStorage.setItem(key, JSON.stringify(defaults));
+          saved();
           status.textContent = 'Saved in this browser.';
           save.disabled = true;
         };

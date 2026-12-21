@@ -154,9 +154,9 @@ export const STALE = Symbol('stale');
 let routeSeq = 0;
 let view = null;
 
-export async function get(path) {
+export async function get(path, { anySprint = false } = {}) {
   const seq = routeSeq;
-  const r = await fetch(path + (path.includes('?') ? '&' : '?') + (state.n ? `sprint=${state.n}` : ''));
+  const r = await fetch(anySprint ? path : path + (path.includes('?') ? '&' : '?') + (state.n ? `sprint=${state.n}` : ''));
   const body = await r.json();
   if (seq !== routeSeq || !state.ctx.development) throw STALE;
   if (body.error) throw new Error(body.error);

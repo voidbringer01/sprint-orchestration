@@ -71,7 +71,7 @@ function ticketCard(t, n, ctx, tracker, dropped) {
   }
   const status = t.local ? chip('Local work', 'green') : t.key ? `<div class="k-meta" data-delivery="${n}">${tracker.supported ? 'Checking delivery…' : 'Delivery unavailable'}</div>` :
     !tracker.supported && ctx.both ? '' : t.findings.map(f => `<div>${chip(f.level, f.level === 'error' ? 'red' : 'amber')} ${esc(f.text)}</div>`).join('') || chip('Ready to review', 'green');
-  return card({ title: (t.key ? t.key + ' · ' : '') + t.title, meta: [t.type, t.size, ctx.slices && t.design && 'Design ' + t.design].filter(Boolean).join(' · '),
+  return card({ title: (t.key ? t.key + ' · ' : '') + t.title, meta: esc([t.type, t.size, ctx.slices && t.design && 'Design ' + t.design].filter(Boolean).join(' · ')),
     body: `<div class="idea-form">${text(t.story)}${text(t.criteria)}${status}<div class="k-row">${actions.join('')}</div></div>` });
 }
 
@@ -128,13 +128,18 @@ function renderIdea(i, tracker, ctx) {
     (ctx.both ? '' : trackerHelp(tracker)) + i.tickets.map((t, n) => ticketCard(t, n, ctx, tracker, i.dropped)).join('');
 }
 
+export function highlightEvidence(evidence, outgoing) {
+  const words = new Set(evidence.normalize().toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
+  return outgoing.split(/([\p{L}\p{M}\p{N}]+)/u).map(part =>
+    words.has(part.normalize().toLowerCase()) ? '<mark>' + esc(part) + '</mark>' : esc(part)).join('');
+}
+
 async function review(ctx, post, index, idea) {
   let omit = '';
   if (isOn(ctx.settings, 'sharingreview')) {
     const draft = idea.tickets[index];
     const outgoing = [draft.title, draft.story, draft.criteria, idea.impact, ...draft.labels, ...draft.repos].join('\n');
-    const words = new Set(idea.evidence.split(/\s+/).filter(word => word.length >= 4));
-    const highlighted = outgoing.split(/(\s+)/).map(word => words.has(word) ? '<mark>' + esc(word) + '</mark>' : esc(word)).join('');
+    const highlighted = highlightEvidence(idea.evidence, outgoing);
     const approved = await ctx.confirm({
       title: 'Review before searching the tracker', confirmLabel: 'Search for duplicates',
       body: '<div class="idea-form">The title goes to search. Highlighted words also appear in local evidence. Check for paraphrases too.' +
