@@ -280,8 +280,9 @@ test('create PR: the draft from the file and the suggested reviewers; what the d
 test('post review: the summary and the findings as one comment, and only the text the dialog showed', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-post-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const sent = [], world = { open: true, refuse: false, on: true };
-  const gitHost = { ...host, configured: () => world.on, openPrs: async () => (world.open ? [{ id: 5, url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', commit: 'abc' }] : []),
+  const commit = '3f9c2a71d0be55'.padEnd(40, '0');
+  const sent = [], world = { open: true, refuse: false, on: true, commit };
+  const gitHost = { ...host, configured: () => world.on, openPrs: async () => (world.open ? [{ id: 5, url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', commit: world.commit }] : []),
     addComment: async (ref, id, text) => { if (world.refuse) throw new Error('Acme Git 403: no scope'); sent.push([ref, id, text]); } };
   const prs = createPrs({ hq: dir, codeHost: () => gitHost, gitWorkspace: () => '', httpError,
     scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
@@ -289,7 +290,7 @@ test('post review: the summary and the findings as one comment, and only the tex
   assert.equal(prs.reviewComment('api-PR5'), null);
   await assert.rejects(prs.postReview('api', 5, 'x'), status(409));
   mkdirSync(join(dir, 'reviews'));
-  writeFileSync(join(dir, 'reviews', 'api-PR5.meta.json'), JSON.stringify({ repo: 'api', id: 5, commit: '3f9c2a71d0be55' }));
+  writeFileSync(join(dir, 'reviews', 'api-PR5.meta.json'), JSON.stringify({ repo: 'api', id: 5, commit }));
   writeFileSync(join(dir, 'reviews', 'api-PR5.code-review.json'), JSON.stringify({ summary: 'One test gap.', findings: [
     { file: 'src/a.js', line: null, severity: 'minor', category: 'tests', issue: 'No test\nfor the last try.', suggested_fix: 'Add one.' },
     { file: 'src/b.js', line: 57, severity: 'blocker', category: 'bug', issue: 'Retries a POST.', suggested_fix: '' }] }));
@@ -300,6 +301,11 @@ test('post review: the summary and the findings as one comment, and only the tex
 
   await assert.rejects(prs.postReview('api', 5, `${text} edited`), e => e.status === 409 && /changed/.test(e.message));
   await assert.rejects(prs.postReview('../x', 5, text), status(400));
+  for (world.commit of [undefined, commit.slice(0, -1) + '1']) {
+    await assert.rejects(prs.postReview('api', 5, text), status(409));
+    assert.deepEqual(sent, []);
+  }
+  world.commit = commit;
   world.refuse = true;
   await assert.rejects(prs.postReview('api', 5, text), e => e.status === 502 && /no scope/.test(e.message));
   world.refuse = false;
