@@ -31,6 +31,7 @@ export const SHOTS = [
   ] },
   { name: 'planning', hash: '#/sprint', h: 1200, steps: [
     until(`() => ['Start next', 'Prerequisite deadlines', 'Reviewer capacity'].every(t => document.body.innerText.includes(t))`, 'planning cards'),
+    "[...document.querySelectorAll('h2')].find(h => h.textContent === 'Start next').scrollIntoView(); scrollBy(0, -80)",
   ] },
   { name: 'approval', hash: '#/sprint/prs/orders-service/221', steps: [
     click('[data-decision=approve]'), until(`() => /Revision [a-f0-9]{12}/.test(document.querySelector('#k-dialog')?.innerText)`, 'reviewed revision'),

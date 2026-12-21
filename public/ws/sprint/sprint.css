@@ -44,6 +44,16 @@ a.kpi { transition: border-color .15s; } a.kpi:hover { text-decoration: none; bo
 .k-table td { vertical-align: top; }
 tr.row { cursor: pointer; transition: background-color .15s; }
 tr.row:hover td, tr.row[aria-selected="true"] td { background: var(--raised); }
+.lanes { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(196px, 1fr); gap: 10px; padding: 12px; overflow-x: auto; }
+.lane { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 10px; border-radius: var(--r); background: var(--sunken); }
+.lane h2 { margin: 0; font-size: 13px; }
+.lane > p { margin: 0; }
+.lane-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--card);
+  font-size: 14px; overflow-wrap: anywhere; cursor: pointer; transition: border-color .15s; }
+.lane-card:hover, .lane-card:focus-within { border-color: var(--accent); }
+.lane-card > .chips { margin-top: 0; }
+.lane-key { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; font: 500 13px var(--mono); }
+.lane-key .muted { font: 12px var(--sans); }
 th.tl-day { background: var(--sunken); font: 600 13px var(--sans); color: var(--text); text-align: left; padding: 8px 14px; }
 td.key { font: 500 13px var(--mono); white-space: nowrap; }
 td.num { font-family: var(--mono); white-space: nowrap; }
@@ -175,7 +185,7 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
   .ticket > .k-tabs { position: sticky; top: 60px; z-index: var(--z-sticky); background: var(--canvas); }
   .t-aside { top: 122px; }
 }
-@media (max-width: 767px) { .ticket > .k-tabs { scroll-margin-top: 0; } }
+@media (max-width: 767px) { .ticket > .k-tabs { scroll-margin-top: 0; } .lanes { grid-auto-flow: row; } }
 @media (max-width: 900px) {
   .agent-grid, .sync-grid, .diffwrap { grid-template-columns: 1fr; }
   .files { position: static; max-height: 240px; }

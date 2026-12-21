@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="./docs/screenshots/board.png" width="100%" alt="The Sprint HQ board: one row per ticket with its status in the plan and in Jira, each repo's stage from git, pull requests, Jenkins builds, the agent sessions working on it with their cost against the ticket's budget, and its open questions." />
+  <img src="./docs/screenshots/board.png" width="100%" alt="The Sprint HQ board: the tickets in lanes by status, each with its status in Jira, each repo's stage from git, pull requests, Jenkins builds, the agent sessions working on it, and its open questions." />
 </p>
 
 Sprint HQ is a local web app for running a sprint with Claude Code, OpenAI Codex and GitHub Copilot CLI sessions side by side. Every ticket gets a

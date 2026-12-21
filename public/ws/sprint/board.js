@@ -1,4 +1,5 @@
-import { state, esc, chip, btn, md, get, page, searchBox, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState } from './core.js';
+import { state, esc, chip, btn, md, get, page, searchBox, seg, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState } from './core.js';
+import { holdFocus } from '../../ui/kit.js';
 import { stageBar, remoteChips, legend } from './render.js';
 
 function kpis(d) {
@@ -41,7 +42,9 @@ function stuckLines(t) {
   return `<div class="chips">${t.risks.map(r => chip(`${r.text}${r.since ? ` · ${ago(r.since).replace(' ago', '')}` : ''}`, 'attn', 'warn')).join('')}</div>
     <div class="chips">${next.map(n => `<a class="k-btn sm" href="${tHref(t.key, n.tab)}">${esc(n.label)}</a>`).join('')}</div>`;
 }
-let statusFilter;
+const LANE_FILTERS = ['all', 'open', 'stuck'];
+let boardView, statusFilter;
+const filterKey = () => state.ctx.storageKey + (boardView === 'lanes' ? ':board-lanes' : ':board-status');
 const initialFilter = () => localStorage.getItem(state.ctx.storageKey + ':board-status') ?? localStorage.getItem('hq-board-status') ?? (localStorage.getItem('hq-hide-done') === '0' ? 'all' : 'open');
 
 let trackerStatus = new Map(), trackerName = 'Tracker';
@@ -127,36 +130,76 @@ export function capacityCard(x) {
   </div>`;
 }
 
-function rows(tickets) {
+const LANES = [['planned', 'Planned'], ['in progress', 'In progress'], ['pr', 'PR'], ['blocked', 'Blocked'], ['done', 'Done']];
+const laneOf = t => t.done ? 'done' : LANES.find(([id]) => new RegExp(`^${id}\\b`).test(statusKey(t)))?.[0] ?? (statusKey(t) || 'planned');
+
+/** The tickets by status, in board order. Blocked shows only when a ticket is; a status HQ does not know gets its own lane, before Done. */
+export function lanes(tickets) {
+  const ids = tickets.map(laneOf), titles = new Map(LANES);
+  const other = [...new Set(ids)].filter(id => !titles.has(id));
+  return ['planned', 'in progress', 'pr', ...ids.includes('blocked') ? ['blocked'] : [], ...other, 'done']
+    .map(id => ({ id, title: titles.get(id) ?? id, tickets: tickets.filter((t, k) => ids[k] === id) }));
+}
+
+function matching(tickets) {
   const f = state.filters.board.toLowerCase();
   const shown = tickets
     .filter(t => inFilter(t, statusFilter))
     .filter(t => !f || [t.key, t.title, t.status, t.typeSp, t.sessions.title, ...t.repos.map(r => r.name)].join(' ').toLowerCase().includes(f));
   if (statusFilter === 'stuck') shown.sort((a, b) => (waitedSince(a) - waitedSince(b)) || 0);
-  if (!shown.length) return `<tr><td colspan="5"><div class="k-empty">${f ? `No ticket matches “${esc(state.filters.board)}”.` : 'No ticket with this status.'}</div></td></tr>`;
-  return shown.map(t => {
-    const serious = t.checks.filter(c => c.level !== 'info');
-    const flags = [
-      ...serious.slice(0, 2).map(c => chip(`${c.repo ? c.repo + ': ' : ''}${c.text.replace(/[`*]/g, '')}`, LEVEL[c.level][0], 'warn')),
-      serious.length > 2 && `<a href="${tHref(t.key, 'checks')}">${chip(`+${serious.length - 2} more`, 'attn')}</a>`,
-      t.repos.some(r => r.dirty) && chip('uncommitted changes', 'attn', 'pencil'),
-    ].filter(Boolean).join('');
-    const s = t.sessions, usage = usageChip(t.usage);
-    return `<tr class="row" data-href="${tHref(t.key)}">
-      <td class="key"><a href="${tHref(t.key)}">${esc(t.key)}</a><div class="muted sans">${esc(t.typeSp)}</div></td>
-      <td><b>${esc(t.title)}</b><div class="muted small">${esc(t.status)}</div>${trackerChip(t.key)}${flags ? `<div class="chips clip">${flags}</div>` : ''}${statusFilter === 'stuck' ? stuckLines(t) : ''}
-        ${t.done ? `<div class="chips">${t.release ? `<a href="${tHref(t.key, 'release')}">${chip('release info ready', 'ok', 'check')}</a>`
-          : btn('Generate release info', { act: 'release', ic: 'history', tone: 'amber', sm: true, attrs: `data-key="${esc(t.key)}"` })}</div>` : ''}</td>
-      <td>${stageBar(t.repos)}${remoteChips(t.repos)}</td>
-      <td>${s.count ? `<a href="${tHref(t.key, 'sessions')}" title="${esc(s.title ?? '')}">${s.waiting
-          ? chip(`${s.waiting > 1 ? `${s.waiting} ` : ''}waiting for you`, 'attn', 'bot')
-          : sessionChip({ state: boardChipState(s), lastAt: s.lastAt })}</a>
-        <div class="muted small" style="margin-top:4px">${s.count} session${s.count > 1 ? 's' : ''}</div>` : ''}
-        ${usage ? `<div class="chips">${usage}</div>` : ''}
-        ${s.build ? `<div class="chips">${buildChip(s.build)}</div>` : ''}${!s.count && !usage ? '<span class="muted">—</span>' : ''}</td>
-      <td class="num">${t.openQuestions ? `<a href="${tHref(t.key, 'questions')}">${chip(`${t.openQuestions} open`, 'attn', 'help')}</a>` : '<span class="muted">0</span>'}</td>
-    </tr>`;
-  }).join('');
+  return shown;
+}
+
+function flagChips(t) {
+  const serious = t.checks.filter(c => c.level !== 'info');
+  const flags = [
+    ...serious.slice(0, 2).map(c => chip(`${c.repo ? c.repo + ': ' : ''}${c.text.replace(/[`*]/g, '')}`, LEVEL[c.level][0], 'warn')),
+    serious.length > 2 && `<a href="${tHref(t.key, 'checks')}">${chip(`+${serious.length - 2} more`, 'attn')}</a>`,
+    t.repos.some(r => r.dirty) && chip('uncommitted changes', 'attn', 'pencil'),
+  ].filter(Boolean).join('');
+  return `${flags ? `<div class="chips clip">${flags}</div>` : ''}${statusFilter === 'stuck' ? stuckLines(t) : ''}`;
+}
+const releaseChip = t => t.done ? `<div class="chips">${t.release ? `<a href="${tHref(t.key, 'release')}">${chip('release info ready', 'ok', 'check')}</a>`
+  : btn('Generate release info', { act: 'release', ic: 'history', tone: 'amber', sm: true, attrs: `data-key="${esc(t.key)}"` })}</div>` : '';
+const sessionLink = (t, s = t.sessions) => s.count ? `<a href="${tHref(t.key, 'sessions')}" title="${esc(s.title ?? '')}">${s.waiting
+  ? chip(`${s.waiting > 1 ? `${s.waiting} ` : ''}waiting for you`, 'attn', 'bot')
+  : sessionChip({ state: boardChipState(s), lastAt: s.lastAt })}</a>` : '';
+const questionLink = t => t.openQuestions ? `<a href="${tHref(t.key, 'questions')}">${chip(`${t.openQuestions} open`, 'attn', 'help')}</a>` : '';
+
+function row(t) {
+  const s = t.sessions, usage = usageChip(t.usage);
+  return `<tr class="row" data-href="${tHref(t.key)}">
+    <td class="key"><a href="${tHref(t.key)}">${esc(t.key)}</a><div class="muted sans">${esc(t.typeSp)}</div></td>
+    <td><b>${esc(t.title)}</b><div class="muted small">${esc(t.status)}</div>${trackerChip(t.key)}${flagChips(t)}
+      ${releaseChip(t)}</td>
+    <td>${stageBar(t.repos)}${remoteChips(t.repos)}</td>
+    <td>${s.count ? `${sessionLink(t)}
+      <div class="muted small" style="margin-top:4px">${s.count} session${s.count > 1 ? 's' : ''}</div>` : ''}
+      ${usage ? `<div class="chips">${usage}</div>` : ''}
+      ${s.build ? `<div class="chips">${buildChip(s.build)}</div>` : ''}${!s.count && !usage ? '<span class="muted">—</span>' : ''}</td>
+    <td class="num">${questionLink(t) || '<span class="muted">0</span>'}</td>
+  </tr>`;
+}
+
+function laneCard(t, lane) {
+  const s = t.sessions, chips = `${sessionLink(t)}${s.build?.ok === false ? buildChip(s.build) : ''}${questionLink(t)}`;
+  return `<article class="lane-card" data-href="${tHref(t.key)}">
+    <div class="lane-key"><a href="${tHref(t.key)}">${esc(t.key)}</a><span class="muted">${esc(t.typeSp)}</span></div>
+    <b>${esc(t.title)}</b>
+    ${String(t.status ?? '').toLowerCase().trim() === lane.id ? '' : `<div class="muted small">${esc(t.status)}</div>`}${trackerChip(t.key)}
+    ${t.repos.length ? `<div>${stageBar(t.repos)}${remoteChips(t.repos)}</div>` : ''}
+    ${chips ? `<div class="chips">${chips}</div>` : ''}${flagChips(t)}${releaseChip(t)}
+  </article>`;
+}
+
+function ticketList(tickets) {
+  const shown = matching(tickets);
+  if (!shown.length) return `<div class="k-empty">${state.filters.board ? `No ticket matches “${esc(state.filters.board)}”.` : 'No ticket with this status.'}</div>`;
+  if (boardView === 'table') return `<div class="k-table-box"><table class="k-table">
+    <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Sessions</th><th>Questions</th></tr></thead>
+    <tbody>${shown.map(row).join('')}</tbody></table></div>`;
+  return `<div class="lanes">${lanes(shown).filter(l => l.id !== 'done' || statusFilter === 'all').map(l => `<section class="lane" aria-label="${esc(l.title)}">
+    <h2>${esc(l.title)} <span class="muted">${l.tickets.length}</span></h2>${l.tickets.map(t => laneCard(t, l)).join('') || '<p class="muted small">No tickets</p>'}</section>`).join('')}</div>`;
 }
 
 export const board = page('board', async el => {
@@ -170,50 +213,57 @@ export const board = page('board', async el => {
   }
   state.board = d;
   const [name, dates] = d.title.split(/\s+—\s+/);
-  const counts = Object.fromEntries(Object.keys(STATUS_FILTERS).map(k => [k,
-    d.tickets.filter(t => inFilter(t, k)).length]));
-  const filters = Object.fromEntries(Object.entries(STATUS_FILTERS).filter(([k]) => k === 'all' || k === 'open' || counts[k]).map(([k, v]) => [k, `${v} ${counts[k]}`]));
-  statusFilter ??= initialFilter();
-  if (!filters[statusFilter]) statusFilter = 'open';
+  const scrolled = el.querySelector('#rows')?.firstElementChild.scrollLeft;
   el.innerHTML = `<div class="k-page wide">
     ${pageHead(name, dates ? `<span class="mono">${esc(dates)}</span>` : '',
       `${newWork}${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}${d.method === 'kanban' ? '' : btn('Plan next sprint', { act: 'newsprint', ic: 'bot' })}`)}
     ${kpis(d)}
+    <div class="k-card flush" id="tickets"></div>
     ${nextCard(d.next)}
     ${deadlineCard(d.deadlines)}
     ${capacityCard(d.capacity)}
     <div id="tracker-drift"></div>
     ${hiddenCard(d)}
-    <div class="k-card flush">
-      <div class="toolbar">${searchBox('filter', 'Filter by ticket, title, repo, session', state.filters.board)}
-        ${segOf(filters)}<span class="spacer"></span>${legend()}</div>
-      <div class="k-table-box"><table class="k-table">
-        <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Sessions</th><th>Questions</th></tr></thead>
-        <tbody id="rows">${rows(d.tickets)}</tbody></table></div>
-    </div>
     <div class="k-card"><details><summary>${d.method === 'kanban' ? 'Board' : 'Sprint'} README</summary><div class="md">${md(d.readme)}</div></details></div></div>`;
-  el.querySelector('#filter').oninput = e => {
-    state.filters.board = e.target.value;
-    sessionStorage.setItem(state.ctx.storageKey + ':board-query', state.filters.board);
-    el.querySelector('#rows').innerHTML = rows(d.tickets);
+  const box = el.querySelector('#tickets');
+  const paintRows = () => {
+    const rows = box.querySelector('#rows'), x = rows.firstElementChild?.scrollLeft ?? 0, refocus = holdFocus(rows);
+    rows.innerHTML = ticketList(d.tickets);
+    rows.firstElementChild.scrollLeft = x;
+    refocus();
   };
-  el.querySelectorAll('[data-seg="status"]').forEach(b => b.onclick = () => {
-    statusFilter = b.dataset.v;
-    localStorage.setItem(state.ctx.storageKey + ':board-status', statusFilter);
-    el.querySelectorAll('[data-seg="status"]').forEach(x => x.setAttribute('aria-pressed', x === b));
-    el.querySelector('#rows').innerHTML = rows(d.tickets);
-  });
+  const paintTickets = () => {
+    const refocus = holdFocus(box);
+    boardView = localStorage.getItem(state.ctx.storageKey + ':board-view') === 'table' ? 'table' : 'lanes';
+    const inLanes = boardView === 'lanes';
+    const counts = Object.fromEntries(Object.keys(STATUS_FILTERS).map(k => [k, d.tickets.filter(t => inFilter(t, k)).length]));
+    const filters = Object.fromEntries(Object.entries(STATUS_FILTERS).filter(([k]) => (inLanes ? LANE_FILTERS.includes(k) : true) && (k === 'all' || k === 'open' || counts[k]))
+      .map(([k, v]) => [k, `${v} ${counts[k]}`]));
+    statusFilter = inLanes ? localStorage.getItem(filterKey()) ?? 'all' : initialFilter();
+    if (!filters[statusFilter]) statusFilter = inLanes ? 'all' : 'open';
+    box.innerHTML = `<div class="toolbar">${searchBox('filter', 'Filter by ticket, title, repo, session', state.filters.board)}
+      ${seg('status', filters, statusFilter)}${seg('view', { lanes: 'Lanes', table: 'Table' }, boardView)}<span class="spacer"></span>${legend()}</div>
+      <div id="rows">${ticketList(d.tickets)}</div>`;
+    box.querySelector('#filter').oninput = e => {
+      state.filters.board = e.target.value;
+      sessionStorage.setItem(state.ctx.storageKey + ':board-query', state.filters.board);
+      paintRows();
+    };
+    box.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => {
+      localStorage.setItem(b.dataset.seg === 'view' ? state.ctx.storageKey + ':board-view' : filterKey(), b.dataset.v);
+      paintTickets();
+    });
+    refocus();
+  };
+  paintTickets();
+  if (scrolled) box.querySelector('#rows').firstElementChild.scrollLeft = scrolled;
   const stuckKpi = el.querySelector('[data-kpi="stuck"]');
   if (stuckKpi) stuckKpi.onclick = e => { e.preventDefault(); el.querySelector('[data-seg="status"][data-v="stuck"]').click(); };
   get('/api/tracker/drift').then(g => {
     trackerStatus = new Map([...(g.drift?.status ?? []), ...(g.drift?.unavailable ?? [])].map(s => [s.key, s]));
     trackerName = g.name ?? trackerName;
-    if (!el.isConnected) return;
+    if (!box.isConnected) return;
     el.querySelector('#tracker-drift').innerHTML = driftCard(g);
-    el.querySelector('#rows').innerHTML = rows(d.tickets);
+    paintRows();
   }, () => {});
 });
-
-const segOf = opts => `<div class="k-seg" role="group" aria-label="Status">${Object.entries(opts).map(([k, v]) =>
-  `<button type="button" data-seg="status" data-v="${esc(k)}" aria-pressed="${k === statusFilter}">${esc(v)}</button>`).join('')}</div>`;
-

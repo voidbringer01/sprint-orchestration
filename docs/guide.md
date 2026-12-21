@@ -115,7 +115,8 @@ comment. You correct the rows, and HQ adds them to the tracker. Time you already
 
 ![The sprint board](screenshots/board.png)
 
-The **board** has one row per ticket. It shows the status in the sprint README and in Jira, each
+The **board** has one card per ticket, in lanes by status: planned, in progress, PR, blocked (when a ticket is) and done.
+**Table** shows the same tickets as rows, with more detail and a filter per status; HQ remembers which one you use. The board shows the status in the sprint README and in Jira, each
 repo's stage from git (planned → branch → commits → pushed → merged), PRs with approvals and requested changes,
 Jenkins results, sessions, open questions, and plan checks such as "no executed test plan before the PR".
 **Board vs Jira** flags tickets that drifted apart or are missing from the board.
@@ -537,7 +538,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 
 ## All features
 
-- **Board**: the latest `sprint-<N>/README.md`. Per ticket: stage per repo from git (planned → branch → commits →
+- **Board**: the latest `sprint-<N>/README.md`, as lanes by status or as a table. Per ticket: stage per repo from git (planned → branch → commits →
   pushed → merged), plan checks, linked agent sessions (working / waiting for you), last build, open questions.
   The Stuck filter: why a ticket waits, since when, and the tab that unblocks it.
 - **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release.

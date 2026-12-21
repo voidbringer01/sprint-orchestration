@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
 import { brief as handoff } from '../public/ws/product/brief.js';
 import { briefCard } from '../public/ws/sprint/brief.js';
-import { capacityCard, deadlineCard, nextCard } from '../public/ws/sprint/board.js';
+import { capacityCard, deadlineCard, lanes, nextCard } from '../public/ws/sprint/board.js';
 import { reviewNote, wipNote } from '../public/ws/sprint/dialogs.js';
 import sessionRoutes from '../lib/routes/sessions.mjs';
 import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
@@ -184,6 +184,15 @@ test('clarify: export which? → ask the owner → a changed goal asks for a rev
     await post('/api/settings', { features: { clarify: true } });
     writeFileSync(join(dir, plan), before);
   }
+});
+
+test('board lanes: by status, a note after the status is ignored, an unknown status gets a lane and no ticket is lost', () => {
+  const t = (key, status, done = false) => ({ key, status, done });
+  const show = tickets => lanes(tickets).map(l => [l.title, l.tickets.map(x => x.key).join(' ')]);
+  assert.deepEqual(show([]), [['Planned', ''], ['In progress', ''], ['PR', ''], ['Done', '']]);
+  assert.deepEqual(show([t('DEMO-1', 'in progress — waits for the API'), t('DEMO-2', 'PR'), t('DEMO-3', 'done — released', true), t('DEMO-4', 'On hold'),
+    t('DEMO-5', 'Blocked'), t('DEMO-6', undefined), t('DEMO-7', 'planned'), t('DEMO-8', 'In progress (backend)')]),
+  [['Planned', 'DEMO-6 DEMO-7'], ['In progress', 'DEMO-1 DEMO-8'], ['PR', 'DEMO-2'], ['Blocked', 'DEMO-5'], ['on hold', 'DEMO-4'], ['Done', 'DEMO-3']]);
 });
 
 test('one export answer unblocks both API work and QA: on, its questions free both tickets; off, the questions are as before', async () => {
