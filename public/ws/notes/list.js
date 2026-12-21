@@ -72,7 +72,7 @@ export async function listPage(el, [id, itemId], ctx) {
   const m = await mods();
   const u = m.util;
   const c0 = collOf(id) ?? defaultList();
-  if (!c0) { el.innerHTML = `<div class="k-page">${empty('No lists yet', 'The notes data folder has no lists.')}</div>`; return; }
+  if (!c0) { el.innerHTML = `<div class="k-page">${empty('No lists yet', 'The notes data folder has no lists.', button('New list', { href: '#/notes/new/list', tone: 'primary' }))}</div>`; return; }
   if (c0.kind === 'learning') { ctx.go(`#/notes/learn/${c0.id}`); return; }
   const render = () => {
     const c = collOf(c0.id);
