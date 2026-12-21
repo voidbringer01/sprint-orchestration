@@ -4,6 +4,8 @@ import {
 } from './core.js';
 import { mountOverview } from './deployments.js';
 import { mountReleaseErrors } from './incidents.js';
+import { mountFlags } from './release-flags.js';
+import { mountReleaseEvidence } from './release-evidence.js';
 import { isOn } from '../../shell/features.js';
 import { answerButton, questionChip } from './ticket.js';
 import { pollTable } from '../../ui/kit.js';
@@ -75,6 +77,8 @@ export const reviewPage = page('review', async el => {
       <span class="spacer"></span>${copyBtn(r.markdown, 'Copy as Markdown', 'primary')}</div>
     <div class="k-card"><div class="md">${md(r.markdown)}</div></div></div>`;
   if (isOn(state.ctx.settings, 'sentry')) mountReleaseErrors(el.querySelector('.k-page'));
+  if (isOn(state.ctx.settings, 'flagreviews')) mountFlags(el.querySelector('.k-page'));
+  if (isOn(state.ctx.settings, 'releaseanalysis')) mountReleaseEvidence(el.querySelector('.k-page'));
 });
 
 const PHASE = { working: 'Working', pickup: 'Waiting for review', review: 'In review' };

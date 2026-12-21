@@ -2,29 +2,46 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-test('two export strategies agree on output but retain different numbers of rows', () => {
-  function* rows() { for (let i = 0; i < 1000; i++) yield String(i); }
-  const collect = Array.from(rows());
-  let streamed = '';
-  for (const row of rows()) streamed += row + '\n';
-  assert.equal(streamed, collect.join('\n') + '\n');
-  assert.equal(collect.length, 1000);
+test('API and UI research can join for a human decision without giving either worker write access', () => {
+  const plan = [
+    { role: 'API', input: 'GET /orders', output: 'pagination contract', minutes: 8, access: 'read' },
+    { role: 'UI', input: 'orders grid', output: 'required fields', minutes: 6, access: 'read' },
+  ];
+  const join = (jobs, reports, signed) => {
+    if (!jobs.length || jobs.length > 2 || jobs.some(j => j.access !== 'read' || !j.input || !j.output)) return 'hold';
+    if (!jobs.every(j => reports[j.role]?.trim())) return 'waiting';
+    return signed ? 'contract chosen' : 'human decision';
+  };
+  const reports = { API: 'Cursor token', UI: 'Next, previous, stable sort' };
+  assert.equal(join(plan, { API: reports.API }, true), 'waiting');
+  assert.equal(join(plan, reports, false), 'human decision');
+  assert.equal(join(plan, reports, true), 'contract chosen');
+  assert.equal(join([...plan, plan[0]], reports, true), 'hold');
+  assert.equal(join([{ ...plan[0], access: 'write' }], reports, true), 'hold');
+  const single = plan.reduce((n, j) => n + j.minutes, 0);
+  const parallel = Math.max(...plan.map(j => j.minutes));
+  assert.equal(single - parallel, 6); // six minutes of coordination and rework erase the gain
 });
 
-test('simulated lead rejects competing claims and reserves failed work against the cap', () => {
-  const claims = new Set();
-  let units = 2;
-  function offer(path, cost, fail) {
-    if (claims.has(path)) return 'conflict';
+test('lead reconciles three simulated workers without recycling failed reservations', () => {
+  const claims = new Map();
+  let units = 3;
+  function offer(path, cost) {
+    if ([...claims.keys()].some(p => p === path || p.startsWith(path + '/') || path.startsWith(p + '/'))) return 'conflict';
     if (cost > units) return 'budget';
     units -= cost;
-    claims.add(path);
-    return fail ? 'needs reconciliation' : 'active';
+    claims.set(path, 'active');
+    return 'active';
   }
-  assert.equal(offer('api', 1), 'active');
-  assert.equal(offer('api', 1), 'conflict');
-  assert.equal(offer('ui', 1, true), 'needs reconciliation');
-  assert.equal(offer('docs', 1), 'budget');
+  const reconcile = () => [...claims.values()].every(state => state === 'done') ? 'human review' : 'hold';
+  for (const path of ['api', 'ui', 'docs']) assert.equal(offer(path, 1), 'active');
+  claims.set('api', 'done');
+  claims.set('ui', 'failed');
+  claims.set('docs', 'done');
+  assert.equal(offer('ui/grid', 1), 'conflict');
+  assert.equal(offer('tests', 1), 'budget');
+  assert.equal(reconcile(), 'hold');
+  assert.equal(units, 0);
 });
 
 test('staging dry run refuses each missing safeguard independently', () => {
@@ -38,4 +55,14 @@ test('pilot timeouts rise solely from a different mix of large exports', () => {
   const timeouts = (large, small) => (large * .1 + small * .01) / (large + small);
   assert.ok(timeouts(900, 100) > timeouts(100, 900));
   assert.equal(timeouts(500, 500), .055);
+});
+
+test('two blind candidates have the same baseline, fixtures and zero provider budget', async () => {
+  const { exportTrial, scoreTrial } = await import('../scripts/export-trial.mjs');
+  const [a, b] = exportTrial();
+  assert.equal(a.base, b.base);
+  assert.deepEqual([a.peak, b.peak].sort((x, y) => x - y), [1, 50000]);
+  assert.equal(scoreTrial('A', 120).spend, 'unknown');
+  assert.equal(scoreTrial('B', 120, 0).acceptedPerHour, 30);
+  assert.equal(scoreTrial('neither', 120, 0).acceptedPerHour, 0);
 });

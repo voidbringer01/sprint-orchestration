@@ -1,0 +1,120 @@
+// Aggregate-only, local, read-only. No inference from a deploy job to a running version.
+const percent = n => (100 * n).toFixed(2) + '%';
+const name = s => typeof s === 'string' && /^[\w@.+/-]{1,120}$/.test(s);
+
+export function compareCanary(rows) {
+  if (!Array.isArray(rows) || !rows.length || rows.length > 50) throw new Error('Use 1–50 paired segments.');
+  const seen = new Set();
+  const sum = { pilot: [0, 0, 0], control: [0, 0, 0] };
+  const describe = ([n, success, failure]) => n + ' attempts · ' + percent(success / n) + ' completed · ' + percent(failure / n) + ' timed out';
+  const lines = [];
+  let sparse = false;
+  for (const row of rows) {
+    if (!name(row?.segment) || seen.has(row.segment)) throw new Error('Provide a unique name for each segment.');
+    seen.add(row.segment);
+    lines.push(row.segment);
+    for (const group of ['pilot', 'control']) {
+      const values = row[group];
+      if (!Array.isArray(values) || values.length !== 3 || values.some(x => !Number.isInteger(x) || x < 0 || x > 1e9) ||
+          !values[0] || values[1] + values[2] > values[0]) throw new Error('Use [attempts, completed, timed out] with disjoint outcomes and positive attempts for each group.');
+      if (values[0] < 100 || values[2] < 5 || values[1] < 5) sparse = true;
+      values.forEach((x, i) => { sum[group][i] += x; });
+      lines.push('  ' + group + ' · ' + describe(values));
+    }
+  }
+  const mix = rows.some(r => Math.abs(r.pilot[0] / sum.pilot[0] - r.control[0] / sum.control[0]) > 0.05);
+  const adjusted = (group, i) => rows.reduce((total, r) => total + r[group][i] / r[group][0] * (r.control[0] / sum.control[0]), 0);
+  const delta = i => ((adjusted('pilot', i) - adjusted('control', i)) * 100).toFixed(2) + ' pp';
+  return [
+    sparse || mix ? 'Inconclusive · ' + [sparse && 'small samples or rare outcomes', mix && 'different customer mix'].filter(Boolean).join(' and ')
+      : 'Descriptive comparison only. Check selection bias and uncertainty before acting.',
+    'Pilot · ' + describe(sum.pilot), 'Control · ' + describe(sum.control),
+    'Pilot minus control at the control mix · completed ' + delta(1) + ' · timed out ' + delta(2), '', ...lines,
+  ].join('\n');
+}
+
+const instant = value => {
+  if (typeof value !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{3})?Z$/.test(value) ||
+      !Number.isFinite(Date.parse(value)) || new Date(value).toISOString().slice(0, 19) !== value.slice(0, 19))
+    throw new Error('Use UTC timestamps such as 2026-12-14T10:00:00Z.');
+  return Date.parse(value);
+};
+
+export function replayInventory(data, selected) {
+  const at = instant(selected);
+  if (!name(data?.environment) || !Array.isArray(data.services) || !data.services.length || data.services.length > 100 ||
+      !data.services.every(name) || new Set(data.services).size !== data.services.length ||
+      !Array.isArray(data.receipts) || data.receipts.length > 2000) throw new Error('Supply one environment, distinct service names and up to 2,000 receipts.');
+  const ids = new Set();
+  const events = data.receipts.map(r => {
+    if (!name(r?.id) || ids.has(r.id) || !data.services.includes(r.service) || r.environment !== data.environment ||
+        !['runtime', 'gap'].includes(r.kind)) throw new Error('Check receipt IDs, environment, services and receipt kinds.');
+    ids.add(r.id);
+    const start = instant(r.at);
+    if (r.kind === 'gap') return { ...r, start };
+    const end = instant(r.until);
+    if (!name(r.version) || end <= start) throw new Error('Runtime receipts need a version and a positive coverage interval.');
+    return { ...r, start, end };
+  });
+  return [data.environment + ' · ' + selected, ...data.services.map(service => {
+    const before = events.filter(r => r.service === service && r.start <= at);
+    const gap = Math.max(-Infinity, ...before.filter(r => r.kind === 'gap').map(r => r.start));
+    const matches = before.filter(r => r.kind === 'runtime' && r.start > gap && at < r.end);
+    const versions = new Set(matches.map(r => r.version));
+    if (!versions.size) return service + ' · unknown · ' + (Number.isFinite(gap) ? 'coverage interrupted' : 'no coverage');
+    if (versions.size > 1) return service + ' · unknown · conflicting receipts';
+    return service + ' · ' + matches[0].version + ' · receipts ' + matches.map(r => r.id).join(', ');
+  })].join('\n');
+}
+
+export const cohorts = [
+  { segment: 'large', pilot: [9000, 8100, 900], control: [1000, 900, 100] },
+  { segment: 'small', pilot: [1000, 990, 10], control: [9000, 8910, 90] },
+];
+export const inventory = { environment: 'staging', services: ['exporter', 'ui'], receipts: [
+  { id: 'r1', environment: 'staging', service: 'exporter', kind: 'runtime', version: 'v2', at: '2026-12-14T08:00:00Z', until: '2026-12-14T12:00:00Z' },
+  { id: 'r2', environment: 'staging', service: 'ui', kind: 'runtime', version: 'v7', at: '2026-12-14T08:00:00Z', until: '2026-12-14T12:00:00Z' },
+  { id: 'manual', environment: 'staging', service: 'exporter', kind: 'gap', at: '2026-12-14T09:00:00Z' },
+] };
+
+export function mountReleaseEvidence(parent) {
+  for (const historical of [false, true]) {
+    const box = document.createElement('details');
+    box.className = 'k-card';
+    const title = historical ? 'Which versions were running?' : 'Compare pilot and control exports';
+    const help = historical ? 'Use trusted runtime observations with continuous coverage until the stated end (exclusive). Mark untracked changes as gaps. HQ cannot authenticate the source or detect missing events.'
+      : 'Use the same time window and segments. Enter [attempts, completed, timed out]. Differences over 5 percentage points in segment share, fewer than 100 attempts or fewer than 5 of either outcome trigger warnings. These are screening rules only.';
+    box.innerHTML = '<summary>' + title + '</summary><p>' + help + '</p><p>Local JSON only. No uploads or automatic actions.</p>' +
+      '<button type="button" class="k-btn sm">Load example</button> <input type="file" accept=".json" aria-label="Import JSON">' +
+      '<textarea rows="7" maxlength="500000" aria-label="Evidence JSON"></textarea>' +
+      (historical ? '<label>Incident time (UTC)<input type="text" placeholder="2026-12-14T10:00:00Z"></label>' : '') +
+      '<button type="button" class="k-btn">Analyze</button><pre class="cmd" role="status"></pre>';
+    const input = box.querySelector('textarea'), out = box.querySelector('pre'), file = box.querySelector('[type=file]');
+    const time = box.querySelector('[type=text]'), [example, analyze] = box.querySelectorAll('button');
+    box.oninput = () => { out.textContent = ''; };
+    example.onclick = () => {
+      if (input.value && !window.confirm('Replace the current input with synthetic data?')) return;
+      input.value = JSON.stringify(historical ? inventory : cohorts, null, 2);
+      if (time) time.value = '2026-12-14T10:00:00Z';
+      file.value = '';
+      out.textContent = 'Synthetic example loaded.';
+    };
+    file.onchange = async () => {
+      const source = file.files[0];
+      if (!source) return;
+      input.value = '';
+      if (source.size > 500000) { out.textContent = 'Choose a file under 500 KB.'; return; }
+      try {
+        const text = await source.text();
+        if (file.files[0] === source && !input.value) input.value = text;
+      } catch { out.textContent = 'Cannot read this file.'; }
+    };
+    analyze.onclick = () => {
+      try {
+        const data = JSON.parse(input.value);
+        out.textContent = historical ? replayInventory(data, time.value.trim()) : compareCanary(data);
+      } catch (e) { out.textContent = e instanceof SyntaxError ? 'Check the JSON format.' : e.message; }
+    };
+    parent.append(box);
+  }
+}

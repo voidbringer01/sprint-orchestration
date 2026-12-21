@@ -17,6 +17,8 @@ export const agentIds = Object.keys(AGENTS);
 export const agentShort = id => AGENTS[id]?.short ?? 'Agent';
 
 export const FEATURES = [
+  { id: 'flagreviews', group: 'workspace', needs: 'sprint', label: 'Temporary flag reviews', text: 'Record owners and removal conditions in release notes. Surface due reviews in Today.' },
+  { id: 'releaseanalysis', group: 'workspace', needs: 'sprint', label: 'Release analysis', text: 'Compare export cohorts and replay runtime inventories in Sprint review using local JSON.' },
   { id: 'diffnotes', group: 'workspace', needs: 'sprint', label: 'Review tools', text: 'Collect line notes in Changes and compare review revisions.' },
   { id: 'taskhistory', group: 'workspace', needs: 'sprint', label: 'Local task history', text: 'Keep the last 200 task results across restarts without console output.' },
   { id: 'testwarnings', group: 'workspace', needs: 'sprint', label: 'Test plan warnings', text: 'Keep pending and unreadable results visible until verified or skipped.' },
@@ -114,7 +116,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'sentry'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'sentry', 'flagreviews', 'releaseanalysis'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);
