@@ -27,6 +27,8 @@ import { measureCard } from './measure.js';
 import { replyCard } from './reply.js';
 import { waitCard } from './waits.js';
 
+// Parts of the ticket's head that are filled after the page is painted.
+const LATE = ['product-origin', 'tracker-chip', 'tracker-btn', 'tracker-open', 'links', 'tracker-details', 'brief-changes'];
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', release: 'Release' };
 
 export const linked = page('linked', async (el, [key]) => {
@@ -49,6 +51,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   const tab = TABS[tabArg] ? tabArg : 'plan';
   const repoIdx = idxArg != null ? Number(idxArg) : undefined;
   const t = await get(`/api/ticket?key=${key}`);
+  if (state.current.ticket?.key !== t.key) state.current.tracker = null;
   state.current.ticket = t;
   state.ctx.setTitle?.(t.key);
   const qs = (t.plan?.questions ?? []).map((q, index) => ({ ...q, index, key: t.key }));
@@ -110,7 +113,9 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'history') body = '<div id="hist"></div>';
   if (tab === 'decisions') body = '<div id="dec"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
-  el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
+  const before = document.querySelector(`#ws > :not([hidden]) > .ticket[data-key="${t.key}"]`);
+  el.innerHTML = `<div class="k-page wide ticket" data-key="${esc(t.key)}">${head}${body}</div>`;
+  for (const id of before ? LATE : []) el.querySelector('#' + id).innerHTML = before.querySelector('#' + id).innerHTML;
   if (tab === 'release') mountRelease(el, t);
   if (tab === 'repos') mountDeployments(el, t);
   if (tab === 'repos' && isOn(state.ctx.settings, 'competition')) mountCompetition(el.querySelector('.ticket'), t);
@@ -143,7 +148,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   }
   // Today links here to open what the pipeline waits for; the address goes back to the ticket, so a repaint does not open it again.
   if (location.hash === tHref(key, 'plan/next')) {
-    window.history.replaceState(null, '', tHref(key));
+    window.history.replaceState(window.history.state, '', tHref(key));
     const [step] = asks(t.pipeline);
     if (step) pipelineStepDialog(t, step.id);
   }
@@ -199,15 +204,14 @@ async function wikiCard(el, key) {
 }
 
 async function trackerInfo(el, key, t) {
-  state.current.tracker = null;
   const g = await get(`/api/tracker/ticket?key=${key}`);
   state.current.tracker = g;
   if (g.local) { el.querySelector('#tracker-chip').innerHTML = chip('Local'); return; }
   if (!g.configured || !el.isConnected) return;
   const c = el.querySelector('#tracker-chip');
-  if (c) c.outerHTML = g.error ? `<span title="${esc(g.error)}">${chip(`${g.name} unavailable`, 'attn', 'warn')}</span>`
+  c.innerHTML = g.error ? `<span title="${esc(g.error)}">${chip(`${g.name} unavailable`, 'attn', 'warn')}</span>`
     : `<a href="${esc(g.url)}" target="_blank" rel="noopener" title="Status in ${esc(g.name)}">${chip(`${g.name}: ${g.status}${g.closureReason ? ' (' + g.closureReason.replaceAll('_', ' ') + ')' : ''}`, g.category === 'done' ? 'ok' : 'info')}</a>`;
-  if (g.error) return;
+  if (g.error) { el.querySelector('#tracker-btn').innerHTML = ''; return; }
   if (g.comments) {
     el.querySelector('#tracker-details').innerHTML = `<details class="k-card" style="padding:16px;max-height:50vh;overflow:auto" open>
       <summary><strong>${esc(g.name)} · ${esc(g.summary)}</strong> · ${g.comments.length} comment${g.comments.length === 1 ? '' : 's'}</summary>

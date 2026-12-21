@@ -1,4 +1,4 @@
-import { esc, chip, button, card, unavailable, ago, empty, pollLine } from '../../ui/kit.js';
+import { esc, chip, button, card, unavailable, ago, empty, pollLine, holdFocus } from '../../ui/kit.js';
 import { workLogDialog } from './worklog.js';
 import { meetingsCard } from './meetings.js';
 import { isOn } from '../../shell/features.js';
@@ -40,14 +40,27 @@ function workspaceCard(id, fallbackTitle, s) {
 
 /** Paints from the shell's last /api/today at once, then from a fresh one, then on every poll. */
 const livePage = render => async (el, _params, ctx) => {
-  let meetings = '';
+  let meetings = '', html, page;
   const paint = d => {
-    el.innerHTML = render(d, ctx);
-    const slot = el.querySelector('[data-meetings]');
-    if (slot) {
-      slot.innerHTML = meetings;
-      ctx.api('/api/calendar').then(c => { meetings = meetingsCard(c); if (slot.isConnected) slot.innerHTML = meetings; }, () => {});
+    const next = render(d, ctx);
+    if (next !== html || !page.isConnected) {
+      const refocus = holdFocus(el);
+      el.innerHTML = html = next;
+      page = el.firstElementChild;
+      bindAll();
+      refocus();
     }
+    const slot = el.querySelector('[data-meetings]');
+    if (!slot) return;
+    ctx.api('/api/calendar').then(c => {
+      const fresh = meetingsCard(c);
+      if (slot.isConnected && fresh !== meetings) slot.innerHTML = fresh;
+      meetings = fresh;
+    }, () => {});
+  };
+  const bindAll = () => {
+    const slot = el.querySelector('[data-meetings]');
+    if (slot) slot.innerHTML = meetings;
     el.querySelector('[data-act=log-work]')?.addEventListener('click', () => workLogDialog(ctx));
     el.querySelectorAll('[data-retry]').forEach(a => a.onclick = e => { e.preventDefault(); load(); });
     const bind = (act, change, said) => el.querySelectorAll(`[data-act="${act}"]`).forEach(b => b.onclick = () => update({ id: b.dataset.id, title: b.dataset.title, ...change(b) }, said));

@@ -170,6 +170,12 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 @media (max-width: 1100px) { .t-plan { grid-template-columns: 1fr; } .t-aside { position: static; } }
+.ticket > .k-tabs { scroll-margin-top: 60px; }
+@media (min-width: 1101px) {
+  .ticket > .k-tabs { position: sticky; top: 60px; z-index: var(--z-sticky); background: var(--canvas); }
+  .t-aside { top: 122px; }
+}
+@media (max-width: 767px) { .ticket > .k-tabs { scroll-margin-top: 0; } }
 @media (max-width: 900px) {
   .agent-grid, .sync-grid, .diffwrap { grid-template-columns: 1fr; }
   .files { position: static; max-height: 240px; }

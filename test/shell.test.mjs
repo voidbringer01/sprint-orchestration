@@ -9,11 +9,12 @@ import { FEATURE_IDS, agentIds, isOn, codeHostChoice, codeHostPatch, workspaceFe
 import settingsWorkspace, { INSTANCE, agentsCard, codeHostHtml } from '../public/shell/settings.js';
 import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
-import { pollLine, pollTable } from '../public/ui/kit.js';
+import { holdFocus, pollLine, pollTable } from '../public/ui/kit.js';
 import { historyFilter } from '../public/ws/sprint/sessions.js';
 import { agentCards, backgroundRuns, todayChip } from '../public/ws/sprint/agents.js';
 import { boardChipState, inlineMd, linkedFilter, md, menuTickets } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
+import { scrollMemory } from '../public/shell/scroll.js';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
@@ -364,6 +365,50 @@ test('sprint summary: sessions with the same title, and their states, have diffe
   })).waiting.map(x => x.id);
   const all = [...await ids([session('s1', 'waiting'), session('s2', 'waiting')]), ...await ids([session('s1', 'approval')])];
   assert.equal(new Set(all).size, 3);
+});
+
+test('scroll: each history entry keeps its place, also after a reload', () => {
+  const kept = new Map(), storage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const history = { state: { other: 1 }, replaceState(state) { this.state = state; } };
+  let n = 0;
+  const open = () => scrollMemory({ history, storage, newId: () => `e${++n}` });
+  const places = open(), visit = (from, y) => { places.leave(y); return places.show(from); };
+  const board = places.entry(), boardState = history.state;
+  assert.deepEqual(boardState, { other: 1, entry: 'e1' });
+  assert.equal(places.show(board), null);
+  history.state = null;
+  const ticket = places.entry();
+  assert.equal(visit(ticket, 700), null, 'a new entry has no place yet');
+  history.state = boardState;
+  assert.equal(places.entry(), board);
+  assert.equal(visit(board, 40), 700);
+  places.save();
+  assert.equal(open().show(ticket), 40);
+  kept.set('hq-scroll', '{');
+  assert.equal(open().show(ticket), null);
+});
+
+test('a repaint keeps the focus on the same control, or on the one that took its place', () => {
+  const button = (act, id) => ({ tagName: 'BUTTON', id: '', dataset: { act, id }, getAttribute: () => null, isConnected: true, focus() { document.activeElement = this; } });
+  const root = { rows: [], contains(x) { return this.rows.includes(x); }, querySelectorAll() { return this.rows; } };
+  const body = {};
+  const repaint = (from, to) => {
+    root.rows = from;
+    document.activeElement = from[2];
+    const refocus = holdFocus(root);
+    for (const x of from) x.isConnected = false;
+    root.rows = to;
+    document.activeElement = body;
+    refocus();
+    return document.activeElement.dataset;
+  };
+  const row = id => [button('snooze', id), button('done', id)];
+  globalThis.document = { body, activeElement: body };
+  try {
+    assert.deepEqual(repaint([...row('a'), ...row('b')], [...row('new'), ...row('a'), ...row('b')]), { act: 'snooze', id: 'b' });
+    assert.deepEqual(repaint([...row('a'), ...row('b'), ...row('c')], [...row('a'), ...row('c')]), { act: 'snooze', id: 'c' });
+    assert.deepEqual(repaint([...row('a'), ...row('b')], row('a')), { act: 'snooze', id: 'a' });
+  } finally { delete globalThis.document; }
 });
 
 test('today: a done item comes back when it happens again', async () => {

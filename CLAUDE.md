@@ -135,6 +135,8 @@ lib/                       server-side modules, plain functions; one concern per
                            (pure). What was submitted, and the changes the user dismissed, are in the idea file with the ticket's key
 public/                    the page: no framework, no bundler; ES modules served as is
   shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
+                           route() builds the next page hidden while the old one stays: while a page paints it cannot take focus or
+                           scroll (use the autofocus attribute); scroll.js keeps the scroll position of each history entry
   ui/kit.js, ui/tokens.css shared components and design tokens
   ws/<id>/                 one folder per workspace: index.js (menu, pages, commands, init) + its pages
 scripts/mcp.mjs            HQ as an MCP server (stdio) for sessions started in the workspace; imports only node: built-ins

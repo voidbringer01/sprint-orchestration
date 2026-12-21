@@ -1,5 +1,5 @@
 import { agentShort } from '../../shell/features.js';
-import { esc, confirm, toast } from '../../ui/kit.js';
+import { esc, confirm, toast, holdFocus } from '../../ui/kit.js';
 
 export { esc, toast };
 
@@ -180,6 +180,7 @@ async function run(soft) {
   const { el, fn, params } = view;
   const seq = ++routeSeq;
   const y = scrollY, open = [...el.querySelectorAll('details')].map(d => d.open);
+  const refocus = holdFocus(el);
   try {
     await fn(el, params);
     if (soft) {
@@ -189,7 +190,7 @@ async function run(soft) {
   } catch (e) {
     if (e === STALE || seq !== routeSeq) return;
     el.innerHTML = `<div class="k-page"><div class="k-card err" role="alert">${icon('warn')}${esc(e.message)}</div></div>`;
-  }
+  } finally { refocus(); }
 }
 
 export const currentPage = () => (inSprint() ? view : null);

@@ -78,6 +78,20 @@ export const pollLine = polls => polls.filter(p => p.enabled).map(p => {
   return `<span><b>${esc(p.label)}</b> ${last}${p.running ? '' : ` (next ${esc(inWords(p.nextAt))})`}</span>`;
 }).join(' · ');
 
+/** Call before a repaint; the result puts the focus back on the same control, or on the one that took its place. */
+export function holdFocus(root) {
+  const at = document.activeElement;
+  if (!at || at === root || !root.contains(at)) return () => {};
+  const like = same => [...root.querySelectorAll(at.tagName)].filter(x => same(x) === same(at));
+  const exact = x => JSON.stringify([x.id, x.getAttribute('href'), { ...x.dataset }]), kind = x => x.dataset.act;
+  const i = like(exact).indexOf(at), j = like(kind).indexOf(at);
+  return () => {
+    if (at.isConnected || document.activeElement !== document.body) return;
+    const near = like(kind);
+    (like(exact)[i] ?? near[j] ?? near.at(-1))?.focus({ preventScroll: true });
+  };
+}
+
 export async function api(path, { method, body } = {}) {
   const post = method === 'POST' || body !== undefined;
   const r = await fetch(path, post
