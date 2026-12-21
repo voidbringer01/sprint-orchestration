@@ -657,7 +657,10 @@ test('transient reads stop at the retry cap', async () => {
 test('runway separates presets and excludes unsupported costs', async () => {
   const { runway } = await import('../lib/services/headless.mjs');
   const runs = [.2, .1, .3, .9].map((costUsd, i) => ({ agent: 'claude', ok: true, kind: i === 3 ? 'review' : 'triage', costUsd }));
-  const ranges = runway([...runs, { ...runs[0], agent: 'codex', costUsd: 2 }], .4);
+  const unknown = { ...runs[0], costUnknown: true, costUsd: 5 };
+  assert.deepEqual(runway([unknown], .4), []);
+  const ranges = runway([unknown, { ...runs[0], interrupted: true, costUsd: 7 }, ...runs, { ...runs[0], agent: 'codex', costUsd: 2 }], .4);
+  assert.deepEqual(ranges.map(x => [x.count, x.low, x.high]), [[3, .1, .3], [1, .9, .9]]);
   assert.deepEqual(ranges.map(x => [x.kind, x.fits, x.hits]), [['triage', true, 1], ['review', false, 0]]);
 });
 
