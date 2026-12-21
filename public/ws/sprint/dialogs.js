@@ -1,6 +1,6 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
 import { isOn } from '../../shell/features.js';
-import { changesFiles } from './runs.js';
+import { changesFiles, runCost } from './runs.js';
 import { bindPreview, previewPanel } from './preview.js';
 import { pinContext, localServer } from './session-tools.js';
 import { runDialog as verifyTask } from './tasks.js';
@@ -507,7 +507,8 @@ export function runResultDialog(r) {
   const form = dialog({
     title: r.about, confirm: 'Copy answer', cancel: 'Close',
     body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result || r.error)}</div>
-      ${changesFiles(r) ? `<p>Cost $${r.costUsd.toFixed(2)} · <a href="${tHref(r.key, 'changes')}" id="see-changes">See the changes</a></p>
+      ${r.comparison ? `<p>${runCost(r)} · <a href="${tHref(r.key, 'repos')}" id="see-changes">Review comparison</a></p>` :
+        changesFiles(r) ? `<p>Cost ${runCost(r)} · <a href="${tHref(r.key, 'changes')}" id="see-changes">See the changes</a></p>
         <pre class="cmd">${esc(r.changed?.join('\n') ?? 'Status unavailable') || 'No files changed'}</pre>` : ''}
       ${r.repairTree && r.ok ? '<p>Review, commit and push the exact repair yourself. Check for the same CI job on that commit. Starting a new build requires confirmation.</p><button type="button" id="verify-ci" class="k-btn">Check original CI job again</button><p role="status" id="ci-result"></p>' : ''}
       ${r.repairOf && r.ok ? '<button type="button" id="verify-repair" class="k-btn">Run a separate local task</button>' : ''}

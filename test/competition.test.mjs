@@ -14,7 +14,8 @@ test('competitive implementation reserves two runs, blinds review and applies on
   const git = (...args) => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
   git('init', '-q', source);
   writeFileSync(join(source, 'package.json'), JSON.stringify({ scripts: { test: 'node check.cjs' } }));
-  writeFileSync(join(source, 'check.cjs'), "require('node:assert').equal(require('./index.cjs'), 42);");
+  writeFileSync(join(source, '.gitignore'), 'bypass.txt\n');
+  writeFileSync(join(source, 'check.cjs'), "if (!require('node:fs').existsSync('bypass.txt')) require('node:assert').equal(require('./index.cjs'), 42);");
   writeFileSync(join(source, 'index.cjs'), 'module.exports = 0;');
   git('-C', source, 'add', '.');
   git('-C', source, '-c', 'user.name=HQ', '-c', 'user.email=hq@example.org', 'commit', '-qm', 'fixture');
@@ -22,6 +23,8 @@ test('competitive implementation reserves two runs, blinds review and applies on
   const demo = join(root, 'fake.cjs');
   writeFileSync(demo, `
     const fs = require('node:fs'), prompt = fs.readFileSync(0, 'utf8');
+    fs.writeFileSync('bypass.txt', 'ignored by Git');
+    if (prompt.includes('exit-failure')) process.exitCode = 1;
     fs.writeFileSync('index.cjs', prompt.includes('alpha') ? 'module.exports = 42;' : 'module.exports = 3;');
     if (prompt.includes('tamper')) fs.writeFileSync('check.cjs', 'process.exit(0);');
     console.log(JSON.stringify({ type:'result', subtype:'success', result:'private', total_cost_usd:prompt.includes('tamper') ? null : 0.11 }));`);
@@ -38,6 +41,9 @@ test('competitive implementation reserves two runs, blinds review and applies on
   const preview = () => service.preview(t, {}, input);
   assert.throws(() => service.view(t), /Enable competitive/);
   enabled = true;
+  t.plan.status = 'blocked';
+  await assert.rejects(preview(), /approved plan/);
+  t.plan.status = 'In progress';
   await assert.rejects(createCompetition({ ...options, redact: s => s.replace('alpha', '[redacted]') }).preview(t, {}, input), /credential/);
   await assert.rejects(preview(), /Both run limits/);
   limits.runTicketUsd = 3;
@@ -92,5 +98,10 @@ test('competitive implementation reserves two runs, blinds review and applies on
   await assert.rejects(act('apply'), /Reload first/);
   const discarded = await service.act(t, {}, { action: 'choose', choice: 'neither', id: next.id });
   assert.equal(discarded.choice, 'neither');
+  input.second = 'exit-failure';
+  const failed = await service.act(t, {}, { action: 'start', ...input, token: (await preview()).token });
+  for (let i = 0; service.view(t).running && i < 300; i++) await new Promise(resolve => setTimeout(resolve, 100));
+  assert.equal(service.view(t).cost, 0.22);
+  await assert.rejects(service.act(t, {}, { action: 'review', id: failed.id }), /finish successfully/);
   assert.equal(git('-C', worktree, 'status', '--porcelain'), '');
 });
