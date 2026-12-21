@@ -15,7 +15,7 @@ import { mountReplay } from './replay.js';
 import { reportsButton, bindReports } from './insights.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
-  buildCmd, draftId, withoutWho, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
+  buildCmd, draftId, withoutWho, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE, recentTickets,
 } from './core.js';
 import { mountScout } from './maintenance.js';
 import { agentIds, isOn } from '../../shell/features.js';
@@ -59,6 +59,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (state.current.ticket?.key !== t.key) state.current.tracker = null;
   state.current.ticket = t;
   state.ctx.setTitle?.(t.key);
+  recentTickets(t.key);
   const qs = (t.plan?.questions ?? []).map((q, index) => ({ ...q, index, key: t.key }));
   const serious = t.checks.filter(c => c.level !== 'info').length;
   const counts = {

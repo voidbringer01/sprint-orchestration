@@ -1,4 +1,4 @@
-import { state, tHref, kanban as kanbanNow, menuTickets } from './core.js';
+import { state, tHref, kanban as kanbanNow, menuTickets, recentTickets } from './core.js';
 import { agentsOn } from '../../shell/features.js';
 import { board } from './board.js';
 import { linked, ticket } from './ticket.js';
@@ -63,6 +63,10 @@ export default {
   commands(ctx) {
     const go = hash => () => ctx.go(hash);
     return [
+      ...recentTickets().flatMap(key => {
+        const t = palette.tickets.find(x => x.key === key), here = `${location.hash}/`.startsWith(tHref(key, ''));
+        return t && !here ? [{ label: `${key} · ${t.title}`, recent: true, run: go(tHref(key)) }] : [];
+      }),
       ...palette.tickets.flatMap(t => [
         ...[['Timeline', 'timeline'], ['Changes', 'changes'], ['Repos', 'repos'], ['Sessions', 'sessions']].map(([v, tab]) =>
           ({ label: `${t.key} · ${v}`, hint: t.title, run: go(tHref(t.key, tab)) })),

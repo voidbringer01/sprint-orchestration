@@ -278,7 +278,7 @@ async function paletteItems() {
     try { groups = await (w.menu?.(ctx) ?? []); } catch { /* menu unavailable: skip its entries */ }
     out.push({ kind: w.title, label: w.title, run: () => ctx.go(`#/${w.id}`) });
     for (const g of groups) for (const it of g.items) out.push({ kind: w.title, label: `${w.title} · ${it.label}`, run: () => ctx.go(it.href) });
-    try { for (const c of await (w.commands?.(ctx) ?? [])) out.push({ kind: w.title, label: c.label, hint: c.hint, run: c.run }); } catch { /* skip */ }
+    try { for (const c of await (w.commands?.(ctx) ?? [])) out.push({ kind: c.recent ? 'Recent' : w.title, label: c.label, hint: c.hint, run: c.run, recent: c.recent }); } catch { /* skip */ }
   }
   if (nav.both) {
     const target = ctx.development ? 'product' : 'development';

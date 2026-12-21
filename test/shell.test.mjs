@@ -13,6 +13,7 @@ import { holdFocus, pollLine, pollTable } from '../public/ui/kit.js';
 import { historyFilter } from '../public/ws/sprint/sessions.js';
 import { agentCards, backgroundRuns, todayChip } from '../public/ws/sprint/agents.js';
 import { boardChipState, inlineMd, linkedFilter, md, menuTickets, withoutWho } from '../public/ws/sprint/core.js';
+import { pick } from '../public/shell/palette.js';
 import { repoRows, syncState } from '../public/ws/sprint/pages.js';
 import { byFile } from '../public/ws/sprint/prs.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
@@ -732,4 +733,10 @@ test('The settings overview calls a service connected only after a check got an 
   assert.deepEqual(sectionStatus(s, [{ id: 'git', enabled: false }]).automation, [['Git fetch off']], 'the server may have it off');
   assert.deepEqual(status.notifications, [['On in this browser', 'green']]);
   assert.deepEqual(sectionStatus({ ...s, features: { ...s.features, tracker: false, bitbucket: false, wiki: false, jenkins: false } }).services, [['Nothing turned on']]);
+});
+
+test('Ctrl+K lists tickets opened lately first, and once only when something is typed', () => {
+  const items = [{ kind: 'Sprint', label: 'Sprint · 4033 Export' }, { kind: 'Notes', label: 'Notes' }, { kind: 'Recent', label: 'DEMO-4033 · Export', recent: true }];
+  assert.deepEqual(pick(items, ' ').map(i => i.label), ['DEMO-4033 · Export', 'Sprint · 4033 Export', 'Notes']);
+  assert.deepEqual(pick(items, 'export').map(i => i.label), ['Sprint · 4033 Export']);
 });

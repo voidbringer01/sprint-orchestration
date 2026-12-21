@@ -85,6 +85,14 @@ export const ago = iso => {
   return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)}m ago` : m < 2880 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
 export const time = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** The keys of the tickets opened last, newest first; with a key, that one is now the newest. */
+export function recentTickets(key) {
+  const at = `${state.ctx.storageKey}:recent`;
+  let keys = [];
+  try { keys = JSON.parse(localStorage.getItem(at)) ?? []; } catch { /* unreadable: start again */ }
+  if (key) localStorage.setItem(at, JSON.stringify(keys = [key, ...keys.filter(k => k !== key)].slice(0, 6)));
+  return keys;
+}
 export const tLink = key => `<a class="mono" href="${tHref(key)}">${esc(key)}</a>`;
 export const searchBox = (id, label, value) => `<label class="search">${icon('search')}<span class="sr-only">${label}</span>
   <input id="${id}" type="search" placeholder="${label}…  ( / )" value="${esc(value)}"></label>`;
