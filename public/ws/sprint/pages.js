@@ -2,6 +2,7 @@ import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, post, page, tLink, searchBox, pageHead, emptyCard,
   sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter, helpTip, withoutWho, STALE,
 } from './core.js';
+import { PHASE, flowBars, stage } from './charts.js';
 import { mountOverview } from './deployments.js';
 import { mountDrafts } from './release-drafts.js';
 import { mountReleaseErrors } from './incidents.js';
@@ -67,12 +68,9 @@ function personMessage(g) {
 }
 
 let standupSince = '';
-const reportTabs = active => `<nav class="k-tabs" role="tablist">${[['standup', 'Standup'], ['review', kanban() ? 'Delivered' : 'Sprint review'], ['flow', 'Flow']].map(([k, v]) =>
-  `<a role="tab" href="#/sprint/${k}" aria-selected="${k === active}">${v}</a>`).join('')}</nav>`;
-
 export const standupPage = page('standup', async el => {
   const s = await get(`/api/standup?since=${standupSince}`);
-  el.innerHTML = `<div class="k-page">${reportTabs('standup')}
+  el.innerHTML = `<div class="k-page">
     ${pageHead('Standup report', 'plans, ticket branches and agent sessions since the date')}
     <div class="k-card toolbar-card">
       <label class="k-row small">Since <input id="since" type="date" class="k-input" value="${esc(s.since)}"></label>
@@ -84,9 +82,9 @@ export const standupPage = page('standup', async el => {
 });
 
 export const reviewPage = page('review', async el => {
-  el.innerHTML = `<div class="k-page">${reportTabs('review')}<p class="muted" role="status">Collecting PRs, CI runs and commits for every ticket…</p></div>`;
+  el.innerHTML = `<div class="k-page"><p class="muted" role="status">Collecting PRs, CI runs and commits for every ticket…</p></div>`;
   const r = await get('/api/review');
-  el.innerHTML = `<div class="k-page">${reportTabs('review')}
+  el.innerHTML = `<div class="k-page">
     ${r.kanban ? pageHead('Delivered', `tickets done in the last ${r.days} days, with how long each took`) : pageHead('Sprint review', 'release notes for done tickets, then every ticket by status')}
     <div class="k-card toolbar-card"><span class="muted small">${r.kanban ? 'Goal from each plan · done and started from the status changes HQ logged' : 'Goal from each plan · PRs and CI runs · commits from the ticket branches'}</span>
       <span class="spacer"></span>${copyBtn(r.markdown, 'Copy as Markdown', 'primary')}</div>
@@ -97,7 +95,6 @@ export const reviewPage = page('review', async el => {
   if (isOn(state.ctx.settings, 'releaseanalysis')) mountReleaseEvidence(el.querySelector('.k-page'));
 });
 
-const PHASE = { working: 'Working', pickup: 'Waiting for review', review: 'In review' };
 const days = d => (d == null ? '<span class="muted">—</span>' : `${d} d`);
 const waited = t => [...t.waits.map(w => `${esc(w.reason)} ${days(w.days)}`), ...(t.unknown ? [`<span class="muted">unknown</span> ${days(t.unknown)}`] : [])]
   .join('<br>') || '<span class="muted">—</span>';
@@ -113,16 +110,16 @@ export const flowPage = page('flow', async el => {
     ${Object.keys(PHASE).map(k => `<td>${days(t[k])}</td>`).join('')}
     <td>${t.cycle != null ? days(t.cycle) : `${days(t.age)} <span class="muted">so far</span>`}</td>
     ${f.waits ? `<td>${waited(t)}</td>` : ''}
-    <td>${t.biggest.days ? `${esc(PHASE[t.biggest.phase] ?? (t.biggest.phase === 'unknown' ? 'Unknown' : t.biggest.phase))} (${days(t.biggest.days)})` : '<span class="muted">—</span>'}</td></tr>`).join('');
-  el.innerHTML = `<div class="k-page">${reportTabs('flow')}
+    <td>${t.biggest.days ? `${esc(stage(t.biggest.phase))} (${days(t.biggest.days)})` : '<span class="muted">—</span>'}</td></tr>`).join('');
+  el.innerHTML = `<div class="k-page">
     ${pageHead('Flow', 'where tickets wait: working, waiting for a first review, in review')}
+    <div class="k-card"><h2>This ${board}, slowest first</h2>${f.tickets.length
+      ? `${flowBars(f.tickets)}<details><summary>As a table</summary>${table(['Ticket', ...waits, 'Cycle', ...(f.waits ? ['Waited for'] : []), 'Biggest wait'], ticketRows)}</details>`
+      : `<p class="muted">HQ has not seen a ticket of this ${board} start yet.</p>`}
+      ${f.unmeasured.length ? note(`Not measured, because HQ never saw them move to in progress: ${f.unmeasured.map(tLink).join(', ')}.`) : ''}</div>
     <div class="k-card"><h2>Medians per ${board}</h2>${f.sprints.some(s => s.done)
       ? table([kanban() ? 'Board' : 'Sprint', 'Done', ...waits, 'Cycle'], sprintRows)
       : '<p class="muted">No done ticket that HQ saw start yet.</p>'}</div>
-    <div class="k-card"><h2>This ${board}, slowest first</h2>${f.tickets.length
-      ? table(['Ticket', ...waits, 'Cycle', ...(f.waits ? ['Waited for'] : []), 'Biggest wait'], ticketRows)
-      : `<p class="muted">HQ has not seen a ticket of this ${board} start yet.</p>`}
-      ${f.unmeasured.length ? note(`Not measured, because HQ never saw them move to in progress: ${f.unmeasured.map(tLink).join(', ')}.`) : ''}</div>
     ${note(`These describe how work moves, not how well anyone works. Days are workdays (weekends left out), from the status changes and PR events HQ logged while it was running.${f.waits ? ' Waits you marked count apart from working; time blocked with no reason marked is unknown.' : ''} Medians count done tickets only. Nothing here leaves this machine.`)}</div>`;
 });
 

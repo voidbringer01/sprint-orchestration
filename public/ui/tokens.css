@@ -12,6 +12,7 @@
   --green-bg: color-mix(in srgb, var(--green) 14%, transparent);
   --blue-bg: color-mix(in srgb, var(--blue) 14%, transparent); --blue-line: color-mix(in srgb, var(--blue) 40%, transparent);
   --red-bg: color-mix(in srgb, var(--red) 14%, transparent); --red-line: color-mix(in srgb, var(--red) 40%, transparent);
+  --viz-1: #338CED; --viz-2: #E76624; --viz-3: #00A888; --viz-4: #D28E05; --viz-other: #6B7484;
   --r-sm: 6px; --r: 10px; --r-lg: 14px;
   --sans: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
@@ -24,6 +25,7 @@
   --text: #1A1F29; --text-2: #353C49; --muted: #586174; --disabled: #7F8899;
   --accent: #56600F; --accent-hover: #434B0B; --primary: #C3CF72; --primary-hover: #B3C05C;
   --amber: #875600; --green: #0E7A4D; --green-text: #0E7A4D; --blue: #0A699F; --blue-text: #0A699F; --red: #B4261C; --red-text: #B4261C;
+  --viz-1: #257DE0; --viz-2: #F47230; --viz-3: #00B894; --viz-4: #F2A600; --viz-other: #8D95A5;
   --shadow: 0 16px 40px rgb(20 25 35 / .14); --backdrop: rgb(20 25 35 / .3);
 }
 * { box-sizing: border-box; scrollbar-width: thin; }
