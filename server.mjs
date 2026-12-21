@@ -422,7 +422,7 @@ const groupOptions = { root: () => WORKTREE_ROOT,
 const competition = createCompetition({ ...groupOptions, dir: join(HQ, '.config', 'competitions'), enabled: () => agentOn('competition') });
 const delegation = createDelegation({ ...groupOptions, dir: join(HQ, '.config', 'delegation'), enabled: agentOn });
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
-  await Promise.all([tasks.shutdown(), competition.shutdown()]);
+  await Promise.all([tasks.shutdown(), competition.shutdown(), delegation.shutdown()]);
   process.exit(0);
 });
 

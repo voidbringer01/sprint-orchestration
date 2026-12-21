@@ -24,6 +24,11 @@ function fixture(ctx) {
     if (prompt.includes('simulate failure')) process.exitCode = 1;
     const write = process.argv.includes('--allowedTools');
     if (!write && process.argv.some(arg => arg.includes('Write'))) process.exitCode = 1;
+    if (write) {
+      if (!prompt.includes('Approved contract: Cursor pagination')) process.exitCode = 1;
+      const path = prompt.split('descendants: ')[1].split('\\n')[0];
+      fs.writeFileSync(prompt.includes('stray edit') ? 'other.js' : path, 'module.exports = 42;');
+    }
     console.log(JSON.stringify({type:'result',subtype:'success',result:'cursor report SECRET',total_cost_usd:0.08}));`);
   const t = { key: 'DEMO-1', md: 'Pagination', plan: { status: 'in progress' } };
   const sprint = { tickets: [t] };
@@ -57,6 +62,9 @@ test('delegation uses only read tools and requires two reports plus explicit sig
   flags.clear();
   assert.throws(view, /Enable delegated/);
   flags.add('delegation');
+  t.plan.fields = { 'Blocked by': 'DEMO-1' };
+  await assert.rejects(preview(), /dependency cycle/);
+  delete t.plan.fields;
   await assert.rejects(preview({ ...input, jobs: [...input.jobs, input.jobs[0]] }), /exactly two/);
   await assert.rejects(preview({ ...input, jobs: [{ ...input.jobs[0], access: 'write' }, input.jobs[1]] }), /read-only/);
   limits.dayUsd = 0.3;
@@ -66,6 +74,10 @@ test('delegation uses only read tools and requires two reports plus explicit sig
   t.md = 'changed';
   await assert.rejects(act('start', { ...input, token }), /Preview changed/);
   const p = await start();
+  await assert.rejects(act('workers'), /Enable coordinated/);
+  flags.add('workers');
+  await assert.rejects(act('workers'), /Approve/);
+  flags.delete('workers');
   assert.equal(p.research.length, 2);
   assert.ok(p.research.every(j => j.report === 'cursor report [redacted]' && j.state === 'ready'));
   assert.notEqual(p.research[0].cwd, p.research[1].cwd);
@@ -78,4 +90,83 @@ test('delegation uses only read tools and requires two reports plus explicit sig
   input.jobs[1].input = 'simulate failure';
   await start();
   await assert.rejects(act('approve', { contract: 'cursor' }), /Both research/);
+  const recovered = createDelegation({ ...options, headless: { list: () => [] } });
+  assert.equal(recovered.view(t).research[0].state, 'interrupted');
+  await assert.rejects(recovered.act(t, { tickets: [t] }, { action: 'archive', version: view().version }), /interrupted processes/);
+});
+
+const assignments = () => ['api.js', 'ui.js', 'contract.test.js'].map((output, i) =>
+  ({ role: ['API', 'UI', 'Tests'][i], input: 'Implement pagination', output }));
+
+test('three workers require approval, disjoint ownership, two waves, a clean combined test and explicit apply', async ctx => {
+  const { t, flags, limits, preview, act, start, wait, git, worktree, options, headless } = fixture(ctx);
+  await start();
+  const signed = await act('approve', { contract: 'Cursor pagination' });
+  const data = { action: 'workers', version: signed.version, jobs: assignments() };
+  await assert.rejects(preview(data), /Enable coordinated/);
+  flags.add('workers');
+  for (const output of ['API.js/child', '../secret', '.git/config', 'package.json', 'C:/path', 'api.js.']) {
+    const jobs = assignments();
+    jobs[1].output = output;
+    await assert.rejects(preview({ ...data, jobs }), /paths/);
+  }
+  limits.dayUsd = 1.5;
+  await assert.rejects(preview(data), /budget/);
+  limits.dayUsd = 5;
+  const { token, terms } = await preview(data);
+  assert.equal(terms.total, 1.5);
+  await assert.rejects(act('workers', { ...data, token: 'stale' }), /preview changed/);
+  await act('workers', { ...data, token });
+  await assert.rejects(act('workers', { ...data, token }), /Refresh/);
+  const first = await wait();
+  assert.deepEqual(first.workers.map(j => j.state), ['ready', 'ready', 'pending']);
+  assert.equal(headless.list(t.key).length, 4);
+  assert.ok(first.thirdPrompt.includes('contract.test.js'));
+  await assert.rejects(act('review'), /All three/);
+  limits.writeRunUsd = 0.6;
+  await assert.rejects(act('third'), /approved model/);
+  limits.writeRunUsd = 0.5;
+  limits.runTicketUsd = 0.6;
+  await assert.rejects(act('third'), /limit|budget|used/);
+  limits.runTicketUsd = 3;
+  await act('third');
+  await wait();
+  assert.equal(headless.list(t.key).length, 5);
+  await assert.rejects(act('apply'), /in order/);
+  const reviewed = await act('review');
+  assert.equal(reviewed.patches.length, 3);
+  const tested = await act('test');
+  assert.equal(tested.result.passed, true);
+  assert.equal(git('-C', worktree, 'status', '--porcelain'), '');
+  flags.delete('workers');
+  await assert.rejects(act('apply'), /Enable coordinated/);
+  flags.add('workers');
+  const api = join(first.workers[0].cwd, 'api.js');
+  writeFileSync(api, 'changed');
+  await assert.rejects(act('apply'), /patch changed/);
+  writeFileSync(api, 'module.exports = 42;');
+  t.md = 'stale';
+  await assert.rejects(act('apply'), /plan or worktree changed/);
+  t.md = 'Pagination';
+  await act('apply');
+  assert.ok(createDelegation(options).view(t).applied);
+  for (const { output } of assignments()) assert.equal(readFileSync(join(worktree, output), 'utf8'), 'module.exports = 42;');
+  await assert.rejects(act('apply'), /No pending/);
+});
+
+test('an unowned edit or failed worker holds reconciliation, ownership and spend until archive', async ctx => {
+  const { flags, act, preview, start, wait, headless, t } = fixture(ctx);
+  flags.add('workers');
+  for (const input of ['stray edit', 'simulate failure']) {
+    await start();
+    const { version } = await act('approve', { contract: 'Cursor pagination' });
+    const data = { action: 'workers', version, jobs: assignments() };
+    data.jobs[1].input = input;
+    await act('workers', { ...data, token: (await preview(data)).token });
+    const p = await wait();
+    await assert.rejects(act('third'), /unowned|finish successfully/);
+    await assert.rejects(preview({ ...data, version: p.version }), /already assigned/);
+    await act('archive');
+  }
+  assert.equal(headless.list(t.key).length, 8);
 });
