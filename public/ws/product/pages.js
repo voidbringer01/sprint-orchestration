@@ -63,12 +63,13 @@ function ticketCard(t, n, ctx, tracker, dropped) {
     if (ctx.both) actions.push(act('Open in Development', 'open', n));
   } else {
     if (ctx.both && !dropped) actions.push(act('Build locally', 'build', n, 'primary'));
+    if (ctx.slices && !dropped) actions.push(act('Propose split', 'split', n));
     actions.push(act('Edit draft', 'ticket', n), act('Remove', 'remove', n));
     if (!dropped && tracker.supported && !t.findings.some(f => f.level === 'error')) actions.push(act('Review and push', 'review', n, 'primary'));
   }
   const status = t.local ? chip('Local work', 'green') : t.key ? `<div class="k-meta" data-delivery="${n}">${tracker.supported ? 'Checking delivery…' : 'Delivery unavailable'}</div>` :
     !tracker.supported && ctx.both ? '' : t.findings.map(f => `<div>${chip(f.level, f.level === 'error' ? 'red' : 'amber')} ${esc(f.text)}</div>`).join('') || chip('Ready to review', 'green');
-  return card({ title: (t.key ? t.key + ' · ' : '') + t.title, meta: [t.type, t.size].filter(Boolean).join(' · '),
+  return card({ title: (t.key ? t.key + ' · ' : '') + t.title, meta: [t.type, t.size, ctx.slices && t.design && 'Design ' + t.design].filter(Boolean).join(' · '),
     body: `<div class="idea-form">${text(t.story)}${text(t.criteria)}${status}<div class="k-row">${actions.join('')}</div></div>` });
 }
 
@@ -88,6 +89,13 @@ function renderIdea(i, tracker, ctx) {
     card({ title: 'Evidence', body: text(i.evidence) }) +
     card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
     card({ title: 'Questions', action: act('Add question', 'question'), flush: true, body: answers || '<div class="k-list-row">No open questions</div>' }) +
+    (ctx.slices ? (i.designs ?? []).map((d, n) => card({
+      title: 'Design ' + (n + 1) + ' ? ' + d.source, meta: d.status,
+      body: text('First: ' + d.first) + text('Later: ' + d.later) + text('Why: ' + d.reason) +
+        text('Alternative: ' + d.alternative) + text('Check before deferring: ' + d.shared) +
+        (d.status === 'pending' && !i.dropped ? act('Accept and add drafts', 'acceptDesign', n) +
+          act('Reject', 'rejectDesign', n) : text(d.decision || '')),
+    })).join('') : '') +
     head('Tickets', ctx.both ? 'Build each draft separately. Publishing checks only apply to tracker tickets.' : 'Each ticket is reviewed separately.', act('Add draft', 'ticket', i.tickets.length)) +
     (ctx.both ? '' : trackerHelp(tracker)) + i.tickets.map((t, n) => ticketCard(t, n, ctx, tracker, i.dropped)).join('');
 }
@@ -142,6 +150,13 @@ async function actionFor(ctx, i, action, index) {
   const picker = action === 'shape' ? agentPicker(await ctx.api('/api/agents')) : null;
   if (ctx.stale()) return null;
   const forms = {
+    split: () => ['Propose a split', text(i.tickets[index].story) + text(i.tickets[index].criteria) +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
+      input('First demonstrable result', 'first', '', 4) + input('Deferred result', 'later', '', 4) + '</div>' +
+      input('Why split here?', 'reason') + input('Alternative considered', 'alternative') +
+      input('Shared prerequisites to keep in the first delivery (or none)', 'shared')],
+    acceptDesign: () => ['Add two local drafts and keep the original?', text('Keep available: ' + i.designs[index].shared) + input('Decision reason', 'decision')],
+    rejectDesign: () => ['Reject without adding drafts?', input('Decision reason', 'decision')],
     details: () => ['Edit brief', Object.entries(info).map(([key, label]) => input(label, key, i[key], 2)).join('')],
     question: () => ['Add question', input('Question', 'question', '', 3)],
     answer: () => ['Answer question', input(i.questions[index].question, 'answer', i.questions[index].answer, 3)],
@@ -163,8 +178,9 @@ async function actionFor(ctx, i, action, index) {
 
 export async function ideaPage(el, [id], ctx) {
   if (!/^[a-z0-9-]+$/.test(id)) throw new Error('Invalid idea link.');
-  const { idea, tracker } = await ctx.api(base + '/' + id);
+  const { idea, tracker, slices } = await ctx.api(base + '/' + id);
   if (ctx.stale()) return;
+  ctx = { ...ctx, slices };
   ctx.setTitle(idea.title);
   el.innerHTML = `<div class="k-page">${renderIdea(idea, tracker, ctx)}</div>`;
   if (tracker.supported) for (const box of el.querySelectorAll('[data-delivery]')) {

@@ -131,3 +131,31 @@ test('brief changes and "Must exclude" lines: they and their checks stay under t
   const scope = text => parsePlan(text, { clarify: true }).scope;
   assert.notEqual(scope(added), scope(md));
 });
+
+test('review a filtered CSV split before scheduling large downloads', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-split-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(new URL('./fixtures/hq/product', import.meta.url), join(root, 'product'), { recursive: true });
+  const current = () => readIdea(root, 'export-orders');
+  const original = current().tickets;
+  const features = { product: true };
+  const call = (action, fields) => handle({ method: 'POST' }, null, 'ideas/export-orders/' + action, {
+    root, settings: { features }, json: (_, status, data) => data,
+    httpError: (status, message) => Object.assign(new Error(message), { status }),
+    readBody: () => ({ version: current().version, index: 0, ...fields }),
+  });
+  const split = { first: 'Filtered CSV', later: 'Schedule large downloads', shared: 'Filter query',
+    reason: 'Small exports need no queue', alternative: 'Queue every request' };
+  await assert.rejects(call('split', split), /unavailable/);
+  features.slices = true;
+  await assert.rejects(call('split', { ...split, shared: '' }), /shared/);
+  await call('split', split);
+  await call('rejectDesign', { decision: 'Review limits' });
+  assert.deepEqual(current().tickets, original);
+  await call('split', split);
+  const accept = () => call('acceptDesign', { index: 1, decision: 'Limits agreed' });
+  await accept();
+  await assert.rejects(accept(), /pending/);
+  assert.deepEqual(current().tickets.slice(original.length).map(d => [d.title, d.design, d.key]),
+    [[split.first, 2, undefined], [split.later, 2, undefined]]);
+});
