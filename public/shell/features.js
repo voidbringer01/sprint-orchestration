@@ -48,6 +48,8 @@ export const FEATURES = [
 
   { id: 'deadlines', group: 'workspace', needs: 'sprint', label: 'Deadlines of prerequisites', text: 'The board works back from each ticket\'s date along its blocked-by lines to the last useful day of every open prerequisite, in working days, as a range. A ticket\'s date is a line "- **Needed by:** 2026-12-18" at the top of its plan, else the sprint end. A prerequisite must be done the waiting ticket\'s "- **Estimate:** 2-3 days" plus its "- **Buffer:** 1 day" before that date. A waiting ticket without an estimate is named, never guessed; a cycle gets no date. Read only from the plans; nothing is written.' },
 
+  { id: 'reviewcap', group: 'workspace', needs: 'sprint', label: 'Reviewer capacity', text: 'The board compares the pull requests your open tickets will bring with the review slots you typed in per team and weekday (Settings → Project → Board), and the start dialog warns when the ticket\'s team has more pull requests than slots that day. Teams come from the CODEOWNERS of what a ticket\'s branch changes, or for a ticket not started yet from a line "- **Review team:** @acme/data" at the top of its plan. A pull request is expected on the ticket\'s "Needed by" day (else the sprint end) minus its "Buffer", or earlier when a ticket it blocks needs it. A code owner team with no slots typed in counts as having none. Only teams, never a person; read only, nothing is sent.' },
+
   { id: 'waits', group: 'workspace', needs: 'sprint', label: 'Waiting reasons', text: 'Mark on a ticket what it waits for (a customer, a decision, CI, a review or other) and when the wait ends. The ticket view and the Flow page then show that time by reason, apart from working time. Time a ticket was blocked with no reason marked shows as unknown; no one is named with a wait. Kept only in the local event log, never sent to the tracker.' },
 
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
@@ -133,7 +135,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'calendar', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'waits', 'competition', 'delegation', 'workers'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'calendar', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'competition', 'delegation', 'workers'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);

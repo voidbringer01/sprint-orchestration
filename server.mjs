@@ -51,6 +51,7 @@ import { createPipeline } from './lib/services/pipeline.mjs';
 import { createMeasures } from './lib/services/measures.mjs';
 import { createReplies } from './lib/services/replies.mjs';
 import { createCalendarView } from './lib/services/calendar.mjs';
+import { createCapacity } from './lib/services/capacity.mjs';
 import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
 import { createWorklog } from './lib/services/worklog.mjs';
@@ -463,6 +464,8 @@ const app = {
   wipwarnOn: () => isOn(loadSettings(), 'wipwarn'),
   calendar: createCalendarView({ calendar: services.calendar, on: () => isOn(loadSettings(), 'calendar') }),
   deadlinesOn: () => isOn(loadSettings(), 'deadlines'),
+  reviewcapOn: () => isOn(loadSettings(), 'reviewcap'),
+  capacity: createCapacity({ ticketRepos, slots: () => loadSettings().instance.reviewSlots ?? '', today }),
   waitsOn: () => isOn(loadSettings(), 'waits'),
   replies: createReplies({ dir: join(HQ, 'replies'), on: () => isOn(loadSettings(), 'replies'), httpError }),
   fetchJob: gitRepos.fetchJob,
