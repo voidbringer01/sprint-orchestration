@@ -71,4 +71,6 @@ test('method and keepDoneDays: defaults and limits', () => {
   for (const d of ['-1', '1.5', '366', 'two']) assert.throws(() => mergeInstance({}, { keepDoneDays: d }), e => e.status === 400, d);
   assert.deepEqual(mergeInstance({}, { wipLimit: '' }), { wipLimit: 3 });
   for (const d of ['-1', '51', '2.5']) assert.throws(() => mergeInstance({}, { wipLimit: d }), e => e.status === 400, d);
+  assert.deepEqual(mergeInstance({ wipLimit: 2 }, { reviewLimit: '' }), { wipLimit: 2, reviewLimit: 0 });
+  for (const d of ['-1', '51', '2.5']) assert.throws(() => mergeInstance({}, { reviewLimit: d }), e => e.status === 400, d);
 });

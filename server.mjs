@@ -451,6 +451,7 @@ const app = {
   flow,
   measures: createMeasures({ dir: join(HQ, 'measures'), on: () => isOn(loadSettings(), 'measure'), httpError }),
   unblockOn: () => isOn(loadSettings(), 'unblock'),
+  wipwarnOn: () => isOn(loadSettings(), 'wipwarn'),
   replies: createReplies({ dir: join(HQ, 'replies'), on: () => isOn(loadSettings(), 'replies'), httpError }),
   fetchJob: gitRepos.fetchJob,
   agents,

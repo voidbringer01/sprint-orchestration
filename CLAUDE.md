@@ -84,7 +84,10 @@ lib/                       server-side modules, plain functions; one concern per
   unblock.mjs              which tickets an answer frees: "- **Blocked by:** KEY, …" at the top of a plan, the distinct
                            tickets reachable downstream, cycles met on the way (pure); GET /api/questions adds them (`unblock` switch).
                            nextTickets(): the ticket to start next (no open blocker, no cycle, repos there; priority, then board
-                           order; none at the WIP limit); GET /api/sprint adds it as `next`, and the board's button only opens the start dialog
+                           order; none at the WIP limit); GET /api/sprint adds it as `next`, and the board's button only opens the start dialog.
+                           wipAdvice(): starting a ticket at wipLimit or reviewLimit → the limits reached and one ticket that could move
+                           (in review first); GET /api/session adds it as `wip` (`wipwarn` switch). Advice only; an incident is
+                           noted in the event log line of the start, nowhere else
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to

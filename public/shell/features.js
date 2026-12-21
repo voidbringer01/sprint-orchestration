@@ -41,6 +41,8 @@ export const FEATURES = [
 
   { id: 'unblock', group: 'workspace', needs: 'sprint', label: 'Blocked-by links between tickets', text: 'A plan names what it waits for in a line "- **Blocked by:** KEY, KEY" at its top. Ranks the open questions by how many tickets each answer frees, and the board suggests the next ticket to start: none of its blockers open, its repositories there, highest priority first, then board order, and none while you are at your work in progress limit. The suggestion only opens the start dialog. A ticket reached along two paths counts once; blocked-by lines that go round in a loop show as a cycle and are never suggested. Read only from the plans.' },
 
+  { id: 'wipwarn', group: 'workspace', needs: 'sprint', label: 'Work in progress warning when starting', text: 'The start dialog warns when starting the ticket would take you past your work in progress limit, or your review limit, and names one ticket that could move instead: one in review first. It is advice: you can still start, and mark it as an incident. That is noted only in the local event log, never in the tracker.' },
+
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
     secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). For GitHub Actions, grant Actions read, or read and write to start workflows. A classic token needs the repo scope.' } },
@@ -122,7 +124,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'flagreviews', 'releaseanalysis', 'unblock'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);

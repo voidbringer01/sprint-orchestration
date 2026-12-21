@@ -10,6 +10,7 @@ export const INSTANCE = [
   { key: 'method', label: 'How you work', options: [['scrum', 'Scrum: one folder per sprint'], ['kanban', 'Kanban: one continuous board']], help: 'Kanban keeps every ticket on board/README.md; saving creates it.' },
   { key: 'keepDoneDays', label: 'Kanban: keep done tickets for (days)', placeholder: '14', help: 'Older done tickets are hidden from the board and offered for the monthly archive. 0 keeps them all.' },
   { key: 'wipLimit', label: 'Work in progress limit', placeholder: '3', help: 'The Kanban board warns when more of your tickets than this are in progress or in review; with blocked-by links on, no next ticket is suggested at the limit. 0 turns it off.' },
+  { key: 'reviewLimit', label: 'Review limit', placeholder: '0', help: 'With the work in progress warning on, the start dialog also warns when this many of your tickets are in review. 0 turns it off.' },
   { key: 'projectKey', label: 'Project key', placeholder: 'PROJ', help: 'The prefix of your tickets (PROJ-123). Plans, branches and sessions are matched by it.' },
   { key: 'baseBranch', label: 'Base branch', placeholder: 'develop' },
   { key: 'featurePrefix', label: 'Feature branch prefix', placeholder: 'feature/' },
@@ -100,7 +101,7 @@ function instanceCard(s) {
 }
 
 function projectCards(s) {
-  const board = ['method', 'keepDoneDays', 'wipLimit', 'projectKey'];
+  const board = ['method', 'keepDoneDays', 'wipLimit', 'reviewLimit', 'projectKey'];
   const boardFields = INSTANCE.filter(x => board.includes(x.key));
   const repoFields = INSTANCE.filter(x => x.key !== 'name' && !board.includes(x.key));
   return card({ title: 'Board', body: instanceFields(s, boardFields) }) +
@@ -217,7 +218,7 @@ const features = (s, ...ids) => ids.map(id => featureHtml(s, byId.get(id))).join
 const profile = s => s.profiles.find(p => p.id === s.profile)?.name ?? '';
 const sections = [
   { id: 'general', title: 'General', text: 'Profile, name, workspace mode, theme, Notes and Vault',
-    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault') }) + card({ title: 'Sprint', body: features(s, 'clarify', 'measure', 'replies', 'unblock') }) },
+    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault') }) + card({ title: 'Sprint', body: features(s, 'clarify', 'measure', 'replies', 'unblock', 'wipwarn') }) },
   { id: 'project', title: 'Project', text: 'Scrum or Kanban, project key, branches and repository folders',
     render: projectCards },
   { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',
