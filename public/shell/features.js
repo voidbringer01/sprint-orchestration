@@ -39,6 +39,8 @@ export const FEATURES = [
 
   { id: 'replies', group: 'workspace', needs: 'sprint', label: 'Replies to requesters', text: 'Once the release of a ticket is confirmed (its Done and Release info steps are done), draft a reply to the person who asked for it, with where the request came from. One reply per person, never a combined message. HQ never sends it: copy it into your own mail or chat. Saved only in the workspace folder (replies).' },
 
+  { id: 'unblock', group: 'workspace', needs: 'sprint', label: 'Questions that unblock tickets', text: 'Ranks the open questions by how many tickets each answer frees. A plan names what it waits for in a line "- **Blocked by:** KEY, KEY" at its top. A ticket reached along two paths counts once; blocked-by lines that go round in a loop show as a cycle. Read only from the plans.' },
+
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
     secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). For GitHub Actions, grant Actions read, or read and write to start workflows. A classic token needs the repo scope.' } },
@@ -120,7 +122,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'flagreviews', 'releaseanalysis'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'flagreviews', 'releaseanalysis', 'unblock'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);

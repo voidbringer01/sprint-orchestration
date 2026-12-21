@@ -15,10 +15,11 @@ const note = html => `<p class="muted small">${html}</p>`;
 
 export const questionsPage = page('questions', async el => {
   const groups = await get('/api/questions');
+  const ranking = groups.some(g => g.questions.some(q => q.unblocks));
   const paint = () => {
     const shown = groups.map(g => ({ ...g, qs: g.questions.filter(q => state.filters.answered || q.open) })).filter(g => g.qs.length);
     const open = groups.reduce((a, g) => a + g.questions.filter(q => q.open).length, 0);
-    el.querySelector('#qbody').innerHTML = shown.map(g => `<section class="k-card">
+    el.querySelector('#qbody').innerHTML = (ranking ? unblockCard(groups) : '') + shown.map(g => `<section class="k-card">
       <h2 class="person">${esc(g.person)} ${chip(`${g.qs.filter(q => q.open).length} open`)}
         ${/^\p{Lu}/u.test(g.person) && g.person !== 'Unassigned' && g.questions.some(q => q.open)
           ? `<span title="All open questions for ${esc(g.person)} as one message, ready to paste">${copyBtn(personMessage(g), 'Copy as message')}</span>` : ''}</h2>
@@ -32,11 +33,24 @@ export const questionsPage = page('questions', async el => {
   el.innerHTML = `<div class="k-page">
     ${pageHead('Open questions', '<span id="qcount"></span>')}
     <div class="k-card toolbar-card"><label class="check"><input id="answered" type="checkbox" ${state.filters.answered ? 'checked' : ''}> Show answered</label>
-      <span class="muted small">Grouped by who to ask (“Who to ask: …”, “@Name”, or a trailing “— Name” in the plan).</span></div>
+      <span class="muted small">Grouped by who to ask (“Who to ask: …”, “@Name”, or a trailing “— Name” in the plan).${ranking ? ' Ranked by the tickets each answer frees (“- **Blocked by:** KEY” at the top of a plan).' : ''}</span></div>
     <div id="qbody" class="stack"></div></div>`;
   el.querySelector('#answered').onchange = e => { state.filters.answered = e.target.checked; paint(); };
   paint();
 });
+
+function unblockCard(groups) {
+  const ranked = groups.flatMap(g => g.questions).filter(q => q.open && (q.unblocks.length || q.cycles.length))
+    .sort((a, b) => b.unblocks.length - a.unblocks.length);
+  if (!ranked.length) return '';
+  return `<section class="k-card"><h2>Answer first</h2>
+    ${ranked.map(q => `<div class="q">
+      <span class="st">${chip(`frees ${q.unblocks.length}`, q.unblocks.length ? 'attn' : '')}</span>
+      <div class="txt"><div class="small">${tLink(q.key)} <span class="muted">${esc(q.title)}</span></div>${inlineMd(q.text)}
+        <div class="small muted">${q.unblocks.length ? `Unblocks ${q.unblocks.map(tLink).join(', ')}` : ''}
+          ${q.cycles.map(c => chip(`cycle: ${c.join(' → ')}`, 'danger', 'warn')).join(' ')}</div></div>
+      ${answerButton(q)}</div>`).join('')}</section>`;
+}
 
 function personMessage(g) {
   const open = g.questions.filter(q => q.open);
