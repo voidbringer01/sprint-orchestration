@@ -71,3 +71,16 @@ test('decision dates and IDs survive Markdown, literal matches remain suggestion
   assert.deepEqual(decisionLinks(d, [{ testPlanPath: 'test.md', testPlan: '[D1]', releasePath: 'support.md', release: d.decision }]),
     [{ path: 'test.md', confirmed: true }, { path: 'support.md', confirmed: false }]);
 });
+
+test('backup inspection reports a missing idea plan without running restored scripts', async t => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { inspectBackup } = await import('../scripts/check-backup.mjs');
+  const dir = mkdtempSync(join(tmpdir(), 'backup-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  mkdirSync(join(dir, 'product', 'ideas'), { recursive: true });
+  writeFileSync(join(dir, 'product', 'ideas', 'idea.md'), '## Tickets\n~~~json\n[{"key":"DEMO-1"}]\n~~~');
+  writeFileSync(join(dir, 'server.mjs'), 'throw Error("unexpected execution")');
+  assert.match(inspectBackup(dir).issues[0], /unresolved DEMO-1/);
+});
