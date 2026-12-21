@@ -803,6 +803,23 @@ test('release info: preset reads the template and writes the ticket release file
   writeFileSync(join(dir, 'sprint-57', 'DEMO-4109-release.md'), 'RELEASE INFO:\n- Config/ENV: none\n');
   const t = await (await fetch(`${BASE}/api/ticket?key=4109&sprint=57`)).json();
   assert.deepEqual([t.done, t.releasePath, t.release], [true, 'sprint-57/DEMO-4109-release.md', 'RELEASE INFO:\n- Config/ENV: none\n']);
+  const flag = { key: '4109', sprint: 57, name: 'legacy.csv', owner: 'Ana', condition: 'All tenants migrated', review: '2020-01-01', state: 'pending', revision: 0 };
+  const save = patch => post('/api/release/flag', { ...flag, ...patch });
+  const flags = async () => (await (await fetch(BASE + '/api/release/flags')).json()).flags;
+  assert.equal((await save({})).status, 409);
+  assert.equal((await post('/api/settings', { features: { flagreviews: true } })).status, 200);
+  assert.equal((await save({})).status, 200);
+  assert.equal((await flags()).find(f => f.name === flag.name).due, true);
+  assert.equal((await save({})).status, 409);
+  assert.equal((await save({ revision: 1, expected: { ...flag, owner: 'Different' } })).status, 409);
+  assert.equal((await save({ revision: 1, expected: flag, review: '2099-01-01' })).status, 200);
+  assert.equal((await flags()).find(f => f.name === flag.name).due, false);
+  assert.equal((await save({ revision: 2, expected: { ...flag, review: '2099-01-01' }, review: '2099-01-01', state: 'removed' })).status, 200);
+  assert.ok(!(await flags()).some(f => f.name === flag.name));
+  const { totals } = await (await fetch(BASE + '/api/release/flags')).json();
+  assert.deepEqual(totals.find(x => x.sprint === 57), { sprint: 57, renewals: 1, removed: 1 });
+  assert.match(read(t.releasePath), /^RELEASE INFO:/);
+  assert.equal((await post('/api/settings', { features: { flagreviews: false } })).status, 200);
 });
 
 test('live updates: editing a plan file sends a "plans" event', async () => {

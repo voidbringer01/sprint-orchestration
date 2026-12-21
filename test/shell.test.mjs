@@ -77,7 +77,7 @@ test('Settings assigns each field and feature once and loads only section data',
   const expected = {
     general: ['notes', 'vault', 'clarify', 'measure', 'replies'], project: ['exclusions', 'boundary'], services: ['tracker', 'wiki', 'sentry', 'bitbucket'],
     builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'pipeline', 'mcp', 'findings', 'reminders'], presets: [],
-    automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
+    automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
   };
   const endpoints = {
     agents: ['/api/agents', '/api/hooks'], presets: ['/api/settings/presets'],
@@ -324,6 +324,10 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
         { id: 's1', key: 'DEMO-1', title: 'Session title', state: 'waiting', lastAt: '2026-12-05T10:00:00Z', lastBuild: { ok: false, at: '2026-12-05T09:00:00Z' } },
       ];
       if (path === '/api/palette') return { questions: [{ key: 'DEMO-1', index: 0, text: 'Need answer' }], tickets: [] };
+      if (path === '/api/release/flags') return { flags: [
+        { key: 'DEMO-2', sprint: 56, name: 'legacy.csv', owner: 'Ana', condition: 'All tenants migrated', review: '2025-01-01', revision: 1, due: true },
+        { key: 'DEMO-3', name: 'future', due: false },
+      ] };
       if (path === '/api/job') return {};
       if (path === '/api/prs') return { prs: [
         { id: 8, repo: 'repo-a', title: 'Needs review', reviewer: true, mine: false, review: null, author: { name: 'Casey' }, updated: '2026-12-05T11:00:00Z' },
@@ -339,6 +343,7 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
     },
   });
   const kinds = out.waiting.map(x => x.kind);
+  assert.deepEqual(out.waiting.filter(x => x.kind === 'flag').map(x => x.title), ['DEMO-2 · legacy.csv']);
   assert.ok(kinds.includes('session'));
   assert.ok(kinds.includes('question'));
   assert.equal(kinds.filter(k => k === 'build').length, 2);
@@ -407,7 +412,7 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['product', 'reminders', 'measure', 'replies', 'github', 'sentry', 'copilot', 'codexapp']);
+    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['flagreviews', 'releaseanalysis', 'product', 'reminders', 'measure', 'replies', 'github', 'sentry', 'copilot', 'codexapp']);
     for (const api of ['http://example.com', 'https://token@example.com', 'invalid', 'https://example.com/?a=b']) {
       assert.throws(() => saveSettings({ workspaces: { github: { api } } }, file), /HTTPS GitHub API/);
     }

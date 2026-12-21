@@ -445,6 +445,7 @@ const app = {
   eventStats,
   events,
   exclusionsOn,
+  flagReviewsOn: () => agentOn('flagreviews'),
   fetchEvery,
   findings,
   flow,

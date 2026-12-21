@@ -1,4 +1,7 @@
 import { mountIncidents } from './incidents.js';
+import { mountFlags } from './release-flags.js';
+import { isOn } from '../../shell/features.js';
+import { state } from './core.js';
 
 const fields = [
   ['owner', 'Recovery owner'],
@@ -30,6 +33,7 @@ export function mountRelease(root, ticket) {
     try { output.textContent = rollout(parent.querySelector('textarea').value).join('\n'); } catch (e) { output.textContent = e.message; }
   };
   mountIncidents(parent, ticket);
+  if (isOn(state.ctx.settings, 'flagreviews')) mountFlags(parent, ticket);
   const form = parent.querySelector('form'), preview = parent.querySelector('pre'), message = parent.querySelector('[role=status]');
   const key = 'hq.recovery.' + ticket.key;
   try {
