@@ -144,6 +144,14 @@ test('review a filtered CSV split before scheduling large downloads', async t =>
     httpError: (status, message) => Object.assign(new Error(message), { status }),
     readBody: () => ({ version: current().version, index: 0, ...fields }),
   });
+  const assumption = { claim: 'Managers open Excel', owner: 'Product', expiry: '2026-01-01', check: 'Observe a download' };
+  const questions = current().questions;
+  await assert.rejects(call('assumption', assumption));
+  features.assumptions = true;
+  await assert.rejects(call('assumption', { ...assumption, expiry: '2026-02-30' }));
+  await call('assumption', assumption);
+  assert.deepEqual(current().questions, questions);
+  assert.equal(current().assumptions[0].claim, assumption.claim);
   const split = { first: 'Filtered CSV', later: 'Schedule large downloads', shared: 'Filter query',
     reason: 'Small exports need no queue', alternative: 'Queue every request' };
   await assert.rejects(call('split', split), /unavailable/);
@@ -158,4 +166,14 @@ test('review a filtered CSV split before scheduling large downloads', async t =>
   await assert.rejects(accept(), /pending/);
   assert.deepEqual(current().tickets.slice(original.length).map(d => [d.title, d.design, d.key]),
     [[split.first, 2, undefined], [split.later, 2, undefined]]);
+});
+
+test('repository workflow defaults are advisory and plan fields override them', async () => {
+  const { previewDefaults } = await import('../public/ws/sprint/defaults.js');
+  const raw = '{"checks":["lint"],"roles":["reviewer"],"actions":["read"]}';
+  const { defaults, effective } = previewDefaults(raw, '~~~workflow\n{"checks":["test"]}\n~~~');
+  assert.deepEqual(effective, { ...defaults, checks: ['test'] });
+  assert.throws(() => previewDefaults('{"actions":["write"]}'));
+  assert.throws(() => previewDefaults(raw, '~~~workflow\n{"execute":true}\n~~~'));
+  assert.deepEqual(defaults.checks, ['lint']);
 });

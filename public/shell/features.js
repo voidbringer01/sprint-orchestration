@@ -25,6 +25,8 @@ export const FEATURES = [
   { id: 'diffnotes', group: 'workspace', needs: 'sprint', label: 'Review tools', text: 'Collect line notes in Changes and compare review revisions.' },
   { id: 'taskhistory', group: 'workspace', needs: 'sprint', label: 'Local task history', text: 'Keep the last 200 task results across restarts without console output.' },
   { id: 'testwarnings', group: 'workspace', needs: 'sprint', label: 'Test plan warnings', text: 'Keep pending and unreadable results visible until verified or skipped.' },
+  { id: 'repodefaults', group: 'workspace', needs: 'sprint', label: 'Workflow defaults', text: 'Review repository workflow JSON and plan overrides on the Plan tab.' },
+  { id: 'assumptions', group: 'workspace', needs: 'product', label: 'Assumptions', text: 'Track owners and due dates for unverified Product assumptions.' },
   { id: 'slices', group: 'workspace', needs: 'product', label: 'Review draft splits', text: 'Compare a first delivery with deferred work in Product. Accepting a design adds two local drafts.' },
   { id: 'product', group: 'workspace', label: 'Product', text: 'Product Today and ticket handoff.' },
   { id: 'sprint', group: 'workspace', label: 'Sprint', text: 'Sprint board, tickets, plans, PRs, standup and review from the workspace folder.' },
@@ -136,7 +138,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['slices', 'product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'calendar', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'competition', 'delegation', 'workers'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['repodefaults', 'assumptions', 'slices', 'product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'calendar', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'competition', 'delegation', 'workers'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);

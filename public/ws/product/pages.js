@@ -89,6 +89,10 @@ function renderIdea(i, tracker, ctx) {
     card({ title: 'Evidence', body: text(i.evidence) }) +
     card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
     card({ title: 'Questions', action: act('Add question', 'question'), flush: true, body: answers || '<div class="k-list-row">No open questions</div>' }) +
+    (ctx.assumptions ? card({ title: 'Assumptions', action: act('Add assumption', 'assumption', i.assumptions?.length ?? 0),
+      body: (i.assumptions ?? []).map((a, n) => text(a.claim) + text(a.owner + ' ? ' + a.expiry + ' ? ' + a.check) +
+        (a.outcome ? text(a.outcome) : chip(a.expiry < new Date().toISOString().slice(0, 10) ? 'Overdue' : 'Unverified', 'amber')) +
+        act('Record check', 'assumption', n)).join('') }) : '') +
     (ctx.slices ? (i.designs ?? []).map((d, n) => card({
       title: 'Design ' + (n + 1) + ' ? ' + d.source, meta: d.status,
       body: text('First: ' + d.first) + text('Later: ' + d.later) + text('Why: ' + d.reason) +
@@ -150,6 +154,12 @@ async function actionFor(ctx, i, action, index) {
   const picker = action === 'shape' ? agentPicker(await ctx.api('/api/agents')) : null;
   if (ctx.stale()) return null;
   const forms = {
+    assumption: () => {
+      const a = i.assumptions?.[index] ?? {};
+      return ['Review assumption', input('Claim', 'claim', a.claim) + input('Owner', 'owner', a.owner) +
+        input('Expiry (YYYY-MM-DD)', 'expiry', a.expiry) + input('How could we disprove it?', 'check', a.check) +
+        input('Observed outcome (leave empty until checked)', 'outcome', a.outcome)];
+    },
     split: () => ['Propose a split', text(i.tickets[index].story) + text(i.tickets[index].criteria) +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
       input('First demonstrable result', 'first', '', 4) + input('Deferred result', 'later', '', 4) + '</div>' +
@@ -178,9 +188,9 @@ async function actionFor(ctx, i, action, index) {
 
 export async function ideaPage(el, [id], ctx) {
   if (!/^[a-z0-9-]+$/.test(id)) throw new Error('Invalid idea link.');
-  const { idea, tracker, slices } = await ctx.api(base + '/' + id);
+  const { idea, tracker, assumptions, slices } = await ctx.api(base + '/' + id);
   if (ctx.stale()) return;
-  ctx = { ...ctx, slices };
+  ctx = { ...ctx, assumptions, slices };
   ctx.setTitle(idea.title);
   el.innerHTML = `<div class="k-page">${renderIdea(idea, tracker, ctx)}</div>`;
   if (tracker.supported) for (const box of el.querySelectorAll('[data-delivery]')) {

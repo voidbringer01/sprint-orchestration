@@ -106,7 +106,7 @@ function projectCards(s) {
   const boardFields = INSTANCE.filter(x => board.includes(x.key));
   const repoFields = INSTANCE.filter(x => x.key !== 'name' && !board.includes(x.key));
   return card({ title: 'Board', body: instanceFields(s, boardFields) }) +
-    card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) }) + card({ title: 'Plans', body: features(s, 'exclusions', 'boundary') });
+    card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) }) + card({ title: 'Plans', body: features(s, 'exclusions', 'boundary', 'repodefaults') });
 }
 
 const usesActions = s => s.workspaces.ci?.type === 'actions';
@@ -219,7 +219,7 @@ const features = (s, ...ids) => ids.map(id => featureHtml(s, byId.get(id))).join
 const profile = s => s.profiles.find(p => p.id === s.profile)?.name ?? '';
 const sections = [
   { id: 'general', title: 'General', text: 'Profile, name, workspace mode, theme, Notes and Vault',
-    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault', 'slices') }) + card({ title: 'Sprint', body: features(s, 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits') }) },
+    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault', 'assumptions', 'slices') }) + card({ title: 'Sprint', body: features(s, 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits') }) },
   { id: 'project', title: 'Project', text: 'Scrum or Kanban, project key, branches and repository folders',
     render: projectCards },
   { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',
