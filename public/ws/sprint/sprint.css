@@ -221,3 +221,6 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
 .task-log pre, .task-preview pre { background: var(--sunken); border-radius: 6px; padding: 12px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow: auto; font: 13px/1.55 var(--mono); }
 .task-log pre { margin-bottom: 0; min-height: 76px; }
 .task-preview code { overflow-wrap: anywhere; }
+
+.competition-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; }
+.competition-pair section { min-width: 0; overflow-wrap: anywhere; }
