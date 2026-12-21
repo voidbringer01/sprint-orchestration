@@ -1,4 +1,4 @@
-import { esc, chip, button, card, unavailable, ago, empty, pollLine, holdFocus } from '../../ui/kit.js';
+import { esc, chip, button, card, unavailable, ago, empty, pollLine, holdFocus, animate } from '../../ui/kit.js';
 import { workLogDialog } from './worklog.js';
 import { meetingsCard } from './meetings.js';
 import { isOn } from '../../shell/features.js';
@@ -63,14 +63,22 @@ const livePage = render => async (el, _params, ctx) => {
     if (slot) slot.innerHTML = meetings;
     el.querySelector('[data-act=log-work]')?.addEventListener('click', () => workLogDialog(ctx));
     el.querySelectorAll('[data-retry]').forEach(a => a.onclick = e => { e.preventDefault(); load(); });
-    const bind = (act, change, said) => el.querySelectorAll(`[data-act="${act}"]`).forEach(b => b.onclick = () => update({ id: b.dataset.id, title: b.dataset.title, ...change(b) }, said));
+    const bind = (act, change, said) => el.querySelectorAll(`[data-act="${act}"]`).forEach(b => b.onclick = () => update({ id: b.dataset.id, title: b.dataset.title, ...change(b) }, said, b.closest('.k-list-row'), act !== 'wait-restore'));
     bind('wait-done', b => ({ done: true, since: b.dataset.since || null }), 'Dismissed. Restore it under Waiting on me.');
     bind('wait-snooze', () => ({ snoozeMinutes: 240 }), 'Snoozed for 4 hours. Restore it under Waiting on me.');
     bind('wait-restore', () => ({ done: null, snoozeMinutes: 0 }), 'Restored.');
   };
   const load = async () => { const d = await ctx.api(ctx.todayPath); if (!ctx.stale()) paint(d); };
-  const update = async (body, said) => {
-    try { await ctx.api('/api/today/waiting', { body }); ctx.toast(said); await ctx.refreshToday(); } catch (e) { ctx.toast(e.message, 'error'); }
+  const update = async (body, said, row, undo) => {
+    try {
+      await ctx.api('/api/today/waiting', { body });
+      ctx.toast(said, '', undo && (() => update({ id: body.id, title: body.title, done: null, snoozeMinutes: 0 }, 'Restored.')));
+      if (row) {
+        row.style.overflow = 'hidden';
+        await animate(row, [{ height: `${row.offsetHeight}px` }, { height: 0, paddingBlock: 0, opacity: 0 }], 180, { fill: 'forwards' })?.finished;
+      }
+      await ctx.refreshToday();
+    } catch (e) { ctx.toast(e.message, 'error'); }
   };
   const off = ctx.on('today', d => { if (ctx.stale()) off(); else paint(d); });
   if (ctx.today) paint(ctx.today);

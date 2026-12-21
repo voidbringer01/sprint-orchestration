@@ -52,6 +52,12 @@ tr.row:hover td, tr.row[aria-selected="true"] td { background: var(--raised); }
   font-size: 14px; overflow-wrap: anywhere; cursor: pointer; transition: border-color .15s; }
 .lane-card:hover, .lane-card:focus-within { border-color: var(--accent); }
 .lane-card > .chips { margin-top: 0; }
+@keyframes live { 50% { opacity: .35; } }
+.live svg.i { animation: live 2s ease-in-out infinite; }
+@keyframes draw { from { stroke-dashoffset: 24; } }
+.wf-step.fresh .wf-dot path { stroke-dasharray: 24; animation: draw .4s ease-out; }
+@keyframes fill { from { transform: scaleX(0); } }
+.wf-bar i.fresh { transform-origin: left; animation: fill .4s ease-out; }
 .lane-key { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 8px; font: 500 13px var(--mono); }
 .lane-key .muted { font: 12px var(--sans); }
 th.tl-day { background: var(--sunken); font: 600 13px var(--sans); color: var(--text); text-align: left; padding: 8px 14px; }

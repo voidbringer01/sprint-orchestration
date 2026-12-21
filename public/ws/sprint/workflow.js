@@ -4,7 +4,7 @@ import { esc, btn, chip, icon, ago, tHref } from './core.js';
 
 const WORD = { done: 'done', passed: 'passed', skipped: 'skipped', current: 'next', todo: 'to do' };
 const TONE = { done: 'ok', passed: '', skipped: '', current: 'olive', todo: '' };
-const picked = new Map();
+const picked = new Map(), doneBefore = new Map();
 
 export const pickStep = (key, id) => picked.set(key, id);
 
@@ -34,7 +34,10 @@ export function workflowCard(t, key) {
   if (!w) return '';
   const now = w.steps.find(s => s.id === w.current);
   const sel = w.steps.find(s => s.id === picked.get(t.key)) ?? now ?? w.steps.at(-1);
-  const node = (s, i) => `<li class="wf-step ${s.state}${s.attention ? ' attn' : ''}">
+  const done = new Set(w.steps.filter(s => s.state === 'done').map(s => s.id)), before = doneBefore.get(t.key) ?? done;
+  doneBefore.set(t.key, done);
+  const fresh = s => (done.has(s.id) && !before.has(s.id) ? ' fresh' : '');
+  const node = (s, i) => `<li class="wf-step ${s.state}${s.attention ? ' attn' : ''}${fresh(s)}">
     <button type="button" data-act="wf-pick" data-step="${esc(s.id)}" aria-pressed="${s === sel}"${s === now ? ' aria-current="step"' : ''} title="${esc(s.attention ?? s.hint)}">
       <span class="wf-dot" aria-hidden="true">${flagged(s) ? icon('warn') : ['done', 'passed'].includes(s.state) ? icon('check') : s.state === 'skipped' ? '–' : i + 1}</span>
       <span class="wf-label">${esc(s.label)}</span><span class="wf-word">${word(s)}</span></button>
@@ -47,7 +50,7 @@ export function workflowCard(t, key) {
       ${now && w.since ? `<span class="muted small">since ${ago(w.since)}</span>` : ''}<span class="spacer"></span>
       ${asks(t.pipeline).slice(0, 1).map(x => btn(`Pipeline: ${x.label}`, { act: 'pl-ask', tone: 'amber', sm: true, attrs: `data-step="${esc(x.id)}" data-run=""` })).join('')}
       ${(main.length ? main : now?.actions.slice(0, 1) ?? []).map(a => action(a, key, now, true)).join('')}</div>
-    <details id="wf-all"><summary><span class="wf-bar" aria-hidden="true">${w.steps.map(s => `<i class="${s.state}${s.attention && s.state !== 'done' ? ' attn' : ''}"></i>`).join('')}</span>All steps</summary>
+    <details id="wf-all"><summary><span class="wf-bar" aria-hidden="true">${w.steps.map(s => `<i class="${s.state}${s.attention && s.state !== 'done' ? ' attn' : ''}${fresh(s)}"></i>`).join('')}</span>All steps</summary>
     <ol class="wf-steps">${w.steps.map(node).join('')}</ol>
     <div class="wf-panel">
       <div class="grow"><b>${esc(sel.label)}</b> ${chip(word(sel), flagged(sel) ? 'attn' : TONE[sel.state])}${sel.attention ? ` ${chip(sel.attention, 'attn', 'warn')}` : ''}${sel.marked ? ' <span class="muted small">marked by you</span>' : ''}

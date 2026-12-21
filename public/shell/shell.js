@@ -2,7 +2,7 @@ import { home, navigation, projectStorage } from './workspaces.js';
 import product, { hasSource } from '../ws/product/index.js';
 import { parseHash } from './router.js';
 import { scrollMemory } from './scroll.js';
-import { api, confirm, toast, icon, esc, skeleton, holdFocus } from '../ui/kit.js';
+import { api, confirm, toast, icon, esc, skeleton, holdFocus, animate } from '../ui/kit.js';
 import today from '../ws/today/index.js';
 import notes from '../ws/notes/index.js';
 import settings from './settings.js';
@@ -227,6 +227,14 @@ async function route() {
     landed = scrollY;
     if (document.activeElement === document.body) el.querySelector('[autofocus]')?.focus({ preventScroll: true });
   };
+  // The underline starts at the tab that was left; a page that is ready midway continues it from there.
+  const left = tabs?.querySelector('[aria-selected="true"]');
+  const from = left && { x: left.offsetLeft, y: left.offsetTop, w: left.offsetWidth, at: performance.now() };
+  const slideLine = tab => {
+    if (!from || !tab || tab.offsetTop !== from.y) return;
+    const a = animate(tab, [{ transform: `translateX(${from.x - tab.offsetLeft}px) scaleX(${from.w / tab.offsetWidth})` }, { transform: 'none' }], 220, { pseudoElement: '::after' });
+    if (a) a.currentTime = performance.now() - from.at;
+  };
   const show = () => {
     clearInterval(timer);
     if (seq !== pageSeq || !el.hidden) return;
@@ -238,12 +246,17 @@ async function route() {
     shownPage = id;
     if (onTab) el.querySelector('.k-tabs [aria-selected="true"]')?.focus({ preventScroll: true });
     arrive();
+    if (tabs) {
+      slideLine(el.querySelector('.k-tabs [aria-selected="true"]'));
+      for (const x of el.querySelectorAll('.k-tabs ~ *')) animate(x, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 160);
+    }
   };
   if (!el.nextElementSibling) show();
   else {
     root.setAttribute('aria-busy', 'true');
     const to = tabs && [...tabs.querySelectorAll('a')].find(a => `${location.hash}/`.startsWith(`${a.getAttribute('href')}/`));
     if (to) for (const a of tabs.querySelectorAll('a')) a.setAttribute('aria-selected', a === to);
+    slideLine(to);
     timer = setInterval(() => { if (seq !== pageSeq || !tabs || painted()) show(); }, SKELETON_AFTER);
   }
   try {

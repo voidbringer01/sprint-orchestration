@@ -109,7 +109,7 @@ export const sessionChip = s => ({
   closed: () => chip('closed', '', 'bot'),
   failed: () => chip('launch or CLI failed', 'danger', 'warn'),
   unknown: () => chip('check terminal', 'attn', 'bot'),
-  working: () => chip('working now', 'ok', 'bot'),
+  working: () => `<span class="live">${chip('working now', 'ok', 'bot')}</span>`,
   waiting: () => chip('waiting for you', 'attn', 'bot'),
   approval: () => chip(s.live ? `needs approval: ${s.pendingTool ?? 'a tool'}` : `${s.pendingTool ?? 'tool'} quiet 2+ min — approval?`, 'attn', 'bot'),
 })[s.state]?.() ?? chip(`idle ${ago(s.lastAt).replace(' ago', '')}`, '', 'bot');

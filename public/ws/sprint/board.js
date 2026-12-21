@@ -1,5 +1,5 @@
 import { state, esc, chip, btn, md, get, page, searchBox, seg, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState } from './core.js';
-import { holdFocus } from '../../ui/kit.js';
+import { animate, holdFocus } from '../../ui/kit.js';
 import { stageBar, remoteChips, legend } from './render.js';
 
 function kpis(d) {
@@ -202,6 +202,27 @@ function ticketList(tickets) {
     <h2>${esc(l.title)} <span class="muted">${l.tickets.length}</span></h2>${l.tickets.map(t => laneCard(t, l)).join('') || '<p class="muted small">No tickets</p>'}</section>`).join('')}</div>`;
 }
 
+const cardPlaces = root => new Map([...root.querySelectorAll('.lane-card')].map(card => {
+  const at = card.getBoundingClientRect(), box = card.closest('.lanes'), from = box.getBoundingClientRect();
+  return [card.dataset.href, { x: at.left - from.left + box.scrollLeft, y: at.top - from.top, lane: card.parentElement.getAttribute('aria-label') }];
+}));
+
+// One change often brings two refreshes; the second replaces the cards, so the light continues from when the lane changed.
+const LIT = 1600, movedAt = new Map();
+/** After a refresh, cards slide from where they were; one that changed lanes is lit up for a moment. */
+function slideCards(root, was) {
+  const now = cardPlaces(root);
+  for (const card of root.querySelectorAll('.lane-card')) {
+    const a = was.get(card.dataset.href), b = now.get(card.dataset.href);
+    if (!a) continue;
+    if (a.x !== b.x || a.y !== b.y) animate(card, [{ transform: `translate(${a.x - b.x}px, ${a.y - b.y}px)` }, { transform: 'none' }], 280);
+    if (a.lane !== b.lane) movedAt.set(card.dataset.href, performance.now());
+    const since = performance.now() - movedAt.get(card.dataset.href);
+    const light = since < LIT && animate(card, [{ boxShadow: '0 0 0 3px var(--accent)' }, { boxShadow: '0 0 0 3px transparent' }], LIT);
+    if (light) light.currentTime = since;
+  }
+}
+
 export const board = page('board', async el => {
   const d = await get('/api/sprint');
   const newWork = btn('New work', { act: 'newwork', ic: 'pencil', tone: 'primary' });
@@ -213,6 +234,7 @@ export const board = page('board', async el => {
   }
   state.board = d;
   const [name, dates] = d.title.split(/\s+—\s+/);
+  const was = cardPlaces(el);
   const scrolled = el.querySelector('#rows')?.firstElementChild.scrollLeft;
   el.innerHTML = `<div class="k-page wide">
     ${pageHead(name, dates ? `<span class="mono">${esc(dates)}</span>` : '',
@@ -226,9 +248,11 @@ export const board = page('board', async el => {
     ${hiddenCard(d)}
     <div class="k-card"><details><summary>${d.method === 'kanban' ? 'Board' : 'Sprint'} README</summary><div class="md">${md(d.readme)}</div></details></div></div>`;
   const box = el.querySelector('#tickets');
+  let painted;
   const paintRows = () => {
-    const rows = box.querySelector('#rows'), x = rows.firstElementChild?.scrollLeft ?? 0, refocus = holdFocus(rows);
-    rows.innerHTML = ticketList(d.tickets);
+    const rows = box.querySelector('#rows'), x = rows.firstElementChild?.scrollLeft ?? 0, refocus = holdFocus(rows), html = ticketList(d.tickets);
+    if (html === painted) return;
+    rows.innerHTML = painted = html;
     rows.firstElementChild.scrollLeft = x;
     refocus();
   };
@@ -243,7 +267,7 @@ export const board = page('board', async el => {
     if (!filters[statusFilter]) statusFilter = inLanes ? 'all' : 'open';
     box.innerHTML = `<div class="toolbar">${searchBox('filter', 'Filter by ticket, title, repo, session', state.filters.board)}
       ${seg('status', filters, statusFilter)}${seg('view', { lanes: 'Lanes', table: 'Table' }, boardView)}<span class="spacer"></span>${legend()}</div>
-      <div id="rows">${ticketList(d.tickets)}</div>`;
+      <div id="rows">${painted = ticketList(d.tickets)}</div>`;
     box.querySelector('#filter').oninput = e => {
       state.filters.board = e.target.value;
       sessionStorage.setItem(state.ctx.storageKey + ':board-query', state.filters.board);
@@ -257,6 +281,7 @@ export const board = page('board', async el => {
   };
   paintTickets();
   if (scrolled) box.querySelector('#rows').firstElementChild.scrollLeft = scrolled;
+  slideCards(el, was);
   const stuckKpi = el.querySelector('[data-kpi="stuck"]');
   if (stuckKpi) stuckKpi.onclick = e => { e.preventDefault(); el.querySelector('[data-seg="status"][data-v="stuck"]').click(); };
   get('/api/tracker/drift').then(g => {
@@ -264,6 +289,8 @@ export const board = page('board', async el => {
     trackerName = g.name ?? trackerName;
     if (!box.isConnected) return;
     el.querySelector('#tracker-drift').innerHTML = driftCard(g);
+    const places = cardPlaces(el);
     paintRows();
+    slideCards(el, places);
   }, () => {});
 });

@@ -102,7 +102,11 @@ export async function api(path, { method, body } = {}) {
   return data;
 }
 
-export function toast(text, tone = '') {
+/** Element.animate that does nothing when the system asks for less motion; the CSS rule for that does not reach it. */
+export const animate = (el, frames, duration, options) => matchMedia('(prefers-reduced-motion: reduce)').matches ? null
+  : el.animate(frames, { duration, easing: 'cubic-bezier(.2, .8, .2, 1)', ...options });
+
+export function toast(text, tone = '', undo = null) {
   let box = document.querySelector('.k-toasts');
   if (!box) {
     box = Object.assign(document.createElement('div'), { className: 'k-toasts' });
@@ -110,8 +114,13 @@ export function toast(text, tone = '') {
     document.body.append(box);
   }
   const el = Object.assign(document.createElement('div'), { className: `k-toast ${tone}`, textContent: text });
+  if (undo) {
+    el.classList.add('undo');
+    el.insertAdjacentHTML('beforeend', button('Undo', { size: 'sm' }));
+    el.lastChild.onclick = () => { el.remove(); undo(); };
+  }
   box.append(el);
-  setTimeout(() => el.remove(), tone === 'error' ? 8000 : 4000);
+  setTimeout(() => el.remove(), tone === 'error' || undo ? 8000 : 4000);
 }
 
 export function confirm({ title, body = '', run, confirmLabel = 'Confirm', cancelLabel = 'Cancel', danger = false }) {

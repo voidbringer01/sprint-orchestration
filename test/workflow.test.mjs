@@ -91,6 +91,14 @@ test('the ticket header shows the step the ticket stands at and its main actions
   assert.match(workflowCard({ key: 'DEMO-3', workflow: over }, '3'), /Every step is done/);
 });
 
+test('a step that was finished since the last look is marked fresh once, never on the first look', () => {
+  const card = f => workflowCard({ key: 'DEMO-4', workflow: evaluate(steps, f) }, '4');
+  const open = facts({ repos: [repo('commits')] }), later = facts({ repos: [repo('commits')], testPlan: { passed: 1, failed: 0, pending: 0 } });
+  assert.doesNotMatch(card(open), / fresh"/);
+  assert.match(card(later), /<li class="wf-step done fresh">[\s\S]*?Test plan/);
+  assert.doesNotMatch(card(later), / fresh"/);
+});
+
 test('an open PR with comments and a red build: the fix loop with a subagent fix for each, earlier steps passed', () => {
   const w = evaluate(steps, facts({ testPlan: { passed: 3, failed: 0, pending: 0 }, repos: [repo('pushed', pr({ comments: 2 }), { ci: 'FAILED' })] }));
   assert.deepEqual(states(w), { plan: 'done', implement: 'done', review: 'passed', testplan: 'done', pr: 'done', feedback: 'current', done: 'todo', release: 'todo' });
