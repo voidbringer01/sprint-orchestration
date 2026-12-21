@@ -334,6 +334,7 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
         assert.ok(params?.since);
         return { mentions: [{ id: '31', key: 'DEMO-2', title: 'Please answer', by: 'Alex', url: 'https://example.com/t/DEMO-2', at: '2026-12-05T13:00:00Z' }] };
       }
+      if (path === '/api/measures/due') return { checkins: [{ key: 'DEMO-3', statement: 'The manager no longer deletes rows by hand', question: 'Does the manager still delete rows by hand?', owner: 'Ada', due: '2026-12-05' }] };
       return null;
     },
   });
@@ -341,6 +342,8 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
   assert.ok(kinds.includes('session'));
   assert.ok(kinds.includes('question'));
   assert.equal(kinds.filter(k => k === 'build').length, 2);
+  assert.deepEqual(out.waiting.filter(x => x.kind === 'checkin').map(x => [x.title, x.meta, x.link]),
+    [['DEMO-3: Does the manager still delete rows by hand?', 'Ask Ada · success statement: The manager no longer deletes rows by hand', '#/sprint/t/3/plan']]);
   assert.deepEqual(out.waiting.filter(x => x.kind === 'review').map(x => x.title), ['repo-a #8: Needs review']);
   assert.ok(out.waiting.some(x => x.kind === 'build' && x.title === 'repo-a #9: My change' && x.meta === 'Your branch build failed'));
   assert.ok(kinds.includes('mention'));
