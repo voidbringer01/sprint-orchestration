@@ -217,7 +217,7 @@ const features = (s, ...ids) => ids.map(id => featureHtml(s, byId.get(id))).join
 const profile = s => s.profiles.find(p => p.id === s.profile)?.name ?? '';
 const sections = [
   { id: 'general', title: 'General', text: 'Profile, name, workspace mode, theme, Notes and Vault',
-    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault') }) + card({ title: 'Sprint', body: features(s, 'clarify', 'measure') }) },
+    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault') }) + card({ title: 'Sprint', body: features(s, 'clarify', 'measure', 'replies') }) },
   { id: 'project', title: 'Project', text: 'Scrum or Kanban, project key, branches and repository folders',
     render: projectCards },
   { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',

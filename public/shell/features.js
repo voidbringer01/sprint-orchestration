@@ -35,6 +35,8 @@ export const FEATURES = [
 
   { id: 'measure', group: 'workspace', needs: 'sprint', label: 'Success measures', text: 'Turns the success statement of a ticket into a task to observe, a unit, what counts and a decision. Record a baseline before the change and follow-ups after it: only follow-ups of the same task, unit and what counts are compared with the baseline. Once the release is confirmed, schedule one check-in: a question for an owner on a follow-up date, shown on Today when due and answered solved, not solved or inconclusive, without changing the ticket status. Saved only in the workspace folder (measures).' },
 
+  { id: 'replies', group: 'workspace', needs: 'sprint', label: 'Replies to requesters', text: 'Once the release of a ticket is confirmed (its Done and Release info steps are done), draft a reply to the person who asked for it, with where the request came from. One reply per person, never a combined message. HQ never sends it: copy it into your own mail or chat. Saved only in the workspace folder (replies).' },
+
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
     secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). For GitHub Actions, grant Actions read, or read and write to start workflows. A classic token needs the repo scope.' } },
@@ -116,7 +118,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'sentry', 'measure'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'sentry', 'measure', 'replies'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);
