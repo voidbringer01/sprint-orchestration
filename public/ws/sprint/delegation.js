@@ -124,6 +124,7 @@ export function mountDelegation(ticket, t) {
       } else if (action === 'apply') {
         body = '<p>Apply the tested changes to ' + esc(current.branch) + ' without committing or pushing.</p>' + code(current.patches.join(''));
       } else if (action === 'approve') {
+        data.reportToken = current.reportToken;
         data.contract = value('contract');
         body = '<p>Record your decision locally. This does not start implementation.</p>' + code(data.contract);
       } else if (action === 'archive') {

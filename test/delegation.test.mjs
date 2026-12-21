@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { createDelegation } from '../lib/services/delegation.mjs';
 import { createHeadless } from '../lib/services/headless.mjs';
+import { unsupportedPatch } from '../lib/services/group-work.mjs';
 
 function fixture(ctx) {
   const root = mkdtempSync(join(tmpdir(), 'hq delegation '));
@@ -27,7 +28,8 @@ function fixture(ctx) {
     if (write) {
       if (!prompt.includes('Approved contract: Cursor pagination')) process.exitCode = 1;
       const path = prompt.split('descendants: ')[1].split('\\n')[0];
-      fs.writeFileSync(prompt.includes('stray edit') ? 'other.js' : path, 'module.exports = 42;');
+      fs.writeFileSync(prompt.includes('stray edit') ? 'other.js' : path,
+        prompt.includes('bad integration') ? 'process.exit(1);' : 'module.exports = 42;');
     }
     console.log(JSON.stringify({type:'result',subtype:'success',result:'cursor report SECRET',total_cost_usd:0.08}));`);
   const t = { key: 'DEMO-1', md: 'Pagination', plan: { status: 'in progress' } };
@@ -44,7 +46,7 @@ function fixture(ctx) {
   const input = { repo: 'api', jobs: ['API', 'UI'].map(role => ({ role, access: 'read', input: 'pagination', output: 'fields' })) };
   const preview = (data = input) => service.preview(t, sprint, data);
   const view = () => service.view(t);
-  const act = (action, data = {}) => service.act(t, sprint, { version: view().version, action, ...data });
+  const act = (action, data = {}) => service.act(t, sprint, { version: view().version, reportToken: view().reportToken, action, ...data });
   const wait = async () => {
     for (let i = 0; headless.active().length && i < 300; i++) await new Promise(resolve => setTimeout(resolve, 100));
     assert.equal(headless.active().length, 0);
@@ -56,6 +58,24 @@ function fixture(ctx) {
   }
   return { t, input, limits, preview, act, view, wait, start, flags, headless, worktree, options, git };
 }
+
+test('reject modified links, submodules and deleted links without blocking regular text patches', () => {
+  for (const header of ['index abc..def 120000', 'index abc..def 160000', 'deleted file mode 120000', 'new file mode 160000'])
+    assert.equal(unsupportedPatch(header + '\n'), true);
+  assert.equal(unsupportedPatch('index abc..def 100644\n+index abc..def 120000\n'), false);
+});
+
+test('a plan change while preparing the clones prevents dispatch and spend', async ctx => {
+  const { options, t, input, headless } = fixture(ctx);
+  const sprint = { tickets: [t] };
+  let reads = 0;
+  const service = createDelegation({ ...options, readSprint: () =>
+    ++reads < 3 ? sprint : { tickets: [{ ...t, md: 'changed while preparing' }] } });
+  const { token } = await service.preview(t, sprint, input);
+  await assert.rejects(service.act(t, sprint, { ...input, action: 'start', token }), /changed during preparation/);
+  assert.deepEqual(headless.list(t.key), []);
+  assert.deepEqual(service.view(t), {});
+});
 
 test('delegation uses only read tools and requires two reports plus explicit sign-off', async ctx => {
   const { t, flags, input, limits, preview, act, view, start, headless, options } = fixture(ctx);
@@ -81,6 +101,7 @@ test('delegation uses only read tools and requires two reports plus explicit sig
   assert.equal(p.research.length, 2);
   assert.ok(p.research.every(j => j.report === 'cursor report [redacted]' && j.state === 'ready'));
   assert.notEqual(p.research[0].cwd, p.research[1].cwd);
+  await assert.rejects(act('approve', { contract: 'cursor', reportToken: 'stale' }), /reports changed/);
   await assert.rejects(act('approve', { contract: '  ' }), /required/);
   await act('approve', { contract: 'Cursor pagination' });
   assert.equal(createDelegation(options).view(t).contract, 'Cursor pagination');
@@ -105,6 +126,8 @@ test('three workers require approval, disjoint ownership, two waves, a clean com
   const data = { action: 'workers', version: signed.version, jobs: assignments() };
   await assert.rejects(preview(data), /Enable coordinated/);
   flags.add('workers');
+  const altered = createDelegation({ ...options, headless: { list: key => headless.list(key).map(r => ({ ...r, result: 'different' })) } });
+  await assert.rejects(altered.preview(t, { tickets: [t] }, data), /Approved research reports changed/);
   for (const output of ['API.js/child', '../secret', '.git/config', 'package.json', 'C:/path', 'api.js.']) {
     const jobs = assignments();
     jobs[1].output = output;
@@ -152,6 +175,24 @@ test('three workers require approval, disjoint ownership, two waves, a clean com
   assert.ok(createDelegation(options).view(t).applied);
   for (const { output } of assignments()) assert.equal(readFileSync(join(worktree, output), 'utf8'), 'module.exports = 42;');
   await assert.rejects(act('apply'), /No pending/);
+});
+
+test('a failing combined test cannot be retried silently or applied to the ticket', async ctx => {
+  const { flags, start, act, preview, wait, git, worktree } = fixture(ctx);
+  flags.add('workers');
+  await start();
+  const { version } = await act('approve', { contract: 'Cursor pagination' });
+  const data = { action: 'workers', version, jobs: assignments() };
+  data.jobs[2].input = 'bad integration';
+  await act('workers', { ...data, token: (await preview(data)).token });
+  await wait();
+  await act('third');
+  await wait();
+  await act('review');
+  assert.equal((await act('test')).result.passed, false);
+  await assert.rejects(act('apply'), /in order/);
+  await assert.rejects(act('test'), /in order/);
+  assert.equal(git('-C', worktree, 'status', '--porcelain'), '');
 });
 
 test('an unowned edit or failed worker holds reconciliation, ownership and spend until archive', async ctx => {

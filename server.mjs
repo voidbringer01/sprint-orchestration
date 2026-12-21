@@ -420,7 +420,7 @@ const groupOptions = { root: () => WORKTREE_ROOT,
   headless, ticketRepos, repoList, redact: services.redact,
   busy: (sprint, cwd, key) => tasks.busy(cwd) || agents.conflict([...allSessions(sprint), ...headless.writers()], cwd, key) };
 const competition = createCompetition({ ...groupOptions, dir: join(HQ, '.config', 'competitions'), enabled: () => agentOn('competition') });
-const delegation = createDelegation({ ...groupOptions, dir: join(HQ, '.config', 'delegation'), enabled: agentOn });
+const delegation = createDelegation({ ...groupOptions, dir: join(HQ, '.config', 'delegation'), enabled: agentOn, readSprint });
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
   await Promise.all([tasks.shutdown(), competition.shutdown(), delegation.shutdown()]);
   process.exit(0);
