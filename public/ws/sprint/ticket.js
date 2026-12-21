@@ -21,6 +21,7 @@ import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { workflowCard } from './workflow.js';
 import { asks } from './pipeline.js';
+import { ruleConflicts } from './retrospective.js';
 import { mountPlaybook } from './playbook.js';
 import { mountDefaults } from './defaults.js';
 import { criteriaCard } from './criteria.js';
@@ -478,7 +479,10 @@ async function decisionsTab(el, key) {
     <div class="txt"><div class="muted small">${esc(e.date)}</div><b>${esc(e.decision)}</b>
     ${e.why ? `<div><span class="muted">Why:</span> ${esc(e.why)}</div>` : ''}${e.alternatives ? `<div><span class="muted">Alternatives:</span> ${esc(e.alternatives)}</div>` : ''}</div></div>`;
   const cards = repos.filter(r => r.entries.length).map(r => `<div class="k-card"><div class="group-h">${esc(r.repo)}</div><div class="muted mono small">${esc(r.file)}</div>${r.entries.map(entry).join('')}</div>`).join('');
-  box.innerHTML = actions + (cards || emptyCard('No decisions or learned notes for this ticket yet.'));
+  const audit = isOn(state.ctx.settings, 'decisionaudit') ? repos.flatMap(r => ruleConflicts(r.entries).map(([note, later]) =>
+    '<p class="k-card">' + esc(r.repo + ' ? ' + r.file + ' ? ' + note.date + ' ? ' + note.decision) +
+    '<br>Review possible conflict with ' + esc(later.date + ' ? ' + later.decision) + '</p>')).join('') : '';
+  box.innerHTML = actions + audit + (cards || emptyCard('No decisions or learned notes for this ticket yet.'));
 }
 
 async function history(el, key) {

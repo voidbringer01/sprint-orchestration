@@ -25,6 +25,8 @@ export const FEATURES = [
   { id: 'diffnotes', group: 'workspace', needs: 'sprint', label: 'Review tools', text: 'Collect line notes in Changes and compare review revisions.' },
   { id: 'taskhistory', group: 'workspace', needs: 'sprint', label: 'Local task history', text: 'Keep the last 200 task results across restarts without console output.' },
   { id: 'testwarnings', group: 'workspace', needs: 'sprint', label: 'Test plan warnings', text: 'Keep pending and unreadable results visible until verified or skipped.' },
+  { id: 'runreviews', group: 'workspace', needs: 'runs', label: 'Reviewed runs', text: 'Record matched replay results on the Agents page and inspect repeated misses.' },
+  { id: 'decisionaudit', group: 'workspace', needs: 'sprint', label: 'Decision review', text: 'Review learned notes against newer decisions on the same topic.' },
   { id: 'demand', group: 'workspace', needs: 'product', label: 'Customer demand', text: 'Group ideas, compare segments, classify returning demand and record consented workaround trials.' },
   { id: 'playbooks', group: 'workspace', needs: 'sprint', label: 'Reusable checklists', text: 'Compare completed workflows on the Plan tab and copy shared steps.' },
   { id: 'examples', group: 'workspace', needs: 'product', label: 'Contract examples', text: 'Preview synthetic cases on an idea and download reviewed fixtures.' },
@@ -141,7 +143,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['demand', 'playbooks', 'examples', 'repodefaults', 'assumptions', 'slices', 'product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'calendar', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'competition', 'delegation', 'workers'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['runreviews', 'decisionaudit', 'demand', 'playbooks', 'examples', 'repodefaults', 'assumptions', 'slices', 'product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'calendar', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'competition', 'delegation', 'workers'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);

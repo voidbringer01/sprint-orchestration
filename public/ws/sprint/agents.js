@@ -2,6 +2,8 @@ import {
   state, esc, chip, icon, btn, ago, get, page, tHref, pageHead, emptyCard, needsYou, sessionChip, sessionTitle, agentName, canResume, resumeLabel, copyResume, buildChip, fmtTok, usageOf,
 } from './core.js';
 import { remoteChips } from './render.js';
+import { isOn } from '../../shell/features.js';
+import { mountRetrospective } from './retrospective.js';
 import { runRow } from './runs.js';
 
 const RANK = { waiting: 0, approval: 1, working: 2 };
@@ -59,4 +61,5 @@ export const agentsPage = page('agents', async el => {
     ${cards.length ? `<div class="agent-grid">${cards.map(card).join('')}</div>` : emptyCard('No session on an open board ticket is waiting or working. <a href="#/agents/sessions">Browse all sessions</a>')}
     ${backgroundRuns(dashboard, board.tickets ?? [])}
   </div>`;
+  if (isOn(state.ctx.settings, 'runreviews')) mountRetrospective(el.querySelector('.k-page'), dashboard.runs, state.ctx.storageKey);
 });

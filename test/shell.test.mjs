@@ -75,8 +75,8 @@ test('Settings assigns each field and feature once and loads only section data',
   t.after(() => { delete globalThis.window; });
   globalThis.window = browser;
   const expected = {
-    general: ['notes', 'vault', 'demand', 'examples', 'assumptions', 'slices', 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits'], project: ['exclusions', 'boundary', 'repodefaults', 'playbooks'], services: ['tracker', 'wiki', 'sentry', 'calendar', 'bitbucket'],
-    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'competition', 'delegation', 'workers', 'pipeline', 'mcp', 'findings', 'reminders'], presets: [],
+    general: ['notes', 'vault', 'demand', 'examples', 'assumptions', 'slices', 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits'], project: ['exclusions', 'boundary', 'decisionaudit', 'repodefaults', 'playbooks'], services: ['tracker', 'wiki', 'sentry', 'calendar', 'bitbucket'],
+    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'runreviews', 'competition', 'delegation', 'workers', 'pipeline', 'mcp', 'findings', 'reminders'], presets: [],
     automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
   };
   const endpoints = {
@@ -412,7 +412,7 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['workers', 'delegation', 'competition', 'flagreviews', 'releaseanalysis', 'demand', 'playbooks', 'examples', 'repodefaults', 'assumptions', 'slices', 'product', 'reminders', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'github', 'sentry', 'calendar', 'copilot', 'codexapp']);
+    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['workers', 'delegation', 'competition', 'flagreviews', 'releaseanalysis', 'runreviews', 'decisionaudit', 'demand', 'playbooks', 'examples', 'repodefaults', 'assumptions', 'slices', 'product', 'reminders', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'github', 'sentry', 'calendar', 'copilot', 'codexapp']);
     for (const api of ['http://example.com', 'https://token@example.com', 'invalid', 'https://example.com/?a=b']) {
       assert.throws(() => saveSettings({ workspaces: { github: { api } } }, file), /HTTPS GitHub API/);
     }
