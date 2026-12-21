@@ -243,15 +243,53 @@ const sections = [
     render: s => `<section class="k-card s-raw"><strong>Stored profile fields</strong><pre class="mono">${esc(JSON.stringify(s.workspaces ?? {}, null, 2))}</pre></section>` },
 ];
 
+/** "Connected" only once an automatic check of this page's server got an answer; a saved token alone says nothing about that. */
+function serviceStatus(s, label, secret, poll) {
+  if (secret !== undefined && !s.secrets?.[secret]) return [`${label} · token missing`, 'amber'];
+  if (poll?.enabled && poll.failing) return [`${label} · failing`, 'red'];
+  return poll?.enabled && poll.lastAt ? [`${label} · connected`, 'green'] : [secret === undefined ? label : `${label} · token saved`];
+}
+
+/** What each settings section is set to now, as [text, tone] chips per section id. */
+export function sectionStatus(s, polls = [], notifications = false) {
+  const poll = id => polls.find(p => p.id === id), i = s.instance ?? {};
+  const tracker = s.trackers?.find(t => t.id === s.workspaces.tracker?.type) ?? s.trackers?.[0], host = byId.get(codeHostChoice(s));
+  const on = [
+    ...(isOn(s, 'tracker') && tracker ? [serviceStatus(s, tracker.label, s.workspaces.tracker?.needsToken ? '' : tracker.secret?.name, poll('tracker'))] : []),
+    ...(isOn(s, host.id) ? [serviceStatus(s, host.label, host.secret.name, poll('prs'))] : []),
+    ...['wiki', 'sentry', 'calendar'].flatMap(id => (isOn(s, id) ? [serviceStatus(s, byId.get(id).label, byId.get(id).secret.name)] : [])),
+  ];
+  const minutes = Number(valueAt(s.workspaces, 'gitfetch.minutes') ?? 15), fetches = isOn(s, 'gitfetch') && minutes > 0 && poll('git')?.enabled !== false;
+  const failing = polls.filter(p => p.enabled && p.failing).length;
+  const ci = usesActions(s) ? serviceStatus(s, 'GitHub Actions', 'GITHUB_HOST_TOKEN', poll('builds')) : serviceStatus(s, 'Jenkins', 'JENKINS_TOKEN', poll('builds'));
+  return {
+    general: [[choices.find(([id]) => id === modeOf(s))?.[1] ?? '']],
+    project: [[i.method === 'kanban' ? 'Kanban' : 'Scrum'], i.projectKey ? [i.projectKey] : ['No project key', 'amber'], ...(i.baseBranch ? [[i.baseBranch]] : [])],
+    services: on.length ? on : [['Nothing turned on']],
+    builds: [buildsOn(s) ? ci : ['Off']],
+    agents: agentsOn(s) ? agentIds.filter(id => isOn(s, id)).map(id => [byId.get(id).label]) : [['No agent on']],
+    automation: [fetches ? [`Git fetch every ${minutes} min`] : ['Git fetch off'], ...(failing ? [[`${failing} check${failing === 1 ? '' : 's'} failing`, 'red']] : [])],
+    notifications: [notifications ? ['On in this browser', 'green'] : ['Off in this browser']],
+  };
+}
+
 function indexPage(el, _params, ctx) {
   const s = ctx.settings;
+
   const showImport = hasImport(s);
   el.innerHTML = `<div class="k-page s-index">
     <div class="k-page-head"><div><h1>Settings</h1><p>Profile · ${esc(profile(s))}</p></div></div>
     <nav class="k-card flush" aria-label="Settings sections">${sections.map(({ id, title, text }) =>
       `<a class="k-list-row" href="#/settings/${id}"><div class="k-grow"><strong>${esc(title)}</strong><div class="k-meta">${esc(text)}</div></div>
+        <span class="s-status" data-status="${id}"></span>
         ${id === 'services' && showImport ? chip('Tokens available to import', 'amber') : ''}${icon('chevron', 16)}</a>`).join('')}</nav>
   </div>`;
+  const paint = polls => {
+    const status = sectionStatus(s, polls, isNotifyOn());
+    for (const box of el.querySelectorAll('[data-status]')) box.innerHTML = (status[box.dataset.status] ?? []).map(([label, tone]) => chip(label, tone)).join('');
+  };
+  paint([]);
+  ctx.api('/api/polls').then(polls => { if (!ctx.stale()) paint(polls); }, () => {});
 }
 
 function page(el, section, ctx) {

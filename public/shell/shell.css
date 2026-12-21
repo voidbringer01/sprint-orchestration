@@ -134,6 +134,7 @@ dialog.palette input { width: 100%; border: 0; border-bottom: 1px solid var(--li
 .s-test[data-ok="false"] { color: var(--red-text); }
 .s-index { max-width: 900px; }
 .s-index .k-list-row { color: var(--text); flex-wrap: nowrap; }
+.s-status { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; max-width: 48%; }
 .s-index .k-list-row:hover, .s-index .k-list-row:focus-visible { background: var(--raised); color: var(--accent); }
 .s-index .k-list-row svg { flex: none; transform: rotate(-90deg); color: var(--muted); }
 .s-section { gap: 14px; }

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import product, { hasSource } from '../public/ws/product/index.js';
 import { FEATURE_IDS, agentIds, isOn, codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
-import settingsWorkspace, { INSTANCE, agentsCard, codeHostHtml } from '../public/shell/settings.js';
+import settingsWorkspace, { INSTANCE, agentsCard, codeHostHtml, sectionStatus } from '../public/shell/settings.js';
 import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
 import { holdFocus, pollLine, pollTable } from '../public/ui/kit.js';
@@ -38,6 +38,7 @@ function settingsView(id, features = {}, overrides = {}) {
   const requests = [], handlers = {}, updates = [];
   const el = {
     addEventListener(event, fn) { handlers[event] = fn; },
+    querySelectorAll: () => [],
     querySelector(selector) { return { set innerHTML(html) { updates.push([selector, html]); } }; },
   };
   const settings = {
@@ -53,7 +54,9 @@ function settingsView(id, features = {}, overrides = {}) {
   return { el, requests, handlers, updates };
 }
 
-test('Settings index and sidebar link to the same sections in route order', () => {
+test('Settings index and sidebar link to the same sections in route order', t => {
+  t.after(() => { delete globalThis.localStorage; });
+  globalThis.localStorage = { getItem: () => null };
   const { el, requests } = settingsView('index');
   const links = sectionIds.map(id => '#/settings/' + id);
   assert.deepEqual(Object.keys(settingsWorkspace.pages), ['index', ...sectionIds]);
@@ -62,7 +65,7 @@ test('Settings index and sidebar link to the same sections in route order', () =
     ...sectionIds.map((id, i) => ({ label: settingsWorkspace.pageTitles[id], href: links[i] }))]);
   assert.match(el.innerHTML, /Tokens available to import/);
   assert.doesNotMatch(el.innerHTML, /JENKINS_TOKEN|<input|<select/);
-  assert.deepEqual(requests, []);
+  assert.deepEqual(requests, ['/api/polls']);
   for (const mode of ['development', 'product', 'both']) {
     const nav = navigation({ features: workspaceFeatures(mode) }, { getItem: () => 'product' });
     const active = nav.active;
@@ -712,4 +715,21 @@ test('Sync says in one line what needs a look, or that everything works', () => 
   s.fetch.failed = [{ repo: 'orders' }];
   s.live.watchers.plans.active = false;
   assert.deepEqual(syncState(s).bad, ['Builds', 'git fetch of orders', 'GitHub', 'live updates']);
+});
+
+test('The settings overview calls a service connected only after a check got an answer', () => {
+  const s = {
+    features: { sprint: true, tracker: true, bitbucket: true, jenkins: true, wiki: true, claude: true, codex: false, gitfetch: true }, instance: { projectKey: 'DEMO', baseBranch: 'develop' },
+    trackers: [{ id: 'jira', label: 'Jira', secret: { name: 'TRACKER_TOKEN' } }], secrets: { TRACKER_TOKEN: 'file', BITBUCKET_TOKEN: 'file', JENKINS_TOKEN: 'environment' }, workspaces: { gitfetch: { minutes: 30 } },
+  };
+  const polls = [{ id: 'tracker', enabled: true, lastAt: '2026-12-14T09:00:00Z' }, { id: 'prs', enabled: true, lastAt: null }, { id: 'builds', enabled: true, lastAt: '2026-12-14T09:00:00Z', failing: true }];
+  const status = sectionStatus(s, polls, true);
+  assert.deepEqual(status.services, [['Jira · connected', 'green'], ['Bitbucket · token saved'], ['Wiki · token missing', 'amber']]);
+  assert.deepEqual(status.builds, [['Jenkins · failing', 'red']]);
+  assert.deepEqual(status.project, [['Scrum'], ['DEMO'], ['develop']]);
+  assert.deepEqual(status.agents, [['Claude Code']]);
+  assert.deepEqual(status.automation, [['Git fetch every 30 min'], ['1 check failing', 'red']]);
+  assert.deepEqual(sectionStatus(s, [{ id: 'git', enabled: false }]).automation, [['Git fetch off']], 'the server may have it off');
+  assert.deepEqual(status.notifications, [['On in this browser', 'green']]);
+  assert.deepEqual(sectionStatus({ ...s, features: { ...s.features, tracker: false, bitbucket: false, wiki: false, jenkins: false } }).services, [['Nothing turned on']]);
 });
