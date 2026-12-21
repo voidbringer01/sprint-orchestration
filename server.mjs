@@ -50,6 +50,7 @@ import { createCompetition } from './lib/services/competition.mjs';
 import { createPipeline } from './lib/services/pipeline.mjs';
 import { createMeasures } from './lib/services/measures.mjs';
 import { createReplies } from './lib/services/replies.mjs';
+import { createCalendarView } from './lib/services/calendar.mjs';
 import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
 import { createWorklog } from './lib/services/worklog.mjs';
@@ -460,6 +461,7 @@ const app = {
   measures: createMeasures({ dir: join(HQ, 'measures'), on: () => isOn(loadSettings(), 'measure'), httpError }),
   unblockOn: () => isOn(loadSettings(), 'unblock'),
   wipwarnOn: () => isOn(loadSettings(), 'wipwarn'),
+  calendar: createCalendarView({ calendar: services.calendar, on: () => isOn(loadSettings(), 'calendar') }),
   deadlinesOn: () => isOn(loadSettings(), 'deadlines'),
   waitsOn: () => isOn(loadSettings(), 'waits'),
   replies: createReplies({ dir: join(HQ, 'replies'), on: () => isOn(loadSettings(), 'replies'), httpError }),

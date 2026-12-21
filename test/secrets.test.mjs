@@ -14,14 +14,14 @@ test('tokens: saved encrypted, status shows only where they come from, environme
     const envVars = { BITBUCKET_TOKEN: 'bb-from-env' }, removed = [];
     const env = { read: n => envVars[n] ?? null, remove: n => { removed.push(n); delete envVars[n]; } };
     const s = createSecrets({ path: join(dir, 'secrets.bin'), ...fakeDpapi, env });
-    assert.deepEqual(await s.status(), { BITBUCKET_TOKEN: 'environment', JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null, SENTRY_TOKEN: null });
+    assert.deepEqual(await s.status(), { BITBUCKET_TOKEN: 'environment', JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null, SENTRY_TOKEN: null, CALENDAR_URL: null });
     await s.set('JENKINS_TOKEN', 'jt-123');
     assert.doesNotMatch(readFileSync(join(dir, 'secrets.bin'), 'utf8'), /jt-123/, 'never plain text on disk');
     assert.deepEqual(await s.importFromEnvironment(), ['BITBUCKET_TOKEN']);
     assert.deepEqual(removed, ['BITBUCKET_TOKEN']);
     const again = createSecrets({ path: join(dir, 'secrets.bin'), ...fakeDpapi, env });
     assert.equal(await again.get('BITBUCKET_TOKEN'), 'bb-from-env');
-    assert.deepEqual(await again.status(), { BITBUCKET_TOKEN: 'file', JENKINS_TOKEN: 'file', TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null, SENTRY_TOKEN: null });
+    assert.deepEqual(await again.status(), { BITBUCKET_TOKEN: 'file', JENKINS_TOKEN: 'file', TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null, SENTRY_TOKEN: null, CALENDAR_URL: null });
     await again.set('GITHUB_HOST_TOKEN', 'cloud');
     const enterprise = 'https://company.example/api/v3';
     assert.equal((await again.status(enterprise)).GITHUB_HOST_TOKEN, null);

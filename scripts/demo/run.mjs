@@ -42,6 +42,8 @@ try {
     const r = await fetch(`${BASE}api/settings/secret`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ name, value: 'demo' }) });
     if (!r.ok) throw new Error(`could not store the demo ${name}: HTTP ${r.status}`);
   }
+  const cal = await fetch(`${BASE}api/settings/secret`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ name: 'CALENDAR_URL', value: 'https://calendar.example.com/private-demo/basic.ics' }) });
+  if (!cal.ok) throw new Error(`could not store the demo CALENDAR_URL: HTTP ${cal.status}`);
   if (screenshots) {
     writeSessions(paths);
     await shoot(BASE, join(APP, 'docs', 'screenshots'), process.argv.slice(2).filter(a => !a.startsWith('--')));

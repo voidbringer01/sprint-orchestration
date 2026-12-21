@@ -22,6 +22,7 @@ const budgetNote = (key, u, then = 'The session starts anyway.') => (!u?.level ?
 export const wipNote = w => (!w ? '' : `<p class="drow">${chip(`At your limit: ${w.over.join('; ')}`, 'attn', 'warn')} <span class="muted">Advice only: the session starts either way.</span></p>
   ${w.move ? `<p class="hint">Could move instead: <b>${esc(w.move.key)}</b> ${esc(w.move.title ?? '')} · ${esc(w.move.status ?? '')}: ${esc(w.move.why)}.</p>` : ''}
   <label><input type="checkbox" name="incident"> This is an incident. Noted only in the local event log.</label>`);
+export const meetingNote = m => (!m ? '' : `<p class="drow">${chip(`Next meeting in ${m.minutes} min`, 'attn', 'warn')} <span>${esc(m.title)} at ${new Date(m.start).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}.</span> <span class="muted">Advice only: the session starts either way.</span></p>`);
 const statusNote = s => String(s ?? '').split(/\s+[—–-]\s+/).slice(1).join(' — ');
 
 export function statusDialog(t, preset) {
@@ -247,7 +248,7 @@ Additional notes: `;
       <p class="hint" id="ss-server"></p>${previewPanel}
       ${from ? '<label><input type="checkbox" name="reviewed" required> I reviewed the prompt and confirmed the previous writer stopped or is working elsewhere.</label>' : ''}
       ${fld('Optional paths to reserve for 30 minutes', '<input name="claim" maxlength="300" placeholder="src/query.js, test/export.js">')}
-      ${budgetNote(t.key, s.usage)}${wipNote(s.wip)}
+      ${budgetNote(t.key, s.usage)}${wipNote(s.wip)}${meetingNote(s.meeting)}
       ${fld('Prompt', `<textarea name="prompt" rows="8" required maxlength="8000">${esc(retry?.prompt ?? initial.prompt)}</textarea>`)}
       <details><summary id="allowance"></summary><pre class="cmd" id="omitted"></pre>
         <p>Review sensitive information first. Select expendable text in the prompt to replace it. The pinned note counts toward 8,000 characters.</p>

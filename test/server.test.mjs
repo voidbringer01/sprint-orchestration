@@ -1123,7 +1123,7 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.deepEqual(first.trackers[0].fields.map(f => f.path), ['tracker.url', 'tracker.user', 'tracker.board']);
   assert.deepEqual(first.trackers[1].fields.map(f => f.path), ['tracker.url', 'tracker.access']);
   assert.equal(first.trackers[1].secret.name, 'GITHUB_ISSUES_TOKEN');
-  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null, SENTRY_TOKEN: null }, 'token state only, never a value');
+  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null, SENTRY_TOKEN: null, CALENDAR_URL: null }, 'token state only, never a value');
   assert.equal(first.features.sentry, false);
   assert.equal((await fetch(BASE + '/api/errors/release?sprint=57&version=v1')).status, 409);
   const saved = await post('/api/settings', { workspaces: { gitfetch: { minutes: 5 } }, sprint: undefined });
@@ -1378,6 +1378,32 @@ test('wiki pages: search, link and unlink on a ticket, in the links, the palette
   } finally {
     wiki.close();
     await post('/api/settings/secret', { name: 'WIKI_TOKEN', value: '' });
+  }
+});
+
+test('calendar: off or without a link everything is as before, and the link never leaves the server', async () => {
+  const getText = async path => (await fetch(BASE + path)).text();
+  const secret = 'private-cal-7f3e9a';
+  assert.deepEqual(JSON.parse(await getText('/api/calendar')), { configured: false });
+  assert.equal('meeting' in JSON.parse(await getText('/api/session?key=4122&sprint=57')), false);
+  assert.equal((await post('/api/settings/secret', { name: 'CALENDAR_URL', value: `https://127.0.0.1:1/${secret}/basic.ics` })).status, 200);
+  assert.deepEqual(JSON.parse(await getText('/api/calendar')), { configured: false }, 'a link alone does not turn it on');
+  try {
+    assert.equal((await post('/api/settings', { features: { calendar: true } })).status, 200);
+    const pages = [await getText('/api/calendar'), await getText('/api/settings'), await getText('/api/session?key=4122&sprint=57'),
+      await getText('/api/today'), await (await post('/api/settings/test', { feature: 'calendar' })).text()];
+    const cal = JSON.parse(pages[0]);
+    assert.equal(cal.configured, true);
+    assert.match(cal.error, /The calendar at 127\.0\.0\.1:1 did not answer/);
+    assert.equal(JSON.parse(pages[1]).secrets.CALENDAR_URL, 'file');
+    assert.equal('meeting' in JSON.parse(pages[2]), false, 'no meeting when the calendar cannot be read');
+    for (const page of pages) assert.doesNotMatch(page, new RegExp(secret));
+    const logs = readdirSync(join(dir, 'events')).filter(f => f.endsWith('.jsonl')).map(f => read(join('events', f))).join('');
+    assert.match(logs, /Saved token CALENDAR_URL/);
+    assert.doesNotMatch(logs, new RegExp(secret));
+  } finally {
+    await post('/api/settings', { features: { calendar: false } });
+    await post('/api/settings/secret', { name: 'CALENDAR_URL', value: '' });
   }
 });
 
