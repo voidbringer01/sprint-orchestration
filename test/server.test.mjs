@@ -12,6 +12,8 @@ import { workdays } from '../lib/risk.mjs';
 import { brief as handoff } from '../public/ws/product/brief.js';
 import { briefCard } from '../public/ws/sprint/brief.js';
 import { nextCard } from '../public/ws/sprint/board.js';
+import { wipNote } from '../public/ws/sprint/dialogs.js';
+import sessionRoutes from '../lib/routes/sessions.mjs';
 import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
 import { criteriaCard } from '../public/ws/sprint/criteria.js';
 import { measureCard } from '../public/ws/sprint/measure.js';
@@ -239,6 +241,34 @@ test('start next: on, the board offers the one ready ticket and says why the oth
     await post('/api/settings', { features: { unblock: false } });
     plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
   }
+});
+
+test('work in progress warning: on, starting one more names the ticket in review that could move and allows an incident; off, the start dialog is as before', async () => {
+  const session = async key => (await fetch(`${BASE}/api/session?key=${key}&sprint=57`)).json();
+  const volatile = ({ snapshot: _s, context: _c, ...s }) => s;
+  const off = await session('4123'), settings = read('.config/settings.json');
+  assert.ok(!('wip' in off), 'off by default: no warning');
+  try {
+    await post('/api/settings', { features: { wipwarn: true }, instance: { reviewLimit: 1 } });
+    const on = await session('4123');
+    assert.deepEqual(volatile({ ...on, wip: undefined }), volatile({ ...off, wip: undefined }), 'the rest of the dialog stays as it was');
+    assert.ok(on.wip.over.includes('1 of 1 in review'));
+    assert.deepEqual([on.wip.move.key, on.wip.move.status], ['DEMO-4094', 'PR']);
+    assert.match(on.wip.move.why, /pull request waits for review/);
+    assert.equal((await session('4094')).wip, null, 'the ticket in review itself adds nothing');
+    const note = wipNote(on.wip);
+    assert.match(note, /Could move instead: <b>DEMO-4094<\/b>/);
+    assert.match(note, /name="incident"/);
+    assert.doesNotMatch(note, /required/, 'advice only: Start works without the box');
+    assert.equal(wipNote(off.wip), '');
+  } finally {
+    await post('/api/settings', { features: { wipwarn: false }, instance: { reviewLimit: '' } });
+    writeFileSync(join(dir, '.config', 'settings.json'), settings);
+  }
+  const start = sessionRoutes({}).find(r => r.method === 'POST' && r.path === '/api/session');
+  const result = { agent: 'claude', folder: 'C:\\hq' };
+  assert.equal(start.audit({ b: { incident: true }, result }), 'Started claude in C:\\hq · incident: started past the work in progress limit');
+  assert.equal(start.audit({ b: {}, result }), 'Started claude in C:\\hq', 'without the box the log line is as before');
 });
 
 test('Export CSV → Hidden columns → Must exclude: an export that passes its tests shows the violation beside the criterion; off, nothing of it shows', async () => {

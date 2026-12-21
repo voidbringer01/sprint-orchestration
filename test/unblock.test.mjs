@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parsePlan } from '../lib/parse.mjs';
-import { blockGraph, blockedBy, nextTickets, priorityOf, unblocks } from '../lib/unblock.mjs';
+import { blockGraph, blockedBy, nextTickets, priorityOf, unblocks, wipAdvice } from '../lib/unblock.mjs';
 
 const plan = (key, blocked) => `# ${key}: work\n\n- **Status:** planned\n${blocked ? `- **Blocked by:** ${blocked}\n` : ''}\n## Goal\nx\n`;
 const sprint = specs => specs.map(([key, blocked]) => ({ key, plan: parsePlan(plan(key, blocked)) }));
@@ -126,4 +126,40 @@ test('priority comes from the Type / SP / Priority line or a Priority field', ()
   assert.equal(priorityOf(parsePlan('# DEMO-1: x\n\n- **Priority:** Blocker\n')), 'Blocker');
   assert.equal(priorityOf(parsePlan('# DEMO-1: x\n\n- **Type / SP / Priority:** Local\n')), null);
   assert.equal(priorityOf(null), null);
+});
+
+test('review the parser change before starting another export format: at the limit the parser change in review is the one to move', () => {
+  const specs = [
+    { key: 'DEMO-1', title: 'Export as CSV', status: 'in progress' },
+    { key: 'DEMO-2', title: 'Parser change', status: 'PR (api #70)' },
+    { key: 'DEMO-3', title: 'Export as XML', status: 'in progress' },
+    { key: 'DEMO-4', title: 'Export as JSON' },
+    { key: 'DEMO-5', title: 'Fix the date filter' },
+  ];
+  const x = wipAdvice(board(specs), 'DEMO-4', { wipLimit: 3 });
+  assert.deepEqual(x.over, ['3 of 3 tickets in progress or in review']);
+  assert.deepEqual(x.move, { key: 'DEMO-2', title: 'Parser change', status: 'PR (api #70)', why: 'its pull request waits for review: reviewing or merging it frees a place' });
+  assert.deepEqual(wipAdvice(board(specs), 'DEMO-5', { wipLimit: 3 }), x, 'the same for any ticket that is not started yet');
+
+  assert.equal(wipAdvice(board(specs), 'DEMO-4', { wipLimit: 4 }), null, 'under the limit: no warning');
+  assert.equal(wipAdvice(board(specs), 'DEMO-4', { wipLimit: 0 }), null, '0: no limit');
+  assert.equal(wipAdvice(board(specs), 'DEMO-1', { wipLimit: 3 }), null, 'a ticket already in progress adds nothing');
+  assert.equal(wipAdvice(board(specs), 'DEMO-2', { wipLimit: 1, reviewLimit: 1 }), null, 'nor one in review');
+});
+
+test('the review limit is a phase of its own; a ticket waiting for an open blocker cannot move', () => {
+  const specs = [
+    { key: 'DEMO-1', status: 'in progress' },
+    { key: 'DEMO-2', status: 'PR', blocked: 'DEMO-9' },
+    { key: 'DEMO-3', status: 'PR' },
+    { key: 'DEMO-4', status: 'done' },
+    { key: 'DEMO-5' },
+  ];
+  const x = wipAdvice(board(specs), 'DEMO-5', { wipLimit: 5, reviewLimit: 2 });
+  assert.deepEqual(x.over, ['2 of 2 in review']);
+  assert.equal(x.move.key, 'DEMO-3', 'DEMO-2 waits for DEMO-9, not on this board');
+  assert.deepEqual(wipAdvice(board(specs), 'DEMO-5', { wipLimit: 3, reviewLimit: 2 }).over, ['3 of 3 tickets in progress or in review', '2 of 2 in review']);
+  const stuck = wipAdvice(board([{ key: 'DEMO-1', status: 'in progress', blocked: 'DEMO-2' }, { key: 'DEMO-2' }]), 'DEMO-2', { wipLimit: 1 });
+  assert.deepEqual(stuck, { over: ['1 of 1 tickets in progress or in review'], move: null });
+  assert.equal(wipAdvice(board([{ key: 'DEMO-1', status: 'in progress' }, { key: 'DEMO-2' }]), 'DEMO-2', { wipLimit: 1 }).move.why, 'in progress: finishing it frees a place');
 });
