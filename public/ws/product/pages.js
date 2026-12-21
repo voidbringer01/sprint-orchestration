@@ -80,18 +80,18 @@ function demandCard(i, all, ctx) {
   const { members, sources, gaps } = groupFor(i, all);
   const matches = related(i, all).filter(other => !members.includes(other)).slice(0, 5);
   const link = other => '<a href="' + href(other) + '">' + esc(other.title) + '</a>' +
-    text([other.demand?.job, other.demand?.kind, other.demand?.segment, other.evidence].filter(Boolean).join(' ? '));
+    text([other.demand?.job, other.demand?.kind, other.demand?.segment, other.evidence].filter(Boolean).join(' · '));
   const recurring = [...members, ...matches].filter(other => other.id !== i.id && other.demand?.released &&
     other.demand.released < i.date.slice(0, 10));
   return card({ title: 'Customer demand', action: act('Classify request', 'demand'), body:
-    text((d.job || 'Ungrouped') + ' ? ' + members.length + ' requests ? ' + sources + ' distinct labelled sources') +
+    text((d.job || 'Ungrouped') + ' · ' + members.length + ' requests · ' + sources + ' distinct labelled sources') +
     members.map(link).join('') + (gaps.length ? text('Missing customer evidence: ' + gaps.join(', ')) : '') +
     (matches.length ? '<h3>Shared terms to review</h3>' + matches.map(link).join('') : '') +
-    (recurring.length ? text('Possible return after release: ' + recurring.map(o => o.title).join(', ') + ' ? ' + (d.reason || 'Classify the reason')) : '') +
+    (recurring.length ? text('Possible return after release: ' + recurring.map(o => o.title).join(', ') + ' · ' + (d.reason || 'Classify the reason')) : '') +
     (isOn(ctx.settings, 'findings') ? act('Scout one draft', 'scout') : '') +
-    act('Compare peer feature', 'peer') + (i.peer ? text([i.peer.capability, i.peer.url, i.peer.verdict, i.peer.reason].join(' ? ')) : '') +
-    '<h3>Workaround trial</h3>' + text(trials.length + '/5 attempts ? ' + trials.filter(t => t.success).length +
-      ' successful ? ' + trials.reduce((sum, t) => sum + t.minutes, 0) + ' minutes') +
+    act('Compare peer feature', 'peer') + (i.peer ? text([i.peer.capability, i.peer.url, i.peer.verdict, i.peer.reason].join(' · ')) : '') +
+    '<h3>Workaround trial</h3>' + text(trials.length + '/5 attempts · ' + trials.filter(t => t.success).length +
+      ' successful · ' + trials.reduce((sum, t) => sum + t.minutes, 0) + ' minutes') +
     (trials.length < 5 ? act('Record attempt', 'trial') : text('Review results before drafting a ticket.')) });
 }
 
@@ -114,11 +114,11 @@ function renderIdea(i, tracker, ctx) {
     (isOn(ctx.settings, 'examples') ? '<section class="k-card idea-form" data-examples></section>' : '') +
     card({ title: 'Questions', action: act('Add question', 'question'), flush: true, body: answers || '<div class="k-list-row">No open questions</div>' }) +
     (ctx.assumptions ? card({ title: 'Assumptions', action: act('Add assumption', 'assumption', i.assumptions?.length ?? 0),
-      body: (i.assumptions ?? []).map((a, n) => text(a.claim) + text(a.owner + ' ? ' + a.expiry + ' ? ' + a.check) +
+      body: (i.assumptions ?? []).map((a, n) => text(a.claim) + text(a.owner + ' · ' + a.expiry + ' · ' + a.check) +
         (a.outcome ? text(a.outcome) : chip(a.expiry < new Date().toISOString().slice(0, 10) ? 'Overdue' : 'Unverified', 'amber')) +
         act('Record check', 'assumption', n)).join('') }) : '') +
     (ctx.slices ? (i.designs ?? []).map((d, n) => card({
-      title: 'Design ' + (n + 1) + ' ? ' + d.source, meta: d.status,
+      title: 'Design ' + (n + 1) + ' · ' + d.source, meta: esc(d.status),
       body: text('First: ' + d.first) + text('Later: ' + d.later) + text('Why: ' + d.reason) +
         text('Alternative: ' + d.alternative) + text('Check before deferring: ' + d.shared) +
         (d.status === 'pending' && !i.dropped ? act('Accept and add drafts', 'acceptDesign', n) +
@@ -133,11 +133,19 @@ async function review(ctx, post, index, idea) {
   if (isOn(ctx.settings, 'sharingreview')) {
     const draft = idea.tickets[index];
     const outgoing = [draft.title, draft.story, draft.criteria, idea.impact, ...draft.labels, ...draft.repos].join('\n');
-    const matches = idea.evidence.split(/\s+/).filter(word => word.length >= 4 && outgoing.includes(word));
-    omit = window.prompt('Local review before tracker search. The title goes to search. Literal matches: ' +
-      [...new Set(matches)].join(', ') + '\nParaphrases can be missed. Enter an exact phrase to exclude, or leave blank.\n\n' + outgoing);
-    if (omit === null) return null;
-    if (omit && !outgoing.includes(omit)) throw Error('Phrase not found. Check case and spacing before searching.');
+    const words = new Set(idea.evidence.split(/\s+/).filter(word => word.length >= 4));
+    const highlighted = outgoing.split(/(\s+)/).map(word => words.has(word) ? '<mark>' + esc(word) + '</mark>' : esc(word)).join('');
+    const approved = await ctx.confirm({
+      title: 'Review before searching the tracker', confirmLabel: 'Search for duplicates',
+      body: '<div class="idea-form">The title goes to search. Highlighted words also appear in local evidence. Check for paraphrases too.' +
+        '<div class="idea-text">' + highlighted + '</div>' + input('Exact phrase to exclude everywhere (optional)', 'omit') + '</div>',
+      run: form => {
+        omit = form.get('omit').trim();
+        if (omit && !outgoing.includes(omit)) throw Error('Phrase not found. Check case and spacing before searching.');
+        return true;
+      },
+    });
+    if (!approved || ctx.stale()) return null;
   }
   const { fields, token, type, destination, duplicates } = await post('review', { index, omit });
   if (ctx.stale()) return null;
@@ -209,7 +217,7 @@ async function actionFor(ctx, i, action, index) {
         input('Confirmed release date if shipped (YYYY-MM-DD)', 'released', d.released) +
         input('Why did demand return? Consider discoverability or a new segment.', 'reason', d.reason)];
     },
-    trial: () => ['Try the existing workflow', text('Use a consented example such as a saved report with yesterday?s filters. Record no customer rows.') +
+    trial: () => ['Try the existing workflow', text('Use a consented example such as a saved report with filters from yesterday. Record no customer rows.') +
       '<label><input type="checkbox" name="consent" value="yes" required> Consent confirmed</label>' +
       input('Minutes spent', 'minutes') + field('Solved the request?', '<select name="success"><option>no</option><option>yes</option></select>')],
     assumption: () => {

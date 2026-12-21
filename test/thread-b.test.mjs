@@ -53,10 +53,11 @@ test('wiki freshness compares the session cache without overwriting it and repor
   mkdirSync(join(hq, sprintDir(1)));
   writeFileSync(join(hq, sprintDir(1), 'A-1-pages.json'), JSON.stringify([{ id: '1', title: 'Retention', url: 'https://example.org' }]));
   let version = 1;
-  const views = createWikiViews({ hq, sprints: () => [], wiki: () => ({ configured: () => !!version,
+  const views = createWikiViews({ hq, trackVersions: () => true, sprints: () => [], wiki: () => ({ configured: () => !!version,
     page: () => ({ title: 'Retention', version, markdown: version + ' days' }) }) });
   await views.copies(1, 'A-1');
   version = 2;
+  await views.copies(1, 'A-1');
   assert.match((await views.freshness(1, 'A-1'))[0].diff, /1 days.*2 days/);
   version = 0;
   assert.equal((await views.freshness(1, 'A-1'))[0].state, 'unverified');
