@@ -1035,8 +1035,9 @@ export function decidePrDialog(p, decision) {
     title: `${label} · ${p.repo} #${p.id}`, confirm: label, danger: decision === 'decline',
     body: `<p><b>${esc(p.title ?? '')}</b><br><span class="muted">${esc(p.author?.name ?? '')} · <span class="mono">${esc(p.source ?? '')} → ${esc(p.destination ?? '')}</span></span></p>
       <p>${what} as the signed-in user on the code host.</p>
+      ${decision === 'approve' ? '<p>Revision <code>' + esc(p.commit ?? 'unknown') + '</code></p>' : ''}
       ${hint('Requires a token with write access.')}`,
-    run: async () => { await post('/api/prs/decide', { repo: p.repo, id: p.id, decision }); return `${label}: ${p.repo} #${p.id}`; },
+    run: async () => { await post('/api/prs/decide', { repo: p.repo, id: p.id, decision, commit: p.commit }); return `${label}: ${p.repo} #${p.id}`; },
   });
 }
 

@@ -92,7 +92,9 @@ test('a passing case cannot certify an unrelated promise. Review requires a real
   const t = { key: 'DEMO-1', md: '## Acceptance criteria\n- Export 86 distinct IDs' };
   const tasks = { list: async () => ({ repos: [{ name: 'api', cwd, receipts: [receipt] }] }) };
   let on = true;
+  let allow = false;
   const service = createEvidence({ dir: join(cwd, 'store'), tasks, enabled: () => on,
+    confirm: async message => { assert.match(message, /new Set\(ids\)/); return allow; },
     httpError: (status, msg) => Object.assign(new Error(msg), { status }) });
   const first = async () => (await service.view(t)).entries[0];
   const b = { revision: (await service.view(t)).revision, run: 'run', criterion: 'Export 86 distinct IDs',
@@ -107,6 +109,10 @@ test('a passing case cannot certify an unrelated promise. Review requires a real
   await assert.rejects(review(), /existing nonempty/);
   b.source = 'orders.js:1';
   await service.save(t, b);
+  await assert.rejects(review(), /Desktop confirmation/);
+  assert.equal((await first()).assertion, 'unknown');
+  allow = true;
+  const original = (await first()).binding;
   await review();
   assert.equal((await first()).assertion, 'met');
   receipt.cases[1].passed = false;
@@ -115,6 +121,7 @@ test('a passing case cannot certify an unrelated promise. Review requires a real
   assert.equal((await first()).assertion, 'unknown');
   receipt.freshness = 'current';
   await service.save(t, b);
+  await assert.rejects(service.review(t, { binding: original, reason: 'stale dialog' }), /current plan/);
   assert.equal((await first()).assertion, 'unknown');
   on = false;
   await assert.rejects(service.review(t, {}), { status: 409 });

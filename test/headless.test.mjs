@@ -674,10 +674,12 @@ test('only a provider rejection pauses runs until its reset', async () => {
 
 test('Claude stream keeps only the final result and structured provider signal', async () => {
   const { claudeStream } = await import('../lib/services/headless.mjs');
-  const stream = claudeStream();
+  const signals = [];
+  const stream = claudeStream(signal => signals.push(signal));
   stream.accept('{"type":"assistant","message":"private"}\n{"type":"rate_limit_');
   stream.accept('event","rate_limit_info":{"status":"rejected","resetsAt":30}}\n{"type":"result","result":"done"}\n{"type":"system"}');
   assert.deepEqual(stream.finish(), { stdout: '{"type":"result","result":"done"}', quota: { rejected: true, until: 30000 } });
+  assert.deepEqual(signals.at(-1), { rejected: true, until: 30000 });
 });
 
 test('unknown reset holds manual, pipeline and batch launches until a confirmed single retry succeeds', async () => {
@@ -685,6 +687,9 @@ test('unknown reset holds manual, pipeline and batch launches until a confirmed 
   mkdirSync(dir, { recursive: true });
   const limit = { agent: 'claude', startedAt: '2025-01-01', id: 'limit', quota: { rejected: true, until: null } };
   writeFileSync(join(dir, 'limit.json'), JSON.stringify(limit));
+  // This earlier allowance finished after the rejection.
+  writeFileSync(join(dir, 'delayed.json'), JSON.stringify({ agent: 'claude', startedAt: '2024-12-29',
+    quota: { rejected: false }, quotaAt: '2024-12-30', finishedAt: '2025-01-03' }));
   writeFileSync(join(dir, 'other.json'), JSON.stringify({ agent: 'claude', startedAt: '2025-01-02', ok: true }));
   const choice = (await runs.terms(t, 'triage')).agents.find(a => a.id === 'claude');
   assert.equal(choice.quotaRetry, 'limit');

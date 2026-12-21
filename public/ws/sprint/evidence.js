@@ -52,7 +52,7 @@ export async function mountEvidence(root, key) {
       const entry = evidence.entries.find(e => e.binding === btn.dataset.review);
       const done = await confirm({ title: 'Review coverage independently', confirmLabel: 'Confirm coverage',
         body: '<p>' + esc(entry.criterion) + '</p><p>' + esc(entry.test) + ' · ' + esc(entry.repo) + ' · ' + esc(entry.head) + '</p><code>' + esc(entry.source) + '</code>' +
-          '<p>Inspect this line at the tested commit. Only confirm if the assertion checks the requirement. HQ checks line existence, not meaning.</p>' +
+          '<p>Inspect the assertion at the tested commit. Windows will ask you to confirm coverage on the HQ desktop. Choose No if the test does not prove this requirement.</p>' +
           field('How does the assertion demonstrate the behavior?', '<textarea name="reason" required maxlength="400"></textarea>'),
         run: form => post('/api/evidence/review', { key, binding: entry.binding, reason: form.get('reason') }) });
       if (done && root.isConnected) mountEvidence(root, key);

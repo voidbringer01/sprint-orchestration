@@ -293,6 +293,17 @@ test('stderr and truncated names cannot supply passing assertions', async t => {
   assert.deepEqual((await row()).receipts[0].cases, [{ name: 'real', passed: true }]);
 });
 
+test('a TAP bailout cannot supply a complete report even if the command exits successfully', async t => {
+  const { options, path } = fixture(t);
+  const child = fake();
+  const tasks = createTasks({ ...options, receiptFile: join(path, 'history.json'), start: () => child });
+  const { id, fingerprint } = (await tasks.list(ticket)).repos[0].choices[0];
+  await tasks.run(ticket, { repo: 0, task: id, fingerprint });
+  child.stdout.write('ok 1 - all pages\nBail out! database disconnected\n');
+  child.emit('close', 0);
+  assert.equal((await tasks.list(ticket)).repos[0].receipts[0].casesIncomplete, true);
+});
+
 test('large TAP reports preserve bounded cases and flag truncation after restart', async t => {
   const { options, path } = fixture(t);
   const child = fake();

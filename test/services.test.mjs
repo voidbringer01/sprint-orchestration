@@ -284,6 +284,9 @@ test('post review: the summary and the findings as one comment, and only the tex
   const sent = [], world = { open: true, refuse: false, on: true, commit };
   const gitHost = { ...host, configured: () => world.on, openPrs: async () => (world.open ? [{ id: 5, url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', commit: world.commit }] : []),
     addComment: async (ref, id, text) => { if (world.refuse) throw new Error('Acme Git 403: no scope'); sent.push([ref, id, text]); } };
+  const approvals = [];
+  gitHost.decisions = ['approve'];
+  gitHost.decidePr = async (...args) => approvals.push(args);
   const prs = createPrs({ hq: dir, codeHost: () => gitHost, gitWorkspace: () => '', httpError,
     scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
   const status = n => e => e.status === n;
@@ -303,9 +306,14 @@ test('post review: the summary and the findings as one comment, and only the tex
   await assert.rejects(prs.postReview('../x', 5, text), status(400));
   for (world.commit of [undefined, commit.slice(0, -1) + '1']) {
     await assert.rejects(prs.postReview('api', 5, text), status(409));
+    await assert.rejects(prs.decide('api', 5, 'approve', commit), status(409));
     assert.deepEqual(sent, []);
   }
   world.commit = commit;
+  await assert.rejects(prs.decide('api', 5, 'approve'), status(409));
+  assert.deepEqual(approvals, []);
+  await prs.decide('api', 5, 'approve', commit);
+  assert.equal(approvals[0][3], commit);
   world.refuse = true;
   await assert.rejects(prs.postReview('api', 5, text), e => e.status === 502 && /no scope/.test(e.message));
   world.refuse = false;
