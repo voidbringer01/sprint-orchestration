@@ -124,7 +124,7 @@ export function mountTasks(root, key) {
   function history(rows) {
     if (!rows?.length) return '';
     return `<details class="k-meta"><summary>Task history · ${esc(rows[0].state)}</summary>${rows.map(r =>
-      `<div>${esc(new Date(r.started).toLocaleString())} · ${esc(r.task)} · ${esc(r.state)} · ${esc(r.head.slice(0, 9))}${r.dirty ? ' + local changes' : ''}${r.code == null ? '' : ' · exit ' + esc(String(r.code))}${warning(r.freshness)}${r.repair ? ' · repair recheck ' + esc(r.repair.slice(-8)) + (r.state === 'failed' ? ' · stop and investigate' : '') : ''}</div>`).join('')}</details>`;
+      `<div>${esc(new Date(r.started).toLocaleString())} · ${esc(r.task)} · ${esc(r.state)} · ${esc(r.head.slice(0, 9))}${r.dirty ? ' + local changes' : ''}${r.code == null ? '' : ' · exit ' + esc(String(r.code))}${warning(r.freshness)}${r.casesIncomplete ? ' · Partial TAP report. Excluded from evidence and retry comparisons.' : ''}${r.repair ? ' · repair recheck ' + esc(r.repair.slice(-8)) + (r.state === 'failed' ? ' · stop and investigate' : '') : ''}</div>`).join('')}</details>`;
   }
 
   async function refresh() {
@@ -146,7 +146,7 @@ export function mountTasks(root, key) {
         if (row.receipts?.length) slot.insertAdjacentHTML('beforeend', history(row.receipts));
         const audit = row.receipts?.find(r => r.audit);
         if (row.inconsistent?.length) slot.insertAdjacentHTML('beforeend', `<details><summary>Inconsistent tests · ${row.inconsistent.length}</summary>
-          ${row.inconsistent.map(g => `<p>${esc(g.name)} · ${esc(g.head.slice(0, 9))} · ${esc(g.environment)}<br>
+          ${row.inconsistent.map(g => `<p>${esc(g.name)} · ${esc(g.head.slice(0, 9))} · ${esc(g.environment)} · command ${esc(g.commandId.slice(0, 9))}<br>
             Failed ${g.failures.length} · passed ${g.passes.length} · last failure ${esc(new Date(g.failures[0]).toLocaleString())}</p>`).join('')}</details>`);
         if (audit) slot.insertAdjacentHTML('beforeend', `<p class="k-meta">Dependency audit · ${esc(new Date(audit.started).toLocaleString())}${warning(audit.freshness)}<br>${esc(audit.audit)}</p>`);
         slot.querySelector('button').onclick = async () => { await runDialog(key, row); if (here()) refresh(); };
