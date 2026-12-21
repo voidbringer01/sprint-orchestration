@@ -18,6 +18,7 @@ import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
 import { criteriaCard } from '../public/ws/sprint/criteria.js';
 import { measureCard } from '../public/ws/sprint/measure.js';
 import { replyCard, replyText } from '../public/ws/sprint/reply.js';
+import { waitCard } from '../public/ws/sprint/waits.js';
 
 const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
 const APP = fileURLToPath(new URL('../server.mjs', import.meta.url));
@@ -240,6 +241,41 @@ test('start next: on, the board offers the one ready ticket and says why the oth
   } finally {
     await post('/api/settings', { features: { unblock: false } });
     plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
+  }
+});
+
+test('waiting reasons: off, no waits and marking is refused; on, a wait is marked once, ended, logged without a name and counted in workdays', async () => {
+  const ticket = async () => (await fetch(`${BASE}/api/ticket?key=4122&sprint=57`)).json();
+  const flow = async () => (await fetch(`${BASE}/api/flow?sprint=57`)).json();
+  const mark = { key: '4122', for: 'customer', note: 'missing sample file', since: '2026-12-14' };
+  try {
+    assert.ok(!('waits' in await ticket()), 'off by default: the ticket view has no waits');
+    assert.ok(!('waits' in await flow()), 'off by default: the Flow page is as before');
+    assert.equal((await post('/api/ticket/wait', mark)).status, 409);
+
+    await post('/api/settings', { features: { waits: true } });
+    assert.deepEqual((await ticket()).waits.marked, []);
+    assert.equal((await flow()).waits, true);
+    assert.equal((await post('/api/ticket/wait', { ...mark, for: 'Alex' })).status, 400, 'a reason, not a person');
+    assert.equal((await post('/api/ticket/wait/end', { key: '4122' })).status, 409, 'nothing to end');
+    assert.equal((await post('/api/ticket/wait', mark)).status, 200);
+    assert.equal((await post('/api/ticket/wait', mark)).status, 409, 'not started twice');
+    assert.equal((await ticket()).waits.marked[0].to, null, 'open: still waiting');
+    assert.equal((await post('/api/ticket/wait/end', { key: '4122', until: '2026-12-13' })).status, 400, 'not before it started');
+    assert.equal((await post('/api/ticket/wait/end', { key: '4122', until: '2026-12-16' })).status, 200);
+
+    const [w] = (await ticket()).waits.marked;
+    assert.deepEqual([w.reason, w.days], ['customer: missing sample file', 2]);
+    const logged = readdirSync(join(dir, 'events')).filter(f => f.endsWith('.jsonl')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l))
+      .filter(e => e.kind.startsWith('hq.ticket.wait'));
+    assert.deepEqual(logged.map(e => [e.key, e.text, Object.keys(e.data ?? {}).sort()]), [
+      ['DEMO-4122', 'Waiting for customer: missing sample file', ['for', 'note', 'since']],
+      ['DEMO-4122', 'Wait ended: customer: missing sample file', ['until']],
+    ]);
+    assert.match(waitCard((await ticket()).waits), /customer: missing sample file[\s\S]*2026-12-14 → 2026-12-16 · 2 d[\s\S]*Mark waiting/);
+    assert.equal(waitCard(undefined), '');
+  } finally {
+    await post('/api/settings', { features: { waits: false } });
   }
 });
 
@@ -888,7 +924,7 @@ test('hooks: the settings card shows the snippet without the secret; Turn on wri
   assert.deepEqual(await (await post('/api/hooks/install', {})).json(), { file: h.file });
   assert.deepEqual(JSON.parse(read('.config/claude-hooks.json')), h.settings);
   assert.equal((await (await fetch(`${BASE}/api/hooks`)).json()).installed, true);
-  const logged = readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l));
+  const logged = readdirSync(join(dir, 'events')).filter(f => f.endsWith('.jsonl')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l));
   assert.ok(logged.some(e => e.kind === 'hq.hooks.install' && e.text === 'Turned on live session state (Claude Code hooks)'));
   assert.equal(git('status', '--porcelain', '--', '.config'), '', '.config is git-ignored');
 
