@@ -177,3 +177,10 @@ test('repository workflow defaults are advisory and plan fields override them', 
   assert.throws(() => previewDefaults(raw, '~~~workflow\n{"execute":true}\n~~~'));
   assert.deepEqual(defaults.checks, ['lint']);
 });
+
+test('a synthetic contract distinguishes page sizes without running an export', async () => {
+  const { examples } = await import('../public/ws/product/examples.js');
+  const rows = examples('2 | visible | 1,2\n3 | visible | 1,2,3');
+  assert.deepEqual(rows.map(r => r.expected), ['1,2', '1,2,3']);
+  assert.throws(() => examples('2 | visible | '));
+});

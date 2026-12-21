@@ -1,7 +1,8 @@
 import { button, card, chip, empty, esc, field } from '../../ui/kit.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { agentPicker } from '../../ui/agents.js';
-import { agentsOn } from '../../shell/features.js';
+import { mountExamples } from './examples.js';
+import { agentsOn, isOn } from '../../shell/features.js';
 import { brief, labels as info } from './brief.js';
 
 const base = '/api/product/ideas';
@@ -88,6 +89,7 @@ function renderIdea(i, tracker, ctx) {
   return head(i.title, [stages[i.stage], i.source, i.date.slice(0, 10)].filter(Boolean).join(' · '), actions) +
     card({ title: 'Evidence', body: text(i.evidence) }) +
     card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
+    (isOn(ctx.settings, 'examples') ? '<section class="k-card idea-form" data-examples></section>' : '') +
     card({ title: 'Questions', action: act('Add question', 'question'), flush: true, body: answers || '<div class="k-list-row">No open questions</div>' }) +
     (ctx.assumptions ? card({ title: 'Assumptions', action: act('Add assumption', 'assumption', i.assumptions?.length ?? 0),
       body: (i.assumptions ?? []).map((a, n) => text(a.claim) + text(a.owner + ' ? ' + a.expiry + ' ? ' + a.check) +
@@ -193,6 +195,8 @@ export async function ideaPage(el, [id], ctx) {
   ctx = { ...ctx, assumptions, slices };
   ctx.setTitle(idea.title);
   el.innerHTML = `<div class="k-page">${renderIdea(idea, tracker, ctx)}</div>`;
+  const examples = el.querySelector('[data-examples]');
+  if (examples) mountExamples(examples);
   if (tracker.supported) for (const box of el.querySelectorAll('[data-delivery]')) {
     ctx.api(base + '/' + id + '/delivery/' + box.dataset.delivery).then(d => {
       box.textContent = d.status + ' · ' + (d.sprint || 'Unscheduled');
