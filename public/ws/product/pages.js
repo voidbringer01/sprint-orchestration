@@ -1,7 +1,9 @@
 import { button, card, chip, empty, esc, field } from '../../ui/kit.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { agentPicker } from '../../ui/agents.js';
-import { agentsOn } from '../../shell/features.js';
+import { related, groupFor } from './demand.js';
+import { mountExamples } from './examples.js';
+import { agentsOn, isOn } from '../../shell/features.js';
 import { brief, labels as info } from './brief.js';
 
 const base = '/api/product/ideas';
@@ -63,13 +65,34 @@ function ticketCard(t, n, ctx, tracker, dropped) {
     if (ctx.both) actions.push(act('Open in Development', 'open', n));
   } else {
     if (ctx.both && !dropped) actions.push(act('Build locally', 'build', n, 'primary'));
+    if (ctx.slices && !dropped) actions.push(act('Propose split', 'split', n));
     actions.push(act('Edit draft', 'ticket', n), act('Remove', 'remove', n));
     if (!dropped && tracker.supported && !t.findings.some(f => f.level === 'error')) actions.push(act('Review and push', 'review', n, 'primary'));
   }
   const status = t.local ? chip('Local work', 'green') : t.key ? `<div class="k-meta" data-delivery="${n}">${tracker.supported ? 'Checking delivery…' : 'Delivery unavailable'}</div>` :
     !tracker.supported && ctx.both ? '' : t.findings.map(f => `<div>${chip(f.level, f.level === 'error' ? 'red' : 'amber')} ${esc(f.text)}</div>`).join('') || chip('Ready to review', 'green');
-  return card({ title: (t.key ? t.key + ' · ' : '') + t.title, meta: [t.type, t.size].filter(Boolean).join(' · '),
+  return card({ title: (t.key ? t.key + ' · ' : '') + t.title, meta: esc([t.type, t.size, ctx.slices && t.design && 'Design ' + t.design].filter(Boolean).join(' · ')),
     body: `<div class="idea-form">${text(t.story)}${text(t.criteria)}${status}<div class="k-row">${actions.join('')}</div></div>` });
+}
+
+function demandCard(i, all, ctx) {
+  const d = i.demand ?? {}, trials = i.trials ?? [];
+  const { members, sources, gaps } = groupFor(i, all);
+  const matches = related(i, all).filter(other => !members.includes(other)).slice(0, 5);
+  const link = other => '<a href="' + href(other) + '">' + esc(other.title) + '</a>' +
+    text([other.demand?.job, other.demand?.kind, other.demand?.segment, other.evidence].filter(Boolean).join(' · '));
+  const recurring = [...members, ...matches].filter(other => other.id !== i.id && other.demand?.released &&
+    other.demand.released < i.date.slice(0, 10));
+  return card({ title: 'Customer demand', action: act('Classify request', 'demand'), body:
+    text((d.job || 'Ungrouped') + ' · ' + members.length + ' requests · ' + sources + ' distinct labelled sources') +
+    members.map(link).join('') + (gaps.length ? text('Missing customer evidence: ' + gaps.join(', ')) : '') +
+    (matches.length ? '<h3>Shared terms to review</h3>' + matches.map(link).join('') : '') +
+    (recurring.length ? text('Possible return after release: ' + recurring.map(o => o.title).join(', ') + ' · ' + (d.reason || 'Classify the reason')) : '') +
+    (isOn(ctx.settings, 'findings') ? act('Scout one draft', 'scout') : '') +
+    act('Compare peer feature', 'peer') + (i.peer ? text([i.peer.capability, i.peer.url, i.peer.verdict, i.peer.reason].join(' · ')) : '') +
+    '<h3>Workaround trial</h3>' + text(trials.length + '/5 attempts · ' + trials.filter(t => t.success).length +
+      ' successful · ' + trials.reduce((sum, t) => sum + t.minutes, 0) + ' minutes') +
+    (trials.length < 5 ? act('Record attempt', 'trial') : text('Review results before drafting a ticket.')) });
 }
 
 function renderIdea(i, tracker, ctx) {
@@ -85,15 +108,51 @@ function renderIdea(i, tracker, ctx) {
     : `<div><strong>${label}</strong>${text(i[key] || '—')}</div>`).join('');
   const answers = i.questions.map((q, n) => `<div class="k-list-row"><div class="k-grow">${text(q.question)}${text(q.answer)}</div>${act(q.answer ? 'Edit answer' : 'Answer', 'answer', n)}</div>`).join('');
   return head(i.title, [stages[i.stage], i.source, i.date.slice(0, 10)].filter(Boolean).join(' · '), actions) +
+    (ctx.demandIdeas ? demandCard(i, ctx.demandIdeas, ctx) : '') +
     card({ title: 'Evidence', body: text(i.evidence) }) +
     card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
+    (isOn(ctx.settings, 'examples') ? '<section class="k-card idea-form" data-examples></section>' : '') +
     card({ title: 'Questions', action: act('Add question', 'question'), flush: true, body: answers || '<div class="k-list-row">No open questions</div>' }) +
+    (ctx.assumptions ? card({ title: 'Assumptions', action: act('Add assumption', 'assumption', i.assumptions?.length ?? 0),
+      body: (i.assumptions ?? []).map((a, n) => text(a.claim) + text(a.owner + ' · ' + a.expiry + ' · ' + a.check) +
+        (a.outcome ? text(a.outcome) : chip(a.expiry < new Date().toISOString().slice(0, 10) ? 'Overdue' : 'Unverified', 'amber')) +
+        act('Record check', 'assumption', n)).join('') }) : '') +
+    (ctx.slices ? (i.designs ?? []).map((d, n) => card({
+      title: 'Design ' + (n + 1) + ' · ' + d.source, meta: esc(d.status),
+      body: text('First: ' + d.first) + text('Later: ' + d.later) + text('Why: ' + d.reason) +
+        text('Alternative: ' + d.alternative) + text('Check before deferring: ' + d.shared) +
+        (d.status === 'pending' && !i.dropped ? act('Accept and add drafts', 'acceptDesign', n) +
+          act('Reject', 'rejectDesign', n) : text(d.decision || '')),
+    })).join('') : '') +
     head('Tickets', ctx.both ? 'Build each draft separately. Publishing checks only apply to tracker tickets.' : 'Each ticket is reviewed separately.', act('Add draft', 'ticket', i.tickets.length)) +
     (ctx.both ? '' : trackerHelp(tracker)) + i.tickets.map((t, n) => ticketCard(t, n, ctx, tracker, i.dropped)).join('');
 }
 
-async function review(ctx, post, index) {
-  const { fields, token, type, destination, duplicates } = await post('review', { index });
+export function highlightEvidence(evidence, outgoing) {
+  const words = new Set(evidence.normalize().toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []);
+  return outgoing.split(/([\p{L}\p{M}\p{N}]+)/u).map(part =>
+    words.has(part.normalize().toLowerCase()) ? '<mark>' + esc(part) + '</mark>' : esc(part)).join('');
+}
+
+async function review(ctx, post, index, idea) {
+  let omit = '';
+  if (isOn(ctx.settings, 'sharingreview')) {
+    const draft = idea.tickets[index];
+    const outgoing = [draft.title, draft.story, draft.criteria, idea.impact, ...draft.labels, ...draft.repos].join('\n');
+    const highlighted = highlightEvidence(idea.evidence, outgoing);
+    const approved = await ctx.confirm({
+      title: 'Review before searching the tracker', confirmLabel: 'Search for duplicates',
+      body: '<div class="idea-form">The title goes to search. Highlighted words also appear in local evidence. Check for paraphrases too.' +
+        '<div class="idea-text">' + highlighted + '</div>' + input('Exact phrase to exclude everywhere (optional)', 'omit') + '</div>',
+      run: form => {
+        omit = form.get('omit').trim();
+        if (omit && !outgoing.includes(omit)) throw Error('Phrase not found. Check case and spacing before searching.');
+        return true;
+      },
+    });
+    if (!approved || ctx.stale()) return null;
+  }
+  const { fields, token, type, destination, duplicates } = await post('review', { index, omit });
   if (ctx.stale()) return null;
   const matches = duplicates.map(d => text(d.key + ' · ' + d.summary + ' · ' + d.status)).join('');
   return ctx.confirm({
@@ -132,16 +191,53 @@ async function buildLocally(ctx, idea, post, index) {
 
 async function actionFor(ctx, i, action, index) {
   const post = (name, fields) => ctx.api(base + '/' + i.id + '/' + name, { body: { version: i.version, ...fields } });
+  if (action === 'scout') {
+    const { proposal } = await post('scout', {});
+    if (ctx.stale()) return null;
+    if (!proposal) { ctx.toast('No new sourced proposal. Check distinct sources, repositories and existing work.'); return null; }
+    return ctx.confirm({ title: 'Save one local draft?', body: text(proposal.title) + text(proposal.sources.join(', ')) +
+      text('Matching paths only. Check for existing functionality before saving.') + proposal.evidence.map(text).join(''),
+    confirmLabel: 'Save draft', run: async () => { await post('propose', { proposal }); return 'Draft saved'; } });
+  }
   if (action === 'build') return buildLocally(ctx, i, post, index);
   if (action === 'open') {
     const t = await ctx.api('/api/product/ticket/' + i.tickets[index].key);
     if (!ctx.stale()) ctx.openTicket(t);
     return null;
   }
-  if (action === 'review') return review(ctx, post, index);
+  if (action === 'review') return review(ctx, post, index, i);
   const picker = action === 'shape' ? agentPicker(await ctx.api('/api/agents')) : null;
   if (ctx.stale()) return null;
   const forms = {
+    peer: () => ['Compare a peer capability', text(i.problem || i.evidence) +
+      input('Capability', 'capability', i.peer?.capability) + input('Source URL', 'url', i.peer?.url) +
+      input('Local benefit or reason to reject (for example, hosted fleets only)', 'reason', i.peer?.reason) +
+      field('Decision', '<select name="verdict"><option>drop</option><option>keep</option></select>')],
+    demand: () => {
+      const d = i.demand ?? {};
+      return ['Classify request', text('Use the same job to group requests. Clear it to split this request out. Use anonymous source codes.') +
+        input('Customer job', 'job', d.job) + input('Source code', 'sourceId', d.sourceId) +
+        field('Source type', '<select name="kind"><option>internal</option><option ' + (d.kind === 'customer' ? 'selected' : '') + '>customer</option></select>') +
+        input('Segment', 'segment', d.segment) + input('Expected segments, comma separated', 'targets', d.targets) +
+        input('Confirmed release date if shipped (YYYY-MM-DD)', 'released', d.released) +
+        input('Why did demand return? Consider discoverability or a new segment.', 'reason', d.reason)];
+    },
+    trial: () => ['Try the existing workflow', text('Use a consented example such as a saved report with filters from yesterday. Record no customer rows.') +
+      '<label><input type="checkbox" name="consent" value="yes" required> Consent confirmed</label>' +
+      input('Minutes spent', 'minutes') + field('Solved the request?', '<select name="success"><option>no</option><option>yes</option></select>')],
+    assumption: () => {
+      const a = i.assumptions?.[index] ?? {};
+      return ['Review assumption', input('Claim', 'claim', a.claim) + input('Owner', 'owner', a.owner) +
+        input('Expiry (YYYY-MM-DD)', 'expiry', a.expiry) + input('How could we disprove it?', 'check', a.check) +
+        input('Observed outcome (leave empty until checked)', 'outcome', a.outcome)];
+    },
+    split: () => ['Propose a split', text(i.tickets[index].story) + text(i.tickets[index].criteria) +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
+      input('First demonstrable result', 'first', '', 4) + input('Deferred result', 'later', '', 4) + '</div>' +
+      input('Why split here?', 'reason') + input('Alternative considered', 'alternative') +
+      input('Shared prerequisites to keep in the first delivery (or none)', 'shared')],
+    acceptDesign: () => ['Add two local drafts and keep the original?', text('Keep available: ' + i.designs[index].shared) + input('Decision reason', 'decision')],
+    rejectDesign: () => ['Reject without adding drafts?', input('Decision reason', 'decision')],
     details: () => ['Edit brief', Object.entries(info).map(([key, label]) => input(label, key, i[key], 2)).join('')],
     question: () => ['Add question', input('Question', 'question', '', 3)],
     answer: () => ['Answer question', input(i.questions[index].question, 'answer', i.questions[index].answer, 3)],
@@ -163,10 +259,15 @@ async function actionFor(ctx, i, action, index) {
 
 export async function ideaPage(el, [id], ctx) {
   if (!/^[a-z0-9-]+$/.test(id)) throw new Error('Invalid idea link.');
-  const { idea, tracker } = await ctx.api(base + '/' + id);
+  const { idea, tracker, assumptions, slices } = await ctx.api(base + '/' + id);
   if (ctx.stale()) return;
+  const demandIdeas = isOn(ctx.settings, 'demand') ? (await ctx.api(base)).ideas : null;
+  if (ctx.stale()) return;
+  ctx = { ...ctx, assumptions, slices, demandIdeas };
   ctx.setTitle(idea.title);
   el.innerHTML = `<div class="k-page">${renderIdea(idea, tracker, ctx)}</div>`;
+  const examples = el.querySelector('[data-examples]');
+  if (examples) mountExamples(examples);
   if (tracker.supported) for (const box of el.querySelectorAll('[data-delivery]')) {
     ctx.api(base + '/' + id + '/delivery/' + box.dataset.delivery).then(d => {
       box.textContent = d.status + ' · ' + (d.sprint || 'Unscheduled');

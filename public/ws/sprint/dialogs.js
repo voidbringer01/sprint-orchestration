@@ -641,9 +641,12 @@ export function decisionDialog(t, repos, learned) {
         : `${fld('Decision', '<input name="decision" required maxlength="300">')}
           ${fld('Why', '<textarea name="why" rows="3" maxlength="2000"></textarea>')}
           ${fld('Alternatives <span class="muted">(what you did not choose)</span>', '<textarea name="alternatives" rows="2" maxlength="2000"></textarea>')}`}
+      ${!learned && isOn(state.ctx.settings, 'decisionaudit') ? fld('Owner (optional)', '<input name="owner" maxlength="120">') +
+        fld('Revisit on (blank for permanent)', '<input type="date" name="revisit">') +
+        fld('Replaces decision ID (optional)', '<input name="replaces">') : ''}
       ${hint(`Appends to <code id="dec-file">${esc(writable[0].file)}</code> in the ticket's worktree. It is not committed: it goes into the branch with your next commit.`)}`,
     run: async f => {
-      await post('/api/decisions', { key: kn(t.key), repo: f.get('repo'), learned, decision: f.get('decision'), why: f.get('why'), alternatives: f.get('alternatives') });
+      await post('/api/decisions', { key: kn(t.key), repo: f.get('repo'), learned, owner: f.get('owner'), revisit: f.get('revisit'), replaces: f.get('replaces'), decision: f.get('decision'), why: f.get('why'), alternatives: f.get('alternatives') });
       return learned ? 'Learned note added' : 'Decision added';
     },
   });

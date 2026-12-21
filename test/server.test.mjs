@@ -1950,3 +1950,22 @@ test('a PR text is saved into that repo\'s part, and the picked findings of a re
   assert.equal((await session('9')).status, 409);
   rmSync(join(dir, 'runs'), { recursive: true });
 });
+
+test('playbook reads a completed ticket from its newest matching sprint only when enabled', async () => {
+  const path = join(dir, 'sprint-54');
+  mkdirSync(path);
+  writeFileSync(join(path, 'README.md'), '# Sprint 54\n\n| Ticket | Title | Status |\n|---|---|---|\n| DEMO-9876 | Old work | done |\n');
+  const url = BASE + '/api/playbook/ticket?key=9876';
+  try {
+    assert.equal((await fetch(url)).status, 409);
+    await post('/api/settings', { features: { playbooks: true } });
+    const result = await (await fetch(url)).json();
+    assert.equal(result.key, 'DEMO-9876');
+    assert.equal(result.done, true);
+    assert.ok(result.workflow.steps.length);
+    assert.ok((await (await fetch(url + '&sprint=57')).json()).error);
+  } finally {
+    await post('/api/settings', { features: { playbooks: false } });
+    rmSync(path, { recursive: true, force: true });
+  }
+});

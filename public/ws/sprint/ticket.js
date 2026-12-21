@@ -1,3 +1,4 @@
+import { mountHandover } from './handover.js';
 import { runRow } from './runs.js';
 import { pipelineStepDialog, sessionDialog } from './dialogs.js';
 import { mountRelease } from './release-plan.js';
@@ -21,6 +22,9 @@ import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { workflowCard } from './workflow.js';
 import { asks } from './pipeline.js';
+import { ruleConflicts } from './retrospective.js';
+import { mountPlaybook } from './playbook.js';
+import { mountDefaults } from './defaults.js';
 import { criteriaCard } from './criteria.js';
 import { briefCard } from './brief.js';
 import { measureCard } from './measure.js';
@@ -123,6 +127,9 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   el.innerHTML = `<div class="k-page wide ticket" data-key="${esc(t.key)}">${head}${body}</div>`;
   for (const id of before ? LATE : []) el.querySelector('#' + id).innerHTML = before.querySelector('#' + id).innerHTML;
   for (const id of ['wf-all', 't-more']) if (before?.querySelector('#' + id)?.open) el.querySelector('#' + id).open = true;
+  if (tab === 'plan' && isOn(state.ctx.settings, 'sharingreview')) mountHandover(el, t, state.ctx);
+  if (tab === 'plan' && isOn(state.ctx.settings, 'playbooks')) mountPlaybook(el, get);
+  if (tab === 'plan' && isOn(state.ctx.settings, 'repodefaults')) mountDefaults(el, t, state.ctx);
   if (tab === 'release') mountRelease(el, t);
   if (tab === 'repos') mountDeployments(el, t);
   if (tab === 'repos' && isOn(state.ctx.settings, 'competition')) mountCompetition(el.querySelector('.ticket'), t);
@@ -203,6 +210,17 @@ async function wikiCard(el, key) {
   const w = await get(`/api/wiki/ticket?key=${key}`).catch(e => { if (e === STALE) throw e; return { error: e.message }; });
   const box = el.querySelector('#wiki');
   if (!box) return;
+  if (isOn(state.ctx.settings, 'sharingreview') && w.pages?.length) {
+    const check = document.createElement('button'), report = document.createElement('p');
+    check.textContent = 'Compare first recorded session copy';
+    check.onclick = async () => {
+      try {
+        const rows = await get('/api/wiki/freshness?key=' + key);
+        report.textContent = rows.map(r => [r.title, r.state, r.version, r.latest, r.diff].filter(Boolean).join(' · ')).join(' | ');
+      } catch { report.textContent = 'Unverified'; }
+    };
+    box.after(check, report);
+  }
   state.current.wiki = w;
   box.innerHTML = `<div class="k-card-head"><h2>Wiki pages</h2>${w.configured ? btn('Link a page', { act: 'wiki-link', sm: true }) : ''}</div>${
     w.error ? `<p class="attn-text small" role="alert">${esc(w.error)}</p>` : `${w.pages.map(p => `<div class="aside-row"><div class="grow">${ext(p.url, esc(p.title))}${p.kind ? `<div class="muted small">${PUBLISHED[p.kind]} published from HQ</div>` : ''}</div>
@@ -482,9 +500,14 @@ async function decisionsTab(el, key) {
     ${writable ? '' : `<p class="muted">Decisions are kept in the repo they affect, next to the change. Create the ticket's worktree on the <a href="${tHref(key, 'repos')}">Repos</a> tab to add one.</p>`}`;
   const entry = e => `<div class="q"><span class="st">${e.learned ? chip('learned', 'ok', 'check') : chip('decision', '', 'pencil')}</span>
     <div class="txt"><div class="muted small">${esc(e.date)}</div><b>${esc(e.decision)}</b>
+    ${e.matches ? '<div>' + esc([e.id && '[' + e.id + ']', e.owner, e.revisit, e.due && 'Review due', e.replaces && 'Replaces ' + e.replaces].filter(Boolean).join(' · ')) +
+      e.matches.map(m => '<div>' + (m.confirmed ? 'Reference: ' : 'Possible text match: ') + esc(m.path) + '</div>').join('') + '</div>' : ''}
     ${e.why ? `<div><span class="muted">Why:</span> ${esc(e.why)}</div>` : ''}${e.alternatives ? `<div><span class="muted">Alternatives:</span> ${esc(e.alternatives)}</div>` : ''}</div></div>`;
   const cards = repos.filter(r => r.entries.length).map(r => `<div class="k-card"><div class="group-h">${esc(r.repo)}</div><div class="muted mono small">${esc(r.file)}</div>${r.entries.map(entry).join('')}</div>`).join('');
-  box.innerHTML = actions + (cards || emptyCard('No decisions or learned notes for this ticket yet.'));
+  const audit = isOn(state.ctx.settings, 'decisionaudit') ? repos.flatMap(r => ruleConflicts(r.entries).map(([note, later]) =>
+    '<p class="k-card">' + esc(r.repo + ' · ' + r.file + ' · ' + note.date + ' · ' + note.decision) +
+    '<br>Review possible conflict with ' + esc(later.date + ' · ' + later.decision) + '</p>')).join('') : '';
+  box.innerHTML = actions + audit + (cards || emptyCard('No decisions or learned notes for this ticket yet.'));
 }
 
 async function history(el, key) {

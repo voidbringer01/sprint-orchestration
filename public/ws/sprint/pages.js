@@ -1,8 +1,9 @@
 import {
-  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tLink, searchBox, pageHead, emptyCard,
+  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, post, page, tLink, searchBox, pageHead, emptyCard,
   sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter, STALE,
 } from './core.js';
 import { mountOverview } from './deployments.js';
+import { mountDrafts } from './release-drafts.js';
 import { mountReleaseErrors } from './incidents.js';
 import { mountFlags } from './release-flags.js';
 import { mountReleaseEvidence } from './release-evidence.js';
@@ -90,6 +91,7 @@ export const reviewPage = page('review', async el => {
     <div class="k-card toolbar-card"><span class="muted small">${r.kanban ? 'Goal from each plan · done and started from the status changes HQ logged' : 'Goal from each plan · PRs and CI runs · commits from the ticket branches'}</span>
       <span class="spacer"></span>${copyBtn(r.markdown, 'Copy as Markdown', 'primary')}</div>
     <div class="k-card"><div class="md">${md(r.markdown)}</div></div></div>`;
+  if (!r.kanban && isOn(state.ctx.settings, 'releasedrafts')) mountDrafts(el.querySelector('.k-page'), get, post);
   if (isOn(state.ctx.settings, 'sentry')) mountReleaseErrors(el.querySelector('.k-page'));
   if (isOn(state.ctx.settings, 'flagreviews')) mountFlags(el.querySelector('.k-page'));
   if (isOn(state.ctx.settings, 'releaseanalysis')) mountReleaseEvidence(el.querySelector('.k-page'));

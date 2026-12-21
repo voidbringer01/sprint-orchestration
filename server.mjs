@@ -363,10 +363,10 @@ const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadS
     trackerDrift: trackerViews.drift, prList: prs.prList, ticketRepos, withRemotes, changed: () => changed('remote', 0) }),
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
-const wikiViews = createWikiViews({ hq: HQ, sprints, wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
+const wikiViews = createWikiViews({ hq: HQ, sprints, trackVersions: () => isOn(loadSettings(), 'sharingreview'), wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
 const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci });
 const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => isOn(loadSettings(), 'waits'), httpError });
-const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today });
+const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today, audit: () => isOn(loadSettings(), 'decisionaudit') });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
 const headless = createHeadless({ redact: services.redact, recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
@@ -464,6 +464,9 @@ const app = {
   wipwarnOn: () => isOn(loadSettings(), 'wipwarn'),
   calendar: createCalendarView({ calendar: services.calendar, on: () => isOn(loadSettings(), 'calendar') }),
   deadlinesOn: () => isOn(loadSettings(), 'deadlines'),
+  sharingOn: () => isOn(loadSettings(), 'sharingreview') && isOn(loadSettings(), 'wiki'),
+  playbooksOn: () => isOn(loadSettings(), 'playbooks'),
+  releaseDraftsOn: () => isOn(loadSettings(), 'releasedrafts'),
   reviewcapOn: () => isOn(loadSettings(), 'reviewcap'),
   capacity: createCapacity({ ticketRepos, slots: () => loadSettings().instance.reviewSlots ?? '', today }),
   waitsOn: () => isOn(loadSettings(), 'waits'),
@@ -595,6 +598,7 @@ const apiGet = (path, params = {}) => {
 
 /** What workspace routes and summaries get from the server. */
 const workspaceCtx = (req, res) => ({
+  repoList, findingTitles: () => findings.on() ? findings.list().map(f => ({ titles: f.titles })) : [],
   root: HQ, app: APP, tracker, trackerConfigured, sprintForKey: app.sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
   json: (r, status, body) => r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)),
   readBody: () => readJson(req), api: apiGet,
