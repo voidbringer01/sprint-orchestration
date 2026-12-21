@@ -219,3 +219,28 @@ test('scout abstains on thin, dismissed and duplicate requests', async () => {
   all[1].dropped = true;
   assert.equal(candidate(all[0], all, []), null);
 });
+
+test('Product trials store only consented observations and keep a peer rejection local', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-demand-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(new URL('./fixtures/hq/product', import.meta.url), join(root, 'product'), { recursive: true });
+  const current = () => readIdea(root, 'export-orders');
+  const features = { product: true };
+  const call = (action, fields) => handle({ method: 'POST' }, null, 'ideas/export-orders/' + action, {
+    root, settings: { features }, json: (_, status, data) => data,
+    httpError: (status, message) => Object.assign(new Error(message), { status }),
+    readBody: () => ({ version: current().version, ...fields }),
+  });
+  const attempt = { consent: 'yes', minutes: '4', success: 'yes', customerRows: 'private' };
+  await assert.rejects(call('trial', attempt));
+  features.demand = true;
+  await assert.rejects(call('trial', { ...attempt, consent: 'no' }));
+  for (let i = 0; i < 5; i++) await call('trial', attempt);
+  await assert.rejects(call('trial', attempt));
+  assert.deepEqual(current().trials[0], { minutes: 4, success: true });
+  await call('demand', { kind: 'customer', job: 'Filtered CSV', reason: 'Hidden menu' });
+  await call('peer', { verdict: 'drop', capability: 'Fleet inventory', url: 'https://example.org/peer', reason: 'Hosted fleets only' });
+  assert.equal(current().peer.verdict, 'drop');
+  assert.equal(current().demand.reason, 'Hidden menu');
+  assert.equal(current().tickets.length, 1);
+});
