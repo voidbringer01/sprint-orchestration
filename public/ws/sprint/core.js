@@ -90,6 +90,8 @@ export const searchBox = (id, label, value) => `<label class="search">${icon('se
 export const seg = (name, opts, cur) => `<div class="k-seg" role="group" aria-label="${esc(name)}">${Object.entries(opts).map(([k, v]) =>
   `<button type="button" data-seg="${esc(name)}" data-v="${esc(k)}" aria-pressed="${k === cur}">${esc(v)}</button>`).join('')}</div>`;
 export const pageHead = (title, sub = '', actions = '') => `<div class="k-page-head"><div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${actions ? `<div class="k-row">${actions}</div>` : ''}</div>`;
+/** A question mark that opens an explanation, for syntax and rules most readers do not need each time. */
+export const helpTip = (id, html, about) => `<button type="button" class="help" popovertarget="${id}" aria-label="Help: ${esc(about)}">${icon('help', 'sm')}</button><div class="k-menu tip" id="${id}" popover>${html}</div>`;
 export const emptyCard = html => `<div class="k-card"><div class="k-empty">${html}</div></div>`;
 export const skel = (n = 3) => `<div class="k-card">${Array.from({ length: n }, (_, i) => `<div class="k-skel" style="width:${90 - (i % 3) * 20}%"></div>`).join('')}</div>`;
 

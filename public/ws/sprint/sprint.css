@@ -22,13 +22,21 @@ svg.i.sm { width: 14px; height: 14px; vertical-align: -2px; }
 .k-tabs .n { font: 12px var(--mono); padding: 1px 6px; border-radius: 999px; background: var(--sunken); }
 .k-page-head p .mono { font-size: 13px; }
 
-.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(134px, 1fr)); gap: 12px; }
 .kpi { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 14px 18px; color: var(--text); }
 .kpi .v { display: flex; align-items: center; gap: 8px; font: 600 24px/1.25 var(--sans); }
 .kpi .l { font-size: 12.5px; color: var(--muted); }
 .kpi:is(.attn, .ok) .v::after { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--attn); }
 .kpi.ok .v::after { background: var(--ok); }
-a.kpi { transition: border-color .15s; } a.kpi:hover { text-decoration: none; border-color: var(--accent); }
+button.kpi { display: flex; flex-direction: column; align-items: flex-start; text-align: left; cursor: pointer; }
+:is(a, button).kpi { transition: border-color .15s; } :is(a, button).kpi:hover, .kpi[aria-pressed="true"] { text-decoration: none; border-color: var(--accent); }
+.planning { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.planning + .k-card { margin-top: 12px; }
+#planning:empty { display: none; }
+.help { display: inline-grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; vertical-align: middle; }
+.help:hover { color: var(--text); }
+.k-menu.tip { position-area: bottom span-right; max-width: 380px; padding: 12px 14px; font: 13px/1.55 var(--sans); }
+.k-menu.tip:popover-open { display: block; }
 
 .toolbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 12px 16px; border-bottom: 1px solid var(--line); }
 .toolbar-card { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; padding: 10px 16px; }

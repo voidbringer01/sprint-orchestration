@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
 import { brief as handoff } from '../public/ws/product/brief.js';
 import { briefCard } from '../public/ws/sprint/brief.js';
-import { capacityCard, deadlineCard, lanes, nextCard } from '../public/ws/sprint/board.js';
+import { capacityCard, deadlineCard, kpis, lanes, nextCard, planning } from '../public/ws/sprint/board.js';
 import { reviewNote, wipNote } from '../public/ws/sprint/dialogs.js';
 import sessionRoutes from '../lib/routes/sessions.mjs';
 import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
@@ -247,10 +247,20 @@ test('start next: on, the board offers the one ready ticket and says why the oth
     assert.match(card, /cycle<\/span>/);
     assert.doesNotMatch(nextCard({ ...on.next, next: null, full: true, wip: 3, wipLimit: 3 }), /data-act/, 'at the limit nothing can be started from here');
     assert.equal(nextCard(off.next), '');
+    assert.deepEqual(planning(off, null), [], 'no Planning row when nothing is turned on');
+    assert.deepEqual(planning({ next: { ...on.next, next: null, full: true, wip: 3, wipLimit: 3 } }, { name: 'Jira', drift: { missing: [{ key: 'DEMO-9' }], extra: [], status: [] } }).map(x => [x.id, x.says, x.attn]),
+      [['next', 'at limit 3/3', true], ['drift', '1 to look at', true]]);
   } finally {
     await post('/api/settings', { features: { unblock: false } });
     plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
   }
+});
+
+test('board numbers: every one filters the list or opens a page, and a zero that needs nothing is left out', () => {
+  const t = (key, extra) => ({ key, status: 'planned', done: false, openQuestions: 0, risks: [], checks: [], repos: [], sessions: { active: 0, waiting: 0 }, ...extra });
+  const html = kpis({ method: 'scrum', tickets: [t('DEMO-1', { repos: [{ stage: 'commits', dirty: 2 }] }), t('DEMO-2', { sessions: { active: 1, waiting: 0, build: { ok: false } } })] });
+  assert.deepEqual([...html.matchAll(/data-kpi="(\w+)"/g)].map(m => m[1]), ['all', 'working', 'build', 'dirty']);
+  assert.equal(html.match(/class="kpi /g).length, html.match(/<(a|button) /g).length);
 });
 
 test('waiting reasons: off, no waits and marking is refused; on, a wait is marked once, ended, logged without a name and counted in workdays', async () => {
@@ -309,7 +319,7 @@ test('prerequisite deadlines: on, the board dates each open blocker back from th
 
     const card = deadlineCard(on.deadlines);
     assert.match(card, /done by 2026-12-07 to 2026-12-08/);
-    assert.match(card, /DEMO-4123 has no <code>- \*\*Estimate:\*\*<\/code> line/);
+    assert.match(card, /no estimate<\/span> <span class="muted">DEMO-4123 has none/);
     assert.doesNotMatch(card, /data-act/, 'read only: no button');
     assert.equal(deadlineCard(off.deadlines), '');
   } finally {

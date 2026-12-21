@@ -1,40 +1,47 @@
-import { state, esc, chip, btn, md, get, page, searchBox, seg, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState } from './core.js';
+import { state, esc, chip, btn, md, get, helpTip, page, searchBox, seg, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState } from './core.js';
 import { animate, holdFocus } from '../../ui/kit.js';
 import { stageBar, remoteChips, legend } from './render.js';
 
-function kpis(d) {
-  const sp = d.tickets.reduce((a, t) => a + (Number(/\/\s*(\d+)/.exec(t.typeSp)?.[1]) || 0), 0);
-  const pairs = d.tickets.flatMap(t => t.repos);
-  const merged = pairs.filter(r => r.stage === 'merged').length;
-  const started = pairs.filter(r => r.stage !== 'planned').length;
-  const open = d.tickets.reduce((a, t) => a + t.openQuestions, 0);
-  const dirty = pairs.filter(r => r.dirty).length;
-  const active = d.tickets.reduce((a, t) => a + t.sessions.active, 0);
-  const waiting = d.tickets.reduce((a, t) => a + t.sessions.waiting, 0);
-  const failed = d.tickets.filter(t => !t.done && t.sessions.build?.ok === false).length;
-  const checks = d.tickets.reduce((a, t) => a + t.checks.filter(c => c.level !== 'info').length, 0);
-  const stuck = d.tickets.filter(t => t.risks.length).length;
-  const wip = d.tickets.filter(t => !t.done && /^(in progress|pr)\b/.test(statusKey({ status: t.planStatus ?? t.status }))).length, over = d.wipLimit > 0 && wip > d.wipLimit;
-  const k = (v, l, kind, href) => `<${href ? `a href="${href}"` : 'div'} class="kpi ${kind || ''}"><div class="v">${v}</div><div class="l">${l}</div></${href ? 'a' : 'div'}>`;
+const inWork = t => !t.done && /^(in progress|pr)\b/.test(statusKey({ status: t.planStatus ?? t.status }));
+const checksOf = t => t.checks.filter(c => c.level !== 'info').length;
+// What a number tile counts, and the tickets it leaves in the list.
+const TILES = {
+  stuck: { count: d => d.tickets.filter(t => t.risks.length).length, label: n => `ticket${n > 1 ? 's' : ''} stuck`, title: 'Why each one is stuck, the longest wait first', tone: 'attn' },
+  working: { name: 'Session working', count: d => d.tickets.reduce((a, t) => a + t.sessions.active, 0), label: n => `session${n > 1 ? 's' : ''} working now`, tone: 'ok', test: t => t.sessions.active > 0 },
+  build: { name: 'Local build failed', count: d => d.tickets.filter(t => TILES.build.test(t)).length, label: n => `ticket${n > 1 ? 's' : ''} with a failed local build`, tone: 'attn', test: t => !t.done && t.sessions.build?.ok === false },
+  dirty: { name: 'Uncommitted work', count: d => d.tickets.flatMap(t => t.repos).filter(r => r.dirty).length, label: n => `repo${n > 1 ? 's' : ''} with uncommitted work`, tone: 'attn', test: t => t.repos.some(r => r.dirty) },
+  checks: { name: 'Plan checks', count: d => d.tickets.reduce((a, t) => a + checksOf(t), 0), label: n => `plan check${n > 1 ? 's' : ''} to look at`, tone: 'attn', test: t => checksOf(t) > 0 },
+};
+
+/** The numbers above the list. Each one filters it or opens the page behind it; a number of zero that needs nothing is left out. */
+export function kpis(d) {
+  const sum = of => d.tickets.reduce((a, t) => a + of(t), 0);
+  const open = sum(t => t.openQuestions), waiting = sum(t => t.sessions.waiting);
+  const wip = d.tickets.filter(inWork).length, over = d.wipLimit > 0 && wip > d.wipLimit;
+  const inner = (v, l) => `<div class="v">${v}</div><div class="l">${l}</div>`;
+  const filter = (id, v, l, tone = '', title = '') => `<button type="button" class="kpi ${tone}" data-kpi="${id}" title="${title || 'Show only these tickets'}">${inner(v, l)}</button>`;
+  const link = (v, l, href, tone) => `<a class="kpi ${tone}" href="${href}">${inner(v, l)}</a>`;
   return `<div class="kpis">
-    ${k(d.tickets.length, `tickets · ${sp} SP`)}
-    ${d.method === 'kanban' ? k(d.wipLimit ? `${wip}/${d.wipLimit}` : wip, over ? 'in progress: over your limit, finish before you start' : 'in progress or in review', over && 'attn') : ''}
-    ${d.cycle?.limit ? k(`≤ ${d.cycle.limit}`, `workdays for 85% of done tickets (${d.cycle.samples})`) : ''}
-    ${k(`${started}/${pairs.length}`, 'repo tasks started')}
-    ${k(`${merged}/${pairs.length}`, 'repo tasks merged')}
-    ${stuck ? `<a href="#/sprint" class="kpi attn" data-kpi="stuck" title="Why each one is stuck, the longest wait first"><div class="v">${stuck}</div><div class="l">ticket${stuck > 1 ? 's' : ''} stuck</div></a>` : ''}
-    ${k(active, 'sessions working now', active && 'ok')}
-    ${k(waiting, 'sessions waiting for you', waiting && 'attn', '#/agents')}
-    ${failed ? k(failed, `ticket${failed > 1 ? 's' : ''} with a failed local build`, 'attn') : ''}
-    ${k(open, 'open questions', open && 'attn', '#/sprint/questions')}
-    ${k(dirty, 'repos with uncommitted work', dirty && 'attn')}
-    ${k(checks, 'plan checks to look at', checks && 'attn')}
+    ${filter('all', d.tickets.length, 'tickets', '', 'Show every ticket')}
+    ${d.method === 'kanban' ? filter('wip', d.wipLimit ? `${wip}/${d.wipLimit}` : wip, over ? 'in progress: over your limit, finish before you start' : 'in progress or in review', over ? 'attn' : '') : ''}
+    ${d.cycle?.limit ? link(`≤ ${d.cycle.limit}`, `workdays for 85% of done tickets (${d.cycle.samples})`, '#/sprint/flow', '') : ''}
+    ${link(waiting, 'sessions waiting for you', '#/agents', waiting ? 'attn' : '')}
+    ${link(open, 'open questions', '#/sprint/questions', open ? 'attn' : '')}
+    ${Object.entries(TILES).map(([id, x]) => { const n = x.count(d); return n ? filter(id, n, x.label(n), x.tone, x.title) : ''; }).join('')}
   </div>`;
 }
 
+/** Story points and how far the repo tasks are, for the line under the title. */
+function progress(d) {
+  const sp = d.tickets.reduce((a, t) => a + (Number(/\/\s*(\d+)/.exec(t.typeSp)?.[1]) || 0), 0), pairs = d.tickets.flatMap(t => t.repos);
+  const n = of => pairs.filter(of).length;
+  return [sp && `${sp} SP`, pairs.length && `${n(r => r.stage !== 'planned')} of ${pairs.length} repo tasks started, ${n(r => r.stage === 'merged')} merged`].filter(Boolean).join(' · ');
+}
+
 const STATUS_FILTERS = { all: 'All', open: 'Not done', stuck: 'Stuck', 'in progress': 'In progress', pr: 'PR', planned: 'Planned', blocked: 'Blocked', done: 'Done' };
+const TILE_FILTERS = { wip: ['In progress or PR', inWork], ...Object.fromEntries(Object.entries(TILES).flatMap(([id, x]) => (x.test ? [[id, [x.name, x.test]]] : []))) };
 const statusKey = t => String(t.status ?? '').toLowerCase().split(/\s+[—–-]\s+/)[0].trim();
-const inFilter = (t, k) => k === 'all' || (k === 'open' ? !t.done : k === 'stuck' ? t.risks.length > 0 : statusKey(t) === k);
+const inFilter = (t, k) => k === 'all' || (k === 'open' ? !t.done : k === 'stuck' ? t.risks.length > 0 : TILE_FILTERS[k] ? TILE_FILTERS[k][1](t) : statusKey(t) === k);
 const waitedSince = t => Math.min(...t.risks.filter(r => r.since).map(r => Date.parse(r.since)));
 
 function stuckLines(t) {
@@ -47,7 +54,7 @@ let boardView, statusFilter;
 const filterKey = () => state.ctx.storageKey + (boardView === 'lanes' ? ':board-lanes' : ':board-status');
 const initialFilter = () => localStorage.getItem(state.ctx.storageKey + ':board-status') ?? localStorage.getItem('hq-board-status') ?? (localStorage.getItem('hq-hide-done') === '0' ? 'all' : 'open');
 
-let trackerStatus = new Map(), trackerName = 'Tracker';
+let trackerStatus = new Map(), trackerName = 'Tracker', tracker = {}; // the last answer and its sprint, so the Planning row does not jump on a repaint
 const trackerText = s => s.closureReason ? `${esc(s.tracker)} (${esc(s.closureReason.replaceAll('_', ' '))})` : esc(s.tracker);
 const trackerChip = key => {
   const s = trackerStatus.get(key);
@@ -93,8 +100,7 @@ export function nextCard(x) {
     : pick ? `<b>${ticket(pick)}</b><span class="muted small">${esc(pick.why)}</span><span class="spacer"></span>
       ${btn('Start session', { act: 'start-next', ic: 'bot', tone: 'primary', sm: true, attrs: `data-key="${esc(pick.key)}" title="Opens the start dialog: pick the agent and confirm there"` })}`
       : '<span class="muted">No ticket is ready to start.</span>';
-  return `<div class="k-card"><div class="k-card-head"><h2>Start next</h2><span class="k-meta">nothing starts until you confirm</span></div>
-    <p class="muted small" style="margin:0 0 8px">No open blocker (<code>- **Blocked by:** KEY</code> at the top of a plan), its repositories there; then priority, then board order.</p>
+  return `<div class="k-card"><div class="k-card-head"><h2>Start next ${helpTip('tip-next', 'A ticket is ready when no open ticket blocks it and its repositories are there. HQ offers the highest priority, then the board order.<br>Name a blocker at the top of a plan: <code>- **Blocked by:** KEY</code>', 'which ticket is next')}</h2><span class="k-meta">nothing starts until you confirm</span></div>
     <div class="toolbar-card" style="padding:0 0 8px">${head}</div>
     ${x.ready.filter(r => r !== pick).map(r => `<p class="small" style="margin:0 0 4px">${ticket(r)} <span class="muted">· ${esc(r.why)}</span></p>`).join('')}
     ${x.skipped.map(s => `<p class="small" style="margin:0 0 4px">${ticket(s)} ${chip(s.cycle ? 'cycle' : 'skipped', s.cycle ? 'danger' : 'attn', 'warn')} <span class="muted">${esc(s.reason)}</span></p>`).join('')}
@@ -109,10 +115,9 @@ export function deadlineCard(x) {
   const line = r => `<p class="small" style="margin:0 0 4px"><a href="${tHref(r.key)}">${esc(r.key)}</a> ${esc(r.title ?? '(not on this board)')}
     ${r.risk ? chip(r.risk, r.risk === 'late' ? 'danger' : 'attn', 'warn') : ''}
     ${r.last ? `<b>done by ${esc(r.last.earliest === r.last.latest ? r.last.latest : `${r.last.earliest} to ${r.last.latest}`)}</b> <span class="muted">· ${why(r)}</span>` : '<span class="muted">no date</span>'}
-    ${r.missing.length ? `${chip('no estimate', 'attn', 'warn')} <span class="muted">${r.missing.map(esc).join(', ')} ${r.missing.length > 1 ? 'have' : 'has'} no <code>- **Estimate:**</code> line</span>` : ''}
+    ${r.missing.length ? `${chip('no estimate', 'attn', 'warn')} <span class="muted">${r.missing.map(esc).join(', ')} ${r.missing.length > 1 ? 'have' : 'has'} none</span>` : ''}
     ${r.cycle ? `${chip('cycle', 'danger', 'warn')} <span class="muted">${esc(r.cycle.join(' → '))}</span>` : ''}</p>`;
-  return `<div class="k-card"><div class="k-card-head"><h2>Prerequisite deadlines</h2><span class="k-meta">${x.release ? `back from the sprint end ${esc(x.release)}` : 'only from <code>- **Needed by:**</code> lines'}</span></div>
-    <p class="muted small" style="margin:0 0 8px">Last useful day of each open blocker, in working days: the waiting ticket's date minus its estimate and buffer, earliest when it takes the high estimate.</p>
+  return `<div class="k-card"><div class="k-card-head"><h2>Prerequisite deadlines ${helpTip('tip-deadlines', `The last useful day of each open blocker, in working days: the waiting ticket's date minus its estimate and buffer, earliest when it takes the high estimate.<br>Lines at the top of a plan: <code>- **Needed by:** 2026-12-18</code> <code>- **Estimate:** 2-3 days</code> <code>- **Buffer:** 1 day</code>`, 'how the dates are found')}</h2><span class="k-meta">${x.release ? `back from the sprint end ${esc(x.release)}` : 'only for plans with a date'}</span></div>
     ${x.rows.map(line).join('')}
   </div>`;
 }
@@ -121,14 +126,30 @@ export function capacityCard(x) {
   if (!x || (!x.teams.length && !x.unknown.length)) return '';
   const cell = c => `<td class="num" title="${esc(c.arrive.join(', '))}">${c.arrive.length || c.waiting ? `${c.arrive.length} PR${c.arrive.length === 1 ? '' : 's'} · ${c.slots} slot${c.slots === 1 ? '' : 's'}${c.waiting ? ` ${chip(`${c.waiting} waiting`, 'attn', 'warn')}` : ''}` : '<span class="muted">—</span>'}</td>`;
   const team = r => `<tr><td><b>${esc(r.team)}</b>${r.entered ? '' : ` ${chip('no slots typed in', 'attn', 'warn')}`}${r.later.length ? `<div class="muted small">later: ${r.later.map(esc).join(', ')}</div>` : ''}</td>${r.cells.map(cell).join('')}</tr>`;
-  const unknown = u => `<a href="${tHref(u.key)}">${esc(u.key)}</a> ${u.missing === 'team' ? 'no team: no CODEOWNERS team for what its branch changes, and no <code>- **Review team:**</code> line' : 'no date: no <code>- **Needed by:**</code> line and no sprint end'}`;
-  return `<div class="k-card"><div class="k-card-head"><h2>Reviewer capacity</h2><span class="k-meta">expected pull requests against the review slots per team</span></div>
-    <p class="muted small" style="margin:0 0 8px">A code owner team is not a team with time: one without slots typed in has none. Reviews not taken carry to the next working day.</p>
-    ${x.teams.length ? `<table class="k-table"><thead><tr><th>Team</th>${x.days.map(d => `<th class="num">${esc(new Date(`${d}T00:00:00Z`).toUTCString().slice(0, 3))} ${esc(d.slice(5))}</th>`).join('')}</tr></thead>
-      <tbody>${x.teams.map(team).join('')}</tbody></table>` : ''}
+  const unknown = u => `<a href="${tHref(u.key)}">${esc(u.key)}</a> ${u.missing === 'team' ? 'has no review team' : 'has no date'}`;
+  return `<div class="k-card"><div class="k-card-head"><h2>Reviewer capacity ${helpTip('tip-capacity', 'A code owner team without slots typed in has none. Reviews not taken carry to the next working day.<br>The team comes from the CODEOWNERS of what the branch changes, or from the plan: <code>- **Review team:** @acme/data</code>. The day comes from <code>- **Needed by:**</code> or the sprint end.', 'how the reviews are counted')}</h2><span class="k-meta">expected pull requests against the review slots per team</span></div>
+    ${x.teams.length ? `<div class="k-table-box"><table class="k-table"><thead><tr><th>Team</th>${x.days.map(d => `<th class="num">${esc(new Date(`${d}T00:00:00Z`).toUTCString().slice(0, 3))} ${esc(d.slice(5))}</th>`).join('')}</tr></thead>
+      <tbody>${x.teams.map(team).join('')}</tbody></table></div>` : ''}
     ${x.unknown.length ? `<p class="small muted" style="margin:8px 0 0">Not counted: ${x.unknown.map(unknown).join('; ')}.</p>` : ''}
   </div>`;
 }
+
+let planningOpen = null;
+/** The planning cards behind one row of buttons, each with the one thing it has to say; [] when nothing is turned on. */
+export function planning(d, drift) {
+  const waiting = d.capacity?.teams.reduce((a, t) => a + t.peak, 0), late = d.deadlines?.rows.filter(r => r.risk === 'late').length;
+  const off = drift?.drift ? (drift.drift.missing?.length ?? 0) + (drift.drift.extra?.length ?? 0) + (drift.drift.unavailable?.length ?? 0) + drift.drift.status.filter(s => s.hint).length : 0;
+  return [
+    ['next', nextCard(d.next), 'Start next', d.next?.full ? `at limit ${d.next.wip}/${d.next.wipLimit}` : d.next?.next ?? 'none ready', d.next?.full],
+    ['deadlines', deadlineCard(d.deadlines), 'Deadlines', late ? `${late} late` : d.deadlines?.rows.length, late],
+    ['capacity', capacityCard(d.capacity), 'Reviewer capacity', waiting ? `${waiting} waiting` : 'enough slots', waiting],
+    ['drift', driftCard(drift), `Board vs ${drift?.name ?? 'tracker'}`, drift?.error ? 'unavailable' : off ? `${off} to look at` : 'in sync', off || drift?.error],
+  ].flatMap(([id, html, label, says, attn]) => (html ? [{ id, html, label, says, attn: !!attn }] : []));
+}
+
+const planningRow = items => (items.length ? `<div class="planning" role="group" aria-label="Planning"><span class="muted small">Planning</span>${items.map(x =>
+  `<button type="button" class="k-btn sm" data-plan="${x.id}" aria-expanded="${x.id === planningOpen}">${esc(x.label)} <span class="${x.attn ? 'attn-text' : 'muted'}">${esc(x.says)}</span></button>`).join('')}</div>
+  ${items.find(x => x.id === planningOpen)?.html ?? ''}` : '');
 
 const LANES = [['planned', 'Planned'], ['in progress', 'In progress'], ['pr', 'PR'], ['blocked', 'Blocked'], ['done', 'Done']];
 const laneOf = t => t.done ? 'done' : LANES.find(([id]) => new RegExp(`^${id}\\b`).test(statusKey(t)))?.[0] ?? (statusKey(t) || 'planned');
@@ -198,7 +219,7 @@ function ticketList(tickets) {
   if (boardView === 'table') return `<div class="k-table-box"><table class="k-table">
     <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Sessions</th><th>Questions</th></tr></thead>
     <tbody>${shown.map(row).join('')}</tbody></table></div>`;
-  return `<div class="lanes">${lanes(shown).filter(l => l.id !== 'done' || statusFilter === 'all').map(l => `<section class="lane" aria-label="${esc(l.title)}">
+  return `<div class="lanes">${lanes(shown).filter(l => l.id !== 'done' || l.tickets.length || statusFilter === 'all').map(l => `<section class="lane" aria-label="${esc(l.title)}">
     <h2>${esc(l.title)} <span class="muted">${l.tickets.length}</span></h2>${l.tickets.map(t => laneCard(t, l)).join('') || '<p class="muted small">No tickets</p>'}</section>`).join('')}</div>`;
 }
 
@@ -237,18 +258,22 @@ export const board = page('board', async el => {
   const was = cardPlaces(el);
   const scrolled = el.querySelector('#rows')?.firstElementChild.scrollLeft;
   el.innerHTML = `<div class="k-page wide">
-    ${pageHead(name, dates ? `<span class="mono">${esc(dates)}</span>` : '',
+    ${pageHead(name, [dates && `<span class="mono">${esc(dates)}</span>`, esc(progress(d))].filter(Boolean).join(' · '),
       `${newWork}${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}${d.method === 'kanban' ? '' : btn('Plan next sprint', { act: 'newsprint', ic: 'bot' })}`)}
     ${kpis(d)}
+    <div id="planning"></div>
     <div class="k-card flush" id="tickets"></div>
-    ${nextCard(d.next)}
-    ${deadlineCard(d.deadlines)}
-    ${capacityCard(d.capacity)}
-    <div id="tracker-drift"></div>
     ${hiddenCard(d)}
     <div class="k-card"><details><summary>${d.method === 'kanban' ? 'Board' : 'Sprint'} README</summary><div class="md">${md(d.readme)}</div></details></div></div>`;
-  const box = el.querySelector('#tickets');
-  let painted;
+  const box = el.querySelector('#tickets'), plan = el.querySelector('#planning');
+  let painted, drift = tracker.n === state.n ? tracker.g : null;
+  const paintPlanning = () => {
+    const refocus = holdFocus(plan);
+    plan.innerHTML = planningRow(planning(d, drift));
+    plan.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => { planningOpen = planningOpen === b.dataset.plan ? null : b.dataset.plan; paintPlanning(); });
+    refocus();
+  };
+  paintPlanning();
   const paintRows = () => {
     const rows = box.querySelector('#rows'), x = rows.firstElementChild?.scrollLeft ?? 0, refocus = holdFocus(rows), html = ticketList(d.tickets);
     if (html === painted) return;
@@ -264,7 +289,12 @@ export const board = page('board', async el => {
     const filters = Object.fromEntries(Object.entries(STATUS_FILTERS).filter(([k]) => (inLanes ? LANE_FILTERS.includes(k) : true) && (k === 'all' || k === 'open' || counts[k]))
       .map(([k, v]) => [k, `${v} ${counts[k]}`]));
     statusFilter = inLanes ? localStorage.getItem(filterKey()) ?? 'all' : initialFilter();
+    if (TILE_FILTERS[statusFilter]) {
+      const [name, test] = TILE_FILTERS[statusFilter], n = d.tickets.filter(test).length;
+      if (n) filters[statusFilter] = `${name} ${n}`;
+    }
     if (!filters[statusFilter]) statusFilter = inLanes ? 'all' : 'open';
+    el.querySelectorAll('[data-kpi]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kpi === statusFilter));
     box.innerHTML = `<div class="toolbar">${searchBox('filter', 'Filter by ticket, title, repo, session', state.filters.board)}
       ${seg('status', filters, statusFilter)}${seg('view', { lanes: 'Lanes', table: 'Table' }, boardView)}<span class="spacer"></span>${legend()}</div>
       <div id="rows">${painted = ticketList(d.tickets)}</div>`;
@@ -279,16 +309,19 @@ export const board = page('board', async el => {
     });
     refocus();
   };
+  el.querySelectorAll('[data-kpi]').forEach(b => b.onclick = () => {
+    localStorage.setItem(filterKey(), b.dataset.kpi === statusFilter ? 'all' : b.dataset.kpi);
+    paintTickets();
+  });
   paintTickets();
   if (scrolled) box.querySelector('#rows').firstElementChild.scrollLeft = scrolled;
   slideCards(el, was);
-  const stuckKpi = el.querySelector('[data-kpi="stuck"]');
-  if (stuckKpi) stuckKpi.onclick = e => { e.preventDefault(); el.querySelector('[data-seg="status"][data-v="stuck"]').click(); };
   get('/api/tracker/drift').then(g => {
     trackerStatus = new Map([...(g.drift?.status ?? []), ...(g.drift?.unavailable ?? [])].map(s => [s.key, s]));
     trackerName = g.name ?? trackerName;
+    tracker = { n: state.n, g: drift = g };
     if (!box.isConnected) return;
-    el.querySelector('#tracker-drift').innerHTML = driftCard(g);
+    paintPlanning();
     const places = cardPlaces(el);
     paintRows();
     slideCards(el, places);
