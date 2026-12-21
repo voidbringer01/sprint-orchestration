@@ -114,6 +114,19 @@ export function deadlineCard(x) {
   </div>`;
 }
 
+export function capacityCard(x) {
+  if (!x || (!x.teams.length && !x.unknown.length)) return '';
+  const cell = c => `<td class="num" title="${esc(c.arrive.join(', '))}">${c.arrive.length || c.waiting ? `${c.arrive.length} PR${c.arrive.length === 1 ? '' : 's'} · ${c.slots} slot${c.slots === 1 ? '' : 's'}${c.waiting ? ` ${chip(`${c.waiting} waiting`, 'attn', 'warn')}` : ''}` : '<span class="muted">—</span>'}</td>`;
+  const team = r => `<tr><td><b>${esc(r.team)}</b>${r.entered ? '' : ` ${chip('no slots typed in', 'attn', 'warn')}`}${r.later.length ? `<div class="muted small">later: ${r.later.map(esc).join(', ')}</div>` : ''}</td>${r.cells.map(cell).join('')}</tr>`;
+  const unknown = u => `<a href="${tHref(u.key)}">${esc(u.key)}</a> ${u.missing === 'team' ? 'no team: no CODEOWNERS team for what its branch changes, and no <code>- **Review team:**</code> line' : 'no date: no <code>- **Needed by:**</code> line and no sprint end'}`;
+  return `<div class="k-card"><div class="k-card-head"><h2>Reviewer capacity</h2><span class="k-meta">expected pull requests against the review slots per team</span></div>
+    <p class="muted small" style="margin:0 0 8px">A code owner team is not a team with time: one without slots typed in has none. Reviews not taken carry to the next working day.</p>
+    ${x.teams.length ? `<table class="k-table"><thead><tr><th>Team</th>${x.days.map(d => `<th class="num">${esc(new Date(`${d}T00:00:00Z`).toUTCString().slice(0, 3))} ${esc(d.slice(5))}</th>`).join('')}</tr></thead>
+      <tbody>${x.teams.map(team).join('')}</tbody></table>` : ''}
+    ${x.unknown.length ? `<p class="small muted" style="margin:8px 0 0">Not counted: ${x.unknown.map(unknown).join('; ')}.</p>` : ''}
+  </div>`;
+}
+
 function rows(tickets) {
   const f = state.filters.board.toLowerCase();
   const shown = tickets
@@ -168,6 +181,7 @@ export const board = page('board', async el => {
     ${kpis(d)}
     ${nextCard(d.next)}
     ${deadlineCard(d.deadlines)}
+    ${capacityCard(d.capacity)}
     <div id="tracker-drift"></div>
     ${hiddenCard(d)}
     <div class="k-card flush">

@@ -11,8 +11,8 @@ import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
 import { brief as handoff } from '../public/ws/product/brief.js';
 import { briefCard } from '../public/ws/sprint/brief.js';
-import { deadlineCard, nextCard } from '../public/ws/sprint/board.js';
-import { wipNote } from '../public/ws/sprint/dialogs.js';
+import { capacityCard, deadlineCard, nextCard } from '../public/ws/sprint/board.js';
+import { reviewNote, wipNote } from '../public/ws/sprint/dialogs.js';
 import sessionRoutes from '../lib/routes/sessions.mjs';
 import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
 import { criteriaCard } from '../public/ws/sprint/criteria.js';
@@ -305,6 +305,44 @@ test('prerequisite deadlines: on, the board dates each open blocker back from th
     assert.equal(deadlineCard(off.deadlines), '');
   } finally {
     await post('/api/settings', { features: { deadlines: false } });
+    plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
+  }
+});
+
+test('reviewer capacity: on, three PRs for one data team with one slot a day leave two waiting, on the board and in the start dialog; off, both are as before', async () => {
+  const plans = ['sprint-57/DEMO-4033.md', 'sprint-57/DEMO-4094.md', 'sprint-57/DEMO-4122.md'], before = plans.map(read), settingsFile = join(dir, '.config', 'settings.json'), settings = existsSync(settingsFile) ? read('.config/settings.json') : null;
+  const sprint = async () => (await fetch(`${BASE}/api/sprint?sprint=57`)).json();
+  const session = async key => (await fetch(`${BASE}/api/session?key=${key}&sprint=57`)).json();
+  const volatile = ({ capacity: _c, scannedAt: _s, ...view }) => view;
+  try {
+    plans.forEach((p, i) => writeFileSync(join(dir, p), before[i].replace(/^- \*\*Status:\*\*.*$/m, '$&\n- **Review team:** @acme/data')));
+    const [off, offSession] = [await sprint(), await session('4033')];
+    assert.ok(!('capacity' in off) && !('review' in offSession), 'off by default: no capacity');
+
+    assert.equal((await post('/api/settings', { instance: { reviewSlots: '@linus: Mon 1' } })).status, 400, 'a person gets no slots');
+    await post('/api/settings', { features: { reviewcap: true }, instance: { reviewSlots: '@acme/data: Mon 1, Tue 1, Wed 1, Thu 1, Fri 1' } });
+    const on = await sprint();
+    assert.deepEqual(volatile(on), volatile(off), 'the board itself stays as it was');
+    const [data] = on.capacity.teams, first = data.cells[0];
+    assert.deepEqual([data.team, data.entered, first.arrive.sort(), first.slots, first.waiting], ['@acme/data', true, ['DEMO-4033', 'DEMO-4094', 'DEMO-4122'], 1, 2]);
+    assert.deepEqual(on.capacity.unknown.map(u => [u.key, u.missing]).sort(), [['DEMO-4061', 'team'], ['DEMO-4123', 'team']], 'no team line, nothing changed: named, not guessed');
+    assert.match(capacityCard(on.capacity), /2 waiting/);
+    assert.doesNotMatch(capacityCard(on.capacity), /data-act/, 'read only: no button');
+
+    const note = (await session('4033')).review;
+    assert.deepEqual([note.short[0].team, note.short[0].waiting], ['@acme/data', 2]);
+    assert.match(reviewNote(note), /@acme\/data: 3 pull requests expected .* for 1 slot, 2 waiting/);
+    assert.equal((await session('4123')).review.missing, 'team');
+
+    await post('/api/settings', { instance: { reviewSlots: '@acme/web: Mon 5' } });
+    const unowned = (await sprint()).capacity.teams[0];
+    assert.deepEqual([unowned.entered, unowned.cells[0].slots, unowned.cells[0].waiting], [false, 0, 3], 'a code owner team without slots has none');
+    assert.equal(capacityCard(off.capacity), '');
+    assert.equal(reviewNote(offSession.review), '');
+  } finally {
+    await post('/api/settings', { features: { reviewcap: false }, instance: { reviewSlots: '' } });
+    if (settings === null) rmSync(settingsFile);
+    else writeFileSync(settingsFile, settings);
     plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
   }
 });

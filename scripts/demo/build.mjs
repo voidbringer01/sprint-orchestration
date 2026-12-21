@@ -79,7 +79,7 @@ function buildRepos({ ws, repos, worktrees, remotes }) {
   }
 
   p = at('customer-service');
-  commit(p, '.bitbucket/CODEOWNERS', '# Who reviews what\nsrc/  @linus privacy@example.com\npom.xml  @acme/platform\n', 'Add code owners', day(-20));
+  commit(p, '.bitbucket/CODEOWNERS', '# Who reviews what\nsrc/  @linus privacy@example.com @acme/data\npom.xml  @acme/platform\n', 'Add code owners', day(-20));
   push(p, 'develop');
   git(p, ['checkout', '-q', '-b', 'feature/DEMO-4033']);
   commit(p, 'src/ExportController.java', 'class ExportController {}\n', 'DEMO-4033 Export endpoint (streams JSON)', day(-2, '14:10'));
@@ -139,10 +139,10 @@ const review = commit => ({
 
 export function settings({ repos, worktrees }) {
   const instance = { name: 'Demo', projectKey: 'DEMO', baseBranch: 'develop', featurePrefix: 'feature/', bugPrefix: 'bugfix/',
-    reposRoot: repos, worktreesRoot: worktrees, gitWorkspace: 'acme', onboarded: true };
+    reposRoot: repos, worktreesRoot: worktrees, gitWorkspace: 'acme', onboarded: true, reviewSlots: '@acme/data: Mon 1, Tue 1, Wed 1, Thu 1, Fri 1' };
   const jobs = Object.fromEntries(['orders-service', 'billing-service', 'inventory-service', 'notification-service', 'customer-service', 'web-app', 'simulator-common']
     .map(r => [r, { ci: `job/${r}`, artifact: `job/${r}-artifact`, artifactParams: 'BRANCH={branch}', deploy: 'job/deploy-test', deployParams: `SERVICE=${r}` }]));
-  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: { copilot: true, calendar: true }, workspaces: {
+  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: { copilot: true, calendar: true, reviewcap: true }, workspaces: {
     bitbucket: { user: 'dev@example.com' },
     jenkins: { url: 'https://jenkins.example.com', user: 'sam', repos: jobs },
     tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com' },
@@ -250,6 +250,7 @@ Result legend: ✅ pass · ❌ fail · ⏳ not run yet · ➖ n/a
   };
   setStatus('DEMO-4033', 'in progress', 'in progress — 3 open questions for Ada');
   setStatus('DEMO-4122', 'in progress');
+  for (const key of ['DEMO-4122', 'DEMO-4123']) edit(join(ws, 'sprint-57', `${key}.md`), t => t.replace(/^- \*\*Status:\*\* .*$/m, '$&\n- **Review team:** @acme/data'));
   git(ws, ['add', '-A'], hoursAgo(5));
   git(ws, ['commit', '-q', '-m', 'Start DEMO-4033 and DEMO-4122'], hoursAgo(5));
   writeEvents(ws);

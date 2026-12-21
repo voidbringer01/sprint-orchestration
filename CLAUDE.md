@@ -94,6 +94,12 @@ lib/                       server-side modules, plain functions; one concern per
                            useful day of each open blocker as a range: minus the waiting ticket's "- **Estimate:** 2-3 days" and
                            "- **Buffer:** 1 day", working days; a missing estimate is named, a cycle gets no date; GET /api/sprint
                            adds it as `deadlines` (`deadlines` switch)
+  capacity.mjs             reviewer capacity: per CODEOWNERS team and working day, the PRs expected (day: in review = today, else
+                           "Needed by" or the sprint end minus "Buffer", earlier when deadlines() says so) against review slots typed in
+                           per team and weekday (instance.reviewSlots, "@acme/data: Mon 1, Fri 2"); reviews not taken carry over. Teams only
+                           (@org/team), never a person; a team without slots has none. Teams of a ticket: the CODEOWNERS of what its branch
+                           changes (services/capacity.mjs), else "- **Review team:**" in its plan (pure). `reviewcap` switch: GET /api/sprint
+                           adds `capacity` (board card), GET /api/session adds `review` (start dialog note, next to wipNote)
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
@@ -171,7 +177,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 
