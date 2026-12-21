@@ -182,6 +182,27 @@ test('clarify: export which? → ask the owner → a changed goal asks for a rev
   }
 });
 
+test('one export answer unblocks both API work and QA: on, its questions free both tickets; off, the questions are as before', async () => {
+  const plans = ['sprint-57/DEMO-4061.md', 'sprint-57/DEMO-4122.md'], before = plans.map(read);
+  const questions = async () => (await (await fetch(`${BASE}/api/questions?sprint=57`)).json()).flatMap(g => g.questions);
+  const blockedBy = (i, keys) => writeFileSync(join(dir, plans[i]), before[i].replace(/^- \*\*Status:\*\*.*$/m, `$&\n- **Blocked by:** ${keys}`));
+  const off = await questions();
+  try {
+    blockedBy(0, 'DEMO-4033');
+    blockedBy(1, 'DEMO-4033, DEMO-4061');
+    assert.deepEqual(await questions(), off, 'off by default: the lines change nothing');
+
+    await post('/api/settings', { features: { unblock: true } });
+    const on = await questions();
+    assert.deepEqual(on.filter(q => q.key === 'DEMO-4033').map(q => [q.unblocks.toSorted(), q.cycles]), Array(3).fill([['DEMO-4061', 'DEMO-4122'], []]));
+    assert.ok(on.filter(q => q.key === 'DEMO-4123').every(q => !q.unblocks.length && !q.cycles.length), 'an unrelated ticket frees nothing');
+    assert.deepEqual(on.map(({ unblocks: _u, cycles: _c, ...q }) => q), off, 'the questions themselves stay as they were');
+  } finally {
+    await post('/api/settings', { features: { unblock: false } });
+    plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
+  }
+});
+
 test('Export CSV → Hidden columns → Must exclude: an export that passes its tests shows the violation beside the criterion; off, nothing of it shows', async () => {
   const ticket = async key => (await fetch(`${BASE}/api/ticket?key=${key}&sprint=57`)).json();
   const codes = t => t.checks.map(c => c.code).filter(c => c.startsWith('exclusion'));

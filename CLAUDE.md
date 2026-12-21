@@ -81,6 +81,8 @@ lib/                       server-side modules, plain functions; one concern per
   reply.mjs                after a confirmed release, a draft reply to each person who asked for the ticket (pure);
                            services/replies.mjs keeps workspace/replies/<KEY>.json (`replies` switch). One requester per
                            draft, never a combined message; HQ never sends it, the user copies it
+  unblock.mjs              which tickets an answer frees: "- **Blocked by:** KEY, …" at the top of a plan, the distinct
+                           tickets reachable downstream, cycles met on the way (pure); GET /api/questions adds them (`unblock` switch)
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
@@ -155,7 +157,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 
