@@ -33,10 +33,10 @@ export const sessionActions = s => `${canResume(s) ? btn(resumeLabel(s), { act: 
 const card = ({ s, t, key, other, today }) => `<section class="k-card agent">
   <div class="agent-h">${sessionChip(s)}${needsYou(s) ? `<span class="muted xs">for ${ago(s.lastAt).replace(' ago', '')}</span>` : ''}
     <a class="mono" href="${tHref(key, 'sessions')}">${esc(key)}</a><b>${esc(t.title)}</b></div>
+  <div class="agent-said">${esc(s.lastText ?? s.lastPrompt ?? '')}</div>
   <div class="muted small">${agentName(s)} · ${esc(sessionTitle(s))}</div>
   <div class="chips">${s.gitBranch ? chip(s.gitBranch, '', 'branch') : ''}${s.lastBuild ? buildChip(s.lastBuild) : ''}${todayChip(today)}</div>
   ${remoteChips(t.repos)}
-  <div class="quote sq">${esc(s.lastText ?? s.lastPrompt ?? '')}</div>
   <div class="k-row">${sessionActions(s)}
     <a class="k-btn sm" href="${tHref(key, 'sessions')}"><span>Open ticket</span></a>
     ${other.length ? `<span class="muted xs">also: ${other.map(k => `<a class="mono" href="${tHref(k, 'sessions')}">${esc(k)}</a>`).join(', ')}</span>` : ''}</div>

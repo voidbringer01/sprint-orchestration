@@ -2,7 +2,7 @@ import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, post, page, tLink, searchBox, pageHead, emptyCard,
   sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter, helpTip, withoutWho, STALE,
 } from './core.js';
-import { PHASE, flowBars, stage } from './charts.js';
+import { PHASE, budgetBar, dayBars, flowBars, stage } from './charts.js';
 import { mountOverview } from './deployments.js';
 import { mountDrafts } from './release-drafts.js';
 import { mountReleaseErrors } from './incidents.js';
@@ -10,7 +10,7 @@ import { mountFlags } from './release-flags.js';
 import { mountReleaseEvidence } from './release-evidence.js';
 import { isOn } from '../../shell/features.js';
 import { answerBox, answerButton, questionChip } from './ticket.js';
-import { pollTable } from '../../ui/kit.js';
+import { holdFocus, pollTable } from '../../ui/kit.js';
 
 const copyBtn = (text, label, tone = '') => `<button type="button" class="k-btn sm ${tone}" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
 const note = html => `<p class="muted small">${html}</p>`;
@@ -290,7 +290,7 @@ function resultsCard(res) {
   if (!res) return `<div class="k-card flush">${head}<div class="k-empty">Reading builds and pull requests…</div></div>`;
   if (res.error) return `<div class="k-card flush">${head}<div class="k-empty">${chip(res.error, 'danger', 'warn')}</div></div>`;
   const ci = res.ci ?? 'CI', host = res.codeHost ?? 'The code host';
-  const rows = res.tickets.map(t => `<tr><td>${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td>
+  const rows = res.tickets.map(t => `<tr><td style="min-width:14em">${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td>
     <td class="num">${t.sessions}</td><td class="num">${fmtTok(t.tokens)}</td><td class="small">${t.models.map(esc).join('<br>') || none}</td>
     <td>${t.builds ? firstBuildCell(t.builds.first) : notSetUp(ci)}</td><td class="num">${t.builds ? t.builds.failed : notSetUp(ci)}</td>
     <td class="num">${fixRunsCell(t.fixRuns)}</td><td class="num">${t.changesRequested ?? notSetUp(host)}</td></tr>`).join('');
@@ -302,9 +302,11 @@ function resultsCard(res) {
 export const usagePage = page('usage', async el => {
   const u = await get('/api/usage');
   let res = null;
+  const today = new Date().toLocaleDateString('sv-SE'), budgets = u.tickets.some(t => t.budget.budgetUsd);
   const days = [...new Set([...Object.keys(u.usage), ...Object.keys(u.runs)])].sort().reverse();
   const tbl = (head, rows) => `<div class="k-table-box"><table class="k-table"><thead><tr>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
   const paint = () => {
+    const tableOpen = !!el.querySelector('#udays')?.open;
     const all = usageOf(u.usage, usageDay);
     const tickets = u.tickets.map(t => ({ ...t, x: usageOf(t.usage, usageDay), runs: runsUsd(t.runs, usageDay) })).filter(t => t.x.total || t.runs).sort((a, b) => b.x.total - a.x.total);
     const other = usageOf(u.other.usage, usageDay), otherRuns = runsUsd(u.other.runs, usageDay);
@@ -318,13 +320,14 @@ export const usagePage = page('usage', async el => {
       </div>
       <div class="k-card flush"><div class="toolbar"><b>Per day</b><span class="spacer"></span>
         ${usageDay ? `<button type="button" class="k-btn sm" data-day="">Whole sprint</button>` : '<span class="muted small">click a day to see its tickets and sessions</span>'}</div>
-        ${tbl(`<th>Day</th>${TOK_HEAD}${RUNS_HEAD}`, days.map(d =>
+        ${days.length ? dayBars(u.usage, [u.since, days.at(-1)].sort()[0], today, usageDay) : ''}
+        <details class="in-card"${tableOpen ? ' open' : ''} id="udays"><summary>As a table</summary>${tbl(`<th>Day</th>${TOK_HEAD}${RUNS_HEAD}`, days.map(d =>
           `<tr class="row" data-day="${d}" aria-selected="${d === usageDay}"><td class="mono" style="white-space:nowrap">${d === usageDay ? `<b>${esc(d)}</b>` : esc(d)}</td>${tokCells(usageOf(u.usage, d))}${runsCell(runsUsd(u.runs, d))}</tr>`).join('')
-          || `<tr><td colspan="6"><div class="k-empty">No agent usage since ${esc(u.since)}.</div></td></tr>`)}</div>
+          || `<tr><td colspan="6"><div class="k-empty">No agent usage since ${esc(u.since)}.</div></td></tr>`)}</details></div>
       <div class="k-card flush"><div class="toolbar"><b>Per ticket</b>${on}</div>
-        ${tbl(`<th>Ticket</th><th class="num">Sessions</th>${TOK_HEAD}${RUNS_HEAD}`,
-          tickets.map(t => `<tr><td>${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td><td class="num">${t.sessions}</td>${tokCells(t.x)}${runsCell(t.runs)}</tr>`).join('')
-          + (other.total || otherRuns ? `<tr><td class="muted">Not on the board (planning, HQ, other work)</td><td class="num">${u.other.sessions}</td>${tokCells(other)}${runsCell(otherRuns)}</tr>` : ''))}</div>
+        ${tbl(`<th>Ticket</th>${budgets ? '<th>Budget used, whole sprint</th>' : ''}<th class="num">Sessions</th>${TOK_HEAD}${RUNS_HEAD}`,
+          tickets.map(t => `<tr><td>${tLink(t.key)} ${esc(t.title)}${t.done ? ' <span class="muted">(done)</span>' : ''}</td>${budgets ? `<td>${budgetBar(t.budget)}</td>` : ''}<td class="num">${t.sessions}</td>${tokCells(t.x)}${runsCell(t.runs)}</tr>`).join('')
+          + (other.total || otherRuns ? `<tr><td class="muted">Not on the board (planning, HQ, other work)</td>${budgets ? `<td>${none}</td>` : ''}<td class="num">${u.other.sessions}</td>${tokCells(other)}${runsCell(otherRuns)}</tr>` : ''))}</div>
       ${resultsCard(res)}
       <div class="k-card flush"><div class="toolbar"><b>Per session</b>${on}</div>
         ${tbl(`<th>Session</th><th>Ticket</th>${TOK_HEAD}`, sessions.slice(0, 60).map(s => `<tr><td><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted mono xs">${esc(s.cwd ?? '')} · ${ago(s.lastAt)}</div></td>
@@ -339,7 +342,14 @@ export const usagePage = page('usage', async el => {
         Changes requested counts the reviews that asked for changes on the ticket's pull requests.`)}`;
   };
   el.innerHTML = `<div class="k-page wide">${pageHead('Agent usage', 'per day, ticket and session')}<div id="ubody" class="stack"></div></div>`;
-  el.querySelector('#ubody').onclick = e => { const r = e.target.closest('[data-day]'); if (r) { usageDay = r.dataset.day === usageDay ? '' : r.dataset.day; paint(); } };
+  el.querySelector('#ubody').onclick = e => {
+    const r = e.target.closest('[data-day]');
+    if (!r) return;
+    usageDay = r.dataset.day === usageDay ? '' : r.dataset.day;
+    const refocus = holdFocus(el);
+    paint();
+    refocus();
+  };
   paint();
   get('/api/usage/results').then(r => { res = r; paint(); }, err => { if (err !== STALE) { res = { error: err.message }; paint(); } });
 });

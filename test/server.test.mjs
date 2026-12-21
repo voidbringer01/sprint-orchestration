@@ -1066,6 +1066,8 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.deepEqual(tokens, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 });
   assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
+  const { budget } = u.tickets.find(t => t.key === 'DEMO-4123');
+  assert.ok(budget.usd > 0.25 && budget.budgetUsd === 0 && budget.level === null);
   assert.deepEqual([results.ci, results.codeHost], [null, null]);
   const { title, done, ...r } = results.tickets.find(t => t.key === 'DEMO-4123');
   assert.deepEqual(r, { key: 'DEMO-4123', sessions: 1, tokens: 100, models: ['claude-opus-5-5'], builds: null, fixRuns: { passed: 1, failed: 0, waiting: 0 }, changesRequested: null },
