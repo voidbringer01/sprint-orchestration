@@ -128,8 +128,18 @@ function renderIdea(i, tracker, ctx) {
     (ctx.both ? '' : trackerHelp(tracker)) + i.tickets.map((t, n) => ticketCard(t, n, ctx, tracker, i.dropped)).join('');
 }
 
-async function review(ctx, post, index) {
-  const { fields, token, type, destination, duplicates } = await post('review', { index });
+async function review(ctx, post, index, idea) {
+  let omit = '';
+  if (isOn(ctx.settings, 'sharingreview')) {
+    const draft = idea.tickets[index];
+    const outgoing = [draft.title, draft.story, draft.criteria, idea.impact, ...draft.labels, ...draft.repos].join('\n');
+    const matches = idea.evidence.split(/\s+/).filter(word => word.length >= 4 && outgoing.includes(word));
+    omit = window.prompt('Local review before tracker search. The title goes to search. Literal matches: ' +
+      [...new Set(matches)].join(', ') + '\nParaphrases can be missed. Enter an exact phrase to exclude, or leave blank.\n\n' + outgoing);
+    if (omit === null) return null;
+    if (omit && !outgoing.includes(omit)) throw Error('Phrase not found. Check case and spacing before searching.');
+  }
+  const { fields, token, type, destination, duplicates } = await post('review', { index, omit });
   if (ctx.stale()) return null;
   const matches = duplicates.map(d => text(d.key + ' · ' + d.summary + ' · ' + d.status)).join('');
   return ctx.confirm({
@@ -182,7 +192,7 @@ async function actionFor(ctx, i, action, index) {
     if (!ctx.stale()) ctx.openTicket(t);
     return null;
   }
-  if (action === 'review') return review(ctx, post, index);
+  if (action === 'review') return review(ctx, post, index, i);
   const picker = action === 'shape' ? agentPicker(await ctx.api('/api/agents')) : null;
   if (ctx.stale()) return null;
   const forms = {

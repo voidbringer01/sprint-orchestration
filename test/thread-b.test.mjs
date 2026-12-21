@@ -34,3 +34,30 @@ test('release notes include completed repos and separate operator-only details',
   assert.equal(audienceNotes(rows, 'customer'), 'Download');
   assert.equal(audienceNotes(rows, 'operator'), 'Download\nTimeout');
 });
+
+test('handover keeps only reviewed fields and rejects credential-shaped text', async () => {
+  const { handover } = await import('../public/ws/sprint/handover.js');
+  const data = { format: 'hq-1', decision: 'All pages', plan: '', revision: 'abc' };
+  assert.deepEqual(handover({ ...data, evidence: 'Customer email', transcript: 'raw' }), data);
+  assert.throws(() => handover({ ...data, plan: 'token=secret' }));
+});
+
+test('wiki freshness compares the session cache without overwriting it and reports offline', async t => {
+  const { mkdtempSync, mkdirSync, writeFileSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { createWikiViews } = await import('../lib/services/wiki.mjs');
+  const { sprintDir } = await import('../lib/project.mjs');
+  const hq = mkdtempSync(join(tmpdir(), 'hq-cache-'));
+  t.after(() => rmSync(hq, { recursive: true, force: true }));
+  mkdirSync(join(hq, sprintDir(1)));
+  writeFileSync(join(hq, sprintDir(1), 'A-1-pages.json'), JSON.stringify([{ id: '1', title: 'Retention', url: 'https://example.org' }]));
+  let version = 1;
+  const views = createWikiViews({ hq, sprints: () => [], wiki: () => ({ configured: () => !!version,
+    page: () => ({ title: 'Retention', version, markdown: version + ' days' }) }) });
+  await views.copies(1, 'A-1');
+  version = 2;
+  assert.match((await views.freshness(1, 'A-1'))[0].diff, /1 days.*2 days/);
+  version = 0;
+  assert.equal((await views.freshness(1, 'A-1'))[0].state, 'unverified');
+});

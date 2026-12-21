@@ -1,3 +1,4 @@
+import { mountHandover } from './handover.js';
 import { runRow } from './runs.js';
 import { pipelineStepDialog, sessionDialog } from './dialogs.js';
 import { mountRelease } from './release-plan.js';
@@ -114,6 +115,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'decisions') body = '<div id="dec"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
+  if (tab === 'plan' && isOn(state.ctx.settings, 'sharingreview')) mountHandover(el, t, state.ctx);
   if (tab === 'plan' && isOn(state.ctx.settings, 'playbooks')) mountPlaybook(el, get);
   if (tab === 'plan' && isOn(state.ctx.settings, 'repodefaults')) mountDefaults(el, t, state.ctx);
   if (tab === 'release') mountRelease(el, t);
@@ -196,6 +198,17 @@ async function wikiCard(el, key) {
   const w = await get(`/api/wiki/ticket?key=${key}`).catch(e => { if (e === STALE) throw e; return { error: e.message }; });
   const box = el.querySelector('#wiki');
   if (!box) return;
+  if (isOn(state.ctx.settings, 'sharingreview') && w.pages?.length) {
+    const check = document.createElement('button'), report = document.createElement('p');
+    check.textContent = 'Compare latest session cache';
+    check.onclick = async () => {
+      try {
+        const rows = await get('/api/wiki/freshness?key=' + key);
+        report.textContent = rows.map(r => [r.title, r.state, r.version, r.latest, r.diff].filter(Boolean).join(' ? ')).join(' | ');
+      } catch { report.textContent = 'Unverified'; }
+    };
+    box.after(check, report);
+  }
   state.current.wiki = w;
   box.innerHTML = `<div class="k-card-head"><h2>Wiki pages</h2>${w.configured ? btn('Link a page', { act: 'wiki-link', sm: true }) : ''}</div>${
     w.error ? `<p class="attn-text small" role="alert">${esc(w.error)}</p>` : `${w.pages.map(p => `<div class="aside-row"><div class="grow">${ext(p.url, esc(p.title))}${p.kind ? `<div class="muted small">${PUBLISHED[p.kind]} published from HQ</div>` : ''}</div>

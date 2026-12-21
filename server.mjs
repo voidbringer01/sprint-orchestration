@@ -464,6 +464,7 @@ const app = {
   wipwarnOn: () => isOn(loadSettings(), 'wipwarn'),
   calendar: createCalendarView({ calendar: services.calendar, on: () => isOn(loadSettings(), 'calendar') }),
   deadlinesOn: () => isOn(loadSettings(), 'deadlines'),
+  sharingOn: () => isOn(loadSettings(), 'sharingreview') && isOn(loadSettings(), 'wiki'),
   releaseDraftsOn: () => isOn(loadSettings(), 'releasedrafts'),
   reviewcapOn: () => isOn(loadSettings(), 'reviewcap'),
   capacity: createCapacity({ ticketRepos, slots: () => loadSettings().instance.reviewSlots ?? '', today }),

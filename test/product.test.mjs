@@ -47,6 +47,9 @@ test('shaping launches in HQ, publishing uses the exact reviewed snapshot once a
   const old = await call('review');
   await call('answer', { answer: 'Every page' });
   await assert.rejects(call('publish', { token: old.token }), /changed/);
+  ctx.settings.features = { sharingreview: true, product: true };
+  const sanitized = await call('review', { omit: current().tickets[0].title });
+  assert.equal(sanitized.fields.summary, '[excluded]');
   const preview = await call('review');
   assert.equal(preview.duplicates[0].key, 'DEMO-111');
   assert.equal(sent.length, 0);
