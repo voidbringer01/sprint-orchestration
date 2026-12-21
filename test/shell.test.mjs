@@ -13,7 +13,7 @@ import { holdFocus, pollLine, pollTable } from '../public/ui/kit.js';
 import { historyFilter } from '../public/ws/sprint/sessions.js';
 import { agentCards, backgroundRuns, todayChip } from '../public/ws/sprint/agents.js';
 import { boardChipState, inlineMd, linkedFilter, md, menuTickets, withoutWho } from '../public/ws/sprint/core.js';
-import { repoRows } from '../public/ws/sprint/pages.js';
+import { repoRows, syncState } from '../public/ws/sprint/pages.js';
 import { byFile } from '../public/ws/sprint/prs.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { scrollMemory } from '../public/shell/scroll.js';
@@ -698,4 +698,18 @@ test('Repositories that are not cloned here fold away, unless a ticket, a filter
   assert.deepEqual(names('', false), [['orders', 'needed', 'broken'], ['gone']]);
   assert.deepEqual(names('GONE', false), [['gone'], []]);
   assert.deepEqual(names('', true), [rows.map(r => r.name), []]);
+});
+
+test('Sync says in one line what needs a look, or that everything works', () => {
+  const at = Date.now() - 120_000;
+  const s = { polls: [{ label: 'Builds', enabled: true, lastAt: new Date(at).toISOString() }, { label: 'Tracker', enabled: false, failing: true }],
+    fetch: { failed: [] }, scan: { at: at - 60_000 }, bitbucket: { configured: true, lastAt: 1 }, jenkins: { configured: false, lastErrorAt: 5 },
+    live: { watchers: { plans: { active: true }, sessions: { active: true } } } };
+  assert.deepEqual(syncState(s), { bad: [], text: 'All working, last checked 2m ago' });
+  s.polls[0].failing = true;
+  assert.equal(syncState(s).text, '1 needs a look: Builds');
+  Object.assign(s.bitbucket, { lastErrorAt: 2, name: 'GitHub' });
+  s.fetch.failed = [{ repo: 'orders' }];
+  s.live.watchers.plans.active = false;
+  assert.deepEqual(syncState(s).bad, ['Builds', 'git fetch of orders', 'GitHub', 'live updates']);
 });

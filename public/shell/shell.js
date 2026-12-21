@@ -129,7 +129,9 @@ function toggleFold(e) {
 function markMenu() {
   const hash = location.hash;
   const items = [...document.querySelectorAll('#m-groups a.m-item')];
-  const best = items.filter(a => hash === a.dataset.href || hash.startsWith(a.dataset.href + '/'))
+  // Sync has its own button in the rail; the shorter #/sprint of the Board must not match it too.
+  const own = BOTTOM.find(b => (hash + '/').startsWith(b.href + '/'))?.href.length ?? 0;
+  const best = items.filter(a => a.dataset.href.length >= own && (hash === a.dataset.href || hash.startsWith(a.dataset.href + '/')))
     .sort((a, b) => b.dataset.href.length - a.dataset.href.length)[0] ?? (/^#\/[a-z]+$/.test(hash) ? items[0] : null);
   items.forEach(a => a.toggleAttribute('aria-current', a === best));
   if (best) best.setAttribute('aria-current', 'page');

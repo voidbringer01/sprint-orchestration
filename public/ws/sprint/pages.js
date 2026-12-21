@@ -125,6 +125,21 @@ export const flowPage = page('flow', async el => {
 
 const when = ms => (ms ? `${new Date(ms).toDateString() === new Date().toDateString() ? time(ms) : new Date(ms).toLocaleString()} (${ago(new Date(ms).toISOString())})` : 'not yet');
 
+const remoteFails = x => x.configured && !!x.lastErrorAt && x.lastErrorAt >= (x.lastAt ?? 0);
+
+/** The Sync page in one line: what needs a look, or that everything works, and when HQ last checked anything. */
+export function syncState(s) {
+  const bad = [
+    ...s.polls.flatMap(p => (p.enabled && p.failing ? [p.label] : [])),
+    ...(s.fetch.failed?.length ? [`git fetch of ${s.fetch.failed.map(x => x.repo).join(', ')}`] : []),
+    ...[['Bitbucket', s.bitbucket], ['Jenkins', s.jenkins]].flatMap(([name, x]) => (remoteFails(x) ? [x.name ?? name] : [])),
+    ...(s.live.watchers.plans?.active && s.live.watchers.sessions?.active ? [] : ['live updates']),
+  ];
+  const last = Math.max(0, ...[s.scan.at, s.fetch.finishedAt, s.bitbucket.lastAt, s.jenkins.lastAt, ...s.polls.map(p => p.lastAt)].map(t => (t ? new Date(t).getTime() : 0)));
+  const checked = last ? `last checked ${ago(new Date(last).toISOString())}` : 'nothing checked yet';
+  return { bad, text: bad.length ? `${bad.length} need${bad.length === 1 ? 's' : ''} a look: ${bad.join(' · ')}` : `All working, ${checked}` };
+}
+
 export const syncPage = page('sync', async el => {
   const s = await get('/api/sync');
   const { polls } = state;
@@ -136,19 +151,20 @@ export const syncPage = page('sync', async el => {
     <dl class="sync-dl">${rows.filter(Boolean).map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl></section>`;
   const action = (act, label, ic, disabled = false) => btn(label, { act: `sync-${act}`, ic, sm: true, attrs: disabled ? 'disabled' : '' });
   const remote = (name, x, how) => card({
-    dot: !x.configured ? '' : x.lastErrorAt && (!x.lastAt || x.lastErrorAt >= x.lastAt) ? 'danger' : x.lastAt ? 'ok' : '',
+    dot: !x.configured ? '' : remoteFails(x) ? 'danger' : x.lastAt ? 'ok' : '',
     title: name, what: how,
     rows: [
-      ['Status', !x.configured ? 'not set up — see the README' : x.lastErrorAt && x.lastErrorAt >= (x.lastAt ?? 0) ? `last request failed: ${esc(x.lastError)}` : 'working'],
+      ['Status', !x.configured ? 'not set up — see the README' : remoteFails(x) ? `last request failed: ${esc(x.lastError)}` : 'working'],
       ['Last answer', when(x.lastAt)],
       x.lastErrorAt && ['Last error', `${esc(x.lastError)} · ${when(x.lastErrorAt)}`],
       ['Requests', `${x.requests} since the app started · answers cached ${x.ttlMinutes} min`],
       ['Automatic', 'every 5 min (see “Automatic checks”), and when a page needs something not asked for yet; “Rescan now” clears the cache'],
     ],
   });
-  const w = s.live.watchers, ev = s.live.events;
+  const w = s.live.watchers, ev = s.live.events, overall = syncState(s);
   el.innerHTML = `<div class="k-page wide">
     ${pageHead('Sync', 'everything that keeps this app current — automatic, with a manual “now” for each')}
+    <section class="k-card sync-lead" role="status"><i class="dot ${running ? 'attn' : overall.bad.length ? 'danger' : 'ok'}"></i><b>${esc(overall.text)}</b>${running ? ` <span class="muted">Fetching ${f.done} of ${f.total}…</span>` : ''}</section>
     <section class="k-card flush"><div class="k-card-head"><h2>Automatic checks</h2><span class="k-meta">while a page is open; after a failure they wait longer, up to an hour</span></div>${pollTable(s.polls)}</section>
     <div class="sync-grid">
     ${card({

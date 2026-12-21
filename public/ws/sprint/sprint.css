@@ -177,6 +177,7 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 24px; }
 .budget.near i { background: var(--attn); } .budget.over i { background: var(--red); }
 .budget small { white-space: nowrap; color: var(--text-2); }
 .sync-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.sync-lead { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; font-size: 16px; }
 .sync-h { display: flex; gap: 10px; align-items: center; }
 .sync-h h2 { font-size: 16px; margin: 0; }
 .sync p { font-size: 14px; margin: 8px 0 10px; }
