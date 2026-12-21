@@ -45,6 +45,8 @@ export const FEATURES = [
 
   { id: 'deadlines', group: 'workspace', needs: 'sprint', label: 'Deadlines of prerequisites', text: 'The board works back from each ticket\'s date along its blocked-by lines to the last useful day of every open prerequisite, in working days, as a range. A ticket\'s date is a line "- **Needed by:** 2026-12-18" at the top of its plan, else the sprint end. A prerequisite must be done the waiting ticket\'s "- **Estimate:** 2-3 days" plus its "- **Buffer:** 1 day" before that date. A waiting ticket without an estimate is named, never guessed; a cycle gets no date. Read only from the plans; nothing is written.' },
 
+  { id: 'waits', group: 'workspace', needs: 'sprint', label: 'Waiting reasons', text: 'Mark on a ticket what it waits for (a customer, a decision, CI, a review or other) and when the wait ends. The ticket view and the Flow page then show that time by reason, apart from working time. Time a ticket was blocked with no reason marked shows as unknown; no one is named with a wait. Kept only in the local event log, never sent to the tracker.' },
+
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
     secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). For GitHub Actions, grant Actions read, or read and write to start workflows. A classic token needs the repo scope.' } },
@@ -126,7 +128,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'waits'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);

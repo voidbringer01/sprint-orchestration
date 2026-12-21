@@ -97,6 +97,8 @@ export const reviewPage = page('review', async el => {
 
 const PHASE = { working: 'Working', pickup: 'Waiting for review', review: 'In review' };
 const days = d => (d == null ? '<span class="muted">—</span>' : `${d} d`);
+const waited = t => [...t.waits.map(w => `${esc(w.reason)} ${days(w.days)}`), ...(t.unknown ? [`<span class="muted">unknown</span> ${days(t.unknown)}`] : [])]
+  .join('<br>') || '<span class="muted">—</span>';
 
 export const flowPage = page('flow', async el => {
   const f = await get('/api/flow');
@@ -108,17 +110,18 @@ export const flowPage = page('flow', async el => {
   const ticketRows = f.tickets.map(t => `<tr><td style="min-width:14em">${tLink(t.key)}<div class="muted small">${esc(t.title)}</div></td>
     ${Object.keys(PHASE).map(k => `<td>${days(t[k])}</td>`).join('')}
     <td>${t.cycle != null ? days(t.cycle) : `${days(t.age)} <span class="muted">so far</span>`}</td>
-    <td>${t.biggest.days ? `${PHASE[t.biggest.phase]} (${days(t.biggest.days)})` : '<span class="muted">—</span>'}</td></tr>`).join('');
+    ${f.waits ? `<td>${waited(t)}</td>` : ''}
+    <td>${t.biggest.days ? `${esc(PHASE[t.biggest.phase] ?? (t.biggest.phase === 'unknown' ? 'Unknown' : t.biggest.phase))} (${days(t.biggest.days)})` : '<span class="muted">—</span>'}</td></tr>`).join('');
   el.innerHTML = `<div class="k-page">${reportTabs('flow')}
     ${pageHead('Flow', 'where tickets wait: working, waiting for a first review, in review')}
     <div class="k-card"><h2>Medians per ${board}</h2>${f.sprints.some(s => s.done)
       ? table([kanban() ? 'Board' : 'Sprint', 'Done', ...waits, 'Cycle'], sprintRows)
       : '<p class="muted">No done ticket that HQ saw start yet.</p>'}</div>
     <div class="k-card"><h2>This ${board}, slowest first</h2>${f.tickets.length
-      ? table(['Ticket', ...waits, 'Cycle', 'Biggest wait'], ticketRows)
+      ? table(['Ticket', ...waits, 'Cycle', ...(f.waits ? ['Waited for'] : []), 'Biggest wait'], ticketRows)
       : `<p class="muted">HQ has not seen a ticket of this ${board} start yet.</p>`}
       ${f.unmeasured.length ? note(`Not measured, because HQ never saw them move to in progress: ${f.unmeasured.map(tLink).join(', ')}.`) : ''}</div>
-    ${note('These describe how work moves, not how well anyone works. Days are workdays (weekends left out), from the status changes and PR events HQ logged while it was running. Medians count done tickets only. Nothing here leaves this machine.')}</div>`;
+    ${note(`These describe how work moves, not how well anyone works. Days are workdays (weekends left out), from the status changes and PR events HQ logged while it was running.${f.waits ? ' Waits you marked count apart from working; time blocked with no reason marked is unknown.' : ''} Medians count done tickets only. Nothing here leaves this machine.`)}</div>`;
 });
 
 const when = ms => (ms ? `${new Date(ms).toDateString() === new Date().toDateString() ? time(ms) : new Date(ms).toLocaleString()} (${ago(new Date(ms).toISOString())})` : 'not yet');

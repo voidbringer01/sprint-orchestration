@@ -99,7 +99,10 @@ lib/                       server-side modules, plain functions; one concern per
   handover.mjs             a ticket's handover note as Markdown from the ticket view: status, progress, questions,
                            repos, PRs, builds (pure; no agent)
   flow.mjs                 flow metrics from the event log: per ticket working, waiting for a first review and in review,
-                           per sprint the medians of done tickets (pure); services/flow.mjs reads the events, the Flow page shows them
+                           per sprint the medians of done tickets (pure); services/flow.mjs reads the events, the Flow page shows them.
+                           Waits the owner marks (`waits` switch) are hq.ticket.wait / .wait.end events in the event log: a reason
+                           (customer, decision, CI, review, other) and a note, never a person; one open at a time. Their time counts
+                           apart from the phases; time blocked with no wait marked is "unknown"
   decisions.mjs            a ticket's decision log, docs/decisions/<KEY>.md in each repo it changes, and its learned notes as
                            a ## Learned section of the workspace CLAUDE.md (pure); services/decisions.mjs reads and writes them
   worklog.mjs              pure: a day's sessions and commits → time per ticket; services/worklog.mjs reads them, and posts
