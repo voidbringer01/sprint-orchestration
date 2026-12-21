@@ -106,7 +106,7 @@ function projectCards(s) {
   const boardFields = INSTANCE.filter(x => board.includes(x.key));
   const repoFields = INSTANCE.filter(x => x.key !== 'name' && !board.includes(x.key));
   return card({ title: 'Board', body: instanceFields(s, boardFields) }) +
-    card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) }) + card({ title: 'Plans', body: features(s, 'exclusions', 'boundary', 'repodefaults') });
+    card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) }) + card({ title: 'Plans', body: features(s, 'exclusions', 'boundary', 'repodefaults', 'playbooks') });
 }
 
 const usesActions = s => s.workspaces.ci?.type === 'actions';

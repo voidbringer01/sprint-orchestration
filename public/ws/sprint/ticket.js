@@ -21,6 +21,7 @@ import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { workflowCard } from './workflow.js';
 import { asks } from './pipeline.js';
+import { mountPlaybook } from './playbook.js';
 import { mountDefaults } from './defaults.js';
 import { criteriaCard } from './criteria.js';
 import { briefCard } from './brief.js';
@@ -112,6 +113,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'decisions') body = '<div id="dec"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
   el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
+  if (tab === 'plan' && isOn(state.ctx.settings, 'playbooks')) mountPlaybook(el, get);
   if (tab === 'plan' && isOn(state.ctx.settings, 'repodefaults')) mountDefaults(el, t, state.ctx);
   if (tab === 'release') mountRelease(el, t);
   if (tab === 'repos') mountDeployments(el, t);

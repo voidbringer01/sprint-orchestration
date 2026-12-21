@@ -184,3 +184,14 @@ test('a synthetic contract distinguishes page sizes without running an export', 
   assert.deepEqual(rows.map(r => r.expected), ['1,2', '1,2,3']);
   assert.throws(() => examples('2 | visible | '));
 });
+
+test('checklists strip project details, skipped steps and previous permissions', async () => {
+  const { playbook } = await import('../public/ws/sprint/playbook.js');
+  const ticket = key => ({ key, done: true, workflow: { steps: [
+    { id: 'pr', state: 'done', label: 'Publish private export' }, { id: 'review', state: 'skipped' },
+  ] } });
+  const checklist = playbook(ticket('EXPORT-1'), ticket('EXPORT-2'));
+  assert.match(checklist, /fresh approval/);
+  assert.doesNotMatch(checklist, /private|EXPORT|Review the diff/);
+  assert.throws(() => playbook(ticket('A'), ticket('A')));
+});
