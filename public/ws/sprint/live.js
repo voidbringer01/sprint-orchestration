@@ -139,6 +139,7 @@ function onClick(e) {
       'wiki-unlink': () => d.wikiUnlinkDialog(t, a.id),
       'jenkins-run': () => d.jenkinsRunDialog(t, Number(a.repo), a.kind),
       release: () => d.sessionDialog({ key: a.key }, 'release'),
+      'start-next': () => d.sessionDialog({ key: a.key }),
       answer: () => { const q = state.current.questions.get(a.qid); d.answerDialog(q.key, q); },
       ask: () => d.askDialog(t),
       'brief-accept': () => d.briefDialog(t, state.current.source, a.id, 'accept'),

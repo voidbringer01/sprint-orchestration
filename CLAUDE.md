@@ -82,7 +82,9 @@ lib/                       server-side modules, plain functions; one concern per
                            services/replies.mjs keeps workspace/replies/<KEY>.json (`replies` switch). One requester per
                            draft, never a combined message; HQ never sends it, the user copies it
   unblock.mjs              which tickets an answer frees: "- **Blocked by:** KEY, …" at the top of a plan, the distinct
-                           tickets reachable downstream, cycles met on the way (pure); GET /api/questions adds them (`unblock` switch)
+                           tickets reachable downstream, cycles met on the way (pure); GET /api/questions adds them (`unblock` switch).
+                           nextTickets(): the ticket to start next (no open blocker, no cycle, repos there; priority, then board
+                           order; none at the WIP limit); GET /api/sprint adds it as `next`, and the board's button only opens the start dialog
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
