@@ -117,6 +117,10 @@ do. More in the [guide](./docs/guide.md#try-it-on-the-demo).
 
 ## A look around
 
+Open **DEMO-4033 → Repos** to inspect test history and compare approaches. Under **Tests**, review the
+linked assertion. The demo leaves the coverage decision to you. To try quota recovery, start with
+`npm run demo -- --quota` and open **DEMO-4094 → Changes → billing-service → Triage · Agent**.
+
 <table>
   <tr>
     <td width="50%"><a href="./docs/guide.md#1-start-with-what-waits-on-you"><img src="./docs/screenshots/today.png" alt="Today: PRs to review, sessions waiting and open questions" /></a><br /><b>Today</b>: everything that waits on you</td>
@@ -129,6 +133,18 @@ do. More in the [guide](./docs/guide.md#try-it-on-the-demo).
   <tr>
     <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/prs.png" alt="Pull requests waiting on your review" /></a><br /><b>Pull requests</b>: what waits on your review</td>
     <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/pr-review.png" alt="An agent's review of a pull request, sorted by severity" /></a><br /><b>PR review</b>: findings by severity, with a fix each</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="./docs/screenshots/planning.png"><img src="./docs/screenshots/planning.png" alt="Sprint planning" /></a><br /><b>Sprint planning</b> · See the WIP limit, prerequisite dates and review slots together.</td>
+    <td width="50%"><a href="./docs/screenshots/approaches.png"><img src="./docs/screenshots/approaches.png" alt="Parallel work" /></a><br /><b>Parallel work</b> · Compare implementation ideas or split research between two agents.</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="./docs/screenshots/task-history.png"><img src="./docs/screenshots/task-history.png" alt="Test history" /></a><br /><b>Test history</b> · Compare matching commands and spot incomplete TAP reports.</td>
+    <td width="50%"><a href="./docs/screenshots/coverage.png"><img src="./docs/screenshots/coverage.png" alt="Coverage review" /></a><br /><b>Coverage review</b> · Check the cited assertion before marking a requirement as met.</td>
+  </tr>
+  <tr>
+    <td width="50%"><a href="./docs/screenshots/approval.png"><img src="./docs/screenshots/approval.png" alt="PR approval" /></a><br /><b>PR approval</b> · Check the exact revision before approving.</td>
+    <td width="50%"><a href="./docs/screenshots/agent-budget.png"><img src="./docs/screenshots/agent-budget.png" alt="Background runs" /></a><br /><b>Background runs</b> · Check recent costs and confirm a retry after a provider limit.</td>
   </tr>
 </table>
 

@@ -49,6 +49,14 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   const p = buildDemo(demoPaths(root));
   assert.equal(JSON.parse(readFileSync(join(p.ws, '.config', 'settings.json'), 'utf8')).instance.projectKey, 'DEMO');
   assert.match(readFileSync(join(p.ws, 'sprint-57', 'README.md'), 'utf8'), /\| DEMO-4122 \|.*\| in progress \|/);
+  const web = join(p.worktrees, 'DEMO-4033-web-app');
+  const history = JSON.parse(readFileSync(join(p.ws, '.config', 'task-history.json'), 'utf8'));
+  assert.equal(history[0].head, git(web, 'rev-parse', 'HEAD'));
+  assert.match(execFileSync(process.execPath, ['export.test.cjs'], { cwd: web, encoding: 'utf8' }), /ok 1 - Customer export route is registered/);
+  assert.deepEqual(history.map(r => [r.state, r.casesIncomplete]), [['passed', false], ['failed', false], ['failed', true]]);
+  const runs = readdirSync(join(p.ws, 'runs')).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(p.ws, 'runs', f), 'utf8')));
+  assert.equal(runs.filter(r => r.ok).length, 3);
+  assert.ok(!runs.some(r => r.quota), 'ordinary demo launches are not paused');
   const orders = join(p.repos, 'orders-service');
   git(orders, 'merge-base', '--is-ancestor', 'bugfix/DEMO-4109', 'origin/develop');
   assert.equal(git(orders, 'rev-parse', 'feature/DEMO-4094'), git(orders, 'rev-parse', 'origin/feature/DEMO-4094'));
@@ -183,7 +191,11 @@ test('demo faults answer in place of the fake, every write is logged, and reset 
   addFault({ host: 'wiki.example.com', answer: 'down' });
   await assert.rejects(fetch('https://wiki.example.com/wiki/rest/api/user/current'), e => e.cause?.code === 'ECONNREFUSED');
   addFault({ host: 'jenkins.example.com', answer: 'timeout' });
-  await assert.rejects(fetch('https://jenkins.example.com/me/api/json', { signal: AbortSignal.timeout(20) }), { name: 'TimeoutError' });
+  // AbortSignal.timeout alone does not keep Node alive while the fake waits.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), 20);
+  t.after(() => clearTimeout(timer));
+  await assert.rejects(fetch('https://jenkins.example.com/me/api/json', { signal: controller.signal }), { name: 'TimeoutError' });
   addFault({ host: 'api.bitbucket.org', path: '/2.0/user', answer: 'html' });
   assert.match((await fetch('https://api.bitbucket.org/2.0/user')).headers.get('content-type'), /html/);
   assert.throws(() => addFault({ host: 'example.org', answer: 500 }), /host is one of/);

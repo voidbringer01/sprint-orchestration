@@ -17,7 +17,7 @@ const needPort = async () => {
 };
 await needPort();
 // Screenshots keep C:\code, the paths the fixture plans show; a live demo gets a folder per port, so two runs never wipe each other.
-const paths = buildDemo(screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? liveRoot(PORT)), { kanban: kanban && !screenshots });
+const paths = buildDemo(screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? liveRoot(PORT)), { kanban: kanban && !screenshots, quota: screenshots || process.argv.includes('--quota') });
 const config = join(paths.ws, '.config');
 await needPort();
 const server = spawn(process.execPath, ['--import', new URL('control.mjs', import.meta.url).href, join(APP, 'server.mjs')], {
@@ -44,6 +44,18 @@ try {
   }
   const cal = await fetch(`${BASE}api/settings/secret`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ name: 'CALENDAR_URL', value: 'https://calendar.example.com/private-demo/basic.ics' }) });
   if (!cal.ok) throw new Error(`could not store the demo CALENDAR_URL: HTTP ${cal.status}`);
+  const key = 'DEMO-4033';
+  const response = await fetch(BASE + 'api/evidence?key=' + key);
+  if (!response.ok) throw new Error(await response.text());
+  const { evidence } = await response.json();
+  const receipt = evidence.receipts.find(r => r.id === 'demo-export-0' && r.freshness === 'current');
+  if (!receipt && screenshots) throw new Error('No current export receipt. Check the demo worktree and npm installation.');
+  if (receipt) {
+    const linked = await fetch(BASE + 'api/evidence', { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' },
+      body: JSON.stringify({ key, revision: evidence.revision, run: receipt.id, criterion: evidence.criteria[0],
+        test: receipt.cases[0].name, source: 'export.test.cjs:3' }) });
+    if (!linked.ok) throw new Error(await linked.text());
+  }
   if (screenshots) {
     writeSessions(paths);
     await shoot(BASE, join(APP, 'docs', 'screenshots'), process.argv.slice(2).filter(a => !a.startsWith('--')));
