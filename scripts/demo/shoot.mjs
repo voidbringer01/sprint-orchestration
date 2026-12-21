@@ -22,13 +22,40 @@ const loaded = until(`() => { const m = document.querySelector('main');
   return m && m.innerText.trim().length > 80 && !document.querySelector('main .k-skel'); }`, 'the page to load');
 
 export const SHOTS = [
+  { name: 'approaches', hash: '#/sprint/t/4033/repos', h: 1050, steps: [
+    fill('[name=first]', 'Stream the CSV directly from the export endpoint.'),
+    fill('[name=second]', 'Build the CSV in a worker and return a download link.'),
+    fill('[name=input0]', 'Which fields may support agents export?'), fill('[name=output0]', 'CSV columns and access rules'),
+    fill('[name=input1]', 'How should the page handle a large export?'), fill('[name=output1]', 'Download states and error handling'),
+    "document.querySelector('[name=second]').scrollIntoView({block:'center'})",
+  ] },
+  { name: 'planning', hash: '#/sprint', h: 1200, steps: [
+    until(`() => ['Start next', 'Prerequisite deadlines', 'Reviewer capacity'].every(t => document.body.innerText.includes(t))`, 'planning cards'),
+  ] },
+  { name: 'approval', hash: '#/sprint/prs/orders-service/221', steps: [
+    click('[data-decision=approve]'), until(`() => /Revision [a-f0-9]{12}/.test(document.querySelector('#k-dialog')?.innerText)`, 'reviewed revision'),
+  ] },
+  { name: 'task-history', hash: '#/sprint/t/4033/repos', w: 1680, steps: [
+    until(`() => { const slot = [...document.querySelectorAll('[data-task-repo]')].find(el => el.innerText.includes('Inconsistent tests'));
+      if (!slot) return false;
+      slot.querySelectorAll('details').forEach(d => d.open = true);
+      slot.scrollIntoView({block:'center'}); return slot.innerText.includes('Partial TAP report'); }`, 'TAP history'),
+  ] },
+  { name: 'coverage', hash: '#/sprint/t/4033/tests', steps: [
+    click('[data-review]'), fill('textarea[name=reason]', 'The assertion checks that the customer export path appears in the route table.'),
+  ] },
+  { name: 'agent-budget', hash: '#/sprint/t/4094/changes/1', h: 1250, steps: [
+    click('[data-act=triage]'), click('input[name=agent][value=claude]'),
+    until(`() => document.querySelector('#run-range')?.innerText.includes('3 runs') && document.querySelector('[name=checkedQuota]:enabled') && !document.querySelector('#run-blocked').textContent`, 'cost range and quota retry'),
+  ] },
   { name: 'settings', hash: '#/settings' },
   { name: 'settings-project', hash: '#/settings/project' },
   { name: 'sessions', hash: '#/agents/sessions', steps: [click('button, a', 'All')] },
   { name: 'agents', hash: '#/agents' },
   { name: 'usage', hash: '#/agents/usage', h: 1000 },
-  { name: 'board', hash: '#/sprint', w: 1680, h: 1250 },
-  { name: 'today', hash: '#/today' },
+  { name: 'board', hash: '#/sprint', w: 1680, h: 2100 },
+  { name: 'today', hash: '#/today', h: 1350,
+    steps: [until(`() => document.body.innerText.includes('Meetings today')`, 'calendar')] },
   { name: 'ticket', hash: '#/sprint/t/4033', h: 1000 },
   { name: 'answer', hash: '#/sprint/t/4033', h: 1000,
     steps: [click('button', 'Answer'), fill('textarea[name=answer]', 'Reuse customer.read for now; a separate customer.export permission comes with DEMO-4150.')] },
@@ -49,7 +76,7 @@ export const SHOTS = [
 ];
 
 async function devtools(browser, port, profile) {
-  const proc = spawn(browser, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
+  const proc = spawn(browser, ['--headless=new', '--disable-back-forward-cache', '--disable-background-timer-throttling', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
   let target;
   for (let i = 0; i < 100 && !target; i++) {
     await sleep(200);

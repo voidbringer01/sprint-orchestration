@@ -1,3 +1,4 @@
+import { discover, digest } from '../../lib/services/task-commands.mjs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdirSync, rmSync, cpSync, readFileSync, writeFileSync, appendFileSync, readdirSync, existsSync, realpathSync } from 'node:fs';
@@ -41,7 +42,7 @@ function repo(p, name, base, remotes) {
   commit(p, 'README.md', `# ${name}\n`, 'Initial import', day(-71));
   if (name === 'web-app') {
     const scripts = {
-      test: 'node -e "console.log(\'Running export tests\'); setTimeout(() => console.log(\'3 tests passed\'), 1200)"',
+      test: 'node export.test.cjs',
       lint: 'node -e "console.error(\'Demo lint failure: unused variable\'); process.exitCode = 1"',
       build: 'node -e "const timer = setInterval(() => console.log(\'Building export assets...\'), 1000); setTimeout(() => clearInterval(timer), 45000)"',
     };
@@ -90,6 +91,12 @@ function buildRepos({ ws, repos, worktrees, remotes }) {
   git(at('web-app'), ['worktree', 'add', '-q', '-b', 'feature/DEMO-4033', web, 'develop']);
   commit(web, 'src/customer/ExportButton.tsx', 'export const ExportButton = () => null;\n', 'DEMO-4033 Export button on the customer page', day(-1, '16:00'));
   commit(web, 'src/routes.tsx', "export const routes = ['/customers/:id/export'];\n", 'DEMO-4033 Route to the export page', day(-1, '16:30'));
+  commit(web, 'export.test.cjs', `const assert = require('node:assert/strict');
+const routes = require('node:fs').readFileSync('src/routes.tsx', 'utf8');
+assert.ok(routes.includes('/customers/:id/export'));
+console.log('ok 1 - Customer export route is registered');
+console.log('1..1');
+`, 'Check customer export routing', day(-1, '16:45'));
   // Both add src/routes.tsx: Check branch conflicts on the Repos page has a pair to show.
   p = at('web-app');
   git(p, ['checkout', '-q', '-b', 'feature/DEMO-4123']);
@@ -142,7 +149,7 @@ export function settings({ repos, worktrees }) {
     reposRoot: repos, worktreesRoot: worktrees, gitWorkspace: 'acme', onboarded: true, reviewSlots: '@acme/data: Mon 1, Tue 1, Wed 1, Thu 1, Fri 1' };
   const jobs = Object.fromEntries(['orders-service', 'billing-service', 'inventory-service', 'notification-service', 'customer-service', 'web-app', 'simulator-common']
     .map(r => [r, { ci: `job/${r}`, artifact: `job/${r}-artifact`, artifactParams: 'BRANCH={branch}', deploy: 'job/deploy-test', deployParams: `SERVICE=${r}` }]));
-  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: { copilot: true, calendar: true, reviewcap: true }, workspaces: {
+  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: { copilot: true, calendar: true, reviewcap: true, runs: true, competition: true, delegation: true, workers: true, taskhistory: true, deadlines: true, unblock: true, wipwarn: true, waits: true }, workspaces: {
     bitbucket: { user: 'dev@example.com' },
     jenkins: { url: 'https://jenkins.example.com', user: 'sam', repos: jobs },
     tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com' },
@@ -190,6 +197,11 @@ function buildWorkspace(paths) {
   const readme = join(ws, 'sprint-57', 'README.md');
   const edit = (file, fn) => writeFileSync(file, fn(readFileSync(file, 'utf8')));
   edit(readme, t => t.replace(/\d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2}/, `${day(-11).slice(0, 10)} → ${day(3).slice(0, 10)}`));
+  edit(join(ws, 'sprint-57', 'DEMO-4061.md'), t => t.replace('## Goal',
+    `- **Blocked by:** DEMO-4094\n- **Estimate:** 2 days\n- **Needed by:** ${day(3).slice(0, 10)}\n\n## Goal`));
+  edit(join(ws, 'sprint-57', 'DEMO-4094.md'), t => t.replace('## Goal', '- **Estimate:** 1 day\n\n## Goal'));
+  edit(join(ws, 'sprint-57', 'DEMO-4033.md'), t => t.replace('## Acceptance criteria',
+    '## Acceptance criteria\n- Register the customer export route at /customers/:id/export'));
   writeFileSync(join(ws, 'sprint-57', 'DEMO-4033-pages.json'), JSON.stringify([
     { id: '98311', title: 'Customer data export: specification', url: 'https://wiki.example.com/wiki/spaces/ACME/pages/98311' }], null, 2) + '\n');
   writeFileSync(join(ws, 'sprint-57', 'DEMO-4033-pr.md'), `# customer-service: DEMO-4033 Export endpoint for customer data
@@ -371,10 +383,36 @@ function toKanban(ws) {
   git(ws, ['commit', '-q', '-am', 'DEMO-4012 done'], day(-30));
 }
 
-export function buildDemo(paths = demoPaths(), { kanban = false } = {}) {
+function seedHistory({ ws, worktrees }, quota) {
+  const runs = join(ws, 'runs');
+  mkdirSync(runs, { recursive: true });
+  [0.06, 0.09, 0.04, 0.03, 0.03].forEach((costUsd, i) => {
+    if (i === 3 && !quota) return;
+    const startedAt = hoursAgo(30 + i), key = 'DEMO-4094';
+    const id = startedAt.slice(0, 10) + '_' + key + '_demo' + i;
+    const run = { id, key, startedAt, finishedAt: startedAt, kind: 'triage', agent: 'claude', costUsd,
+      about: 'Triage billing-service build #18', ok: i < 3, interrupted: i === 4, result: 'Checked the broker reconnect test.' };
+    if (i === 3) Object.assign(run, { costUnknown: true, quota: { rejected: true }, error: 'Provider limit reached' });
+    writeFileSync(join(runs, id + '.json'), JSON.stringify(run));
+  });
+  const cwd = join(worktrees, 'DEMO-4033-web-app'), head = git(cwd, ['rev-parse', 'HEAD']);
+  const test = discover({ cwd, head }).choices.find(c => c.id === 'test');
+  if (!test) return;
+  const commandId = digest([test.id, test.command, test.script, test.source]);
+  const history = ['passed', 'failed', 'failed'].map((state, i) => {
+    const started = Date.parse(hoursAgo(i + 1));
+    return { id: 'demo-export-' + i, key: 'DEMO-4033', repo: 'web-app', task: 'test', head, dirty: 0,
+      commandId, environment: 'win32 x64 Node 22', started, ended: started + 1500, state, code: i ? 1 : 0,
+      casesIncomplete: i === 2, cases: [{ name: 'Customer export route is registered', passed: !i }] };
+  });
+  writeFileSync(join(ws, '.config', 'task-history.json'), JSON.stringify(history));
+}
+
+export function buildDemo(paths = demoPaths(), { kanban = false, quota = false } = {}) {
   for (const d of [paths.ws, paths.repos, paths.claude, paths.codex, paths.copilot, join(paths.root, 'calls.jsonl'), join(paths.root, 'claude.json')]) rmSync(d, { recursive: true, force: true });
   for (const d of [paths.worktrees, paths.codex, paths.copilot]) mkdirSync(d, { recursive: true });
   buildWorkspace(paths);
+  seedHistory(paths, quota);
   if (kanban) toKanban(paths.ws);
   writeSessions(paths);
   fakeClaude(paths.root);
