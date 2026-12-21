@@ -33,7 +33,7 @@ export const FEATURES = [
 
   { id: 'boundary', group: 'workspace', needs: 'exclusions', label: 'Boundary cases', text: 'Suggests the values around a count, a page size or a date range in an acceptance criterion. You confirm what should happen; only then the cases go into the test plan of the ticket, not run yet.' },
 
-  { id: 'measure', group: 'workspace', needs: 'sprint', label: 'Success measures', text: 'Turns the success statement of a ticket into a task to observe, a unit, what counts and a decision. Record a baseline before the change and follow-ups after it: only follow-ups of the same task, unit and what counts are compared with the baseline. Saved only in the workspace folder (measures).' },
+  { id: 'measure', group: 'workspace', needs: 'sprint', label: 'Success measures', text: 'Turns the success statement of a ticket into a task to observe, a unit, what counts and a decision. Record a baseline before the change and follow-ups after it: only follow-ups of the same task, unit and what counts are compared with the baseline. Once the release is confirmed, schedule one check-in: a question for an owner on a follow-up date, shown on Today when due and answered solved, not solved or inconclusive, without changing the ticket status. Saved only in the workspace folder (measures).' },
 
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],

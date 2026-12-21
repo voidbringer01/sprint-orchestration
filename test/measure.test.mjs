@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { baselineOf, compareMeasure, defineMeasure, observe, scopeOfMeasure } from '../lib/measure.mjs';
+import { answerCheckin, baselineOf, compareMeasure, defineMeasure, observe, releaseConfirmed, scheduleCheckin, scopeOfMeasure } from '../lib/measure.mjs';
 
 const cleaning = {
   statement: 'Cleaning a download takes less time after the release',
@@ -61,4 +61,33 @@ test('a measure needs every field, and a decision date as a date', () => {
   refused(() => defineMeasure(null, 'DEMO-123', { ...cleaning, by: 'next month' }, '2026-12-01'), 400, /YYYY-MM-DD/);
   const now = defineMeasure(null, 'DEMO-123', { ...cleaning, baseline: { value: 42 } }, '2026-12-01');
   assert.deepEqual(now.observations.map(o => [o.kind, o.at, o.value]), [['baseline', '2026-12-01', 42]]);
+});
+
+test('ask whether the manager still deletes rows by hand: one check-in after the release, kept with the original statement, answered inconclusive', () => {
+  const rows = { statement: 'The manager no longer deletes rows by hand', task: 'Clean the weekly order list', unit: 'rows deleted by hand',
+    counts: 'One weekly list, the manager', decision: 'Keep the import filter if no rows are deleted by hand', by: '2027-02-01' };
+  const steps = (done, release) => ({ steps: [{ id: 'plan', state: 'done' }, { id: 'done', state: done }, { id: 'release', state: release }] });
+  assert.deepEqual([steps('done', 'done'), steps('done', 'skipped'), steps('done', 'current'), steps('passed', 'done'), null].map(releaseConfirmed),
+    [true, false, false, false, false]);
+
+  let m = defineMeasure(null, 'DEMO-123', rows, '2026-12-01');
+  const ask = { question: 'Does the manager still delete rows by hand?', owner: 'Ada', due: '2027-02-01' };
+  refused(() => scheduleCheckin(null, ask, '2027-01-10'), 404, /no success measure/);
+  refused(() => scheduleCheckin(m, { ...ask, owner: ' ' }, '2027-01-10'), 400, /who answers/);
+  refused(() => scheduleCheckin(m, { ...ask, due: '2027-01-09' }, '2027-01-10'), 400, /from today on/);
+  m = scheduleCheckin(m, ask, '2027-01-10');
+  m = scheduleCheckin(m, { ...ask, owner: 'Grace', due: '2027-02-15' }, '2027-01-12');
+  assert.deepEqual(m.checkin, { statement: rows.statement, question: ask.question, owner: 'Grace', due: '2027-02-15', scheduled: '2027-01-10' });
+
+  m = defineMeasure(m, 'DEMO-123', { ...rows, statement: 'Rows are cleaned by the import' }, '2027-01-20');
+  assert.equal(m.checkin.statement, rows.statement, 'editing the measure keeps the check-in and the statement it was scheduled for');
+
+  refused(() => answerCheckin(m, { result: 'maybe' }, '2027-02-15'), 400, /solved, not solved, inconclusive/);
+  const before = { ...m, checkin: undefined };
+  m = answerCheckin(m, { result: 'inconclusive', note: 'Only one week since the release' }, '2027-02-15');
+  assert.deepEqual(m.checkin.answer, { result: 'inconclusive', note: 'Only one week since the release', at: '2027-02-15' });
+  assert.deepEqual({ ...m, checkin: undefined }, before, 'the answer touches only the check-in');
+  refused(() => answerCheckin(m, { result: 'solved' }, '2027-02-16'), 409, /answered on 2027-02-15/);
+  refused(() => scheduleCheckin(m, ask, '2027-02-16'), 409, /answered on 2027-02-15/);
+  refused(() => answerCheckin(defineMeasure(null, 'DEMO-124', rows, '2026-12-01'), { result: 'solved' }, '2027-02-15'), 404, /No check-in/);
 });

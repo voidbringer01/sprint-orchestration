@@ -2,7 +2,7 @@ import { taskEvent } from './tasks.js';
 import { state, toast, icon, notify, currentPage, rerender, inSprint, tHref, post, kn } from './core.js';
 import * as d from './dialogs.js';
 import * as f from './findings.js';
-import { measureDialog, observeDialog } from './measure.js';
+import { answerCheckinDialog, checkinDialog, measureDialog, observeDialog } from './measure.js';
 import { notification, awaySummary, NOTIFY_KINDS } from './events.js';
 import { pickStep, workflowCard } from './workflow.js';
 
@@ -147,6 +147,8 @@ function onClick(e) {
       boundary: () => d.boundaryDialog(t, Number(a.criterion)),
       measure: () => measureDialog(t),
       'measure-observe': () => observeDialog(t, a.kind),
+      'measure-checkin': () => checkinDialog(t),
+      'measure-answer': () => answerCheckinDialog(t),
       worktree: () => d.worktreeDialog(t.key.replace(/^[A-Z][A-Z0-9_]*-/, ''), Number(a.repo)),
       cleanup: () => d.cleanupDialog(t, a.repo == null ? null : Number(a.repo)),
       handoff: () => d.sessionDialog(t, 'handoff', '', t.sessions.find(s => s.id === a.id)),

@@ -360,6 +360,54 @@ test('minutes spent cleaning a download: off, nothing shows or is written; on, a
   assert.deepEqual([plan, checks, workflow], [other.plan, other.checks, other.workflow], 'another ticket stays as it was');
 });
 
+test('ask whether the manager still deletes rows by hand: after the release is confirmed, one check-in shows when due and its answer leaves delivery as it was', async () => {
+  const ticket = async key => (await fetch(`${BASE}/api/ticket?key=${key}&sprint=57`)).json();
+  const due = async () => (await (await fetch(`${BASE}/api/measures/due`)).json()).checkins;
+  const day = new Date().toLocaleDateString('sv-SE'), other = await ticket('4123');
+  const ask = { key: '4109', question: 'Does the manager still delete rows by hand?', owner: 'Ada', due: day };
+  try {
+    assert.deepEqual(await due(), [], 'off by default');
+    assert.equal((await post('/api/ticket/measure/checkin', ask)).status, 409);
+    await post('/api/settings', { features: { measure: true } });
+    assert.equal((await post('/api/ticket/measure', { key: '4109', statement: 'The manager no longer deletes rows by hand', task: 'Clean the weekly order list',
+      unit: 'rows deleted by hand', counts: 'One weekly list, the manager', decision: 'Keep the import filter if no rows are deleted by hand' })).status, 200);
+    const shipped = await ticket('4109');
+    assert.deepEqual([shipped.done, shipped.measure.released], [true, false], 'done, but the release info step is not');
+    assert.doesNotMatch(measureCard(shipped.measure), /measure-checkin/);
+    assert.equal((await post('/api/ticket/measure/checkin', ask)).status, 409);
+
+    assert.equal((await post('/api/workflow/mark', { key: '4109', step: 'release', state: 'done' })).status, 200);
+    const released = await ticket('4109');
+    assert.equal(released.measure.released, true);
+    assert.match(measureCard(released.measure), /data-act="measure-checkin"/);
+    assert.equal((await post('/api/ticket/measure/checkin', { ...ask, owner: '' })).status, 400);
+    assert.equal((await post('/api/ticket/measure/checkin', ask)).status, 200);
+    assert.deepEqual(await due(), [{ key: 'DEMO-4109', statement: 'The manager no longer deletes rows by hand', question: ask.question, owner: 'Ada', due: day }]);
+    assert.match(measureCard((await ticket('4109')).measure), /Does the manager still delete rows by hand\?.*due/);
+
+    const files = ['sprint-57/README.md', 'sprint-57/DEMO-4109.md'].map(read);
+    assert.equal((await post('/api/ticket/measure/answer', { key: '4109', result: 'yes' })).status, 400);
+    assert.equal((await post('/api/ticket/measure/answer', { key: '4109', result: 'not solved', note: 'Still deletes duplicates on Mondays' })).status, 200);
+    assert.equal((await post('/api/ticket/measure/answer', { key: '4109', result: 'solved' })).status, 409, 'one answer');
+    const after = await ticket('4109');
+    assert.deepEqual([after.readmeStatus, after.plan?.status, after.done, after.workflow.steps, after.workflow.current],
+      [released.readmeStatus, released.plan?.status, true, released.workflow.steps, released.workflow.current], 'not solved does not undo the delivery');
+    assert.deepEqual(['sprint-57/README.md', 'sprint-57/DEMO-4109.md'].map(read), files);
+    assert.deepEqual([after.measure.checkin.answer.result, await due()], ['not solved', []]);
+    assert.match(measureCard(after.measure), /Not solved/);
+
+    await post('/api/settings', { features: { measure: false } });
+    assert.deepEqual(await due(), []);
+    assert.equal((await post('/api/ticket/measure/answer', { key: '4109', result: 'solved' })).status, 409);
+  } finally {
+    await post('/api/settings', { features: { measure: false } });
+    await post('/api/workflow/mark', { key: '4109', step: 'release', state: null });
+    rmSync(join(dir, 'measures'), { recursive: true, force: true });
+  }
+  const { plan, checks, workflow } = await ticket('4123');
+  assert.deepEqual([plan, checks, workflow], [other.plan, other.checks, other.workflow], 'another ticket stays as it was');
+});
+
 test('workflow: the ticket says where it stands; skipping a step moves it on, is kept and logged; undo brings it back', async () => {
   const ticket = async () => (await (await fetch(`${BASE}/api/ticket?key=4122&sprint=57`)).json()).workflow;
   const w = await ticket();

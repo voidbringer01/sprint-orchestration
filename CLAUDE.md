@@ -75,7 +75,9 @@ lib/                       server-side modules, plain functions; one concern per
                            later PRs until its paths leave the target branch or their CODEOWNERS owners change
   measure.mjs              a ticket's success measure: statement, task, unit, what counts, decision, baseline and follow-ups;
                            the stored shape is at its top (pure); services/measures.mjs keeps workspace/measures/<KEY>.json.
-                           A follow-up is compared only with a baseline of the same task, unit and what counts (`measure` switch)
+                           A follow-up is compared only with a baseline of the same task, unit and what counts (`measure` switch).
+                           After the release (workflow steps Done and Release info done) one check-in: question, owner, date;
+                           its answer never changes the ticket's status or workflow; due ones show on Today
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
