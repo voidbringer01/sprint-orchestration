@@ -2,7 +2,7 @@
 
 Sprint HQ talks to outside systems through **ports**: one folder per kind of service, with an `index.mjs` that lists the
 methods every adapter has, a registry of adapters, and a conformance kit in `test/contracts/` that every adapter's test
-runs. Four kinds exist today:
+runs. Five kinds exist today:
 
 | Kind | Folder | Port (method list) | Registry | Kit | Adapter |
 |---|---|---|---|---|---|
@@ -10,6 +10,7 @@ runs. Four kinds exist today:
 | Code host | `lib/code-host/` | `CODE_HOST_PORT` | `CODE_HOSTS` | `code-host.contract.mjs` | `bitbucket.mjs` |
 | CI | `lib/ci/` | `CI_PORT` | `CI_SERVERS` | `ci.contract.mjs` | `jenkins.mjs` |
 | Wiki | `lib/wiki/` | `WIKI_PORT` | `WIKIS` | `wiki.contract.mjs` | `confluence.mjs` (Cloud) |
+| Calendar | `lib/calendar/` | `CALENDAR_PORT` | `CALENDARS` | `calendar.contract.mjs` | `ics.mjs` (subscription link, read-only) |
 
 The rules (also in `CLAUDE.md`): only the folder's `index.mjs` imports an adapter, only `lib/runtime/container.mjs`
 creates one, routes and services reach it through `app.services` / the getters they are given, and nothing else knows
@@ -92,5 +93,5 @@ The wiki is the newest kind and the example to copy; [plan-wiki.md](plan-wiki.md
 
 7. **The demo.** A fake in `scripts/demo/mock/` that answers every call, as in step 6 above.
 
-Chat and calendar follow the same recipe when their first adapter is wanted. Do not add a port without an adapter, and
+Chat follows the same recipe when its first adapter is wanted. Do not add a port without an adapter, and
 do not share one "generic registry" helper between the kinds: each `index.mjs` is a few lines and reads better alone.

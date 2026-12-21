@@ -43,6 +43,8 @@ lib/                       server-side modules, plain functions; one concern per
   tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
   code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs
   ci/                      CI port (jobs per repo, builds, failures): index.mjs, jenkins.mjs
+  calendar/                calendar port, read-only (today's events): index.mjs, ics.mjs (an ICS subscription link, kept as the
+                           secret CALENDAR_URL); services/calendar.mjs: Today's meetings and the start dialog's next meeting (`calendar` switch)
   wiki/                    wiki port (search, read and write pages as Markdown): index.mjs, confluence.mjs (Cloud);
                            services/wiki.mjs: pages linked to a ticket, their copies for sessions
                            (workspace/wiki-cache/), publishing release info and test plans

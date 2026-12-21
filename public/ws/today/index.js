@@ -1,5 +1,7 @@
 import { esc, chip, button, card, unavailable, ago, empty, pollLine } from '../../ui/kit.js';
 import { workLogDialog } from './worklog.js';
+import { meetingsCard } from './meetings.js';
+import { isOn } from '../../shell/features.js';
 
 const KIND_TONE = { session: 'amber', pipeline: 'amber', question: 'olive', review: 'blue', mention: 'blue', checkin: 'olive', build: 'red', task: '' };
 const CARDS = [['notes', 'Tasks'], ['sprint', 'Sprint']];
@@ -38,8 +40,14 @@ function workspaceCard(id, fallbackTitle, s) {
 
 /** Paints from the shell's last /api/today at once, then from a fresh one, then on every poll. */
 const livePage = render => async (el, _params, ctx) => {
+  let meetings = '';
   const paint = d => {
     el.innerHTML = render(d, ctx);
+    const slot = el.querySelector('[data-meetings]');
+    if (slot) {
+      slot.innerHTML = meetings;
+      ctx.api('/api/calendar').then(c => { meetings = meetingsCard(c); if (slot.isConnected) slot.innerHTML = meetings; }, () => {});
+    }
     el.querySelector('[data-act=log-work]')?.addEventListener('click', () => workLogDialog(ctx));
     el.querySelectorAll('[data-retry]').forEach(a => a.onclick = e => { e.preventDefault(); load(); });
     const bind = (act, change, said) => el.querySelectorAll(`[data-act="${act}"]`).forEach(b => b.onclick = () => update({ id: b.dataset.id, title: b.dataset.title, ...change(b) }, said));
@@ -70,6 +78,7 @@ const home = livePage((d, ctx) => {
       <div><h1>${greeting()}</h1><p>${n ? `${n} thing${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for you` : 'Nothing waits for you'} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       ${ctx.development ? `<div class="k-row">${button('Log work', { act: 'log-work' })}${button('Standup report', { href: '#/sprint/standup' })}${button('Sessions', { href: '#/agents/sessions', tone: 'primary' })}</div>` : ''}
     </div>
+    ${isOn(ctx.settings, 'calendar') ? '<div data-meetings></div>' : ''}
     ${card({ title: 'Waiting on you', meta: 'Blockers first · then oldest · in this workspace', flush: true, body: waitingList(d.waiting) })}
     ${ctx.development ? card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) }) : ''}
     <div class="k-grid">${CARDS.map(([id, t]) => ws[id] ? workspaceCard(id, t, ws[id]) : '').join('')}</div>

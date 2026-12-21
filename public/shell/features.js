@@ -77,6 +77,8 @@ export const FEATURES = [
       { path: 'wiki.parent', type: 'text', label: 'Parent page for new pages', placeholder: 'page address; empty: no parent page', help: 'Confluence Cloud: empty puts new pages under the home page of the space.' },
     ],
     secret: { name: 'WIKI_TOKEN', label: 'API token', help: 'Confluence Cloud: id.atlassian.com → Security → API tokens, without scopes. The Jira Cloud token of the same account works here too.' } },
+  { id: 'calendar', group: 'service', label: 'Calendar', text: 'Today shows your meetings of the day, and the start dialog says when a meeting starts within 30 minutes. Read only, from the subscription link of your calendar; nothing is written to it.',
+    secret: { name: 'CALENDAR_URL', label: 'ICS subscription link', help: 'The private iCalendar address of your calendar (https:// or webcal://), e.g. Outlook: Settings → Calendar → Shared calendars → Publish a calendar → ICS; Google Calendar: settings of the calendar → Secret address in iCal format. Anyone with the link can read the calendar: HQ keeps it encrypted like a token and never shows it again.' } },
   { id: 'copilot', group: 'service', label: 'GitHub Copilot CLI', text: 'Start sessions, read transcripts and track usage with your GitHub Copilot plan. Sign in to Copilot CLI first.' },
   { id: 'codex', group: 'service', label: 'Codex', text: 'Start sessions, read transcripts and track usage with your ChatGPT account or an OpenAI API key.' },
   { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage with your Claude plan or an Anthropic API key.' },
@@ -129,7 +131,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'waits', 'competition'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'waits', 'competition', 'calendar'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);
