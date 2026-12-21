@@ -71,7 +71,7 @@ tr.row:hover td, tr.row[aria-selected="true"] td { background: var(--raised); }
 th.tl-day { background: var(--sunken); font: 600 13px var(--sans); color: var(--text); text-align: left; padding: 8px 14px; }
 td.key { font: 500 13px var(--mono); white-space: nowrap; }
 td.num { font-family: var(--mono); white-space: nowrap; }
-td.acts { white-space: nowrap; } td.acts .k-btn { margin-top: 6px; display: flex; }
+td.acts { white-space: nowrap; } td.acts .k-row { flex-wrap: nowrap; } td.acts .k-btn { margin-top: 6px; display: flex; }
 tr.note td { padding-top: 0; color: var(--muted); font-size: 14px; border-top: 0; }
 
 .sbar { display: flex; height: 8px; width: 220px; max-width: 100%; border-radius: 4px; overflow: hidden; background: var(--line); }
@@ -95,6 +95,7 @@ a .k-chip { cursor: pointer; } a:hover .k-chip { filter: brightness(1.1); }
 .jenkins { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 999px; font: 500 13px var(--mono); color: var(--text); }
 a.jenkins:hover { text-decoration: none; border-color: var(--accent); }
 
+.finding-file { margin: 0 0 4px; font-size: 13.5px; overflow-wrap: anywhere; }
 h2.person { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-items: center; }
 .q { display: flex; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
 .q:last-child { border-bottom: 0; }

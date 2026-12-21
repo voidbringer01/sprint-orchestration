@@ -13,6 +13,7 @@ import { holdFocus, pollLine, pollTable } from '../public/ui/kit.js';
 import { historyFilter } from '../public/ws/sprint/sessions.js';
 import { agentCards, backgroundRuns, todayChip } from '../public/ws/sprint/agents.js';
 import { boardChipState, inlineMd, linkedFilter, md, menuTickets, withoutWho } from '../public/ws/sprint/core.js';
+import { byFile } from '../public/ws/sprint/prs.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { scrollMemory } from '../public/shell/scroll.js';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
@@ -682,4 +683,9 @@ test('sprint menu: tickets in progress first, then PR, blocked, planned; done ke
     ['4200 Parked idea', '', 'parked'],
   ]);
   assert.deepEqual(done.map(i => [i.href, i.dot]), [['#/sprint/t/4109', 'ok']]);
+});
+
+test('Review findings are grouped by file, the file with the worst finding first', () => {
+  const [a, b, c, d] = [{ file: 'A.java' }, { file: null }, { file: 'B.java' }, { file: 'A.java', line: 9 }];
+  assert.deepEqual(byFile([a, b, c, d]), [['A.java', [a, d]], ['', [b]], ['B.java', [c]]]);
 });
