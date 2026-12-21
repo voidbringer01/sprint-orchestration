@@ -106,7 +106,7 @@ function projectCards(s) {
   const boardFields = INSTANCE.filter(x => board.includes(x.key));
   const repoFields = INSTANCE.filter(x => x.key !== 'name' && !board.includes(x.key));
   return card({ title: 'Board', body: instanceFields(s, boardFields) }) +
-    card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) }) + card({ title: 'Plans', body: features(s, 'exclusions', 'boundary') });
+    card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) }) + card({ title: 'Plans', body: features(s, 'exclusions', 'boundary', 'decisionaudit', 'repodefaults', 'playbooks') });
 }
 
 const usesActions = s => s.workspaces.ci?.type === 'actions';
@@ -219,7 +219,7 @@ const features = (s, ...ids) => ids.map(id => featureHtml(s, byId.get(id))).join
 const profile = s => s.profiles.find(p => p.id === s.profile)?.name ?? '';
 const sections = [
   { id: 'general', title: 'General', text: 'Profile, name, workspace mode, theme, Notes and Vault',
-    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault') }) + card({ title: 'Sprint', body: features(s, 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits') }) },
+    render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault', 'sharingreview', 'demand', 'examples', 'assumptions', 'slices') }) + card({ title: 'Sprint', body: features(s, 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits') }) },
   { id: 'project', title: 'Project', text: 'Scrum or Kanban, project key, branches and repository folders',
     render: projectCards },
   { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',
@@ -228,11 +228,11 @@ const sections = [
   { id: 'builds', title: 'Builds', text: 'Jenkins jobs or GitHub Actions workflows',
     render: (s, data) => buildsCard(s) + `<div id="set-jobs">${jobsCard(s, data.repos)}</div>` },
   { id: 'agents', title: 'Agents', text: 'Claude Code, Codex, Copilot, background runs, budgets and live session hooks',
-    render: (s, data) => agentsCard(s, data.status) + card({ body: features(s, 'runs', 'competition', 'delegation', 'workers', 'pipeline', 'mcp', 'findings', 'reminders') }) + `<div id="set-hooks">${hooksCard(s, data.hooks)}</div>` },
+    render: (s, data) => agentsCard(s, data.status) + card({ body: features(s, 'runs', 'runreviews', 'competition', 'delegation', 'workers', 'pipeline', 'mcp', 'findings', 'reminders') }) + `<div id="set-hooks">${hooksCard(s, data.hooks)}</div>` },
   { id: 'presets', title: 'Task presets', text: 'Edit, reset or remove prompts for new sessions',
     render: (s, data) => agentsOn(s) ? presetsCard(s, data.presets) : card({ body: 'Enable an agent in <a href="#/settings/agents">Agents</a> to edit task presets.' }) },
   { id: 'automation', title: 'Automation', text: 'Automatic Git fetch, background checks and startup apps',
-    render: (s, data) => card({ body: features(s, 'gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis') }) +
+    render: (s, data) => card({ body: features(s, 'gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis', 'releasedrafts') }) +
       card({ title: 'Automatic checks', meta: 'After a failure, checks slow down for up to an hour. Saving a setting or token resets the delay.',
         flush: true, body: `<div id="set-polls">${pollTable(data.polls)}</div>` }) +
       card({ title: 'At startup', meta: 'Choose what the Sprint HQ shortcut opens alongside the app.', body: features(s, 'claudeapp', 'codexapp', 'trackertab') }) },

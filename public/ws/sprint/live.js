@@ -74,7 +74,7 @@ async function refreshCommit() {
 
 let livePending = null;
 const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', 'release'], sessions: ['sessions', 'plan'], git: ['repos', 'checks', 'plan'], remote: ['repos', 'checks', 'plan'] };
-const busy = () => $('#k-dialog')?.open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+const busy = () => !!$('[data-pending-draft]') || $('#k-dialog')?.open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
   if (!state.ctx.development) return;
@@ -244,6 +244,7 @@ export async function init(ctx) {
   ctx.on('sprint-changed', () => { refreshCommit(); ctx.refreshMenu?.(); });
   document.addEventListener('close', catchUp, true);
   addEventListener('focusout', catchUp);
+  document.addEventListener('draft-released', catchUp);
   setInterval(() => { if (ctx.development && !document.hidden) { state.polls.rescan = Date.now(); liveUpdate('git'); } }, 120_000);
   ctx.on('development', () => {
     const selected = Number(localStorage.getItem(ctx.storageKey + ':sprint'));

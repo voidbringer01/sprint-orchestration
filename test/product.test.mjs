@@ -47,6 +47,9 @@ test('shaping launches in HQ, publishing uses the exact reviewed snapshot once a
   const old = await call('review');
   await call('answer', { answer: 'Every page' });
   await assert.rejects(call('publish', { token: old.token }), /changed/);
+  ctx.settings.features = { sharingreview: true, product: true };
+  const sanitized = await call('review', { omit: current().tickets[0].title });
+  assert.equal(sanitized.fields.summary, '[excluded]');
   const preview = await call('review');
   assert.equal(preview.duplicates[0].key, 'DEMO-111');
   assert.equal(sent.length, 0);
@@ -130,4 +133,135 @@ test('brief changes and "Must exclude" lines: they and their checks stay under t
   assert.deepEqual(parseCriteria(added).map(x => [x.text, x.exclusions.length]), [['Export the current page', 1], ['No manual cleanup', 0], ['One row per order', 0]]);
   const scope = text => parsePlan(text, { clarify: true }).scope;
   assert.notEqual(scope(added), scope(md));
+});
+
+test('review a filtered CSV split before scheduling large downloads', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-split-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(new URL('./fixtures/hq/product', import.meta.url), join(root, 'product'), { recursive: true });
+  const current = () => readIdea(root, 'export-orders');
+  const original = current().tickets;
+  const features = { product: true };
+  const call = (action, fields) => handle({ method: 'POST' }, null, 'ideas/export-orders/' + action, {
+    root, settings: { features }, json: (_, status, data) => data,
+    httpError: (status, message) => Object.assign(new Error(message), { status }),
+    readBody: () => ({ version: current().version, index: 0, ...fields }),
+  });
+  const assumption = { claim: 'Managers open Excel', owner: 'Product', expiry: '2026-01-01', check: 'Observe a download' };
+  const questions = current().questions;
+  await assert.rejects(call('assumption', assumption));
+  features.assumptions = true;
+  await assert.rejects(call('assumption', { ...assumption, expiry: '2026-02-30' }));
+  await call('assumption', assumption);
+  assert.deepEqual(current().questions, questions);
+  assert.equal(current().assumptions[0].claim, assumption.claim);
+  const split = { first: 'Filtered CSV', later: 'Schedule large downloads', shared: 'Filter query',
+    reason: 'Small exports need no queue', alternative: 'Queue every request' };
+  await assert.rejects(call('split', split), /unavailable/);
+  features.slices = true;
+  await assert.rejects(call('split', { ...split, shared: '' }), /shared/);
+  await call('split', split);
+  await call('rejectDesign', { decision: 'Review limits' });
+  assert.deepEqual(current().tickets, original);
+  await call('split', split);
+  const accept = () => call('acceptDesign', { index: 1, decision: 'Limits agreed' });
+  await accept();
+  await assert.rejects(accept(), /pending/);
+  assert.deepEqual(current().tickets.slice(original.length).map(d => [d.title, d.design, d.key]),
+    [[split.first, 2, undefined], [split.later, 2, undefined]]);
+});
+
+test('repository workflow defaults are advisory and plan fields override them', async () => {
+  const { previewDefaults } = await import('../public/ws/sprint/defaults.js');
+  const raw = '{"checks":["lint"],"roles":["reviewer"],"actions":["read"]}';
+  const { defaults, effective } = previewDefaults(raw, '~~~workflow\n{"checks":["test"]}\n~~~');
+  assert.deepEqual(effective, { ...defaults, checks: ['test'] });
+  assert.throws(() => previewDefaults('{"actions":["write"]}'));
+  assert.throws(() => previewDefaults(raw, '~~~workflow\n{"execute":true}\n~~~'));
+  assert.deepEqual(defaults.checks, ['lint']);
+});
+
+test('a synthetic contract distinguishes page sizes without running an export', async () => {
+  const { examples } = await import('../public/ws/product/examples.js');
+  const rows = examples('2 | visible | 1,2\n3 | visible | 1,2,3');
+  assert.deepEqual(rows.map(r => r.expected), ['1,2', '1,2,3']);
+  assert.throws(() => examples('2 | visible | '));
+});
+
+test('checklists strip project details, skipped steps and previous permissions', async () => {
+  const { playbook } = await import('../public/ws/sprint/playbook.js');
+  const ticket = key => ({ key, done: true, workflow: { steps: [
+    { id: 'pr', state: 'done', label: 'Publish private export' }, { id: 'review', state: 'skipped' },
+  ] } });
+  const checklist = playbook(ticket('EXPORT-1'), ticket('EXPORT-2'));
+  assert.match(checklist, /fresh approval/);
+  assert.doesNotMatch(checklist, /private|EXPORT|Review the diff/);
+  assert.throws(() => playbook(ticket('A'), ticket('A')));
+});
+
+test('group by confirmed job, count distinct codes and expose missing customer segments', async () => {
+  const { groupFor, related } = await import('../public/ws/product/demand.js');
+  const all = ['filtered', 'filtered', 'invoice'].map((job, id) => ({ id, title: 'Download ' + job,
+    demand: { job, kind: id ? 'internal' : 'customer', sourceId: 'A', segment: id ? 'warehouse' : 'shops', targets: 'shops,warehouse' } }));
+  assert.equal(related(all[0], all).length, 2);
+  const group = groupFor(all[0], all);
+  assert.equal(group.members.length, 2);
+  assert.equal(group.sources, 1);
+  assert.deepEqual(group.gaps, ['warehouse']);
+});
+
+test('scout abstains on thin, dismissed and duplicate requests', async () => {
+  const { candidate } = await import('../lib/ws/product/scout.mjs');
+  const all = ['a', 'b'].map(id => ({ id, tickets: [], demand: { sourceId: id, kind: 'customer', job: 'Filtered exports' } }));
+  assert.equal(candidate(all[0], [], []), null);
+  assert.deepEqual(candidate(all[0], all, []).sources, ['a', 'b']);
+  assert.equal(candidate(all[0], all, [{ titles: ['filtered exports.'] }]), null);
+  all[1].dropped = true;
+  assert.equal(candidate(all[0], all, []), null);
+});
+
+test('Product trials store only consented observations and keep a peer rejection local', async t => {
+  const root = mkdtempSync(join(tmpdir(), 'hq-demand-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(new URL('./fixtures/hq/product', import.meta.url), join(root, 'product'), { recursive: true });
+  const current = () => readIdea(root, 'export-orders');
+  const features = { product: true };
+  const call = (action, fields) => handle({ method: 'POST' }, null, 'ideas/export-orders/' + action, {
+    root, settings: { features }, json: (_, status, data) => data,
+    httpError: (status, message) => Object.assign(new Error(message), { status }),
+    readBody: () => ({ version: current().version, ...fields }),
+  });
+  const attempt = { consent: 'yes', minutes: '4', success: 'yes', customerRows: 'private' };
+  await assert.rejects(call('trial', attempt));
+  features.demand = true;
+  await assert.rejects(call('trial', { ...attempt, consent: 'no' }));
+  for (let i = 0; i < 5; i++) await call('trial', attempt);
+  await assert.rejects(call('trial', attempt));
+  assert.deepEqual(current().trials[0], { minutes: 4, success: true });
+  await call('demand', { kind: 'customer', job: 'Filtered CSV', reason: 'Hidden menu' });
+  await call('peer', { verdict: 'drop', capability: 'Fleet inventory', url: 'https://example.org/peer', reason: 'Hosted fleets only' });
+  assert.equal(current().peer.verdict, 'drop');
+  assert.equal(current().demand.reason, 'Hidden menu');
+  assert.equal(current().tickets.length, 1);
+});
+
+test('Product escapes ticket metadata and highlights Unicode evidence across case and punctuation', async t => {
+  const { highlightEvidence, ideaPage } = await import('../public/ws/product/pages.js');
+  const highlighted = highlightEvidence('Northwind, Árvíz!', 'NORTHWIND (árvíz) <img>');
+  assert.match(highlighted, /<mark>NORTHWIND<\/mark> \(<mark>árvíz<\/mark>\)/);
+  assert.doesNotMatch(highlighted, /<img>/);
+  const root = mkdtempSync(join(tmpdir(), 'hq-escape-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  cpSync(new URL('./fixtures/hq/product', import.meta.url), join(root, 'product'), { recursive: true });
+  const { saveIdea } = await import('../lib/ws/product/ideas.mjs');
+  const original = readIdea(root, 'export-orders');
+  Object.assign(original.tickets[0], { design: '<img>', type: '<img>', size: '<img>' });
+  saveIdea(root, original);
+  const idea = inspect(readIdea(root, original.id));
+  assert.equal(idea.tickets[0].design, undefined);
+  const el = { querySelector: () => null, querySelectorAll: () => [] };
+  await ideaPage(el, [idea.id], { settings: {}, stale: () => false, setTitle() {},
+    api: async () => ({ idea, slices: true, tracker: { supported: true } }) });
+  assert.doesNotMatch(el.innerHTML, /<img>/);
+  assert.match(el.innerHTML, /&lt;img&gt;/);
 });
