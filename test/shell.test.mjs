@@ -75,7 +75,7 @@ test('Settings assigns each field and feature once and loads only section data',
   t.after(() => { delete globalThis.window; });
   globalThis.window = browser;
   const expected = {
-    general: ['notes', 'vault', 'clarify'], project: ['exclusions', 'boundary'], services: ['tracker', 'wiki', 'sentry', 'bitbucket'],
+    general: ['notes', 'vault', 'clarify', 'measure'], project: ['exclusions', 'boundary'], services: ['tracker', 'wiki', 'sentry', 'bitbucket'],
     builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'pipeline', 'mcp', 'findings', 'reminders'], presets: [],
     automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
   };
@@ -409,7 +409,7 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['flagreviews', 'releaseanalysis', 'product', 'reminders', 'github', 'sentry', 'copilot', 'codexapp']);
+    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['flagreviews', 'releaseanalysis', 'product', 'reminders', 'measure', 'github', 'sentry', 'copilot', 'codexapp']);
     for (const api of ['http://example.com', 'https://token@example.com', 'invalid', 'https://example.com/?a=b']) {
       assert.throws(() => saveSettings({ workspaces: { github: { api } } }, file), /HTTPS GitHub API/);
     }

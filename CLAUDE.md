@@ -73,6 +73,9 @@ lib/                       server-side modules, plain functions; one concern per
                            only the local work dialog makes a ticket of one. A resolved PR thread can become a review reminder
                            (finding.remind: repo, paths, owners; `reminders` switch), shown next to the files it covers in
                            later PRs until its paths leave the target branch or their CODEOWNERS owners change
+  measure.mjs              a ticket's success measure: statement, task, unit, what counts, decision, baseline and follow-ups;
+                           the stored shape is at its top (pure); services/measures.mjs keeps workspace/measures/<KEY>.json.
+                           A follow-up is compared only with a baseline of the same task, unit and what counts (`measure` switch)
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
@@ -147,7 +150,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
   `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

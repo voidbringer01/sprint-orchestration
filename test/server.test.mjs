@@ -13,6 +13,7 @@ import { brief as handoff } from '../public/ws/product/brief.js';
 import { briefCard } from '../public/ws/sprint/brief.js';
 import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
 import { criteriaCard } from '../public/ws/sprint/criteria.js';
+import { measureCard } from '../public/ws/sprint/measure.js';
 
 const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
 const APP = fileURLToPath(new URL('../server.mjs', import.meta.url));
@@ -311,6 +312,52 @@ test('page size of 50, tried with 0, 1, 49, 50 and 51 matches: only confirmed ca
   }
   const { plan: p, testPlan, checks, workflow } = await ticket('4123');
   assert.deepEqual([p, testPlan, checks, workflow], [other.plan, other.testPlan, other.checks, other.workflow], 'another ticket stays as it was');
+});
+
+test('minutes spent cleaning a download: off, nothing shows or is written; on, a baseline and a follow-up of the same task are compared and a new unit is refused', async () => {
+  const ticket = async key => (await fetch(`${BASE}/api/ticket?key=${key}&sprint=57`)).json();
+  const file = join(dir, 'measures', 'DEMO-4033.json'), other = await ticket('4123');
+  const measure = { key: '4033', statement: 'Cleaning a download takes less time', task: 'Clean one monthly download until it imports', unit: 'minutes',
+    counts: 'From opening the file to a clean import; one person; the March download', decision: 'Keep it if it saves 10 minutes', by: '2027-02-01' };
+  try {
+    assert.equal('measure' in other, false, 'off by default: the ticket view is as before');
+    assert.equal(measureCard(other.measure), '');
+    assert.equal((await post('/api/ticket/measure', { ...measure, baseline: { value: 42 } })).status, 409);
+    assert.equal(existsSync(file), false);
+
+    await post('/api/settings', { features: { measure: true } });
+    assert.equal((await ticket('4123')).measure, null);
+    assert.match(measureCard(null), /data-act="measure"/);
+    assert.equal((await post('/api/ticket/measure', { ...measure, unit: '' })).status, 400);
+    const saved = await post('/api/ticket/measure', { ...measure, baseline: { value: 42, at: '2026-12-01' } });
+    assert.deepEqual([saved.status, (await saved.json()).path], [200, 'measures/DEMO-4033.json']);
+    const { measure: m } = await ticket('4033');
+    assert.deepEqual([m.baseline.value, m.followups, JSON.parse(read('measures/DEMO-4033.json')).observations.length], [42, [], 1]);
+
+    const follow = body => post('/api/ticket/measure/observe', { key: '4033', kind: 'followup', scope: m.scope, ...body });
+    assert.equal((await follow({ value: 15, at: '2026-12-02' })).status, 200);
+    assert.equal((await post('/api/ticket/measure', { ...measure, unit: 'seconds' })).status, 409, 'the baseline fixed the unit');
+    const after = await ticket('4033');
+    assert.deepEqual([after.measure.unit, after.measure.followups.map(o => o.change)], ['minutes', [-27]]);
+    assert.match(measureCard(after.measure), /-27 minutes \(-64 %\)/);
+
+    assert.equal((await post('/api/ticket/measure', { ...measure, unit: 'seconds', baseline: { value: 2520, at: '2026-12-03' } })).status, 200);
+    assert.equal((await follow({ value: 900 })).status, 409, 'a follow-up for what the page showed before is refused');
+    const now = (await ticket('4033')).measure;
+    assert.deepEqual([now.baseline.value, now.followups, now.other.map(o => o.value)], [2520, [], [42, 15]]);
+    assert.match(measureCard(now), /2 not compared/);
+
+    const kept = read('measures/DEMO-4033.json');
+    await post('/api/settings', { features: { measure: false } });
+    assert.equal((await follow({ value: 900, scope: now.scope })).status, 409);
+    assert.equal(read('measures/DEMO-4033.json'), kept);
+    assert.equal('measure' in await ticket('4033'), false);
+  } finally {
+    await post('/api/settings', { features: { measure: false } });
+    rmSync(join(dir, 'measures'), { recursive: true, force: true });
+  }
+  const { plan, checks, workflow } = await ticket('4123');
+  assert.deepEqual([plan, checks, workflow], [other.plan, other.checks, other.workflow], 'another ticket stays as it was');
 });
 
 test('workflow: the ticket says where it stands; skipping a step moves it on, is kept and logged; undo brings it back', async () => {

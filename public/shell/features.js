@@ -35,6 +35,8 @@ export const FEATURES = [
 
   { id: 'boundary', group: 'workspace', needs: 'exclusions', label: 'Boundary cases', text: 'Suggests the values around a count, a page size or a date range in an acceptance criterion. You confirm what should happen; only then the cases go into the test plan of the ticket, not run yet.' },
 
+  { id: 'measure', group: 'workspace', needs: 'sprint', label: 'Success measures', text: 'Turns the success statement of a ticket into a task to observe, a unit, what counts and a decision. Record a baseline before the change and follow-ups after it: only follow-ups of the same task, unit and what counts are compared with the baseline. Saved only in the workspace folder (measures).' },
+
   { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
     secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). For GitHub Actions, grant Actions read, or read and write to start workflows. A classic token needs the repo scope.' } },
@@ -116,7 +118,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'sentry', 'flagreviews', 'releaseanalysis'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'sentry', 'flagreviews', 'releaseanalysis'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);
