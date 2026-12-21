@@ -88,6 +88,10 @@ lib/                       server-side modules, plain functions; one concern per
                            wipAdvice(): starting a ticket at wipLimit or reviewLimit → the limits reached and one ticket that could move
                            (in review first); GET /api/session adds it as `wip` (`wipwarn` switch). Advice only; an incident is
                            noted in the event log line of the start, nowhere else
+                           deadlines(): back from each ticket's date ("- **Needed by:**", else the sprint end) along the links, the last
+                           useful day of each open blocker as a range: minus the waiting ticket's "- **Estimate:** 2-3 days" and
+                           "- **Buffer:** 1 day", working days; a missing estimate is named, a cycle gets no date; GET /api/sprint
+                           adds it as `deadlines` (`deadlines` switch)
   risk.mjs                 why a ticket is stuck: workflow facts + logged events → reasons, since when, next tab; the
                            Kanban flow: cycle times from status events, and tickets open longer than 85% of done ones (pure)
   services/presets.mjs     task presets: built-in texts from workspace-template/templates/presets/, replaced or added to
