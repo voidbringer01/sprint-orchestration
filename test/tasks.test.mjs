@@ -12,10 +12,10 @@ import { checkout, discover } from '../lib/services/task-commands.mjs';
 import { auditSummary, capture, createTasks, inconsistentTests, requiredResults, tapCases } from '../lib/services/tasks.mjs';
 
 test('TAP retries keep the midnight failure on the same clean revision and environment', () => {
-  const run = { head: 'a', environment: 'UTC', started: 1, state: 'failed', cases: tapCases('not ok 1 - midnight\nok 2 - slow # SKIP') };
+  const run = { head: 'a', dirty: 0, commandId: 'test', environment: 'UTC', started: 1, state: 'failed', cases: tapCases('not ok 1 - midnight\nok 2 - slow # SKIP') };
   const retry = { ...run, started: 2, state: 'passed', cases: tapCases('ok 1 - midnight') };
   assert.deepEqual(inconsistentTests([retry, run])[0].failures, [1]);
-  for (const patch of [{ dirty: 1 }, { environment: 'local' }, { head: 'b' }])
+  for (const patch of [{ dirty: 1 }, { commandId: 'other' }, { commandId: null }, { casesIncomplete: true }, { cases: [...retry.cases, ...retry.cases] }, { environment: 'local' }, { head: 'b' }])
     assert.deepEqual(inconsistentTests([run, { ...retry, ...patch }]), []);
 });
 
@@ -279,7 +279,7 @@ test('repair repeats only the failed command once on the reviewed branch', async
 
 test('stderr and truncated names cannot supply passing assertions', async t => {
   assert.deepEqual(tapCases('ok 1 - ' + 'a'.repeat(201)), []);
-  assert.deepEqual(tapCases(Array.from({ length: 201 }, (_, i) => 'ok ' + i + ' - test' + i).join('\n')), []);
+  assert.equal(tapCases(Array.from({ length: 201 }, (_, i) => 'ok ' + i + ' - test' + i).join('\n')).length, 201);
   const { options, path } = fixture(t);
   const child = fake();
   const tasks = createTasks({ ...options, receiptFile: join(path, 'history.json'), start: () => child });
@@ -287,7 +287,33 @@ test('stderr and truncated names cannot supply passing assertions', async t => {
   const { id, fingerprint } = (await row()).choices[0];
   await tasks.run(ticket, { repo: 0, task: id, fingerprint });
   child.stdout.write('ok 1 - real\n');
+  child.stdout.write('# diagnostic\n'.repeat(25000));
   child.stderr.write('ok 2 - diagnostic\n');
   child.emit('close', 0);
   assert.deepEqual((await row()).receipts[0].cases, [{ name: 'real', passed: true }]);
+});
+
+test('a TAP bailout cannot supply a complete report even if the command exits successfully', async t => {
+  const { options, path } = fixture(t);
+  const child = fake();
+  const tasks = createTasks({ ...options, receiptFile: join(path, 'history.json'), start: () => child });
+  const { id, fingerprint } = (await tasks.list(ticket)).repos[0].choices[0];
+  await tasks.run(ticket, { repo: 0, task: id, fingerprint });
+  child.stdout.write('ok 1 - all pages\nBail out! database disconnected\n');
+  child.emit('close', 0);
+  assert.equal((await tasks.list(ticket)).repos[0].receipts[0].casesIncomplete, true);
+});
+
+test('large TAP reports preserve bounded cases and flag truncation after restart', async t => {
+  const { options, path } = fixture(t);
+  const child = fake();
+  const config = { ...options, receiptFile: join(path, 'history.json'), start: () => child };
+  const tasks = createTasks(config);
+  const { id, fingerprint } = (await tasks.list(ticket)).repos[0].choices[0];
+  await tasks.run(ticket, { repo: 0, task: id, fingerprint });
+  child.stdout.write(Array.from({ length: 4100 }, (_, i) => 'ok ' + (i + 1) + ' - test' + i + '\n').join(''));
+  child.emit('close', 0);
+  const receipt = (await createTasks(config).list(ticket)).repos[0].receipts[0];
+  assert.equal(receipt.cases.length, 4096);
+  assert.equal(receipt.casesIncomplete, true);
 });

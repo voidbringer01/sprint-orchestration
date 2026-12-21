@@ -147,9 +147,9 @@ test('reply: in the review thread, or as a conversation comment for a general on
 
 test('decisions: reviews and closing', async () => {
   const host = create({ token: 't' });
-  for (const d of host.decisions) await host.decidePr(ref, 42, d);
+  for (const d of host.decisions) await host.decidePr(ref, 42, d, 'a'.repeat(40));
   assert.deepEqual(calls.map(x => [x.method, x.url, x.body]), [
-    ['POST', `${REPO}/pulls/42/reviews`, { event: 'APPROVE' }],
+    ['POST', `${REPO}/pulls/42/reviews`, { event: 'APPROVE', commit_id: 'a'.repeat(40) }],
     ['POST', `${REPO}/pulls/42/reviews`, { event: 'REQUEST_CHANGES', body: 'Changes requested.' }],
     ['PATCH', `${REPO}/pulls/42`, { state: 'closed' }]]);
 });

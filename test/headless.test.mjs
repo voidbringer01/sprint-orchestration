@@ -657,7 +657,10 @@ test('transient reads stop at the retry cap', async () => {
 test('runway separates presets and excludes unsupported costs', async () => {
   const { runway } = await import('../lib/services/headless.mjs');
   const runs = [.2, .1, .3, .9].map((costUsd, i) => ({ agent: 'claude', ok: true, kind: i === 3 ? 'review' : 'triage', costUsd }));
-  const ranges = runway([...runs, { ...runs[0], agent: 'codex', costUsd: 2 }], .4);
+  const unknown = { ...runs[0], costUnknown: true, costUsd: 5 };
+  assert.deepEqual(runway([unknown], .4), []);
+  const ranges = runway([unknown, { ...runs[0], interrupted: true, costUsd: 7 }, ...runs, { ...runs[0], agent: 'codex', costUsd: 2 }], .4);
+  assert.deepEqual(ranges.map(x => [x.count, x.low, x.high]), [[3, .1, .3], [1, .9, .9]]);
   assert.deepEqual(ranges.map(x => [x.kind, x.fits, x.hits]), [['triage', true, 1], ['review', false, 0]]);
 });
 
@@ -671,8 +674,31 @@ test('only a provider rejection pauses runs until its reset', async () => {
 
 test('Claude stream keeps only the final result and structured provider signal', async () => {
   const { claudeStream } = await import('../lib/services/headless.mjs');
-  const stream = claudeStream();
+  const signals = [];
+  const stream = claudeStream(signal => signals.push(signal));
   stream.accept('{"type":"assistant","message":"private"}\n{"type":"rate_limit_');
   stream.accept('event","rate_limit_info":{"status":"rejected","resetsAt":30}}\n{"type":"result","result":"done"}\n{"type":"system"}');
   assert.deepEqual(stream.finish(), { stdout: '{"type":"result","result":"done"}', quota: { rejected: true, until: 30000 } });
+  assert.deepEqual(signals.at(-1), { rejected: true, until: 30000 });
+});
+
+test('unknown reset holds manual, pipeline and batch launches until a confirmed single retry succeeds', async () => {
+  const { dir, runs, start, build } = setup({ writesOn: () => true, limits: () => ({ runUsd: .5, writeRunUsd: .5, dayUsd: 5, runTicketUsd: 5 }) });
+  mkdirSync(dir, { recursive: true });
+  const limit = { agent: 'claude', startedAt: '2025-01-01', id: 'limit', quota: { rejected: true, until: null } };
+  writeFileSync(join(dir, 'limit.json'), JSON.stringify(limit));
+  // This earlier allowance finished after the rejection.
+  writeFileSync(join(dir, 'delayed.json'), JSON.stringify({ agent: 'claude', startedAt: '2024-12-29',
+    quota: { rejected: false }, quotaAt: '2024-12-30', finishedAt: '2025-01-03' }));
+  writeFileSync(join(dir, 'other.json'), JSON.stringify({ agent: 'claude', startedAt: '2025-01-02', ok: true }));
+  const choice = (await runs.terms(t, 'triage')).agents.find(a => a.id === 'claude');
+  assert.equal(choice.quotaRetry, 'limit');
+  await refused(start('x'), 409, /Provider limit/);
+  await refused(start('x', { confirmQuota: 'old' }), 409, /Provider limit/);
+  await refused(runs.start(t, { agent: 'claude', kind: 'triage', repo: 0, url: build.last.url, prompt: 'x', confirmQuota: 'limit' }, undefined, { automatic: true }), 409, /Provider limit/);
+  for (const kind of ['research', 'implement']) assert.throws(() => runs.batchTerms(t, undefined, kind), /Provider limit/);
+  await start('try again', { confirmQuota: 'limit' });
+  while (runs.active().length) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(runs.list(t.key)[0].ok, true);
+  assert.equal(runs.batchTerms(t, undefined, 'research').total, 1);
 });

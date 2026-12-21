@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createEvidence, criteriaOf } from '../lib/services/evidence.mjs';
@@ -20,10 +21,10 @@ test('each promise needs a separate comparison even with a green suite', () => {
   const entry = { source: 'ids.csv', state: 'passed', freshness: 'current' };
   assert.equal(verdict(null, '86', '86'), 'unknown');
   assert.equal(verdict(entry, '86', ''), 'unknown');
-  assert.equal(verdict(entry, '86', '50'), 'unmet');
-  assert.equal(verdict(entry, '86', '86'), 'met');
+  assert.equal(verdict(entry, '86', '50'), 'values differ');
+  assert.equal(verdict(entry, '86', '86'), 'values match');
   assert.equal(verdict({ ...entry, freshness: 'stale' }, '86', '86'), 'unknown');
-  assert.equal(verdict({ ...entry, state: 'failed' }, '86', '86'), 'unknown');
+  assert.equal(verdict({ ...entry, state: 'failed' }, '86', '86'), 'values match');
 });
 
 test('manual criterion links require specific current evidence and go stale with the plan or checkout', async t => {
@@ -67,13 +68,61 @@ test('read-only verdict follows the exact TAP assertion and never accepts a self
   const read = () => assertionVerdict(entry, run, 'current');
   assert.equal(read(), 'unknown');
   run.cases.push({ name: 'all rows', passed: false });
-  assert.equal(read(), 'unmet');
+  assert.equal(read(), 'unknown');
   run.cases[0].passed = true;
-  assert.equal(read(), 'met');
+  assert.equal(read(), 'unknown');
   assert.deepEqual(criteriaOf('## Acceptance criteria\n- All rows\n  - Must exclude: Repeated IDs'), ['All rows']);
   assert.equal(assertionVerdict(entry, run, 'current', [{ check: null }]), 'unknown');
   assert.equal(assertionVerdict(entry, run, 'current', [{ check: { result: 'violated' } }]), 'unmet');
   assert.equal(assertionVerdict(entry, run, 'stale'), 'unknown');
   run.cases.push(run.cases[0]);
   assert.equal(read(), 'unknown');
+});
+
+test('a passing case cannot certify an unrelated promise. Review requires a real committed line and expires on relink', async ctx => {
+  const cwd = mkdtempSync(join(tmpdir(), 'hq-coverage-'));
+  ctx.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  git('init', '-q');
+  writeFileSync(join(cwd, 'orders.js'), 'assert.equal(new Set(ids).size, 86);');
+  git('add', 'orders.js');
+  git('-c', 'user.name=HQ', '-c', 'user.email=hq@example.org', 'commit', '-qm', 'assertion');
+  const receipt = { id: 'run', repo: 'api', head: git('rev-parse', 'HEAD'), task: 'test', freshness: 'current',
+    state: 'passed', cases: [{ name: 'button is blue', passed: true }, { name: 'all pages', passed: true }] };
+  const t = { key: 'DEMO-1', md: '## Acceptance criteria\n- Export 86 distinct IDs' };
+  const tasks = { list: async () => ({ repos: [{ name: 'api', cwd, receipts: [receipt] }] }) };
+  let on = true;
+  let allow = false;
+  const service = createEvidence({ dir: join(cwd, 'store'), tasks, enabled: () => on,
+    confirm: async message => { assert.match(message, /new Set\(ids\)/); return allow; },
+    httpError: (status, msg) => Object.assign(new Error(msg), { status }) });
+  const first = async () => (await service.view(t)).entries[0];
+  const b = { revision: (await service.view(t)).revision, run: 'run', criterion: 'Export 86 distinct IDs',
+    test: 'button is blue', source: 'missing.js:999', review: { reason: 'self-certified' } };
+  await service.save(t, b);
+  assert.equal((await first()).assertion, 'unknown');
+  const review = async () => service.review(t, { binding: (await first()).binding, reason: 'Checks distinct ID count' });
+  await assert.rejects(review(), /existing nonempty/);
+  b.test = 'all pages';
+  b.source = 'orders.js:2';
+  await service.save(t, b);
+  await assert.rejects(review(), /existing nonempty/);
+  b.source = 'orders.js:1';
+  await service.save(t, b);
+  await assert.rejects(review(), /Desktop confirmation/);
+  assert.equal((await first()).assertion, 'unknown');
+  allow = true;
+  const original = (await first()).binding;
+  await review();
+  assert.equal((await first()).assertion, 'met');
+  receipt.cases[1].passed = false;
+  assert.equal((await first()).assertion, 'unmet');
+  receipt.freshness = 'stale';
+  assert.equal((await first()).assertion, 'unknown');
+  receipt.freshness = 'current';
+  await service.save(t, b);
+  await assert.rejects(service.review(t, { binding: original, reason: 'stale dialog' }), /current plan/);
+  assert.equal((await first()).assertion, 'unknown');
+  on = false;
+  await assert.rejects(service.review(t, {}), { status: 409 });
 });
