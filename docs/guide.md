@@ -128,7 +128,7 @@ your account, repository and Issues access. GitHub and Jira tokens are stored se
 For sprint planning with an agent, sign in to the GitHub CLI separately. The prompt uses `gh issue view` with the
 selected repository and the numeric part of each ticket key. HQ keeps the saved token out of prompts.
 In the demo, select GitHub Issues, enter `https://github.com/demo/shop` and save a dummy token such as `demo`.
-Open DEMO-4033 to see the sample description and comment.
+Open DEMO-4033 and expand **Details** to see the sample description and comment.
 
 Profiles share tokens for the same provider. Switching providers requires saving a token again.
 
@@ -148,8 +148,8 @@ an optional Markdown body, then choose **Create on GitHub**. HQ shows the new is
 keep the link and retry **Import selected issues**. If you closed the dialog, find the issue by its URL.
 If creation itself times out, check the repository before creating another issue.
 
-Open a ticket linked through the picker. Choose **Comment** for a Markdown comment, or use the release or test
-tab to review and post a summary. The issue offers **Close issue** when open and **Reopen issue** when closed.
+Open a ticket linked through the picker. Choose **More → Comment** for a Markdown comment, or use the release or test
+tab to review and post a summary. **More** also has **Close issue** when open and **Reopen issue** when closed.
 Check the repository and issue number in the dialog before confirming. These actions leave your local card in place.
 
 HQ checks the issue again before posting. If the request fails, the dialog keeps your draft. If the outcome is
@@ -541,7 +541,9 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Board**: the latest `sprint-<N>/README.md`, as lanes by status or as a table. Per ticket: stage per repo from git (planned → branch → commits →
   pushed → merged), plan checks, linked agent sessions (working / waiting for you), last build, open questions.
   The Stuck filter: why a ticket waits, since when, and the tab that unblocks it.
-- **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release.
+- **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release
+  (Timeline, Decisions, Checks and History are under **More**). The header has the step the ticket stands at and its main action;
+  **Details** has the links, the plan's path and the tracker's description and comments.
 - **Write actions**, each behind a dialog: set status, ask or answer a question, add and check a "Must exclude" line, add boundary cases to the test plan, create / clean up worktrees, fetch all,
   commit plans, start or resume an agent session with task presets (implement, test plan, review, PR description, fix
   build, PR comments, release info, refresh from the tracker, clarify the requirements), plan the next sprint, add tickets to a sprint.

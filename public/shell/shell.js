@@ -242,8 +242,8 @@ async function route() {
   if (!el.nextElementSibling) show();
   else {
     root.setAttribute('aria-busy', 'true');
-    const to = tabs && [...tabs.children].find(a => `${location.hash}/`.startsWith(`${a.getAttribute('href')}/`));
-    if (to) for (const a of tabs.children) a.setAttribute('aria-selected', a === to);
+    const to = tabs && [...tabs.querySelectorAll('a')].find(a => `${location.hash}/`.startsWith(`${a.getAttribute('href')}/`));
+    if (to) for (const a of tabs.querySelectorAll('a')) a.setAttribute('aria-selected', a === to);
     timer = setInterval(() => { if (seq !== pageSeq || !tabs || painted()) show(); }, SKELETON_AFTER);
   }
   try {

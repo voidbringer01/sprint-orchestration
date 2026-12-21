@@ -74,7 +74,7 @@ async function refreshCommit() {
 
 let livePending = null;
 const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', 'release'], sessions: ['sessions', 'plan'], git: ['repos', 'checks', 'plan'], remote: ['repos', 'checks', 'plan'] };
-const busy = () => $('#k-dialog')?.open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+const busy = () => $('#k-dialog')?.open || $('#ws :popover-open') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
   if (!state.ctx.development) return;
@@ -107,6 +107,7 @@ export function fillSprints(ns) {
 
 function onClick(e) {
   if (!inSprint()) return;
+  e.target.closest('[popover] :is(a, button)')?.closest('[popover]').hidePopover();
   const act = e.target.closest('[data-act]');
   if (act) {
     const a = act.dataset, t = state.current.ticket;
@@ -186,7 +187,7 @@ function onClick(e) {
       'sync-fetch': async () => { act.disabled = true; await fetchNow(); rerender(); },
       'sync-rescan': async () => { act.disabled = true; await rescanNow(); },
       'sync-commit': () => d.commitDialog(),
-      'wf-pick': () => { pickStep(t.key, a.step); document.querySelector('#wf').outerHTML = workflowCard(t, kn(t.key)); },
+      'wf-pick': () => { pickStep(t.key, a.step); document.querySelector('#wf').outerHTML = workflowCard(t, kn(t.key)); document.querySelector('#wf-all').open = true; },
       'wf-mark': () => d.workflowMarkDialog(t, a.step, a.state || null),
       'wf-run': () => d.workflowRunDialog(t, a.step, Number(a.action)),
     }[a.act];
@@ -243,6 +244,7 @@ export async function init(ctx) {
   addEventListener('pagehide', () => { if (ctx.development) localStorage.setItem(SEEN, new Date().toISOString()); });
   ctx.on('sprint-changed', () => { refreshCommit(); ctx.refreshMenu?.(); });
   document.addEventListener('close', catchUp, true);
+  document.addEventListener('toggle', catchUp, true);
   addEventListener('focusout', catchUp);
   setInterval(() => { if (ctx.development && !document.hidden) { state.polls.rescan = Date.now(); liveUpdate('git'); } }, 120_000);
   ctx.on('development', () => {

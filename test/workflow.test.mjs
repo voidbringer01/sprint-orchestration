@@ -77,6 +77,20 @@ test('a step passed by later ones still shows what is wrong with it, not a check
   assert.match(panel, /1 failing case/);
 });
 
+test('the ticket header shows the step the ticket stands at and its main actions; the step that was picked shows under All steps', () => {
+  const w = evaluate(steps, facts({ testPlan: { passed: 3, failed: 0, pending: 0 }, repos: [repo('pushed', pr({ comments: 2 }), { ci: 'FAILED' })] }));
+  pickStep('DEMO-2', 'plan');
+  const ask = { id: 'describe', label: 'PR description', state: 'waiting', ask: {} };
+  const [line, all] = workflowCard({ key: 'DEMO-2', workflow: w, pipeline: { state: 'on', steps: [ask] } }, '2').split('<details');
+  assert.match(line, /6\/8 Review &amp; CI/);
+  assert.match(line, /CI failed · 2 PR comments/);
+  assert.match(line, /data-act="session"/);
+  assert.match(line, /data-act="pl-ask"[^>]*data-step="describe"/);
+  assert.match(all, /<div class="wf-panel">\s*<div class="grow"><b>Plan<\/b>/);
+  const over = { ...w, current: null, steps: w.steps.map(s => ({ ...s, state: 'done', attention: null })) };
+  assert.match(workflowCard({ key: 'DEMO-3', workflow: over }, '3'), /Every step is done/);
+});
+
 test('an open PR with comments and a red build: the fix loop with a subagent fix for each, earlier steps passed', () => {
   const w = evaluate(steps, facts({ testPlan: { passed: 3, failed: 0, pending: 0 }, repos: [repo('pushed', pr({ comments: 2 }), { ci: 'FAILED' })] }));
   assert.deepEqual(states(w), { plan: 'done', implement: 'done', review: 'passed', testplan: 'done', pr: 'done', feedback: 'current', done: 'todo', release: 'todo' });

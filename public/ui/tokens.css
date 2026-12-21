@@ -102,6 +102,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: none; color: var(--muted); font-size: 13.5px; cursor: pointer; text-decoration: none; }
 .k-tabs [aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 
+@supports (position-area: bottom) { .k-menu { inset: auto; margin: 4px 0 0; position-area: bottom span-left; position-try-fallbacks: flip-block, bottom span-right; } }
+.k-menu { padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+.k-menu:popover-open { display: flex; flex-direction: column; min-width: 180px; }
+.k-menu > span { display: contents; }
+.k-menu :is(a, button) { display: flex; justify-content: flex-start; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-sm); color: var(--text); font-size: 13.5px; }
+.k-menu :is(a, button):hover { background: var(--raised); }
+
 .k-empty { padding: 32px 20px; text-align: center; color: var(--muted); }
 .k-empty h2 { margin: 0 0 6px; color: var(--text); font-size: 16px; }
 .k-skel { height: 14px; border-radius: 4px; margin: 10px 0; background: linear-gradient(90deg, var(--sunken), var(--line), var(--sunken)); background-size: 200% 100%;

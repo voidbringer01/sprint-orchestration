@@ -92,10 +92,16 @@ h2.person { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-it
 .wt { padding: 6px 0; border-bottom: 1px dashed var(--line); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .wt:last-child { border-bottom: 0; } .wt > div { flex-basis: 100%; }
 
-.back { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; margin-bottom: -8px; }
+.back { display: inline-flex; align-items: center; gap: 4px; font: 14px var(--sans); }
 .t-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
-.t-head h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
-.t-head .k { font: 600 14px var(--mono); color: var(--muted); }
+.t-head h1 { margin: 2px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.t-card { padding: 14px 18px; }
+.t-card summary { width: fit-content; cursor: pointer; font-size: 13px; color: var(--muted); }
+.t-card summary:hover { color: var(--text); }
+.t-head > div:first-child { flex: 1 1 320px; min-width: 0; }
+#product-origin:empty { display: none; }
+#tracker-details:not(:empty) { margin-top: 12px; max-height: 50vh; overflow: auto; }
+.t-head .k { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font: 600 14px var(--mono); color: var(--muted); }
 .t-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .t-plan { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
@@ -193,7 +199,12 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
   .dgrid.two, .dgrid.three { grid-template-columns: 1fr; }
 }
 
-.wf { margin-top: 16px; }
+.wf { margin: 12px 0 8px; }
+.wf-next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 48px; padding: 6px 6px 6px 12px; margin-bottom: 8px;
+  border: 1px solid var(--accent-line); border-radius: var(--r); background: var(--accent-bg); }
+.wf-bar { display: inline-flex; gap: 3px; width: 200px; margin: 0 10px 0 4px; vertical-align: middle; }
+.wf-bar i { flex: 1; height: 5px; border-radius: 3px; background: var(--line-strong); }
+.wf-bar i:is(.done, .passed) { background: var(--green); } .wf-bar i.current { background: var(--accent); } .wf-bar i.attn { background: var(--amber); }
 .wf-steps { list-style: none; margin: 4px 0 0; padding: 0 0 4px; display: flex; overflow-x: auto; }
 .wf-step { flex: 1 0 104px; position: relative; display: flex; flex-direction: column; align-items: center; }
 .wf-step + .wf-step::before { content: ''; position: absolute; top: 19px; right: calc(50% + 18px); width: calc(100% - 36px); height: 2px; background: var(--line); }

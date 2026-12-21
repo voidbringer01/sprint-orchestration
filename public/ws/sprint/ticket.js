@@ -28,8 +28,9 @@ import { replyCard } from './reply.js';
 import { waitCard } from './waits.js';
 
 // Parts of the ticket's head that are filled after the page is painted.
-const LATE = ['product-origin', 'tracker-chip', 'tracker-btn', 'tracker-open', 'links', 'tracker-details', 'brief-changes'];
+const LATE = ['product-origin', 'tracker-chip', 'tracker-btn', 'tracker-open', 'links', 'tracker-count', 'tracker-details', 'brief-changes'];
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', release: 'Release' };
+const MORE = ['timeline', 'decisions', 'checks', 'history'];
 
 export const linked = page('linked', async (el, [key]) => {
   if (!state.ctx.both) throw new Error('The Product handoff is unavailable in this workspace.');
@@ -66,40 +67,45 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   const waiting = done ? 0 : t.sessions.filter(needsYou).length;
   const build = t.sessions.map(s => s.lastBuild).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   const base = [...new Set(t.repos.map(r => r.state.baseRef).filter(Boolean))].join(', ');
+  const type = t.plan?.fields['Type / SP / Priority'];
+  const tabLink = k => `<a ${MORE.includes(k) && k !== tab ? '' : `role="tab" aria-selected="${k === tab}" `}href="${tHref(key, k)}">${TABS[k]}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`;
+  const shown = Object.keys(TABS).filter(k => !MORE.includes(k) && (k !== 'release' || done || t.release));
   const head = `
-    <a class="back" href="#/sprint">${icon('back', 'sm')}Board</a>
-    <span id="product-origin"></span>
-    ${state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}
-    <div class="k-card"><div class="t-head">
-      <div><div class="k">${esc(t.key)}</div><h1>${esc(t.title)}</h1>
-        <div class="meta">
-          <span title="${esc(t.plan?.status ?? '')}">${chip(`plan: ${shortStatus(t.plan?.status) || '—'}`, statusTone(t.plan?.status))}</span>
-          ${t.readmeStatus && t.readmeStatus !== t.plan?.status ? `<span title="${esc(t.readmeStatus)}">${chip(`README: ${shortStatus(t.readmeStatus)}`)}</span>` : ''}
-          ${t.plan?.fields['Type / SP / Priority'] ? chip(t.plan.fields['Type / SP / Priority']) : ''}
-          ${t.plan?.branch ? chip(t.plan.branch, '', 'branch') : ''}
-          ${base ? chip(`base ${base}`) : ''}
-          ${serious ? `<a href="${tHref(key, 'checks')}">${chip(`${serious} plan check${serious > 1 ? 's' : ''}`, 'attn', 'warn')}</a>` : ''}
-          ${active ? `<a href="${tHref(key, 'sessions')}">${chip(`${active} session active`, 'ok', 'bot')}</a>` : ''}
-          ${waiting ? `<a href="${tHref(key, 'sessions')}">${chip(`${waiting} waiting for you`, 'attn', 'bot')}</a>` : ''}
-          ${build ? buildChip(build) : ''}
-          ${(c => (c ? `<a href="${tHref(key, 'sessions')}">${c}</a>` : ''))(usageChip(t.usage))}
-          <span id="tracker-chip"></span>
-        </div>
-        <div class="muted mono small" style="margin-top:8px">${esc(t.planPath)}</div>
-        <div id="links" class="chips" style="margin-top:8px" aria-label="Linked to this ticket"></div></div>
+    <div class="k-card t-card"><div class="t-head">
+      <div><div class="k"><a class="back" href="#/sprint">${icon('back', 'sm')}Board</a><span id="product-origin"></span>${
+        state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}<span>${esc(t.key)}</span></div>
+        <h1>${esc(t.title)}</h1></div>
       <div class="t-actions">
         ${btn('Start session', { act: 'session', ic: 'bot', tone: 'primary' })}
-        <span id="tracker-btn" style="display:contents"></span>
-        ${btn('Set status', { act: 'status', ic: 'pencil' })}
-        ${btn('Handover', { act: 'handover', ic: 'copy' })}
-        <span id="tracker-open" style="display:contents">${t.issueUrl || t.plan?.link ? `<a class="k-btn" href="${esc(t.issueUrl || t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
+        ${btn('More', { attrs: 'popovertarget="t-menu" aria-label="More actions"' })}
+        <div class="k-menu" id="t-menu" popover>
+          <span id="tracker-btn"></span>
+          ${btn('Set status', { act: 'status', ic: 'pencil' })}
+          ${btn('Handover', { act: 'handover', ic: 'copy' })}
+          <span id="tracker-open">${t.issueUrl || t.plan?.link ? `<a class="k-btn" href="${esc(t.issueUrl || t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
+        </div>
+      </div></div>
+      <div class="meta">
+        <span title="${esc(t.plan?.status ?? '')}">${chip(`plan: ${shortStatus(t.plan?.status) || '—'}`, statusTone(t.plan?.status))}</span>
+        <span id="tracker-chip"></span>
+        ${serious ? `<a href="${tHref(key, 'checks')}">${chip(`${serious} plan check${serious > 1 ? 's' : ''}`, 'attn', 'warn')}</a>` : ''}
+        ${active ? `<a href="${tHref(key, 'sessions')}">${chip(`${active} session active`, 'ok', 'bot')}</a>` : ''}
+        ${waiting ? `<a href="${tHref(key, 'sessions')}">${chip(`${waiting} waiting for you`, 'attn', 'bot')}</a>` : ''}
+        ${build ? buildChip(build) : ''}
+        ${(c => (c ? `<a href="${tHref(key, 'sessions')}">${c}</a>` : ''))(usageChip(t.usage))}
+        <span class="muted small">${esc([type, t.plan?.branch].filter(Boolean).join(' · '))}</span>
       </div>
-    </div></div>
-    <div id="tracker-details"></div>
+      ${workflowCard(t, key)}
+      <details id="t-more"><summary>Details<span id="tracker-count"></span></summary>
+        <div class="meta">
+          ${t.readmeStatus && t.readmeStatus !== t.plan?.status ? `<span title="${esc(t.readmeStatus)}">${chip(`README: ${shortStatus(t.readmeStatus)}`)}</span>` : ''}
+          ${base ? chip(`base ${base}`) : ''}<span class="muted mono small">${esc(t.planPath)}</span></div>
+        <div id="links" class="chips" aria-label="Linked to this ticket"></div>
+        <div id="tracker-details"></div></details>
+    </div>
     <div id="brief-changes" style="display:contents"></div>
-    ${workflowCard(t, key)}
-    <nav class="k-tabs" role="tablist">${Object.entries(TABS).filter(([k]) => k !== 'release' || done || t.release).map(([k, v]) =>
-      `<a role="tab" href="${tHref(key, k)}" aria-selected="${k === tab}">${v}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`).join('')}</nav>`;
+    <nav class="k-tabs" role="tablist">${[...shown, ...MORE.includes(tab) ? [tab] : []].map(tabLink).join('')}<button type="button" popovertarget="t-tabs" aria-label="More tabs">More</button></nav>
+    <div class="k-menu" id="t-tabs" popover>${MORE.map(k => k === tab ? '' : tabLink(k)).join('')}</div>`;
 
   let body = '';
   if (tab === 'plan') body = planTab(t, key, qs);
@@ -116,6 +122,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   const before = document.querySelector(`#ws > :not([hidden]) > .ticket[data-key="${t.key}"]`);
   el.innerHTML = `<div class="k-page wide ticket" data-key="${esc(t.key)}">${head}${body}</div>`;
   for (const id of before ? LATE : []) el.querySelector('#' + id).innerHTML = before.querySelector('#' + id).innerHTML;
+  for (const id of ['wf-all', 't-more']) if (before?.querySelector('#' + id)?.open) el.querySelector('#' + id).open = true;
   if (tab === 'release') mountRelease(el, t);
   if (tab === 'repos') mountDeployments(el, t);
   if (tab === 'repos' && isOn(state.ctx.settings, 'competition')) mountCompetition(el.querySelector('.ticket'), t);
@@ -213,11 +220,10 @@ async function trackerInfo(el, key, t) {
     : `<a href="${esc(g.url)}" target="_blank" rel="noopener" title="Status in ${esc(g.name)}">${chip(`${g.name}: ${g.status}${g.closureReason ? ' (' + g.closureReason.replaceAll('_', ' ') + ')' : ''}`, g.category === 'done' ? 'ok' : 'info')}</a>`;
   if (g.error) { el.querySelector('#tracker-btn').innerHTML = ''; return; }
   if (g.comments) {
-    el.querySelector('#tracker-details').innerHTML = `<details class="k-card" style="padding:16px;max-height:50vh;overflow:auto" open>
-      <summary><strong>${esc(g.name)} · ${esc(g.summary)}</strong> · ${g.comments.length} comment${g.comments.length === 1 ? '' : 's'}</summary>
+    el.querySelector('#tracker-count').textContent = ` · ${g.comments.length} ${g.name} comment${g.comments.length === 1 ? '' : 's'}`;
+    el.querySelector('#tracker-details').innerHTML = `<strong>${esc(g.name)} · ${esc(g.summary)}</strong>
       <div class="md">${md(g.description)}</div>
-      ${g.comments.map(x => `<hr><strong>${esc(x.by)}</strong> <span class="muted">${ago(x.createdAt)}</span><div class="md">${md(x.text)}</div>`).join('')}
-    </details>`;
+      ${g.comments.map(x => `<hr><strong>${esc(x.by)}</strong> <span class="muted">${ago(x.createdAt)}</span><div class="md">${md(x.text)}</div>`).join('')}`;
   }
   if (!t.issueUrl && !t.plan?.link) el.querySelector('#tracker-open').innerHTML = `<a class="k-btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open in ${esc(g.name)} ${icon('ext', 'sm')}</a>`;
   if (g.writable === false) return;
