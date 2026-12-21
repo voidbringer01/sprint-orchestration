@@ -45,6 +45,7 @@ import { createDecisions } from './lib/services/decisions.mjs';
 import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createDelegation } from './lib/services/delegation.mjs';
 import { createCompetition } from './lib/services/competition.mjs';
 import { createPipeline } from './lib/services/pipeline.mjs';
 import { createMeasures } from './lib/services/measures.mjs';
@@ -367,7 +368,7 @@ const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => isOn(loadS
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
-const headless = createHeadless({ recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
+const headless = createHeadless({ redact: services.redact, recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
   conflict: (sprint, cwd, key) => agents.conflict(allSessions(sprint), cwd, key),
   implementPreset: async (t, r) => {
     const context = await contextPack.write(t, [r], { files: [] });
@@ -416,16 +417,18 @@ const tasks = createTasks({ ticketRepos, repoList, repairs: headless.list, redac
   const packet = 'data: ' + JSON.stringify(message) + '\n\n';
   for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);
 } });
-const competition = createCompetition({ dir: join(HQ, '.config', 'competitions'), root: () => WORKTREE_ROOT,
-  enabled: () => agentOn('competition'), headless, ticketRepos, repoList, redact: services.redact,
-  busy: (sprint, cwd, key) => tasks.busy(cwd) || agents.conflict([...allSessions(sprint), ...headless.writers()], cwd, key) });
+const groupOptions = { root: () => WORKTREE_ROOT,
+  headless, ticketRepos, repoList, redact: services.redact,
+  busy: (sprint, cwd, key) => tasks.busy(cwd) || agents.conflict([...allSessions(sprint), ...headless.writers()], cwd, key) };
+const competition = createCompetition({ ...groupOptions, dir: join(HQ, '.config', 'competitions'), enabled: () => agentOn('competition') });
+const delegation = createDelegation({ ...groupOptions, dir: join(HQ, '.config', 'delegation'), enabled: agentOn, readSprint });
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
-  await Promise.all([tasks.shutdown(), competition.shutdown()]);
+  await Promise.all([tasks.shutdown(), competition.shutdown(), delegation.shutdown()]);
   process.exit(0);
 });
 
 const app = {
-  competition,
+  competition, delegation,
   tasks,
   evidence: createEvidence({ dir: join(HQ, '.config', 'evidence'), tasks, enabled: () => isOn(loadSettings(), 'taskhistory'), httpError }),
   CACHE_MS,

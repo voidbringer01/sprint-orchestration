@@ -1,6 +1,7 @@
 import { runRow } from './runs.js';
 import { pipelineStepDialog, sessionDialog } from './dialogs.js';
 import { mountRelease } from './release-plan.js';
+import { mountDelegation } from './delegation.js';
 import { mountCompetition } from './competition.js';
 import { mountDeployments } from './deployments.js';
 import { mountTasks } from './tasks.js';
@@ -113,6 +114,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'release') mountRelease(el, t);
   if (tab === 'repos') mountDeployments(el, t);
   if (tab === 'repos' && isOn(state.ctx.settings, 'competition')) mountCompetition(el.querySelector('.ticket'), t);
+  if (tab === 'repos' && isOn(state.ctx.settings, 'delegation')) mountDelegation(el.querySelector('.ticket'), t);
   if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
   if (tab === 'repos') bindReports(el);
   if (tab === 'tests') mountEvidence(el.querySelector('#acceptance-evidence'), t.key);

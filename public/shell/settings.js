@@ -227,7 +227,7 @@ const sections = [
   { id: 'builds', title: 'Builds', text: 'Jenkins jobs or GitHub Actions workflows',
     render: (s, data) => buildsCard(s) + `<div id="set-jobs">${jobsCard(s, data.repos)}</div>` },
   { id: 'agents', title: 'Agents', text: 'Claude Code, Codex, Copilot, background runs, budgets and live session hooks',
-    render: (s, data) => agentsCard(s, data.status) + card({ body: features(s, 'runs', 'competition', 'pipeline', 'mcp', 'findings', 'reminders') }) + `<div id="set-hooks">${hooksCard(s, data.hooks)}</div>` },
+    render: (s, data) => agentsCard(s, data.status) + card({ body: features(s, 'runs', 'competition', 'delegation', 'workers', 'pipeline', 'mcp', 'findings', 'reminders') }) + `<div id="set-hooks">${hooksCard(s, data.hooks)}</div>` },
   { id: 'presets', title: 'Task presets', text: 'Edit, reset or remove prompts for new sessions',
     render: (s, data) => agentsOn(s) ? presetsCard(s, data.presets) : card({ body: 'Enable an agent in <a href="#/settings/agents">Agents</a> to edit task presets.' }) },
   { id: 'automation', title: 'Automation', text: 'Automatic Git fetch, background checks and startup apps',

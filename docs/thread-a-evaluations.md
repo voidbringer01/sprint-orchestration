@@ -6,8 +6,8 @@ The lower priority experiments use disposable repositories and synthetic data. N
 | --- | --- | --- |
 | A40 #198 | Build a manual rehearsal | For input 3, 1, 2 the ordering branch sorted correctly and the page branch took two rows. Git combined them cleanly. Paging before sorting returned 1, 3 instead of 1, 2. The combined smoke check caught it. Use the local rehearsal in the guide for trusted pairs. |
 | A41 #199 | Build [manual competitive implementation](competitive-implementation.md). Keep automatic dispatch off. | Both passed identical CSV checks. The reviewer chose B (streaming), which peaked at one outstanding row versus 50,000 for collecting. Provider savings and review time remain unmeasured for that trial. |
-| A42 #200 | Defer integration until B13 #151 | A fixture caps parallel read-only research at two reports. It holds on missing reports or a write request and requires a human choice. Eight and six simulated minutes save at most six minutes before coordination. Reuse the dependency graph and cycle checks once available. |
-| A43 #201 | Defer live teams | Three simulated workers consume all three budget units. The failed UI worker retains its claim and budget, preventing a nested writer or silent retry. One worker is cheaper if work serializes on a shared path or reconciliation consumes the time saved. Require recoverable worker identities and A42 before dispatch. |
+| A42 #200 | Build [manual delegated research](delegated-work.md) | Two read-only reports require a human decision. The dependency graph flags cycles. Eight and six simulated minutes save at most six minutes before coordination. Keep automatic dispatch off. |
+| A43 #201 | Build [optional coordinated workers](delegated-work.md) after sign-off | Three workers share budget limits and separate paths. Failure holds the group for human recovery. Use one worker when tasks share files or reconciliation consumes the time saved. No automatic retries. |
 | A44 #203 | Drop automatic staging merges | A dry run holds on stale approval, a red check, missing rollback, revoked access, a repeated trigger, lost connection or an unprotected branch. Even the green case goes to a person. Local receipts cannot prove current remote protections. |
 | A45 #205 | Build a descriptive pilot comparison | The same 10% large and 1% small timeout rates give 9.1% in the pilot versus 1.9% in control. Matching segment weights removes that gap. A separate fixture catches a real 10 percentage point increase within a segment. |
 | A46 #207 | Build release-note reviews and Today reminders | A flag can outlive its sprint. An owner, explicit review date and removal condition keep it visible until renewed or confirmed removed. No runtime switch is connected. |
@@ -24,7 +24,7 @@ In **Settings → Automation**, enable **Temporary flag reviews** or **Release a
 
 ## Reproduce
 
-Run `node --import ./test/setup.mjs --test test/thread-a-evaluations.test.mjs test/release-evidence.test.mjs test/shell.test.mjs test/server.test.mjs`. All worker and staging cases are simulations. No trial connects to a shared environment.
+Run `node --import ./test/setup.mjs --test test/delegation.test.mjs test/thread-a-evaluations.test.mjs test/release-evidence.test.mjs test/shell.test.mjs test/server.test.mjs`. The delegation tests use real Git and npm with a fake agent. The decision fixtures use simulations. No trial connects to a shared environment.
 
 ## Integration gaps
 

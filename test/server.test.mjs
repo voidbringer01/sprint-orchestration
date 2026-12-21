@@ -1265,6 +1265,24 @@ test('diff: a token in the repo origin URL never reaches the page', async () => 
   }
 });
 
+test('delegation routes enforce opt-in and separate research from worker access', async () => {
+  const endpoint = '/api/delegation';
+  const ticket = { key: 'DEMO-4122', sprint: 57 };
+  const read = () => fetch(BASE + endpoint + '?key=DEMO-4122&sprint=57');
+  assert.equal((await read()).status, 409);
+  assert.equal((await post(endpoint + '/preview', ticket)).status, 409);
+  assert.equal((await post(endpoint, { ...ticket, action: 'start' })).status, 409);
+  try {
+    assert.equal((await post('/api/settings', { features: { delegation: true } })).status, 200);
+    assert.deepEqual(await (await read()).json(), {});
+    assert.equal((await post(endpoint, { ...ticket, action: 'workers' })).status, 409);
+    assert.equal((await post('/api/settings', { features: { workers: true } })).status, 200);
+    assert.equal((await post(endpoint, { ...ticket, action: 'apply' })).status, 409);
+  } finally {
+    await post('/api/settings', { features: { workers: false, delegation: false } });
+  }
+});
+
 test('competitive implementation requires opt-in and resolves the ticket before any launch', async () => {
   const endpoint = '/api/competition';
   const ticket = { key: 'DEMO-4122', sprint: 57 };

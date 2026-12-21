@@ -508,7 +508,7 @@ export function runResultDialog(r) {
   const form = dialog({
     title: r.about, confirm: 'Copy answer', cancel: 'Close',
     body: `<div class="quote${r.kind === 'suggest' ? ' mono' : ''}" style="max-height:60vh" tabindex="0">${esc(r.result || r.error)}</div>
-      ${r.comparison ? `<p>${runCost(r)} · <a href="${tHref(r.key, 'repos')}" id="see-changes">Review comparison</a></p>` :
+      ${r.comparison || r.delegation ? `<p>${runCost(r)} · <a href="${tHref(r.key, 'repos')}" id="see-changes">${r.delegation ? 'Delegated work' : 'Review comparison'}</a></p>` :
         changesFiles(r) ? `<p>Cost ${runCost(r)} · <a href="${tHref(r.key, 'changes')}" id="see-changes">See the changes</a></p>
         <pre class="cmd">${esc(r.changed?.join('\n') ?? 'Status unavailable') || 'No files changed'}</pre>` : ''}
       ${r.repairTree && r.ok ? '<p>Review, commit and push the exact repair yourself. Check for the same CI job on that commit. Starting a new build requires confirmation.</p><button type="button" id="verify-ci" class="k-btn">Check original CI job again</button><p role="status" id="ci-result"></p>' : ''}
