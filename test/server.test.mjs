@@ -14,6 +14,7 @@ import { briefCard } from '../public/ws/sprint/brief.js';
 import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
 import { criteriaCard } from '../public/ws/sprint/criteria.js';
 import { measureCard } from '../public/ws/sprint/measure.js';
+import { replyCard, replyText } from '../public/ws/sprint/reply.js';
 
 const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
 const APP = fileURLToPath(new URL('../server.mjs', import.meta.url));
@@ -355,6 +356,54 @@ test('minutes spent cleaning a download: off, nothing shows or is written; on, a
   } finally {
     await post('/api/settings', { features: { measure: false } });
     rmSync(join(dir, 'measures'), { recursive: true, force: true });
+  }
+  const { plan, checks, workflow } = await ticket('4123');
+  assert.deepEqual([plan, checks, workflow], [other.plan, other.checks, other.workflow], 'another ticket stays as it was');
+});
+
+test('tell the requester how to export only yesterday\'s shipments: after the release is confirmed, one local draft per requester, nothing sent', async () => {
+  const ticket = async key => (await fetch(`${BASE}/api/ticket?key=${key}&sprint=57`)).json();
+  const other = await ticket('4123'), source = 'https://tracker.example.com/browse/DEMO-4109';
+  const files = ['sprint-57/README.md', 'sprint-57/DEMO-4109.md'].map(read);
+  const mira = t => ({ key: '4109', requester: 'Mira', source,
+    text: replyText(t, 'Mira', source).replace('How to use it:', 'How to use it: open Shipments, set the date filter to Yesterday and choose Export.') });
+  try {
+    const off = await ticket('4109');
+    assert.equal('replies' in off, false, 'off by default: the ticket view is as before');
+    assert.equal(replyCard(off.replies), '');
+    assert.equal((await post('/api/ticket/reply', mira(off))).status, 409);
+
+    await post('/api/settings', { features: { replies: true } });
+    const shipped = await ticket('4109');
+    assert.deepEqual(shipped.replies, { drafts: [], path: 'replies/DEMO-4109.json', released: false }, 'done, but the release info step is not');
+    assert.equal(replyCard(shipped.replies), '');
+    assert.equal((await post('/api/ticket/reply', mira(shipped))).status, 409);
+
+    assert.equal((await post('/api/workflow/mark', { key: '4109', step: 'release', state: 'done' })).status, 200);
+    const released = await ticket('4109');
+    assert.match(replyCard(released.replies), /data-act="reply"/);
+    const saved = await post('/api/ticket/reply', mira(released));
+    assert.deepEqual([saved.status, (await saved.json()).path], [200, 'replies/DEMO-4109.json']);
+    assert.equal((await post('/api/ticket/reply', { key: '4109', requester: 'Jon', source, text: 'Hi Jon, Mira asked for this too.' })).status, 409, 'no combined details');
+    assert.equal((await post('/api/ticket/reply', { key: '4109', requester: 'Mira and Jon', source, text: 'Hi both' })).status, 400, 'no combined message');
+    assert.equal((await post('/api/ticket/reply', { key: '4109', requester: 'Jon', source: 'a message in the support chat', text: 'Hi Jon, it is released.' })).status, 200);
+
+    const stored = JSON.parse(read('replies/DEMO-4109.json'));
+    assert.deepEqual(stored.drafts.map(d => [d.requester, d.source, d.release]), [['Mira', source, null], ['Jon', 'a message in the support chat', null]]);
+    assert.match(stored.drafts[0].text, /^Hi Mira,\n\nyou asked for this in https:\/\/tracker\.example\.com\/browse\/DEMO-4109\. It is released now: .*\(DEMO-4109\)\.\n\nHow to use it: open Shipments, set the date filter to Yesterday and choose Export\./);
+    const card = replyCard((await ticket('4109')).replies);
+    assert.equal(card.match(/data-copy=/g).length, 2, 'one reply to copy per person');
+    assert.deepEqual(['sprint-57/README.md', 'sprint-57/DEMO-4109.md'].map(read), files, 'nothing else is written');
+
+    const kept = read('replies/DEMO-4109.json');
+    await post('/api/settings', { features: { replies: false } });
+    assert.equal('replies' in await ticket('4109'), false);
+    assert.equal((await post('/api/ticket/reply', mira(released))).status, 409);
+    assert.equal(read('replies/DEMO-4109.json'), kept);
+  } finally {
+    await post('/api/settings', { features: { replies: false } });
+    await post('/api/workflow/mark', { key: '4109', step: 'release', state: null });
+    rmSync(join(dir, 'replies'), { recursive: true, force: true });
   }
   const { plan, checks, workflow } = await ticket('4123');
   assert.deepEqual([plan, checks, workflow], [other.plan, other.checks, other.workflow], 'another ticket stays as it was');

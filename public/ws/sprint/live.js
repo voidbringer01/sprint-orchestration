@@ -3,6 +3,7 @@ import { state, toast, icon, notify, currentPage, rerender, inSprint, tHref, pos
 import * as d from './dialogs.js';
 import * as f from './findings.js';
 import { answerCheckinDialog, checkinDialog, measureDialog, observeDialog } from './measure.js';
+import { replyDialog } from './reply.js';
 import { notification, awaySummary, NOTIFY_KINDS } from './events.js';
 import { pickStep, workflowCard } from './workflow.js';
 
@@ -149,6 +150,7 @@ function onClick(e) {
       'measure-observe': () => observeDialog(t, a.kind),
       'measure-checkin': () => checkinDialog(t),
       'measure-answer': () => answerCheckinDialog(t),
+      reply: () => replyDialog(t, a.draft == null ? null : Number(a.draft)),
       worktree: () => d.worktreeDialog(t.key.replace(/^[A-Z][A-Z0-9_]*-/, ''), Number(a.repo)),
       cleanup: () => d.cleanupDialog(t, a.repo == null ? null : Number(a.repo)),
       handoff: () => d.sessionDialog(t, 'handoff', '', t.sessions.find(s => s.id === a.id)),
