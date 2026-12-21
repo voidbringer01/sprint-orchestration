@@ -1,7 +1,7 @@
 import { esc, chip, button, card, unavailable, ago, empty, pollLine } from '../../ui/kit.js';
 import { workLogDialog } from './worklog.js';
 
-const KIND_TONE = { session: 'amber', pipeline: 'amber', question: 'olive', review: 'blue', mention: 'blue', build: 'red', task: '' };
+const KIND_TONE = { session: 'amber', pipeline: 'amber', question: 'olive', review: 'blue', mention: 'blue', checkin: 'olive', build: 'red', task: '' };
 const CARDS = [['notes', 'Tasks'], ['sprint', 'Sprint']];
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };

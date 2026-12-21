@@ -22,6 +22,7 @@ import { asks } from './pipeline.js';
 import { criteriaCard } from './criteria.js';
 import { briefCard } from './brief.js';
 import { measureCard } from './measure.js';
+import { replyCard } from './reply.js';
 
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', release: 'Release' };
 
@@ -252,6 +253,7 @@ function planTab(t, key, qs) {
         || '<p class="muted small">None open.</p>'}</section>
     ${criteriaCard(t.criteria, t.done, isOn(state.ctx.settings, 'boundary'))}
     ${measureCard(t.measure)}
+    ${replyCard(t.replies)}
     ${isOn(state.ctx.settings, 'wiki') ? '<section class="k-card" id="wiki"><div class="k-card-head"><h2>Wiki pages</h2></div></section>' : ''}
   </aside>`;
   return `<div class="t-plan"><div class="k-card">${t.md ? `<div class="md">${md(t.md)}</div>` : '<div class="k-empty">No plan file for this ticket.</div>'}</div>${aside}</div>`;

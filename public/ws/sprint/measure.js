@@ -7,6 +7,8 @@ const signed = n => (n > 0 ? `+${n}` : String(n));
 const goalOf = md => /^## goal[^\n]*\n+\s*(?:[-*]\s+)?([^\n#][^\n]*)/im.exec(md ?? '')?.[1].trim() ?? '';
 
 const what = m => `${row('Task', m.task)}${row('Unit', m.unit)}${row('What counts', m.counts)}`;
+const localDay = (days = 0) => new Date(Date.now() + days * 864e5).toLocaleDateString('sv-SE');
+const ANSWERED = { solved: ['Solved', 'ok'], 'not solved': ['Not solved', 'attn'], inconclusive: ['Inconclusive', 'info'] };
 const observed = (o, unit) => `${esc(String(o.value))} ${esc(unit)} on ${esc(o.at)}${o.note ? ` · ${esc(o.note)}` : ''}`;
 
 /** The success measure in the aside of the plan tab; nothing when the feature is off. */
@@ -24,8 +26,19 @@ export function measureCard(m) {
       ${m.followups.map(o => `<div class="small"><b>Follow-up:</b> ${observed(o, m.unit)} · ${chip(`${signed(o.change)} ${m.unit}${o.percent == null ? '' : ` (${signed(o.percent)} %)`}`, 'info')}</div>`).join('')}
       ${m.other.length ? `<details class="small"><summary>${m.other.length} not compared</summary>${hint('Taken for another task, unit or count, or before the current baseline.')}
         ${m.other.map(o => `<div>${o.kind === 'baseline' ? 'Baseline' : 'Follow-up'}: ${esc(String(o.value))} on ${esc(o.at)}${o.note ? ` · ${esc(o.note)}` : ''}</div>`).join('')}</details>` : ''}</div>
+    ${checkinPart(m)}
     <div class="k-row">${base ? btn('Record a follow-up', { act: 'measure-observe', sm: true, attrs: 'data-kind="followup"' }) : btn('Take the baseline', { act: 'measure-observe', sm: true, tone: 'primary', attrs: 'data-kind="baseline"' })}
       ${btn('Edit', { act: 'measure', sm: true })}</div></section>`;
+}
+
+function checkinPart(m) {
+  const c = m.checkin;
+  if (!c) return m.released ? `<div class="aside-q">${hint('Released. Ask later whether it solved the problem: one question, an owner and a follow-up date.')}
+    ${btn('Schedule a check-in', { act: 'measure-checkin', sm: true })}</div>` : '';
+  const a = c.answer, due = !a && c.due <= localDay();
+  return `<div class="aside-q"><div class="small"><b>Check-in:</b> ${esc(c.question)} ${a ? chip(ANSWERED[a.result]?.[0] ?? a.result, ANSWERED[a.result]?.[1] ?? 'info') : due ? chip('due', 'attn', 'warn') : ''}</div>
+    <div class="small muted">Ask ${esc(c.owner)} on ${esc(c.due)} · ${a ? `answered ${esc(a.at)}${a.note ? ` · ${esc(a.note)}` : ''}` : `statement: ${esc(c.statement)}`}</div>
+    ${a ? '' : `<div class="k-row">${btn('Answer', { act: 'measure-answer', sm: true, tone: due ? 'primary' : '' })}${btn('Move', { act: 'measure-checkin', sm: true })}</div>`}</div>`;
 }
 
 const valueFields = (prefix, unit, required = false) => `<div class="dgrid two">${fld(`Value${unit ? ` in ${esc(unit)}` : ''}`, `<input name="${prefix}value" type="number" step="any" ${required ? 'required' : ''}>`)}
@@ -75,6 +88,40 @@ export function observeDialog(t, kind) {
     run: async f => {
       await post('/api/ticket/measure/observe', { key: kn(t.key), kind, scope: m.scope, ...observation(f, '') });
       return base ? 'Baseline saved' : 'Follow-up saved';
+    },
+  });
+}
+
+export function checkinDialog(t) {
+  const m = t.measure, c = m.checkin;
+  dialog({
+    title: `Check-in · ${t.key}`, confirm: c ? 'Move the check-in' : 'Schedule the check-in',
+    body: `<div class="quote small"><b>Success statement:</b> ${esc(c?.statement ?? m.statement)}</div>
+      ${fld('Question to ask', `<input name="question" required maxlength="500" value="${esc(c?.question ?? '')}" placeholder="e.g. Does the manager still delete rows by hand?">`)}
+      <div class="dgrid two">${fld('Who answers it', `<input name="owner" required maxlength="120" value="${esc(c?.owner ?? '')}" placeholder="e.g. Ada, the product owner">`)}
+        ${fld('Follow-up date', `<input name="due" type="date" required min="${localDay()}" value="${esc(c?.due ?? (m.by > localDay() ? m.by : localDay(30)))}">`)}</div>
+      ${hint('The answer can be solved, not solved or inconclusive. It never changes the ticket status or the workflow. On the date it shows on Today.')}
+      ${hint(`Writes <code>measures/${esc(t.key)}.json</code> in the workspace folder. Nothing is sent anywhere.`)}`,
+    run: async f => {
+      await post('/api/ticket/measure/checkin', { key: kn(t.key), question: f.get('question'), owner: f.get('owner'), due: f.get('due') });
+      return c ? 'Check-in moved' : 'Check-in scheduled';
+    },
+  });
+}
+
+export function answerCheckinDialog(t) {
+  const c = t.measure.checkin;
+  dialog({
+    title: `Check-in · ${t.key}`, confirm: 'Save the answer',
+    body: `<div class="quote small"><b>Success statement:</b> ${esc(c.statement)}</div>
+      <p><b>${esc(c.question)}</b> <span class="muted small">Ask ${esc(c.owner)}</span></p>
+      <div class="k-row">${Object.entries(ANSWERED).map(([v, [label]]) => `<label><input type="radio" name="result" value="${v}" required> ${label}</label>`).join('')}</div>
+      ${fld('What you learned <span class="muted">(optional)</span>', '<input name="note" maxlength="500" placeholder="e.g. Still deletes the duplicate rows on Mondays">')}
+      ${hint('Inconclusive is a fine answer when nobody can tell yet. The ticket stays delivered: its status and workflow do not change.')}
+      ${hint(`Writes <code>measures/${esc(t.key)}.json</code> in the workspace folder. Nothing is sent anywhere.`)}`,
+    run: async f => {
+      await post('/api/ticket/measure/answer', { key: kn(t.key), result: f.get('result'), note: f.get('note') });
+      return 'Check-in answered';
     },
   });
 }
