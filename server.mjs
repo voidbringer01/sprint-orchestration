@@ -654,7 +654,8 @@ http.createServer(async (req, res) => {
         json(200, { ...await todayFor(ctx), recent: [], polls: [] });
         return;
       }
-      const recent = await events.read({ since: new Date(Date.now() - 864e5).toISOString(), limit: 8 });
+      const day = await events.read({ since: new Date(Date.now() - 864e5).toISOString() });
+      const recent = day.filter(e => e.kind !== 'hq.settings.secret').slice(0, 8);
       json(200, { ...await todayFor(ctx), recent, polls: scheduler.status() });
       return;
     }

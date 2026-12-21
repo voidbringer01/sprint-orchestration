@@ -1239,6 +1239,7 @@ test('GitHub settings require a new token and keep sprint planning local', async
   const settings = await (await post('/api/settings', { features: { tracker: true }, workspaces: { tracker } })).json();
   assert.equal(settings.workspaces.tracker.needsToken, true);
   const saved = await (await post('/api/settings/secret', { name: 'GITHUB_ISSUES_TOKEN', value: 'gh-test-token' })).json();
+  assert.ok(!(await (await fetch(BASE + '/api/today')).json()).recent.some(e => /token/i.test(e.text)), 'a saved token is no news for Today');
   assert.equal(saved.workspaces.tracker.needsToken, undefined);
   assert.ok(!JSON.stringify(saved).includes('gh-test-token'));
   const plan = await (await fetch(BASE + '/api/newsprint')).json();

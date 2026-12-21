@@ -13,7 +13,7 @@ const itemButton = (label, act, w, tone = '') => button(label, { act, tone, size
 function waitingList(items, actions = w => itemButton('Snooze', 'wait-snooze', w, 'ghost') + itemButton('Done', 'wait-done', w, 'ghost')) {
   if (!items.length) return empty('Nothing is waiting on you', 'Items that need your attention show up here.');
   return items.map(w => `<div class="k-list-row">
-    ${chip(w.label ?? w.kind, KIND_TONE[w.kind] ?? '')}
+    <span class="k-kind">${chip(w.label ?? w.kind, KIND_TONE[w.kind] ?? '')}</span>
     <div class="k-grow"><div class="k-title">${esc(w.title)}</div><div class="k-meta">${esc([w.blocksOthers ? 'blocks others' : null, w.meta, ago(w.since)].filter(Boolean).join(' · '))}</div></div>
     <div class="k-row-acts">${w.link ? button(w.action ?? 'Open', { href: w.link, size: 'sm', attrs: /^https?:/.test(w.link) ? 'target="_blank" rel="noopener"' : '' }) : ''}
     ${actions(w)}</div></div>`).join('');
@@ -99,8 +99,8 @@ const home = livePage((d, ctx) => {
       <div><h1>${greeting()}</h1><p>${n ? `${n} thing${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for you` : 'Nothing waits for you'} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       ${ctx.development ? `<div class="k-row">${button('Log work', { act: 'log-work' })}${button('Standup report', { href: '#/sprint/standup' })}${button('Sessions', { href: '#/agents/sessions', tone: 'primary' })}</div>` : ''}
     </div>
-    ${isOn(ctx.settings, 'calendar') ? '<div data-meetings></div>' : ''}
     ${card({ title: 'Waiting on you', meta: 'Blockers first · then oldest · in this workspace', flush: true, body: waitingList(d.waiting) })}
+    ${isOn(ctx.settings, 'calendar') ? '<div data-meetings></div>' : ''}
     ${ctx.development ? card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) }) : ''}
     <div class="k-grid">${CARDS.map(([id, t]) => ws[id] ? workspaceCard(id, t, ws[id]) : '').join('')}</div>
     ${checks ? `<footer class="k-meta">Automatic checks: ${checks}</footer>` : ''}

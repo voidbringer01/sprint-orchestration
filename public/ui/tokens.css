@@ -54,6 +54,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .k-list-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
 .k-list-row:last-child { border-bottom: 0; }
 .k-list-row .k-grow { flex: 1 1 280px; min-width: 0; }
+.k-list-row .k-kind { flex: 0 0 140px; }
 .k-list-row .k-title { font-size: 14px; font-weight: 500; }
 .k-row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: auto; }
 

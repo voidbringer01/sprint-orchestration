@@ -367,6 +367,14 @@ test('sprint summary: sessions with the same title, and their states, have diffe
   assert.equal(new Set(all).size, 3);
 });
 
+test('sprint summary: a session title that starts with its ticket key does not get it twice', async () => {
+  const titles = async title => (await sprintSummary({
+    api: async path => (path === '/api/attention' ? [{ id: 's1', key: 'DEMO-1', title, state: 'waiting', lastBuild: { ok: false } }] : path === '/api/palette' ? { questions: [], tickets: [] } : path === '/api/sprints' ? [57] : {}),
+  })).waiting.map(x => x.title);
+  assert.deepEqual(await titles('DEMO-1 Export button'), ['DEMO-1 Export button', 'DEMO-1 Export button']);
+  assert.deepEqual(await titles('DEMO-12 is related'), ['DEMO-1: DEMO-12 is related', 'DEMO-1: DEMO-12 is related']);
+});
+
 test('scroll: each history entry keeps its place, also after a reload', () => {
   const kept = new Map(), storage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
   const history = { state: { other: 1 }, replaceState(state) { this.state = state; } };
