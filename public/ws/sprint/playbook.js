@@ -12,7 +12,7 @@ export function playbook(a, b) {
   if (!a.done || !b.done || a.key === b.key) throw Error('Choose two different completed tickets.');
   const done = t => new Set((t.workflow?.steps ?? []).filter(s => s.state === 'done').map(s => s.id));
   const left = done(a), right = done(b);
-  const lines = [...steps].filter(([id]) => left.has(id) && right.has(id)).map(([, line]) => line);
+  const lines = [...steps].flatMap(([id, line]) => left.has(id) && right.has(id) ? [line] : []);
   if (!lines.length) throw Error('No shared completed steps.');
   return lines.map(line => '- [ ] ' + line).join('\n');
 }

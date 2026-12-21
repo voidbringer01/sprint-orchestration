@@ -65,6 +65,8 @@ Four layers plus a composition root. Dependencies point inwards only.
 
 Rules that keep it this way (checked by a boundary test, see §7):
 
+Product shares the pure grouping rules in `public/ws/product/demand.js` between the browser and the local proposal service. Keep DOM access, storage and network calls outside that module.
+
 | Layer | May import | Must not import |
 |---|---|---|
 | `core/` | nothing but other `core/` files | Node `fs`/`http`/`child_process`, adapters, runtime |
