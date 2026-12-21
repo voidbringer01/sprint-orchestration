@@ -51,5 +51,5 @@ export function mountHandover(el, t, ctx) {
       };
     } catch (err) { output.textContent = err.message; }
   };
-  el.querySelector('.t-aside').append(host);
+  el.querySelector('.t-below').append(host);
 }

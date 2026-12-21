@@ -12,7 +12,7 @@ import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/eve
 import { holdFocus, pollLine, pollTable } from '../public/ui/kit.js';
 import { historyFilter } from '../public/ws/sprint/sessions.js';
 import { agentCards, backgroundRuns, todayChip } from '../public/ws/sprint/agents.js';
-import { boardChipState, inlineMd, linkedFilter, md, menuTickets } from '../public/ws/sprint/core.js';
+import { boardChipState, inlineMd, linkedFilter, md, menuTickets, withoutWho } from '../public/ws/sprint/core.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { scrollMemory } from '../public/shell/scroll.js';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
@@ -365,6 +365,16 @@ test('sprint summary: sessions with the same title, and their states, have diffe
   })).waiting.map(x => x.id);
   const all = [...await ids([session('s1', 'waiting'), session('s2', 'waiting')]), ...await ids([session('s1', 'approval')])];
   assert.equal(new Set(all).size, 3);
+});
+
+test('a question loses the part that says who to ask, and nothing else', () => {
+  const cut = (text, who) => withoutWho({ text, who });
+  assert.equal(cut('Which fields? Who to ask: Ada Lovelace.', 'Ada Lovelace'), 'Which fields?');
+  assert.equal(cut('Which fields? **Who to ask:** Ada (Ops). Needed soon.', 'Ada (Ops)'), 'Which fields? Needed soon.');
+  assert.equal(cut('Which fields — all of them? — Ada', 'Ada'), 'Which fields — all of them?');
+  assert.equal(cut('Which fields? @Ada', 'Ada'), 'Which fields?');
+  assert.equal(cut('Can @Ada check?', 'Ada'), 'Can @Ada check?');
+  assert.equal(cut('Which fields?', null), 'Which fields?');
 });
 
 test('sprint summary: a session title that starts with its ticket key does not get it twice', async () => {

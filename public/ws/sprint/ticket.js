@@ -15,7 +15,7 @@ import { mountReplay } from './replay.js';
 import { reportsButton, bindReports } from './insights.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
-  buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
+  buildCmd, draftId, withoutWho, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
 } from './core.js';
 import { mountScout } from './maintenance.js';
 import { agentIds, isOn } from '../../shell/features.js';
@@ -210,6 +210,11 @@ async function wikiCard(el, key) {
   const w = await get(`/api/wiki/ticket?key=${key}`).catch(e => { if (e === STALE) throw e; return { error: e.message }; });
   const box = el.querySelector('#wiki');
   if (!box) return;
+  state.current.wiki = w;
+  box.innerHTML = `<div class="k-card-head"><h2>Wiki pages</h2>${w.configured ? btn('Link a page', { act: 'wiki-link', sm: true }) : ''}</div>${
+    w.error ? `<p class="attn-text small" role="alert">${esc(w.error)}</p>` : `${w.pages.map(p => `<div class="aside-row"><div class="grow">${ext(p.url, esc(p.title))}${p.kind ? `<div class="muted small">${PUBLISHED[p.kind]} published from HQ</div>` : ''}</div>
+      ${btn('Unlink', { act: 'wiki-unlink', sm: true, attrs: `data-id="${esc(p.id)}" aria-label="Unlink ${esc(p.title)}"` })}</div>`).join('')}${
+      !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings/services">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
   if (isOn(state.ctx.settings, 'sharingreview') && w.pages?.length) {
     const check = document.createElement('button'), report = document.createElement('p');
     check.textContent = 'Compare first recorded session copy';
@@ -219,13 +224,8 @@ async function wikiCard(el, key) {
         report.textContent = rows.map(r => [r.title, r.state, r.version, r.latest, r.diff].filter(Boolean).join(' · ')).join(' | ');
       } catch { report.textContent = 'Unverified'; }
     };
-    box.after(check, report);
+    box.append(check, report);
   }
-  state.current.wiki = w;
-  box.innerHTML = `<div class="k-card-head"><h2>Wiki pages</h2>${w.configured ? btn('Link a page', { act: 'wiki-link', sm: true }) : ''}</div>${
-    w.error ? `<p class="attn-text small" role="alert">${esc(w.error)}</p>` : `${w.pages.map(p => `<div class="aside-row"><div class="grow">${ext(p.url, esc(p.title))}${p.kind ? `<div class="muted small">${PUBLISHED[p.kind]} published from HQ</div>` : ''}</div>
-      ${btn('Unlink', { act: 'wiki-unlink', sm: true, attrs: `data-id="${esc(p.id)}" aria-label="Unlink ${esc(p.title)}"` })}</div>`).join('')}${
-      !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings/services">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
 }
 
 async function trackerInfo(el, key, t) {
@@ -278,19 +278,22 @@ function planTab(t, key, qs) {
     <section class="k-card"><div class="k-card-head"><h2>Repos</h2><a class="k-meta" href="${tHref(key, 'repos')}">Details</a></div>
       ${t.repos.map(r => `<div class="aside-row"><div><b>${esc(r.name)}</b><div class="muted small">${esc(r.state.branch ?? 'no branch yet')}</div></div>
         <div>${stageLabel(r.state.stage)}${stepper(r.state.stage)}</div></div>`).join('') || '<p class="muted small">No repos in the plan.</p>'}</section>
-    <section class="k-card"><div class="k-card-head"><h2>Sessions</h2><a class="k-meta" href="${tHref(key, 'sessions')}">All</a></div>
-      ${t.sessions.slice(0, 4).map(s => `<div class="aside-row"><div class="grow"><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted small">${ago(s.lastAt)}</div></div>${sessionChip(s)}</div>`).join('')
-        || `<p class="muted small">None yet.</p>`}</section>
     <section class="k-card"><div class="k-card-head"><h2>Open questions</h2><span class="k-meta">${open.length}</span></div>
-      ${open.map(q => `<div class="aside-q">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}<div class="small">${inlineMd(q.text)}</div>${answerButton(q)}</div>`).join('')
+      ${open.map(q => `<div class="aside-q">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}<div class="small">${inlineMd(withoutWho(q))}</div>${answerButton(q)}</div>`).join('')
         || '<p class="muted small">None open.</p>'}</section>
+    <button type="button" class="k-btn sm" data-jump="t-below">More below the plan</button>
+  </aside>`;
+  const below = `<div class="t-below" id="t-below">
     ${criteriaCard(t.criteria, t.done, isOn(state.ctx.settings, 'boundary'))}
     ${measureCard(t.measure)}
     ${replyCard(t.replies)}
     ${waitCard(t.waits)}
     ${isOn(state.ctx.settings, 'wiki') ? '<section class="k-card" id="wiki"><div class="k-card-head"><h2>Wiki pages</h2></div></section>' : ''}
-  </aside>`;
-  return `<div class="t-plan"><div class="k-card">${t.md ? `<div class="md">${md(t.md)}</div>` : '<div class="k-empty">No plan file for this ticket.</div>'}</div>${aside}</div>`;
+    <section class="k-card"><div class="k-card-head"><h2>Sessions</h2><a class="k-meta" href="${tHref(key, 'sessions')}">All</a></div>
+      ${t.sessions.slice(0, 4).map(s => `<div class="aside-row"><div class="grow"><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted small">${ago(s.lastAt)}</div></div>${sessionChip(s)}</div>`).join('')
+        || `<p class="muted small">None yet.</p>`}</section>
+  </div>`;
+  return `<div class="t-plan"><div class="k-card">${t.md ? `<div class="md">${md(t.md)}</div>` : '<div class="k-empty">No plan file for this ticket.</div>'}</div>${aside}</div>${below}`;
 }
 
 function testsTab(t) {
@@ -366,6 +369,10 @@ export function answerButton(q) {
   return btn(q.review ? 'Review answer' : 'Answer', { act: 'answer', ic: 'pencil', sm: true, attrs: `data-qid="${esc(id)}"` });
 }
 
+/** Where an answer is typed next to its question; Enter opens the save dialog with it (live.js). What is typed stays through repaints. */
+export const answerBox = q => (q.open ? `<label class="answer"><span class="sr-only">Answer: ${esc(q.text)}</span>
+  <textarea class="k-input" rows="1" maxlength="4000" data-typed="${esc(draftId(q))}" placeholder="${q.review ? 'Type a new answer' : 'Type the answer'}, Enter to review and save">${esc(state.answers.get(draftId(q)) ?? '')}</textarea></label>` : '');
+
 export const questionChip = q => (q.review ? chip('review answer', 'attn', 'warn') : q.open ? chip('open', 'attn', 'help') : chip('answered', '', 'check'));
 
 function questions(qs, t) {
@@ -373,7 +380,7 @@ function questions(qs, t) {
   if (!qs.length) return emptyCard(`No questions in the plan.${ask && `<div style="margin-top:12px">${ask}</div>`}`);
   const item = q => `<div class="q ${q.open ? '' : 'done'}">
     <span class="st">${questionChip(q)}</span>
-    <div class="txt">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}${inlineMd(q.text)}</div>
+    <div class="txt">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}${inlineMd(withoutWho(q))}${answerBox(q)}</div>
     ${answerButton(q)}</div>`;
   const open = qs.filter(q => q.open), done = qs.filter(q => !q.open);
   return `<div class="k-card">${ask && `<div class="k-card-head"><h2>Questions</h2>${ask}</div>`}

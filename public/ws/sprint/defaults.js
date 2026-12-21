@@ -53,6 +53,6 @@ export function mountDefaults(el, ticket, ctx) {
         };
       } catch (e) { status.textContent = e.message + ' Saved defaults unchanged.'; }
     };
-    el.querySelector('.t-aside').append(section);
+    el.querySelector('.t-below').append(section);
   }
 }

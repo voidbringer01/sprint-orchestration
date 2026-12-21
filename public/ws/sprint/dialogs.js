@@ -10,7 +10,7 @@ import { boundaryCases, readLimit } from './boundary.js';
 import { briefChange } from './brief.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
-import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
+import { draftId, state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
 
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
 const hint = html => `<p class="hint muted">${html}</p>`;
@@ -67,11 +67,12 @@ export function answerDialog(key, q) {
   dialog({
     title: `${q.review ? 'Review answer' : 'Answer'} · ${key}`, confirm: 'Save answer',
     body: `<div class="quote" style="max-height:180px">${inlineMd(q.text)}</div>
-      ${fld('Answer', `<textarea name="answer" rows="5" required maxlength="4000">${esc(q.review?.answer ?? '')}</textarea>`)}
+      ${fld('Answer', `<textarea name="answer" rows="5" required maxlength="4000">${esc(state.answers.get(draftId(q)) || (q.review?.answer ?? ''))}</textarea>`)}
       ${q.review ? hint('The Goal or the Acceptance criteria changed since this answer; the History tab of the ticket shows how. Save it again if it still holds, or write the new one. Until then the question stays open.') : ''}
       ${hint(`${q.review ? 'Adds' : 'Ticks the question and adds'} <code>ANSWERED (${q.scope ? `scope ${esc(q.scope)}, ` : ''}${new Date().toLocaleDateString('sv-SE')}): …</code> under it in the plan.`)}`,
     run: async f => {
       await post('/api/ticket/answer', { key: kn(key), index: q.index, expect: q.text, scope: q.scope, answer: f.get('answer') });
+      state.answers.delete(draftId(q));
       return 'Answer saved to the plan';
     },
   });

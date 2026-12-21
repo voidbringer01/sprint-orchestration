@@ -1,6 +1,6 @@
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, post, page, tLink, searchBox, pageHead, emptyCard,
-  sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter, STALE,
+  sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter, helpTip, withoutWho, STALE,
 } from './core.js';
 import { mountOverview } from './deployments.js';
 import { mountDrafts } from './release-drafts.js';
@@ -8,7 +8,7 @@ import { mountReleaseErrors } from './incidents.js';
 import { mountFlags } from './release-flags.js';
 import { mountReleaseEvidence } from './release-evidence.js';
 import { isOn } from '../../shell/features.js';
-import { answerButton, questionChip } from './ticket.js';
+import { answerBox, answerButton, questionChip } from './ticket.js';
 import { pollTable } from '../../ui/kit.js';
 
 const copyBtn = (text, label, tone = '') => `<button type="button" class="k-btn sm ${tone}" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
@@ -26,7 +26,7 @@ export const questionsPage = page('questions', async el => {
           ? `<span title="All open questions for ${esc(g.person)} as one message, ready to paste">${copyBtn(personMessage(g), 'Copy as message')}</span>` : ''}</h2>
       ${g.qs.map(q => `<div class="q ${q.open ? '' : 'done'}">
         <span class="st">${questionChip(q)}</span>
-        <div class="txt"><div class="small">${tLink(q.key)} <span class="muted">${esc(q.title)}</span></div>${inlineMd(q.text)}</div>
+        <div class="txt"><div class="small">${tLink(q.key)} <span class="muted">${esc(q.title)}</span></div>${inlineMd(g.person === 'Unassigned' ? q.text : withoutWho(q))}${answerBox(q)}</div>
         ${answerButton(q)}</div>`).join('')}
     </section>`).join('') || emptyCard('No open questions in this sprint.');
     el.querySelector('#qcount').textContent = `${open} open across ${groups.filter(g => g.questions.some(q => q.open)).length} people`;
@@ -34,7 +34,8 @@ export const questionsPage = page('questions', async el => {
   el.innerHTML = `<div class="k-page">
     ${pageHead('Open questions', '<span id="qcount"></span>')}
     <div class="k-card toolbar-card"><label class="check"><input id="answered" type="checkbox" ${state.filters.answered ? 'checked' : ''}> Show answered</label>
-      <span class="muted small">Grouped by who to ask (“Who to ask: …”, “@Name”, or a trailing “— Name” in the plan).${ranking ? ' Ranked by the tickets each answer frees (“- **Blocked by:** KEY” at the top of a plan).' : ''}</span></div>
+      <span class="muted small">Grouped by who to ask ${helpTip('tip-questions', `The name comes from the question in the plan: <code>Who to ask: Ada</code>, <code>@Ada</code>, or <code>— Ada</code> at its end.${
+        ranking ? '<br><b>Answer first</b> ranks by the tickets each answer frees. Name a blocker at the top of a plan: <code>- **Blocked by:** KEY</code>' : ''}`, 'how questions are grouped')}</span></div>
     <div id="qbody" class="stack"></div></div>`;
   el.querySelector('#answered').onchange = e => { state.filters.answered = e.target.checked; paint(); };
   paint();
@@ -55,8 +56,7 @@ function unblockCard(groups) {
 
 function personMessage(g) {
   const open = g.questions.filter(q => q.open);
-  const plain = q => q.text.replace(/\*\*|__|`/g, '').replace(/\s*who to ask:[^.]*\.?/gi, '')
-    .replace(q.who ? new RegExp(`\\s*[—–]\\s*${q.who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) : /$^/, '').trim();
+  const plain = q => withoutWho(q).replace(/\*\*|__|`/g, '');
   const keys = [...new Set(open.map(q => q.key))];
   return [
     `Hi ${g.person.split(/\s+/)[0]},`, '',

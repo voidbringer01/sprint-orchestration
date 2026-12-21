@@ -100,6 +100,7 @@ h2.person { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-it
 .q:last-child { border-bottom: 0; }
 .q .st { flex: none; }
 .q .txt { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.answer textarea { display: block; width: 100%; max-width: 78ch; margin-top: 8px; padding: 7px 10px; field-sizing: content; max-height: 200px; resize: none; }
 .q.done .txt { color: var(--muted); }
 .q > .k-btn { flex: none; align-self: flex-start; }
 .group-h { margin: 18px 0 4px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
@@ -120,6 +121,8 @@ h2.person { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-it
 .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .t-plan { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; }
 .t-aside { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 16px; }
+.t-below { columns: 340px; column-gap: 16px; scroll-margin-top: 122px; }
+.t-below > * { break-inside: avoid; margin-bottom: 16px; }
 .aside-row { display: flex; gap: 12px; justify-content: space-between; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 .aside-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .aside-q { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
@@ -203,7 +206,7 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
 .ticket > .k-tabs { scroll-margin-top: 60px; }
 @media (min-width: 1101px) {
   .ticket > .k-tabs { position: sticky; top: 60px; z-index: var(--z-sticky); background: var(--canvas); }
-  .t-aside { top: 122px; }
+  .t-aside { top: 122px; max-height: calc(100vh - 138px); overflow: auto; }
 }
 @media (max-width: 767px) { .ticket > .k-tabs { scroll-margin-top: 0; } .lanes { grid-auto-flow: row; } }
 @media (max-width: 900px) {

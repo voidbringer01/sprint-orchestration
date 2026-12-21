@@ -234,6 +234,12 @@ export async function init(ctx) {
   };
   $('#commit').onclick = () => d.commitDialog();
   $('#ws').addEventListener('click', onClick);
+  $('#ws').addEventListener('input', e => { if (e.target.dataset.typed) state.answers.set(e.target.dataset.typed, e.target.value); });
+  $('#ws').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !e.target.dataset?.typed) return;
+    e.preventDefault();
+    if (e.target.value.trim()) e.target.closest('.q').querySelector('[data-act=answer]').click();
+  });
   addEventListener('keydown', e => {
     const box = inSprint() && ($('#ws #filter') ?? $('#ws #rfilter') ?? $('#ws #sfilter') ?? $('#ws #prfilter'));
     if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') && box) { e.preventDefault(); box.focus(); }

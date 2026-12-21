@@ -45,5 +45,5 @@ export function mountPlaybook(el, get) {
   copy.onclick = async () => {
     if (window.confirm('Copy this checklist without carrying over approvals?')) await navigator.clipboard.writeText(output.textContent);
   };
-  el.querySelector('.t-aside').append(host);
+  el.querySelector('.t-below').append(host);
 }

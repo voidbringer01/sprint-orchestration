@@ -12,6 +12,7 @@ export const state = {
   pendingReviews: new Set(),
   sessions: [],
   launchDrafts: new Map(),
+  answers: new Map(),
   prs: null,
   polls: { rescan: null },
 };
@@ -151,6 +152,15 @@ export function linkedFilter(params, filter, fromLink) {
     beforeLink.delete(filter);
   }
 }
+
+// A question by its text: its place in the plan can change while an answer is typed.
+export const draftId = q => `${q.key} ${q.text}`;
+/** The question without the part that says who to ask, for places that show the name already. */
+export const withoutWho = q => {
+  if (!q.who) return q.text;
+  const who = q.who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return q.text.replace(new RegExp(`\\s*(?:\\*\\*)?who to ask:(?:\\*\\*)?\\s*${who}\\.?|\\s(?:[—–]\\s|@)${who}\\.?\\s*$`, 'i'), '').trim();
+};
 
 export const STALE = Symbol('stale');
 let routeSeq = 0;
