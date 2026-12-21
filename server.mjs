@@ -46,6 +46,7 @@ import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
 import { createPipeline } from './lib/services/pipeline.mjs';
+import { createMeasures } from './lib/services/measures.mjs';
 import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
 import { createWorklog } from './lib/services/worklog.mjs';
@@ -446,6 +447,7 @@ const app = {
   fetchEvery,
   findings,
   flow,
+  measures: createMeasures({ dir: join(HQ, 'measures'), on: () => isOn(loadSettings(), 'measure'), httpError }),
   fetchJob: gitRepos.fetchJob,
   agents,
   headless,
