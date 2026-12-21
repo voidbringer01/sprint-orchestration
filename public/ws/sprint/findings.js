@@ -36,8 +36,8 @@ export const findingsPage = page('findings', async el => {
   state.current.findings = findings;
   const open = findings.filter(f => f.state === 'open'), sorted = findings.filter(f => f.state !== 'open');
   el.innerHTML = `<div class="k-page">
-    ${pageHead('Findings', `${open.length} to sort · problems noticed outside the ticket at hand`, btn('Save a finding', { act: 'finding-new', tone: 'primary' }))}
-    <div class="stack">${open.map(findingCard).join('') || emptyCard('Nothing to sort. Agent sessions and review runs can save what they notice here, and so can you, also from a thread of a pull request.')}
+    ${pageHead('Findings', `${open.length} to sort · problems noticed outside the ticket at hand`, open.length ? btn('Save a finding', { act: 'finding-new', tone: 'primary' }) : '')}
+    <div class="stack">${open.map(findingCard).join('') || emptyCard(`<p>Nothing to sort. Agent sessions and review runs can save what they notice here, and so can you, also from a thread of a pull request.</p>${btn('Save a finding', { act: 'finding-new', tone: 'primary' })}`)}
     ${sorted.length ? `<details><summary>Dismissed, made local work or kept as reminders (${sorted.length})</summary><div class="stack">${sorted.map(findingCard).join('')}</div></details>` : ''}</div></div>`;
 });
 
