@@ -490,6 +490,8 @@ async function decisionsTab(el, key) {
     ${writable ? '' : `<p class="muted">Decisions are kept in the repo they affect, next to the change. Create the ticket's worktree on the <a href="${tHref(key, 'repos')}">Repos</a> tab to add one.</p>`}`;
   const entry = e => `<div class="q"><span class="st">${e.learned ? chip('learned', 'ok', 'check') : chip('decision', '', 'pencil')}</span>
     <div class="txt"><div class="muted small">${esc(e.date)}</div><b>${esc(e.decision)}</b>
+    ${e.matches ? '<div>' + esc([e.id && '[' + e.id + ']', e.owner, e.revisit, e.due && 'Review due', e.replaces && 'Replaces ' + e.replaces].filter(Boolean).join(' ? ')) +
+      e.matches.map(m => '<div>' + (m.confirmed ? 'Reference: ' : 'Possible text match: ') + esc(m.path) + '</div>').join('') + '</div>' : ''}
     ${e.why ? `<div><span class="muted">Why:</span> ${esc(e.why)}</div>` : ''}${e.alternatives ? `<div><span class="muted">Alternatives:</span> ${esc(e.alternatives)}</div>` : ''}</div></div>`;
   const cards = repos.filter(r => r.entries.length).map(r => `<div class="k-card"><div class="group-h">${esc(r.repo)}</div><div class="muted mono small">${esc(r.file)}</div>${r.entries.map(entry).join('')}</div>`).join('');
   const audit = isOn(state.ctx.settings, 'decisionaudit') ? repos.flatMap(r => ruleConflicts(r.entries).map(([note, later]) =>

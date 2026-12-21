@@ -61,3 +61,13 @@ test('wiki freshness compares the session cache without overwriting it and repor
   version = 0;
   assert.equal((await views.freshness(1, 'A-1'))[0].state, 'unverified');
 });
+
+test('decision dates and IDs survive Markdown, literal matches remain suggestions', async () => {
+  const { decisionEntry, parseDecisions } = await import('../lib/decisions.mjs');
+  const { decisionLinks } = await import('../lib/services/decisions.mjs');
+  const [d] = parseDecisions(decisionEntry({ decision: 'Export all pages', date: '2026-01-01', id: 'D1', owner: 'Product', revisit: '2026-12-01' }));
+  assert.equal(d.revisit, '2026-12-01');
+  assert.equal(d.owner, 'Product');
+  assert.deepEqual(decisionLinks(d, [{ testPlanPath: 'test.md', testPlan: '[D1]', releasePath: 'support.md', release: d.decision }]),
+    [{ path: 'test.md', confirmed: true }, { path: 'support.md', confirmed: false }]);
+});
