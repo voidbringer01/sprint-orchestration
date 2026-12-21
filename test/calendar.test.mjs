@@ -225,6 +225,8 @@ test('the next meeting: only a timed one that starts within 30 minutes; off, no 
   }
   const failing = createCalendarView({ calendar: () => ({ configured: () => true, eventsOn: async () => { throw new Error('The calendar at calendar.example.com did not answer.'); } }), on: () => true });
   assert.equal(await failing.nextMeeting(), null);
+  const hanging = createCalendarView({ calendar: () => ({ configured: () => true, eventsOn: () => new Promise(() => {}) }), on: () => true, wait: 20 });
+  assert.equal(await hanging.nextMeeting(), null, 'a calendar that does not answer does not hold up the start dialog');
   assert.match((await failing.today()).error, /did not answer/);
 });
 
