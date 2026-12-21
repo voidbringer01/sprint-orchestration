@@ -98,6 +98,22 @@ export function nextCard(x) {
   </div>`;
 }
 
+export function deadlineCard(x) {
+  if (!x?.rows.length) return '';
+  const days = (lo, hi) => (lo === hi ? `${lo}` : `${lo}–${hi}`);
+  const why = r => (r.via ? `for <a href="${tHref(r.via.key)}">${esc(r.via.key)}</a> needed by ${esc(r.via.date)}, estimate ${days(r.via.estimate.low, r.via.estimate.high)} working days, buffer ${r.via.buffer}`
+    : 'its own date comes first');
+  const line = r => `<p class="small" style="margin:0 0 4px"><a href="${tHref(r.key)}">${esc(r.key)}</a> ${esc(r.title ?? '(not on this board)')}
+    ${r.risk ? chip(r.risk, r.risk === 'late' ? 'danger' : 'attn', 'warn') : ''}
+    ${r.last ? `<b>done by ${esc(r.last.earliest === r.last.latest ? r.last.latest : `${r.last.earliest} to ${r.last.latest}`)}</b> <span class="muted">· ${why(r)}</span>` : '<span class="muted">no date</span>'}
+    ${r.missing.length ? `${chip('no estimate', 'attn', 'warn')} <span class="muted">${r.missing.map(esc).join(', ')} ${r.missing.length > 1 ? 'have' : 'has'} no <code>- **Estimate:**</code> line</span>` : ''}
+    ${r.cycle ? `${chip('cycle', 'danger', 'warn')} <span class="muted">${esc(r.cycle.join(' → '))}</span>` : ''}</p>`;
+  return `<div class="k-card"><div class="k-card-head"><h2>Prerequisite deadlines</h2><span class="k-meta">${x.release ? `back from the sprint end ${esc(x.release)}` : 'only from <code>- **Needed by:**</code> lines'}</span></div>
+    <p class="muted small" style="margin:0 0 8px">Last useful day of each open blocker, in working days: the waiting ticket's date minus its estimate and buffer, earliest when it takes the high estimate.</p>
+    ${x.rows.map(line).join('')}
+  </div>`;
+}
+
 function rows(tickets) {
   const f = state.filters.board.toLowerCase();
   const shown = tickets
@@ -151,6 +167,7 @@ export const board = page('board', async el => {
       `${newWork}${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}${d.method === 'kanban' ? '' : btn('Plan next sprint', { act: 'newsprint', ic: 'bot' })}`)}
     ${kpis(d)}
     ${nextCard(d.next)}
+    ${deadlineCard(d.deadlines)}
     <div id="tracker-drift"></div>
     ${hiddenCard(d)}
     <div class="k-card flush">

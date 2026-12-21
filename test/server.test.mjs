@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
 import { brief as handoff } from '../public/ws/product/brief.js';
 import { briefCard } from '../public/ws/sprint/brief.js';
-import { nextCard } from '../public/ws/sprint/board.js';
+import { deadlineCard, nextCard } from '../public/ws/sprint/board.js';
 import { wipNote } from '../public/ws/sprint/dialogs.js';
 import sessionRoutes from '../lib/routes/sessions.mjs';
 import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
@@ -239,6 +239,36 @@ test('start next: on, the board offers the one ready ticket and says why the oth
     assert.equal(nextCard(off.next), '');
   } finally {
     await post('/api/settings', { features: { unblock: false } });
+    plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
+  }
+});
+
+test('prerequisite deadlines: on, the board dates each open blocker back from the waiting ticket and flags a missing estimate; off, the board is as before', async () => {
+  const plans = ['sprint-57/DEMO-4122.md', 'sprint-57/DEMO-4123.md'], before = plans.map(read);
+  const sprint = async () => (await fetch(`${BASE}/api/sprint?sprint=57`)).json();
+  const volatile = ({ deadlines: _d, scannedAt: _s, ...view }) => view;
+  try {
+    writeFileSync(join(dir, plans[0]), before[0].replace(/^- \*\*Status:\*\*.*$/m, '$&\n- **Blocked by:** DEMO-4061\n- **Needed by:** 2026-12-11\n- **Estimate:** 2-3 days\n- **Buffer:** 1 day'));
+    writeFileSync(join(dir, plans[1]), before[1].replace(/^- \*\*Status:\*\*.*$/m, '$&\n- **Blocked by:** DEMO-4033'));
+    const off = await sprint();
+    assert.ok(!('deadlines' in off), 'off by default: no deadlines');
+
+    await post('/api/settings', { features: { deadlines: true } });
+    const on = await sprint();
+    assert.deepEqual(volatile(on), volatile(off), 'the board itself stays as it was');
+    assert.equal(on.deadlines.release, '2026-12-14', 'the sprint end from the board title');
+    const rows = Object.fromEntries(on.deadlines.rows.map(r => [r.key, r]));
+    assert.deepEqual(Object.keys(rows).sort(), ['DEMO-4033', 'DEMO-4061'], 'only the two prerequisites');
+    assert.deepEqual(rows['DEMO-4061'].last, { earliest: '2026-12-07', latest: '2026-12-08' });
+    assert.deepEqual([rows['DEMO-4033'].last, rows['DEMO-4033'].missing], [null, ['DEMO-4123']]);
+
+    const card = deadlineCard(on.deadlines);
+    assert.match(card, /done by 2026-12-07 to 2026-12-08/);
+    assert.match(card, /DEMO-4123 has no <code>- \*\*Estimate:\*\*<\/code> line/);
+    assert.doesNotMatch(card, /data-act/, 'read only: no button');
+    assert.equal(deadlineCard(off.deadlines), '');
+  } finally {
+    await post('/api/settings', { features: { deadlines: false } });
     plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
   }
 });
