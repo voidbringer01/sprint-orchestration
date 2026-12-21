@@ -676,3 +676,21 @@ test('Claude stream keeps only the final result and structured provider signal',
   stream.accept('event","rate_limit_info":{"status":"rejected","resetsAt":30}}\n{"type":"result","result":"done"}\n{"type":"system"}');
   assert.deepEqual(stream.finish(), { stdout: '{"type":"result","result":"done"}', quota: { rejected: true, until: 30000 } });
 });
+
+test('unknown reset holds manual, pipeline and batch launches until a confirmed single retry succeeds', async () => {
+  const { dir, runs, start, build } = setup({ writesOn: () => true, limits: () => ({ runUsd: .5, writeRunUsd: .5, dayUsd: 5, runTicketUsd: 5 }) });
+  mkdirSync(dir, { recursive: true });
+  const limit = { agent: 'claude', startedAt: '2025-01-01', id: 'limit', quota: { rejected: true, until: null } };
+  writeFileSync(join(dir, 'limit.json'), JSON.stringify(limit));
+  writeFileSync(join(dir, 'other.json'), JSON.stringify({ agent: 'claude', startedAt: '2025-01-02', ok: true }));
+  const choice = (await runs.terms(t, 'triage')).agents.find(a => a.id === 'claude');
+  assert.equal(choice.quotaRetry, 'limit');
+  await refused(start('x'), 409, /Provider limit/);
+  await refused(start('x', { confirmQuota: 'old' }), 409, /Provider limit/);
+  await refused(runs.start(t, { agent: 'claude', kind: 'triage', repo: 0, url: build.last.url, prompt: 'x', confirmQuota: 'limit' }, undefined, { automatic: true }), 409, /Provider limit/);
+  for (const kind of ['research', 'implement']) assert.throws(() => runs.batchTerms(t, undefined, kind), /Provider limit/);
+  await start('try again', { confirmQuota: 'limit' });
+  while (runs.active().length) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(runs.list(t.key)[0].ok, true);
+  assert.equal(runs.batchTerms(t, undefined, 'research').total, 1);
+});

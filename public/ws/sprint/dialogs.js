@@ -413,12 +413,12 @@ export async function runDialog(t, what) {
       <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal" id="run-command"></pre>
       ${r.interrupted ? '<p>Previous head → current head → plan → tracker</p><p class="mono">' + esc(r.recovery) + '</p><label><input type="checkbox" required name="checkedWriter"> I checked the ticket, branch and interrupted process. It has stopped and another write is safe.</label>' : ''}
       ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
-      <p class="hint" id="provider-limit"></p><p class="hint" id="run-range"></p>
+      <p class="hint" id="provider-limit"></p><label hidden><input type="checkbox" name="checkedQuota" required disabled> I checked the provider limit and want to retry this run once.</label><p class="hint" id="run-range"></p>
       ${budgetNote(t.key, r.usage, 'Its sessions and background runs count together.')}
       <p class="hint attn-text" id="run-blocked"></p>
       ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> The answer comes to the Sessions tab of ${esc(t.key)}.`)}`,
     run: async f => {
-      const started = await post('/api/run', { key, ...what, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
+      const started = await post('/api/run', { key, ...what, confirmQuota: f.has('checkedQuota') && picker.agent.quotaRetry, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd, prompt: f.get('prompt') });
       if (what.kind === 'rework') pendingReplies.add(started.id);
       return `${r.about} started: HQ tells you when it is ready`;
     },
@@ -426,6 +426,9 @@ export async function runDialog(t, what) {
   picker.bind(form, a => {
     form.querySelector('#run-command').textContent = a.command;
     form.querySelector('#provider-limit').textContent = a.quota || 'Provider quota unknown';
+    const retry = form.elements.checkedQuota;
+    retry.checked = false;
+    retry.disabled = retry.parentElement.hidden = !a.quotaRetry;
     const estimates = a.id === 'claude' && r.ranges?.map(x =>
       x.kind + ' ' + usd(x.low) + '–' + usd(x.high) + ' (' + x.count + ' runs, ' + (x.fits ? 'within remaining budget' : 'may exceed budget') + ')');
     form.querySelector('#run-range').textContent = estimates?.length ? 'Recent costs · ' + estimates.join(' · ') + '. Launch still reserves the full limit.' : 'Cost estimate unknown';
