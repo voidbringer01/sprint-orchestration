@@ -1,6 +1,7 @@
 import { button, card, chip, empty, esc, field } from '../../ui/kit.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { agentPicker } from '../../ui/agents.js';
+import { related, groupFor } from './demand.js';
 import { mountExamples } from './examples.js';
 import { agentsOn, isOn } from '../../shell/features.js';
 import { brief, labels as info } from './brief.js';
@@ -74,6 +75,24 @@ function ticketCard(t, n, ctx, tracker, dropped) {
     body: `<div class="idea-form">${text(t.story)}${text(t.criteria)}${status}<div class="k-row">${actions.join('')}</div></div>` });
 }
 
+function demandCard(i, all) {
+  const d = i.demand ?? {}, trials = i.trials ?? [];
+  const { members, sources, gaps } = groupFor(i, all);
+  const matches = related(i, all).filter(other => !members.includes(other)).slice(0, 5);
+  const link = other => '<a href="' + href(other) + '">' + esc(other.title) + '</a>' +
+    text([other.demand?.job, other.demand?.kind, other.demand?.segment, other.evidence].filter(Boolean).join(' ? '));
+  const recurring = [...members, ...matches].filter(other => other.id !== i.id && other.demand?.released &&
+    other.demand.released < i.date.slice(0, 10));
+  return card({ title: 'Customer demand', action: act('Classify request', 'demand'), body:
+    text((d.job || 'Ungrouped') + ' ? ' + members.length + ' requests ? ' + sources + ' distinct labelled sources') +
+    members.map(link).join('') + (gaps.length ? text('Missing customer evidence: ' + gaps.join(', ')) : '') +
+    (matches.length ? '<h3>Shared terms to review</h3>' + matches.map(link).join('') : '') +
+    (recurring.length ? text('Possible return after release: ' + recurring.map(o => o.title).join(', ') + ' ? ' + (d.reason || 'Classify the reason')) : '') +
+    '<h3>Workaround trial</h3>' + text(trials.length + '/5 attempts ? ' + trials.filter(t => t.success).length +
+      ' successful ? ' + trials.reduce((sum, t) => sum + t.minutes, 0) + ' minutes') +
+    (trials.length < 5 ? act('Record attempt', 'trial') : text('Review results before drafting a ticket.')) });
+}
+
 function renderIdea(i, tracker, ctx) {
   const published = i.tickets.some(t => t.key);
   let actions = act('Refresh', 'refresh');
@@ -87,6 +106,7 @@ function renderIdea(i, tracker, ctx) {
     : `<div><strong>${label}</strong>${text(i[key] || '—')}</div>`).join('');
   const answers = i.questions.map((q, n) => `<div class="k-list-row"><div class="k-grow">${text(q.question)}${text(q.answer)}</div>${act(q.answer ? 'Edit answer' : 'Answer', 'answer', n)}</div>`).join('');
   return head(i.title, [stages[i.stage], i.source, i.date.slice(0, 10)].filter(Boolean).join(' · '), actions) +
+    (ctx.demandIdeas ? demandCard(i, ctx.demandIdeas) : '') +
     card({ title: 'Evidence', body: text(i.evidence) }) +
     card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
     (isOn(ctx.settings, 'examples') ? '<section class="k-card idea-form" data-examples></section>' : '') +
@@ -156,6 +176,18 @@ async function actionFor(ctx, i, action, index) {
   const picker = action === 'shape' ? agentPicker(await ctx.api('/api/agents')) : null;
   if (ctx.stale()) return null;
   const forms = {
+    demand: () => {
+      const d = i.demand ?? {};
+      return ['Classify request', text('Use the same job to group requests. Clear it to split this request out. Use anonymous source codes.') +
+        input('Customer job', 'job', d.job) + input('Source code', 'sourceId', d.sourceId) +
+        field('Source type', '<select name="kind"><option>internal</option><option ' + (d.kind === 'customer' ? 'selected' : '') + '>customer</option></select>') +
+        input('Segment', 'segment', d.segment) + input('Expected segments, comma separated', 'targets', d.targets) +
+        input('Confirmed release date if shipped (YYYY-MM-DD)', 'released', d.released) +
+        input('Why did demand return? Consider discoverability or a new segment.', 'reason', d.reason)];
+    },
+    trial: () => ['Try the existing workflow', text('Use a consented example such as a saved report with yesterday?s filters. Record no customer rows.') +
+      '<label><input type="checkbox" name="consent" value="yes" required> Consent confirmed</label>' +
+      input('Minutes spent', 'minutes') + field('Solved the request?', '<select name="success"><option>no</option><option>yes</option></select>')],
     assumption: () => {
       const a = i.assumptions?.[index] ?? {};
       return ['Review assumption', input('Claim', 'claim', a.claim) + input('Owner', 'owner', a.owner) +
@@ -192,7 +224,9 @@ export async function ideaPage(el, [id], ctx) {
   if (!/^[a-z0-9-]+$/.test(id)) throw new Error('Invalid idea link.');
   const { idea, tracker, assumptions, slices } = await ctx.api(base + '/' + id);
   if (ctx.stale()) return;
-  ctx = { ...ctx, assumptions, slices };
+  const demandIdeas = isOn(ctx.settings, 'demand') ? (await ctx.api(base)).ideas : null;
+  if (ctx.stale()) return;
+  ctx = { ...ctx, assumptions, slices, demandIdeas };
   ctx.setTitle(idea.title);
   el.innerHTML = `<div class="k-page">${renderIdea(idea, tracker, ctx)}</div>`;
   const examples = el.querySelector('[data-examples]');

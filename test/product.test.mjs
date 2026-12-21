@@ -195,3 +195,14 @@ test('checklists strip project details, skipped steps and previous permissions',
   assert.doesNotMatch(checklist, /private|EXPORT|Review the diff/);
   assert.throws(() => playbook(ticket('A'), ticket('A')));
 });
+
+test('group by confirmed job, count distinct codes and expose missing customer segments', async () => {
+  const { groupFor, related } = await import('../public/ws/product/demand.js');
+  const all = ['filtered', 'filtered', 'invoice'].map((job, id) => ({ id, title: 'Download ' + job,
+    demand: { job, kind: id ? 'internal' : 'customer', sourceId: 'A', segment: id ? 'warehouse' : 'shops', targets: 'shops,warehouse' } }));
+  assert.equal(related(all[0], all).length, 2);
+  const group = groupFor(all[0], all);
+  assert.equal(group.members.length, 2);
+  assert.equal(group.sources, 1);
+  assert.deepEqual(group.gaps, ['warehouse']);
+});
