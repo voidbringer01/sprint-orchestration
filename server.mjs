@@ -362,7 +362,7 @@ const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadS
 setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
 const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci });
-const flow = createFlow({ events, sprints, loadSprint });
+const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => isOn(loadSettings(), 'waits'), httpError });
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
@@ -458,6 +458,7 @@ const app = {
   unblockOn: () => isOn(loadSettings(), 'unblock'),
   wipwarnOn: () => isOn(loadSettings(), 'wipwarn'),
   deadlinesOn: () => isOn(loadSettings(), 'deadlines'),
+  waitsOn: () => isOn(loadSettings(), 'waits'),
   replies: createReplies({ dir: join(HQ, 'replies'), on: () => isOn(loadSettings(), 'replies'), httpError }),
   fetchJob: gitRepos.fetchJob,
   agents,
@@ -571,7 +572,8 @@ async function audited(route, ctx) {
   const result = await route.handler(ctx);
   if (route.method === 'POST' && route.audit) {
     const kind = 'hq.' + route.path.replace(/^\/api\//, '').replace(/\//g, '.');
-    await events.append({ kind, key: ctx.t?.key, text: route.audit({ ...ctx, result }) })
+    const entry = route.audit({ ...ctx, result });
+    await events.append({ kind, key: ctx.t?.key, ...(typeof entry === 'string' ? { text: entry } : entry) })
       .catch(e => console.warn(`[events] ${kind}: ${e.message}`));
   }
   return result;
