@@ -343,6 +343,8 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
     },
   });
   const kinds = out.waiting.map(x => x.kind);
+  assert.equal(out.waiting.find(x => x.id === 'review|repo-a|8').link, '#/sprint/prs/repo-a/8/changes');
+  assert.equal(out.waiting.find(x => x.id === 'build|repo-a|9').link, '#/sprint/prs/repo-a/9/changes');
   assert.deepEqual(out.waiting.filter(x => x.kind === 'flag').map(x => x.title), ['DEMO-2 · legacy.csv']);
   assert.ok(kinds.includes('session'));
   assert.ok(kinds.includes('question'));
