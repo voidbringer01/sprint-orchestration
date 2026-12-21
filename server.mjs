@@ -45,6 +45,7 @@ import { createDecisions } from './lib/services/decisions.mjs';
 import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createCompetition } from './lib/services/competition.mjs';
 import { createPipeline } from './lib/services/pipeline.mjs';
 import { createMeasures } from './lib/services/measures.mjs';
 import { createReplies } from './lib/services/replies.mjs';
@@ -414,12 +415,16 @@ const tasks = createTasks({ ticketRepos, repoList, repairs: headless.list, redac
   const packet = 'data: ' + JSON.stringify(message) + '\n\n';
   for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);
 } });
+const competition = createCompetition({ dir: join(HQ, '.config', 'competitions'), root: () => WORKTREE_ROOT,
+  enabled: () => agentOn('competition'), headless, ticketRepos, repoList, redact: services.redact,
+  busy: (sprint, cwd, key) => tasks.busy(cwd) || agents.conflict([...allSessions(sprint), ...headless.writers()], cwd, key) });
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
-  await tasks.shutdown();
+  await Promise.all([tasks.shutdown(), competition.shutdown()]);
   process.exit(0);
 });
 
 const app = {
+  competition,
   tasks,
   evidence: createEvidence({ dir: join(HQ, '.config', 'evidence'), tasks, enabled: () => isOn(loadSettings(), 'taskhistory'), httpError }),
   CACHE_MS,

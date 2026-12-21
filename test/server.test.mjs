@@ -1265,6 +1265,22 @@ test('diff: a token in the repo origin URL never reaches the page', async () => 
   }
 });
 
+test('competitive implementation requires opt-in and resolves the ticket before any launch', async () => {
+  const endpoint = '/api/competition';
+  const ticket = { key: 'DEMO-4122', sprint: 57 };
+  const read = () => fetch(BASE + endpoint + '?key=DEMO-4122&sprint=57');
+  assert.equal((await read()).status, 409);
+  assert.equal((await post(endpoint + '/preview', ticket)).status, 409);
+  assert.equal((await post(endpoint, { ...ticket, action: 'start' })).status, 409);
+  assert.equal((await post('/api/settings', { features: { competition: true } })).status, 200);
+  try {
+    assert.deepEqual(await (await read()).json(), {});
+    assert.equal((await post(endpoint, { ...ticket, action: 'apply', id: 'absent' })).status, 409);
+  } finally {
+    await post('/api/settings', { features: { competition: false } });
+  }
+});
+
 test('background runs: the ticket has a list; a run needs a failed build in a worktree, and background runs turned on', async () => {
   const getJson = async path => (await fetch(BASE + path)).json();
   assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [] });
