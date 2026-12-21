@@ -75,7 +75,7 @@ function ticketCard(t, n, ctx, tracker, dropped) {
     body: `<div class="idea-form">${text(t.story)}${text(t.criteria)}${status}<div class="k-row">${actions.join('')}</div></div>` });
 }
 
-function demandCard(i, all) {
+function demandCard(i, all, ctx) {
   const d = i.demand ?? {}, trials = i.trials ?? [];
   const { members, sources, gaps } = groupFor(i, all);
   const matches = related(i, all).filter(other => !members.includes(other)).slice(0, 5);
@@ -88,6 +88,8 @@ function demandCard(i, all) {
     members.map(link).join('') + (gaps.length ? text('Missing customer evidence: ' + gaps.join(', ')) : '') +
     (matches.length ? '<h3>Shared terms to review</h3>' + matches.map(link).join('') : '') +
     (recurring.length ? text('Possible return after release: ' + recurring.map(o => o.title).join(', ') + ' ? ' + (d.reason || 'Classify the reason')) : '') +
+    (isOn(ctx.settings, 'findings') ? act('Scout one draft', 'scout') : '') +
+    act('Compare peer feature', 'peer') + (i.peer ? text([i.peer.capability, i.peer.url, i.peer.verdict, i.peer.reason].join(' ? ')) : '') +
     '<h3>Workaround trial</h3>' + text(trials.length + '/5 attempts ? ' + trials.filter(t => t.success).length +
       ' successful ? ' + trials.reduce((sum, t) => sum + t.minutes, 0) + ' minutes') +
     (trials.length < 5 ? act('Record attempt', 'trial') : text('Review results before drafting a ticket.')) });
@@ -106,7 +108,7 @@ function renderIdea(i, tracker, ctx) {
     : `<div><strong>${label}</strong>${text(i[key] || '—')}</div>`).join('');
   const answers = i.questions.map((q, n) => `<div class="k-list-row"><div class="k-grow">${text(q.question)}${text(q.answer)}</div>${act(q.answer ? 'Edit answer' : 'Answer', 'answer', n)}</div>`).join('');
   return head(i.title, [stages[i.stage], i.source, i.date.slice(0, 10)].filter(Boolean).join(' · '), actions) +
-    (ctx.demandIdeas ? demandCard(i, ctx.demandIdeas) : '') +
+    (ctx.demandIdeas ? demandCard(i, ctx.demandIdeas, ctx) : '') +
     card({ title: 'Evidence', body: text(i.evidence) }) +
     card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
     (isOn(ctx.settings, 'examples') ? '<section class="k-card idea-form" data-examples></section>' : '') +
@@ -166,6 +168,14 @@ async function buildLocally(ctx, idea, post, index) {
 
 async function actionFor(ctx, i, action, index) {
   const post = (name, fields) => ctx.api(base + '/' + i.id + '/' + name, { body: { version: i.version, ...fields } });
+  if (action === 'scout') {
+    const { proposal } = await post('scout', {});
+    if (ctx.stale()) return null;
+    if (!proposal) { ctx.toast('No new sourced proposal. Check distinct sources, repositories and existing work.'); return null; }
+    return ctx.confirm({ title: 'Save one local draft?', body: text(proposal.title) + text(proposal.sources.join(', ')) +
+      text('Matching paths only. Check for existing functionality before saving.') + proposal.evidence.map(text).join(''),
+    confirmLabel: 'Save draft', run: async () => { await post('propose', { proposal }); return 'Draft saved'; } });
+  }
   if (action === 'build') return buildLocally(ctx, i, post, index);
   if (action === 'open') {
     const t = await ctx.api('/api/product/ticket/' + i.tickets[index].key);
@@ -176,6 +186,10 @@ async function actionFor(ctx, i, action, index) {
   const picker = action === 'shape' ? agentPicker(await ctx.api('/api/agents')) : null;
   if (ctx.stale()) return null;
   const forms = {
+    peer: () => ['Compare a peer capability', text(i.problem || i.evidence) +
+      input('Capability', 'capability', i.peer?.capability) + input('Source URL', 'url', i.peer?.url) +
+      input('Local benefit or reason to reject (for example, hosted fleets only)', 'reason', i.peer?.reason) +
+      field('Decision', '<select name="verdict"><option>drop</option><option>keep</option></select>')],
     demand: () => {
       const d = i.demand ?? {};
       return ['Classify request', text('Use the same job to group requests. Clear it to split this request out. Use anonymous source codes.') +

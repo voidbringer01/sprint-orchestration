@@ -206,3 +206,13 @@ test('group by confirmed job, count distinct codes and expose missing customer s
   assert.equal(group.sources, 1);
   assert.deepEqual(group.gaps, ['warehouse']);
 });
+
+test('scout abstains on thin, dismissed and duplicate requests', async () => {
+  const { candidate } = await import('../lib/ws/product/scout.mjs');
+  const all = ['a', 'b'].map(id => ({ id, tickets: [], demand: { sourceId: id, kind: 'customer', job: 'Filtered exports' } }));
+  assert.equal(candidate(all[0], [], []), null);
+  assert.deepEqual(candidate(all[0], all, []).sources, ['a', 'b']);
+  assert.equal(candidate(all[0], all, [{ titles: ['filtered exports.'] }]), null);
+  all[1].dropped = true;
+  assert.equal(candidate(all[0], all, []), null);
+});

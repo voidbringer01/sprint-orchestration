@@ -595,6 +595,7 @@ const apiGet = (path, params = {}) => {
 
 /** What workspace routes and summaries get from the server. */
 const workspaceCtx = (req, res) => ({
+  repoList, findingTitles: () => findings.on() ? findings.list().map(f => ({ titles: f.titles })) : [],
   root: HQ, app: APP, tracker, trackerConfigured, sprintForKey: app.sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
   json: (r, status, body) => r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)),
   readBody: () => readJson(req), api: apiGet,
