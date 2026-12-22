@@ -6,6 +6,8 @@ import { join, dirname, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { seedWorkspace } from '../../lib/setup.mjs';
+import { decisionEntry } from '../../lib/decisions.mjs';
+import { DEMO_FEATURES, seedFeatures } from './features.mjs';
 
 const FIXTURE = fileURLToPath(new URL('../../test/fixtures/hq/', import.meta.url));
 const FAKE_CLAUDE = fileURLToPath(new URL('fake-claude.mjs', import.meta.url));
@@ -91,6 +93,14 @@ function buildRepos({ ws, repos, worktrees, remotes }) {
   git(at('web-app'), ['worktree', 'add', '-q', '-b', 'feature/DEMO-4033', web, 'develop']);
   commit(web, 'src/customer/ExportButton.tsx', 'export const ExportButton = () => null;\n', 'DEMO-4033 Export button on the customer page', day(-1, '16:00'));
   commit(web, 'src/routes.tsx', "export const routes = ['/customers/:id/export'];\n", 'DEMO-4033 Route to the export page', day(-1, '16:30'));
+  commit(web, 'docs/decisions/DEMO-4033.md', `# DEMO-4033 decisions
+
+${decisionEntry({ date: day(-9).slice(0, 10), decision: 'Export only the visible columns', learned: true })}
+
+${decisionEntry({ date: day(-3).slice(0, 10), decision: 'Export one CSV file per customer', why: 'Support opens it in Excel', alternatives: 'A ZIP file with one JSON file per service',
+    id: 'decision-export-csv', owner: 'Ada Lovelace', revisit: day(-1).slice(0, 10) })}
+`, 'DEMO-4033 Record the export format', day(-1, '16:35'));
+  commit(web, 'workflow.json', `${JSON.stringify({ roles: ['reviewer'], checks: ['lint', 'test'], actions: ['read', 'review'] }, null, 2)}\n`, 'DEMO-4033 Workflow defaults', day(-1, '16:40'));
   commit(web, 'export.test.cjs', `const assert = require('node:assert/strict');
 const routes = require('node:fs').readFileSync('src/routes.tsx', 'utf8');
 assert.ok(routes.includes('/customers/:id/export'));
@@ -149,11 +159,12 @@ export function settings({ repos, worktrees }) {
     reposRoot: repos, worktreesRoot: worktrees, gitWorkspace: 'acme', onboarded: true, reviewSlots: '@acme/data: Mon 1, Tue 1, Wed 1, Thu 1, Fri 1' };
   const jobs = Object.fromEntries(['orders-service', 'billing-service', 'inventory-service', 'notification-service', 'customer-service', 'web-app', 'simulator-common']
     .map(r => [r, { ci: `job/${r}`, artifact: `job/${r}-artifact`, artifactParams: 'BRANCH={branch}', deploy: 'job/deploy-test', deployParams: `SERVICE=${r}` }]));
-  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: { copilot: true, calendar: true, reviewcap: true, runs: true, competition: true, delegation: true, workers: true, taskhistory: true, deadlines: true, unblock: true, wipwarn: true, waits: true }, workspaces: {
+  return { instance, profile: 'default', profiles: { default: { name: 'Default', features: DEMO_FEATURES, workspaces: {
     bitbucket: { user: 'dev@example.com' },
     jenkins: { url: 'https://jenkins.example.com', user: 'sam', repos: jobs },
     tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com' },
     wiki: { url: 'https://wiki.example.com', user: 'dev@example.com', space: 'ACME' },
+    sentry: { organization: 'acme', project: 'orders-service' },
     gitfetch: { minutes: 0 },
     claude: { ticketUsd: 1, writeRunUsd: 0.3 },
   } } } };
@@ -201,7 +212,8 @@ function buildWorkspace(paths) {
     `- **Blocked by:** DEMO-4094\n- **Estimate:** 2 days\n- **Needed by:** ${day(3).slice(0, 10)}\n\n## Goal`));
   edit(join(ws, 'sprint-57', 'DEMO-4094.md'), t => t.replace('## Goal', '- **Estimate:** 1 day\n\n## Goal'));
   edit(join(ws, 'sprint-57', 'DEMO-4033.md'), t => t.replace('## Acceptance criteria',
-    '## Acceptance criteria\n- Register the customer export route at /customers/:id/export'));
+    '## Acceptance criteria\n- Register the customer export route at /customers/:id/export')
+    .replace('## Risks / notes', '## Risks / notes\n- File format: see [decision-export-csv].'));
   writeFileSync(join(ws, 'sprint-57', 'DEMO-4033-pages.json'), JSON.stringify([
     { id: '98311', title: 'Customer data export: specification', url: 'https://wiki.example.com/wiki/spaces/ACME/pages/98311' }], null, 2) + '\n');
   writeFileSync(join(ws, 'sprint-57', 'DEMO-4033-pr.md'), `# customer-service: DEMO-4033 Export endpoint for customer data
@@ -248,9 +260,12 @@ Result legend: ✅ pass · ❌ fail · ⏳ not run yet · ➖ n/a
 - Manual steps + check: none; a repeated payment callback logs "callback already handled" and answers 200
 - Environments: verified on test
 - Rollback: redeploy the previous orders-service version
+
+HQ flag | repeat-callback | Ada Lovelace | ${day(-1).slice(0, 10)} | pending | No order stuck for two weeks | ${day(-7).slice(0, 10)}
 `);
   mkdirSync(join(ws, 'workflows'), { recursive: true });
   writeFileSync(join(ws, 'workflows', 'DEMO-4109.json'), `${JSON.stringify({ marks: { testplan: { state: 'skipped', at: hoursAgo(8 * 24) } }, history: [] }, null, 2)}\n`);
+  lastSprint(ws);
   mkdirSync(join(ws, 'adapters', 'workflow'), { recursive: true });
   writeFileSync(join(ws, 'adapters', 'workflow', 'smoke.mjs'), SMOKE_STEP);
   git(ws, ['add', '-A'], day(-4, '08:00'));
@@ -266,6 +281,32 @@ Result legend: ✅ pass · ❌ fail · ⏳ not run yet · ➖ n/a
   git(ws, ['add', '-A'], hoursAgo(5));
   git(ws, ['commit', '-q', '-m', 'Start DEMO-4033 and DEMO-4122'], hoursAgo(5));
   writeEvents(ws);
+}
+
+// One done ticket in an earlier sprint: the reusable checklist compares two.
+function lastSprint(ws) {
+  const dir = join(ws, 'sprint-56'), at = hoursAgo(17 * 24);
+  mkdirSync(dir);
+  writeFileSync(join(dir, 'README.md'), `# DEMO Sprint 56 — ${day(-25).slice(0, 10)} → ${day(-12).slice(0, 10)}
+
+| Ticket | Title | Type / SP | Repos | Status | Plan |
+|---|---|---|---|---|---|
+| DEMO-4031 | Show the invoice number in the order history | story / 2 | orders-service | done | [plan](DEMO-4031.md) |
+`);
+  writeFileSync(join(dir, 'DEMO-4031.md'), `# DEMO-4031: Show the invoice number in the order history
+
+- **Ticket:** https://tracker.example.com/browse/DEMO-4031
+- **Type / SP / Priority:** story / 2 / Medium
+- **Status:** done
+
+## Goal
+A customer finds the invoice of an order without asking support.
+
+## Plan
+1. Add the invoice number to the order history.
+`);
+  const marks = Object.fromEntries(['plan', 'implement', 'review', 'testplan', 'pr', 'feedback', 'done', 'release'].map(id => [id, { state: 'done', at }]));
+  writeFileSync(join(ws, 'workflows', 'DEMO-4031.json'), `${JSON.stringify({ marks, history: [] }, null, 2)}\n`);
 }
 
 // What HQ would have logged before the demo starts: earlier tickets' status moves give the Kanban flow its cycle times,
@@ -414,6 +455,9 @@ export function buildDemo(paths = demoPaths(), { kanban = false, quota = false }
   buildWorkspace(paths);
   seedHistory(paths, quota);
   if (kanban) toKanban(paths.ws);
+  seedFeatures(paths.ws, kanban ? { dir: 'board', n: 1 } : { dir: 'sprint-57', n: 57 });
+  git(paths.ws, ['add', '-A'], hoursAgo(4));
+  git(paths.ws, ['commit', '-q', '-m', 'Product ideas, a success measure and a reply'], hoursAgo(4));
   writeSessions(paths);
   fakeClaude(paths.root);
   return paths;

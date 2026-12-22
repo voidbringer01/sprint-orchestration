@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { addLocalWork } from '../lib/services/issue-import.mjs';
 import { readyCheck } from '../lib/ready.mjs';
 import { handle } from '../lib/ws/product/routes.mjs';
@@ -210,6 +211,15 @@ test('group by confirmed job, count distinct codes and expose missing customer s
   assert.deepEqual(group.gaps, ['warehouse']);
 });
 
+test('scout names a repo that is not cloned instead of failing on it', async () => {
+  const { scout } = await import('../lib/ws/product/scout.mjs');
+  const idea = (id, sourceId) => ({ id, title: id, tickets: [], demand: { job: 'Scout ideas', kind: 'customer', sourceId } });
+  const all = [idea('one', 'shop-1'), idea('two', 'shop-2')], app = fileURLToPath(new URL('..', import.meta.url));
+  const found = await scout({ findingTitles: () => [], repoList: () => [{ label: 'app', path: app }, { label: 'gone', path: join(app, 'no-such-repo') }] }, all[0], all);
+  assert.match(found.evidence[0], /^app: .*scout\.mjs/);
+  assert.equal(found.evidence[1], 'gone: not cloned here');
+});
+
 test('scout abstains on thin, dismissed and duplicate requests', async () => {
   const { candidate } = await import('../lib/ws/product/scout.mjs');
   const all = ['a', 'b'].map(id => ({ id, tickets: [], demand: { sourceId: id, kind: 'customer', job: 'Filtered exports' } }));
@@ -260,8 +270,9 @@ test('Product escapes ticket metadata and highlights Unicode evidence across cas
   const idea = inspect(readIdea(root, original.id));
   assert.equal(idea.tickets[0].design, undefined);
   const el = { querySelector: () => null, querySelectorAll: () => [] };
-  await ideaPage(el, [idea.id], { settings: {}, stale: () => false, setTitle() {},
-    api: async () => ({ idea, slices: true, tracker: { supported: true } }) });
+  // As in the shell: the page gets an object that inherits everything but `stale`.
+  const shell = { settings: {}, setTitle() {}, api: async () => ({ idea, slices: true, tracker: { supported: true } }) };
+  await ideaPage(el, [idea.id], Object.assign(Object.create(shell), { stale: () => false }));
   assert.doesNotMatch(el.innerHTML, /<img>/);
   assert.match(el.innerHTML, /&lt;img&gt;/);
 });

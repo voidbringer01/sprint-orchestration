@@ -24,6 +24,11 @@ import { ciContract } from './contracts/ci.contract.mjs';
 import { wikiContract } from './contracts/wiki.contract.mjs';
 import { calendarContract } from './contracts/calendar.contract.mjs';
 import { cycleTimes, flowTimes } from '../lib/risk.mjs';
+import { createErrors } from '../lib/errors/index.mjs';
+import { compareMeasure } from '../lib/measure.mjs';
+import { ideas } from '../lib/ws/product/ideas.mjs';
+import { candidate } from '../lib/ws/product/scout.mjs';
+import { FEATURES, isOn } from '../public/shell/features.js';
 
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'hq-demo-')));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -57,6 +62,12 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   const runs = readdirSync(join(p.ws, 'runs')).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(p.ws, 'runs', f), 'utf8')));
   assert.equal(runs.filter(r => r.ok).length, 3);
   assert.ok(!runs.some(r => r.quota), 'ordinary demo launches are not paused');
+  const active = JSON.parse(readFileSync(join(p.ws, '.config', 'settings.json'), 'utf8')).profiles.default;
+  assert.deepEqual(FEATURES.filter(f => !isOn(active, f.id)).map(f => f.id), ['github', 'codexapp'], 'a new feature that is off by default needs its demo data and a line in features.mjs');
+  const all = ideas(p.ws);
+  assert.deepEqual(all.filter(i => i.error), []);
+  assert.equal(candidate(all.find(i => i.title.startsWith('Order again')), all, []).sources.length, 2, 'the scout has a proposal to show');
+  assert.equal(compareMeasure(JSON.parse(readFileSync(join(p.ws, 'measures', 'DEMO-4109.json'), 'utf8'))).followups[0].change, -13);
   const orders = join(p.repos, 'orders-service');
   git(orders, 'merge-base', '--is-ancestor', 'bugfix/DEMO-4109', 'origin/develop');
   assert.equal(git(orders, 'rev-parse', 'feature/DEMO-4094'), git(orders, 'rev-parse', 'origin/feature/DEMO-4094'));
@@ -146,6 +157,13 @@ test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the 
   assert.match((await wiki.page(spec.id)).markdown, /\| profile\.json \| customer-service \|/);
   const page = await wiki.createPage({ space: 'ACME', title: 'DEMO-4109 release info', markdown: 'RELEASE INFO' });
   assert.equal((await wiki.updatePage(page.id, page.version, { title: page.title, markdown: 'again' })).version, 2);
+});
+
+test('demo Sentry answers the connection check and the errors of one release', async () => {
+  const errors = createErrors({ type: 'sentry', organization: 'acme', project: 'orders-service', token: 'demo' });
+  assert.equal((await errors.check()).ok, true);
+  assert.deepEqual((await errors.forRelease('orders-service@2.4.0')).rows.map(r => [r.id, r.count]), [['ORDERS-SERVICE-31', 42], ['ORDERS-SERVICE-32', 3]]);
+  assert.deepEqual(await errors.forRelease('orders-service@2.3.0'), { rows: [], partial: false });
 });
 
 test('a live demo folder has no ticket key in its path and is the long path git reports', () => {

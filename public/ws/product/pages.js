@@ -263,7 +263,7 @@ export async function ideaPage(el, [id], ctx) {
   if (ctx.stale()) return;
   const demandIdeas = isOn(ctx.settings, 'demand') ? (await ctx.api(base)).ideas : null;
   if (ctx.stale()) return;
-  ctx = { ...ctx, assumptions, slices, demandIdeas };
+  ctx = Object.assign(Object.create(ctx), { assumptions, slices, demandIdeas }); // a spread would drop what ctx inherits from the shell
   ctx.setTitle(idea.title);
   el.innerHTML = `<div class="k-page">${renderIdea(idea, tracker, ctx)}</div>`;
   const examples = el.querySelector('[data-examples]');
