@@ -82,11 +82,14 @@ test('Next step shows the current step and its actions, or the step that was pic
   const ask = { id: 'describe', label: 'PR description', state: 'waiting', ask: {} };
   const t = { key: 'DEMO-2', workflow: w, pipeline: { state: 'on', steps: [ask] } };
   const card = () => workflowCard(t, '2');
-  assert.match(card(), /<div class="k-card wf-now current">[\s\S]*<h2>Review &amp; CI<\/h2>[\s\S]*CI failed · 2 PR comments[\s\S]*data-act="session"/);
+  assert.match(card(), /<div class="k-card wf-now">[\s\S]*<h2>Review &amp; CI<\/h2>[\s\S]*CI failed · 2 PR comments[\s\S]*data-act="session"/);
+  assert.match(card(), /class="wf-head">[\s\S]*data-state="done" aria-label="Mark done"[\s\S]*data-state="skipped" aria-label="Skip"[\s\S]*class="t-actions"/, 'the marks are icons next to the title');
   pickStep('DEMO-2', 'plan');
-  assert.match(card(), /<div class="k-card wf-now">[\s\S]*<h2>Plan<\/h2>/);
+  assert.match(card(), /<div class="k-card wf-now"><div class="wf-done">[\s\S]*<h2>Plan<\/h2>[\s\S]*class="t-actions"/, 'a done step is one row with its actions');
+  assert.ok(!card().split('wf-done')[1].includes(w.steps[0].hint), 'without the explanation');
   pickStep('DEMO-2', null);
   assert.match(card(), /<h2>Review &amp; CI<\/h2>/);
+  assert.doesNotMatch(card(), /wf-done/);
   const line = workflowLine(t, '2');
   assert.match(line, /href="#\/sprint\/t\/2\/next"/);
   assert.match(line, /6\/8 Review &amp; CI/);

@@ -24,9 +24,9 @@ function action(a, key, step, lead) {
 }
 
 function marks(s) {
-  const mark = (label, state, ic) => btn(label, { act: 'wf-mark', ic, sm: true, attrs: `data-step="${esc(s.id)}" data-state="${state}"` });
+  const mark = (label, state, ic) => `<button type="button" class="k-btn sm icon" data-act="wf-mark" data-step="${esc(s.id)}" data-state="${state}" aria-label="${label}" title="${label}">${icon(ic, 'sm')}</button>`;
   if (s.marked) return mark(s.marked === 'done' ? 'Undo done' : 'Undo skip', '', 'history');
-  return s.state === 'done' ? '' : mark('Mark done', 'done', 'check') + mark('Skip', 'skipped');
+  return s.state === 'done' ? '' : mark('Mark done', 'done', 'check') + mark('Skip', 'skipped', 'minus');
 }
 
 /** The step the ticket stands at, and the one the page shows: a step the user picked, else the current one. */
@@ -72,13 +72,13 @@ export function workflowCard(t, key) {
       <span class="wf-dot" aria-hidden="true">${flagged(s) ? icon('warn') : ['done', 'passed'].includes(s.state) ? icon('check') : s.state === 'skipped' ? '–' : i + 1}</span>
       <span class="wf-label">${esc(s.label)}</span><span class="wf-word">${word(s)}</span></button>
     ${s.loop ? `<span class="wf-loop${s.attention && s.state === 'current' ? ' on' : ''}">${icon('history')}${esc(s.loop)}</span>` : ''}</li>`;
+  const where = `<div class="muted small">Step ${w.steps.indexOf(shown) + 1} of ${w.steps.length} · ${word(shown)}${shown === now && w.since ? ` · since ${ago(w.since)}` : ''}${shown.marked ? ' · marked by you' : ''}</div>`;
+  const title = `<h2>${now || chosen ? esc(shown.label) : 'Every step is done'}</h2>`, chips = `<div class="chips">${warnings(w, shown)}</div>`;
+  const actions = `<div class="t-actions">${shown.actions.map(a => action(a, key, shown, shown === now)).join('')}${pipelineAsk(t)}</div>`, manage = `<div class="wf-marks">${marks(shown)}</div>`;
+  const body = shown.state === 'done'
+    ? `<div class="wf-done"><span class="wf-dot" aria-hidden="true">${icon('check')}</span><div class="grow">${title}${where}</div>${chips}${actions}${manage}</div>`
+    : `<div class="wf-head"><div>${where}${title}</div>${manage}</div>${chips}<p class="muted">${esc(shown.reason || shown.hint)}</p>${actions}`;
   return `<section class="wf" id="wf" aria-label="Workflow">
     <ol class="wf-steps">${w.steps.map(node).join('')}</ol>
-    <div class="k-card wf-now${shown === now ? ' current' : ''}">
-      <div class="muted small">Step ${w.steps.indexOf(shown) + 1} of ${w.steps.length} · ${word(shown)}${shown === now && w.since ? ` · since ${ago(w.since)}` : ''}${shown.marked ? ' · marked by you' : ''}</div>
-      <h2>${now || chosen ? esc(shown.label) : 'Every step is done'}</h2>
-      <div class="chips">${warnings(w, shown)}</div>
-      <p class="muted">${esc(shown.reason || shown.hint)}</p>
-      <div class="t-actions">${shown.actions.map(a => action(a, key, shown, shown === now)).join('')}${pipelineAsk(t)}${marks(shown)}</div>
-      ${pipelineRow(t.pipeline)}</div></section>`;
+    <div class="k-card wf-now">${body}${pipelineRow(t.pipeline)}</div></section>`;
 }
