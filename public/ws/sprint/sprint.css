@@ -146,7 +146,7 @@ details > summary { cursor: pointer; font-weight: 600; min-height: 24px; }
 
 .md { max-width: 78ch; line-height: 1.6; }
 .md h1 { font-size: 20px; } .md h2 { font-size: 17px; margin-top: 28px; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
-.md table { border-collapse: collapse; margin: 10px 0; font-size: 14px; } .md td, .md th { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+.md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 10px 0; font-size: 14px; } .md td, .md th { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
 .md th { background: var(--sunken); }
 .md :not(pre) > code { background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
 .md pre { background: var(--sunken); padding: 12px; border-radius: var(--r); overflow: auto; }
