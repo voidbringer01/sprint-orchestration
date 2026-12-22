@@ -1,6 +1,7 @@
 import { home, navigation, projectStorage } from './workspaces.js';
 import product, { hasSource } from '../ws/product/index.js';
 import { parseHash } from './router.js';
+import { crumbs } from './crumbs.js';
 import { scrollMemory } from './scroll.js';
 import { api, confirm, toast, icon, esc, skeleton, holdFocus, animate } from '../ui/kit.js';
 import today from '../ws/today/index.js';
@@ -33,12 +34,12 @@ const ctx = {
   get storageKey() { return projectStorage(state.settings); },
   get todayPath() { return nav.active === 'product' ? '/api/today?workspace=product' : '/api/today'; },
   productSource: key => nav.both && hasSource(key),
-  openTicket(ticket, task) {
-    if (ticket.linked) return ctx.go('#/sprint/linked/' + ticket.key);
+  openTicket(ticket, task, go = ctx.go) {
+    if (ticket.linked) return go('#/sprint/linked/' + ticket.key);
     localStorage.setItem(ctx.storageKey + ':sprint', ticket.sprint);
     if (ctx.development) ctx.emit('select-sprint', ticket.sprint);
     else state.handoff = { ...ticket, task };
-    ctx.go('#/sprint/t/' + ticket.key.split('-')[1]);
+    go('#/sprint/t/' + ticket.key.split('-')[1]);
   },
   get settings() { return state.settings; },
   go: hash => { location.hash = hash; },
@@ -49,7 +50,7 @@ const ctx = {
   async refreshToday() { await pollToday(); ctx.refreshMenu(); },
   async saveSettings(patch) { state.settings = await api('/api/settings', { body: patch }); return state.settings; },
   notify,
-  setTitle: text => setTitle(text),
+  setTitle,
   refreshMenu: () => { const w = byId.get(state.current); if (w) paintMenu(w); },
 };
 
@@ -137,7 +138,13 @@ function markMenu() {
   if (best) best.setAttribute('aria-current', 'page');
 }
 
-function setTitle(text) { $('#tb-title').textContent = text ?? ''; }
+let shownCrumbs = '';
+/** parents: the pages between the workspace and this one, [{ label, href }]. */
+function setTitle(text, parents = []) {
+  const html = crumbs([{ label: byId.get(state.current).title, href: `#/${state.current}` }, ...parents], text);
+  // A live repaint sets the same title again: keep the links, one may have the focus.
+  if (html !== shownCrumbs) $('#crumbs').innerHTML = shownCrumbs = html;
+}
 
 async function activate(mode) {
   currentMode = mode;
@@ -199,7 +206,6 @@ async function route() {
   state.current = w.id;
   document.getElementById('app').classList.remove('menu-open');
   paintRail(w.id);
-  $('#tb-ws').textContent = w.title;
   if (switched) paintMenu(w); else markMenu();
   const pages = w.pages ?? {};
   if (page && !Object.hasOwn(pages, page)) {
@@ -264,7 +270,7 @@ async function route() {
   }
   try {
     // Inherit rather than spread: a spread copies ctx.settings once, so a page would keep reading settings it just changed.
-    await pages[name]?.(el, params, Object.assign(Object.create(ctx), { stale: () => seq !== pageSeq }));
+    await pages[name]?.(el, params, Object.assign(Object.create(ctx), { stale: () => seq !== pageSeq, setTitle: (...a) => { if (seq === pageSeq) setTitle(...a); } }));
   } catch (e) {
     if (seq === pageSeq) el.innerHTML = `<div class="k-page"><div class="k-card k-dialog-error" role="alert">${esc(e.message)}</div></div>`;
   }

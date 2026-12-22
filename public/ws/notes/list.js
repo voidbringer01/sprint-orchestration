@@ -1,6 +1,6 @@
 import { esc, empty, button } from '../../ui/kit.js';
 import { isOpen, planField, planBucket, dayCounts, itemLinks } from './model.js';
-import { S, load, mods, write, collOf, itemsOf, titleOf, statusOf, defaultList, copy, todayStr, vaultCard } from './data.js';
+import { S, load, mods, write, collOf, itemsOf, titleOf, statusOf, defaultList, copy, todayStr, vaultCard, collHref } from './data.js';
 import { detailHtml, bindDetail, linkChip, onPasteLines, docsBlock, bindDocs, statusChip } from './detail.js';
 import { structureDialog, deleteCollection } from './structure.js';
 
@@ -73,13 +73,13 @@ export async function listPage(el, [id, itemId], ctx) {
   const u = m.util;
   const c0 = collOf(id) ?? defaultList();
   if (!c0) { el.innerHTML = `<div class="k-page">${empty('No lists yet', 'The notes data folder has no lists.', button('New list', { href: '#/notes/new/list', tone: 'primary' }))}</div>`; return; }
-  if (c0.kind === 'learning') { ctx.go(`#/notes/learn/${c0.id}`); return; }
+  if (c0.kind === 'learning') { location.replace(`#/notes/learn/${c0.id}`); return; }
   const render = () => {
     const c = collOf(c0.id);
-    if (!c) { ctx.go('#/notes/list'); return; }
-    ctx.setTitle(c.name);
+    if (!c) { location.replace('#/notes/list'); return; }
     const v = viewOf(c);
     const item = itemsOf(c.id).find(i => i.id === itemId);
+    if (item) ctx.setTitle(titleOf(c, item), [{ label: c.name, href: collHref(c) }]); else ctx.setTitle(c.name);
     const shown = u.sortItems(c, filtered(c, v), v.sort);
     const groups = u.groupItems(c, shown, v.groupBy || null);
     const draggable = v.sort === 'manual' && !v.groupBy;

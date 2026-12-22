@@ -18,6 +18,7 @@ import { repoRows, syncState } from '../public/ws/sprint/pages.js';
 import { byFile } from '../public/ws/sprint/prs.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { scrollMemory } from '../public/shell/scroll.js';
+import { crumbs } from '../public/shell/crumbs.js';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
@@ -739,4 +740,10 @@ test('Ctrl+K lists tickets opened lately first, and once only when something is 
   const items = [{ kind: 'Sprint', label: 'Sprint · 4033 Export' }, { kind: 'Notes', label: 'Notes' }, { kind: 'Recent', label: 'DEMO-4033 · Export', recent: true }];
   assert.deepEqual(pick(items, ' ').map(i => i.label), ['DEMO-4033 · Export', 'Sprint · 4033 Export', 'Notes']);
   assert.deepEqual(pick(items, 'export').map(i => i.label), ['Sprint · 4033 Export']);
+});
+
+test('the breadcrumb links every parent page and marks the current one', () => {
+  const html = crumbs([{ label: 'Sprint', href: '#/sprint' }, { label: 'DEMO-1', href: '#/sprint/t/1/next' }], '<Changes>');
+  assert.deepEqual([...html.matchAll(/<a href="([^"]*)"[^>]*>([^<]*)</g)].map(m => m.slice(1)), [['#/sprint', 'Sprint'], ['#/sprint/t/1/next', 'DEMO-1']]);
+  assert.match(html, /<span class="title" aria-current="page"[^>]*>&lt;Changes&gt;<\/span>$/);
 });
