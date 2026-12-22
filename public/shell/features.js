@@ -114,7 +114,7 @@ export const FEATURES = [
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start, a background run that could go over it does not. Estimated from tokens at API list prices.' },
     ] },
   // The first option is the default of lib/pipeline.mjs.
-  { id: 'pipeline', group: 'service', needs: 'runs', label: 'Ticket pipeline', text: 'HQ starts the next step of a ticket, within the limits above. You start each step yourself until you press Automate steps on a ticket. These are the modes a ticket starts with.',
+  { id: 'pipeline', group: 'service', needs: 'runs', label: 'Ticket pipeline', text: 'You start each step yourself until you press Automate steps on a ticket. Then HQ starts the next step when the one before it is done, within the limits above: once per repo, one automatic run at a time, and a failed run is not tried again. Ask me puts the step on Today with a button. Failed builds: only ones that fail after you turned it on. At a limit it stops and says so on Today. These are the modes a ticket starts with.',
     fields: [
       { path: 'pipeline.implement', type: 'select', label: 'Implement the plan', options: [STEP_MODES.off, STEP_MODES.ask] },
       { path: 'pipeline.testplan', type: 'select', label: 'Write and run the test plan', options: [STEP_MODES.ask, STEP_MODES.off] },

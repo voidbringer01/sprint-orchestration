@@ -582,6 +582,7 @@ export async function pipelineStepDialog(t, id, run) {
 }
 
 const MODE_LABEL = { off: 'Off', ask: 'Ask me', auto: 'Automatic' };
+const MODE_SUMMARY = { auto: 'HQ does', ask: 'HQ asks you first', off: 'Stays with you' };
 /** Turns the pipeline of a ticket on, changes it, or lets a paused or stopped one go on: this dialog is the consent for every run it starts later. */
 export async function pipelineDialog(t) {
   const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
@@ -592,14 +593,13 @@ export async function pipelineDialog(t) {
   const form = dialog({
     title: `Automate steps · ${t.key}`, confirm: { none: 'Turn on', on: 'Save' }[p.state] ?? 'Resume',
     body: `${p.state === 'stopped' && stopped ? `<p class="hint attn-text">Stopped at ${esc(stopped.label)}: ${esc(stopped.why)}</p>` : ''}
-      <p>HQ starts the next step when the one before it is done. Each step runs once per repo, one automatic run at a time, and a failed run is not tried again.</p>
-      <div class="dgrid two">${p.steps.map(s => fld(esc(s.label), `<select name="${s.id}">${s.modes.map(m => `<option value="${m}" ${m === p.modes[s.id] ? 'selected' : ''}>${s.id === 'implement' && m === 'off' ? 'You start it' : MODE_LABEL[m]}</option>`).join('')}</select>`)).join('')}</div>
-      ${hint('<b>Ask me</b> puts the step on Today with a button that opens its dialog. Failed builds: only ones that fail from now on.')}
-      ${picker.html}
-      <div id="pl-runs"></div>
-      ${hint(`Up to ${usd(p.runUsd)} per run · ${usd(Math.max(0, p.ticketLimit - p.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, p.dayUsd - p.spentToday))} left today. At a limit the pipeline stops and says so on Today.`)}
-      ${budgetNote(t.key, p.usage, 'Its sessions and background runs count together.')}
-      ${hint('Automatic runs can only read files. Nothing here changes code, pushes, posts or creates a pull request. Writes <code>pipelines/' + esc(t.key) + '.json</code> in the HQ folder.')}`,
+      <div id="pl-summary"></div>
+      <details ${p.state === 'on' ? 'open' : ''}><summary>Change steps, agent or see the commands</summary>
+        <div class="dgrid two">${p.steps.map(s => fld(esc(s.label), `<select name="${s.id}">${s.modes.map(m => `<option value="${m}" ${m === p.modes[s.id] ? 'selected' : ''}>${s.id === 'implement' && m === 'off' ? 'You start it' : MODE_LABEL[m]}</option>`).join('')}</select>`)).join('')}</div>
+        ${picker.html}
+        <div id="pl-runs"></div>
+        ${hint(`${usd(Math.max(0, p.ticketLimit - p.spentTicket))} left for ${esc(t.key)} · ${usd(Math.max(0, p.dayUsd - p.spentToday))} left today. How it works, and the steps a ticket starts with: Settings → Agents → Ticket pipeline. Saved in <code>pipelines/${esc(t.key)}.json</code> in the HQ folder.`)}
+      </details>`,
     run: async f => {
       const { agent } = picker;
       await post('/api/pipeline', { key, agent: agent.id, runUsd: p.runUsd, modes: Object.fromEntries(p.steps.map(s => [s.id, f.get(s.id)])),
@@ -609,11 +609,14 @@ export async function pipelineDialog(t) {
   });
   const paint = () => {
     const a = picker.agent, auto = p.steps.filter(s => s.run && form.elements[s.id].value === 'auto');
-    const blocked = auto.map(s => a.runs[s.id].blocked).find(Boolean);
+    const blocked = auto.length && !a.ready ? a.message : auto.map(s => a.runs[s.id].blocked).find(Boolean);
+    const inMode = m => p.steps.filter(s => form.elements[s.id].value === m).map(s => esc(s.label)).join(', ');
+    form.querySelector('#pl-summary').innerHTML = `${Object.entries(MODE_SUMMARY).map(([m, label]) => (inMode(m) ? `<p><b>${label}:</b> ${inMode(m)}</p>` : '')).join('')}
+      ${auto.length ? hint(`On its own, ${esc(a.name)} only reads files: it never changes code, pushes or posts. Up to ${usd(p.runUsd)} per run.`) : ''}
+      ${blocked ? `<p class="hint attn-text">Would stop at once: ${esc(blocked)}</p>` : ''}`;
     form.querySelector('#pl-runs').innerHTML = auto.length ? `${hint('Starts by itself, in the worktree of the repo, with the prompt as input:')}
       <pre class="cmd mono" style="word-break:normal">${[...Map.groupBy(auto, s => a.runs[s.id].command || 'not available')].map(([command, steps]) => `${esc(steps.map(s => s.label).join(', '))}\n  ${esc(command)}`).join('\n')}</pre>
-      ${hint(`Model · ${auto.map(s => `${esc(s.label)}: ${esc(a.runs[s.id].model || 'CLI default')}`).join(' · ')}. ${a.stopsAtLimit ? `Each stops after ${p.minutes} minutes or at the run limit.` : `Each stops after ${p.minutes} minutes. ${esc(a.name)} reports no cost, so the whole run limit counts.`}`)}
-      ${blocked ? `<p class="hint attn-text">Would stop at once: ${esc(blocked)}</p>` : ''}` : hint('No step is automatic: HQ only reminds you.');
+      ${hint(`Model · ${auto.map(s => `${esc(s.label)}: ${esc(a.runs[s.id].model || 'CLI default')}`).join(' · ')}. ${a.stopsAtLimit ? `Each stops after ${p.minutes} minutes or at the run limit.` : `Each stops after ${p.minutes} minutes. ${esc(a.name)} reports no cost, so the whole run limit counts.`}`)}` : '';
   };
   picker.bind(form, paint);
   form.addEventListener('change', paint);
