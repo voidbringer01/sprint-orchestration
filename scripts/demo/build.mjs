@@ -408,6 +408,7 @@ export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
 // The demo's paths come from %~dp0: cmd reads a batch file in the OEM code page and expands %, so a path written into it could break.
 export function fakeClaude(root) {
   cpSync(FAKE_CLAUDE, join(root, 'fake-claude.mjs'));
+  cpSync(join(FAKE_CLAUDE, '..', 'fake-standup.mjs'), join(root, 'fake-standup.mjs'));
   writeFileSync(join(root, 'fake-claude.cmd'), ['@echo off', 'chcp 65001 >nul', 'set "HQ_FAKE_CLAUDE_DIR=%~dp0"', 'set "CLAUDE_PROJECTS=%~dp0claude"',
     `"${process.execPath.replaceAll('%', '%%')}" "%~dp0fake-claude.mjs" %*`, ''].join('\r\n'));
 }

@@ -56,6 +56,8 @@ lib/                       server-side modules, plain functions; one concern per
   agents/                  the agent CLIs (Claude Code, Codex, Copilot): finding them, launch records, start and resume. No feature may
                            assume one: take the agent from the dialog (public/ui/agents.js) and say "agent" in texts
   sessions.mjs             reads the transcripts of all three into one session shape
+  standup.mjs              the standup: lines to say per ticket and the full report (pure); services/standup.mjs gathers the facts and has a
+                           background run reword the lines (run key `standup`, no ticket; only fields HQ has facts for)
   services/headless.mjs    background runs with any of the agents, only reading in a ticket worktree, time and cost limits,
                            results in workspace/runs/<id>.json; never give it a tool that writes, runs or posts
   prompts.mjs              the prompt texts for agent sessions (pure); task presets are filled here from their .md texts

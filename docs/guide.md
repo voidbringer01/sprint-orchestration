@@ -493,10 +493,14 @@ line and a suggested fix. A line number opens the changes at that line. Reply, a
 
 ### 9. Standup and sprint review
 
-![Standup report](screenshots/standup.png)
+![Standup: what to say, ticket by ticket](screenshots/standup.png)
 
-**Standup** shows what changed since your last workday: status changes from the workspace's git history, commits on
-ticket branches, sessions and builds. **Copy as Markdown** and paste it into chat. **Sprint review** builds
+**Standup** gives you sentences to say, ticket by ticket: Status, Next and Waiting, with problems first. HQ makes them from
+what changed since your last workday: status changes from the workspace's git history, commits on ticket branches, PRs and CI.
+**Copy as Markdown** and paste them into chat. The full report is under **If someone asks**.
+**Regenerate with agent** has a background run reword the lines: say what should be different, for example "shorter". Claude Code
+uses Haiku unless you choose another model in Settings → Agents. The run counts toward the limits per run and per day, not toward a ticket. It
+only rewords what HQ knows, and a ticket that changes afterwards goes back to HQ's wording. **Sprint review** builds
 release notes and a per-ticket summary the same way.
 
 ![Flow: where each ticket spent its days](screenshots/flow.png)

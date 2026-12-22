@@ -299,3 +299,12 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
 
 .competition-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr)); gap: 16px; }
 .competition-pair section { min-width: 0; overflow-wrap: anywhere; }
+
+.talk { padding: 22px 26px; } .talk > p { margin: 0; font-size: 17px; }
+.talk-ticket { margin: 18px 0; padding-top: 18px; border-top: 1px solid var(--line); }
+.talk-ticket:last-of-type { padding-bottom: 18px; border-bottom: 1px solid var(--line); }
+.talk-ticket h2 { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin: 0 0 8px; font-size: 18px; font-weight: 600; }
+.talk-ticket dl { display: grid; grid-template-columns: 76px minmax(0, 70ch); gap: 6px 16px; margin: 0; }
+.talk-ticket dt { font-size: 13.5px; font-weight: 600; line-height: 26px; } .talk-ticket dd { margin: 0; font-size: 16.5px; line-height: 26px; overflow-wrap: anywhere; }
+.talk-ticket dt.ok { color: var(--green-text); } .talk-ticket dt.next { color: var(--blue-text); } .talk-ticket dt.attn { color: var(--amber); }
+@media (max-width: 560px) { .talk-ticket dl { grid-template-columns: 1fr; gap: 0; } .talk-ticket dd { margin-bottom: 6px; } }

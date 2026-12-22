@@ -5,6 +5,8 @@ const NOTIFY = {
   'session.approval': { tab: 'sessions' },
   'agent.run.done': { tab: 'sessions', tone: 'ok' },
   'agent.run.failed': { tab: 'sessions', tone: 'error' },
+  'standup.ready': { href: '#/sprint/standup', tone: 'ok' },
+  'standup.failed': { href: '#/sprint/standup', tone: 'error' },
   'claude.run.verified': { tab: 'sessions', tone: 'ok' },
   'claude.run.unverified': { tab: 'sessions', tone: 'error' },
   'pipeline.stopped': { tab: 'plan', tone: 'error', body: 'Resume it from the ticket' },
