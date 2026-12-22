@@ -55,7 +55,6 @@ const ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   minus: '<path d="M5 12h14"/>',
   search: '<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>',
-  back: '<path d="m15 18-6-6 6-6"/>',
   folder: '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/>',
   pencil: '<path d="M21.17 6.81a1 1 0 0 0-3.99-3.98L3.84 16.17a2 2 0 0 0-.5.83l-1.32 4.35a.5.5 0 0 0 .62.62l4.35-1.32a2 2 0 0 0 .83-.5z"/>',
   bot: '<path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>',
@@ -95,7 +94,6 @@ export function recentTickets(key) {
   return keys;
 }
 export const tLink = key => `<a class="mono" href="${tHref(key)}">${esc(key)}</a>`;
-export const backLink = (href, label) => `<a class="back" href="${esc(href)}">${icon('back', 'sm')}${esc(label)}</a>`;
 export const searchBox = (id, label, value) => `<label class="search">${icon('search')}<span class="sr-only">${label}</span>
   <input id="${id}" type="search" placeholder="${label}…  ( / )" value="${esc(value)}"></label>`;
 export const seg = (name, opts, cur) => `<div class="k-seg" role="group" aria-label="${esc(name)}">${Object.entries(opts).map(([k, v]) =>

@@ -14,7 +14,7 @@ import { selectionPanel } from './test-selection.js';
 import { mountReplay } from './replay.js';
 import { reportsButton, bindReports } from './insights.js';
 import {
-  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, pkey, tHref, backLink, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
+  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, pkey, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, draftId, withoutWho, answerButton, buildChip, tokChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE, recentTickets,
 } from './core.js';
 import { mountScout } from './maintenance.js';
@@ -41,13 +41,12 @@ export const linked = page('linked', async (el, [key]) => {
   if (!state.ctx.both) throw new Error('The Product handoff is unavailable in this workspace.');
   const t = await get('/api/product/ticket/' + encodeURIComponent(key));
   if (!t.linked) return state.ctx.openTicket(t, undefined, hash => location.replace(hash));
-  state.ctx.setTitle(t.key);
+  state.ctx.setTitle(t.key, [{ label: 'Product idea', href: '#/product/idea/' + t.source }], { copy: true });
   const url = new URL(t.url);
   const external = ['https:', 'http:'].includes(url.protocol) ? `<a href="${esc(url.href)}" target="_blank" rel="noopener">Open in tracker</a>` : '';
   el.innerHTML = `<div class="k-page">
-    <div class="k-row"><a href="#/product/idea/${esc(t.source)}">Back to Product idea</a>${external}</div>
-    <div class="k-page-head"><div><h1>${esc(t.key)} · ${esc(t.summary)}</h1>
-      <p>${esc(t.status)} · ${esc(t.sprint || 'Unscheduled')} · Not on a local board</p></div></div>
+    <div class="k-page-head"><div><h1>${esc(t.summary)}</h1>
+      <p>${esc(t.status)} · ${esc(t.sprint || 'Unscheduled')} · Not on a local board</p></div>${external}</div>
     <div class="k-card idea-text">${esc(t.description)}</div>
     <a href="#/sprint">Go to the board to plan work</a></div>`;
 });
@@ -59,7 +58,9 @@ export const ticket = page('t', async (el, params) => {
   const tab = TABS[tabArg] ? tabArg : 'next';
   const repoIdx = idxArg != null ? Number(idxArg) : undefined;
   const full = `${pkey()}-${key}`, isHome = tab === 'next';
-  state.ctx.setTitle(isHome ? full : TABS[tab], isHome ? [] : [{ label: full, href: tHref(key) }]);
+  const parents = [state.ctx.detailParent ?? { label: 'Board', href: '#/sprint' }];
+  if (!isHome) parents.push({ label: full, href: tHref(key) });
+  state.ctx.setTitle(isHome ? full : TABS[tab], parents, { copy: isHome });
   const t = await get(`/api/ticket?key=${key}`);
   if (state.current.ticket?.key !== t.key) state.current.tracker = null;
   state.current.ticket = t;
@@ -71,13 +72,13 @@ export const ticket = page('t', async (el, params) => {
   const panel = localStorage.getItem(sideKey()) !== '0';
   const head = `
     <div class="t-head">
-      <div><div class="k">${isHome ? backLink('#/sprint', 'Board') : backLink(tHref(key), t.key)}<span id="product-origin"></span>${
-        state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}${isHome ? `<span>${esc(t.key)}</span>` : ''}</div>
-        <h1>${esc(t.title)}</h1></div>
+      <div><h1>${esc(t.title)}</h1></div>
       <div class="t-actions">
         ${btn('Start session', { act: 'session', ic: 'bot', tone: 'primary' })}
         ${btn('More', { attrs: 'popovertarget="t-menu" aria-label="More actions"' })}
         <div class="k-menu" id="t-menu" popover>
+          <span id="product-origin"></span>
+          ${state.ctx.productSource(t.key) ? '<a class="k-btn" href="#/product/draft">Open Product draft</a>' : ''}
           <span id="tracker-btn"></span>
           ${btn('Set status', { act: 'status', ic: 'pencil' })}
           ${btn('Budgets', { act: 'budgets' })}
@@ -127,7 +128,7 @@ export const ticket = page('t', async (el, params) => {
     const origin = el.querySelector('#product-origin');
     get('/api/product/source/' + encodeURIComponent(t.key)).then(source => {
       state.current.source = source;
-      if (source.id) origin.innerHTML = '<a class="back" href="#/product/idea/' + esc(source.id) + '">Open Product idea</a>';
+      if (source.id) origin.innerHTML = '<a class="k-btn" href="#/product/idea/' + esc(source.id) + '">Open Product idea</a>';
       el.querySelector('#brief-changes').innerHTML = briefCard(source.changes);
     }).catch(() => {});
   }

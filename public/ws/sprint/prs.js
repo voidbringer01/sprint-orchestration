@@ -1,4 +1,4 @@
-import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tHref, backLink, toast, STALE } from './core.js';
+import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tHref, toast, STALE } from './core.js';
 import { jenkinsPill } from './render.js';
 import { reportsButton, bindReports } from './insights.js';
 import { documentation } from './documentation.js';
@@ -103,7 +103,7 @@ function showLine(el, files, at) {
 
 async function review(el, repo, id) {
   const folder = decodeURIComponent(repo);
-  state.ctx.setTitle(`${folder} #${id}`, [PRS]);
+  state.ctx.setTitle(`${folder} #${id}`, [state.ctx.detailParent ?? PRS], { copy: true });
   const r = await get(`/api/prs/review?repo=${repo}&id=${id}`);
   if (r.pending) {
     el.innerHTML = emptyCard('Waiting for both independent reviews. Check the two local sessions if one has stopped.');
@@ -114,9 +114,8 @@ async function review(el, repo, id) {
   state.current.review = { repo: m.repo ?? folder, id: Number(id), name: `${m.repo}-PR${id}`, findings: f.length, comment: r.comment, title: m.title,
     author: { name: m.author ?? '' }, source: m.source, destination: m.destination, commit: m.commit };
   el.innerHTML = `<div class="k-page wide">
-    ${backLink(PRS.href, PRS.label)}
     <div class="k-card"><div class="t-head">
-      <div><div class="k">${esc(m.repo)} #${esc(m.id)}</div><h1>${esc(m.title ?? '')}</h1>
+      <div><h1>${esc(m.title ?? '')}</h1>
         <div class="meta">${chip(`${m.author ?? '?'}`)}${chip(`${m.source} → ${m.destination}`, '', 'branch')}${chip(`commit ${String(m.commit ?? '').slice(0, 12)}`)}
           ${chip(`rules: ${m.rules ?? '?'}`)}${tok ? chip(`${fmtTok(tok)} tokens · ${Math.round((m.durationMs ?? 0) / 1000)} s`, '', 'bot') : ''}</div>
         <div class="muted small" style="margin-top:8px">Reviewed ${ago(m.reviewedAt)} · <span class="mono">reviews/${esc(state.current.review.name)}.*.json</span></div></div>
@@ -161,7 +160,7 @@ function fileDiff(f, i, name, reminders) {
 
 async function changes(el, repo, id, fresh = false, full = false, at = '') {
   const folder = decodeURIComponent(repo), api = `/api/prs/changes?repo=${repo}&id=${id}${fresh ? '&fresh=1' : ''}`;
-  state.ctx.setTitle(`${folder} #${id}`, [PRS]);
+  state.ctx.setTitle(`${folder} #${id}`, [state.ctx.detailParent ?? PRS], { copy: true });
   if (el.querySelector('#prchanges')?.dataset.pr !== `${repo}/${id}`) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Loading the changes and comments of ${esc(folder)} #${esc(id)}…</p></div>`;
   const key = 'hq-review:' + JSON.stringify([state.ctx.settings?.profile, folder, id]);
   const checkpoints = isOn(state.ctx.settings, 'diffnotes');
@@ -177,10 +176,9 @@ async function changes(el, repo, id, fresh = false, full = false, at = '') {
   const nav = d.files.map((f, i) => `<button type="button" data-jump="f-pr-${i}"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span> ${esc(f.path)}
     ${f.threads.length ? chip(plural(f.threads.length, 'thread'), 'attn', 'message') : ''}${live.some(r => r.files.includes(f.path)) ? chip('reminder', 'info', 'history') : ''}</button>`).join('');
   el.innerHTML = `<div class="k-page wide" id="prchanges" data-pr="${esc(`${repo}/${id}`)}">
-    <div class="k-row">${backLink(PRS.href, PRS.label)}${d.ticket ? backLink(tHref(d.ticket), d.ticket) : ''}</div>
     <div class="k-card"><div class="t-head">
-      <div><div class="k">${esc(folder)} #${p.id}</div><h1>${esc(p.title)}</h1>
-        <div class="meta">${chip(p.author.name)}${chip(`${p.source} → ${p.destination}`, '', 'branch')}${p.commit ? chip(`commit ${p.commit.slice(0, 12)}`) : ''}
+      <div><h1>${esc(p.title)}</h1>
+        <div class="meta">${d.ticket ? `<a href="${esc(tHref(d.ticket))}">${esc(d.ticket)}</a>` : ''}${chip(p.author.name)}${chip(`${p.source} → ${p.destination}`, '', 'branch')}${p.commit ? chip(`commit ${p.commit.slice(0, 12)}`) : ''}
           ${chip(plural(d.files.length, 'file'))}${chip(plural(threads, 'open thread'), threads ? 'attn' : '', 'message')}</div></div>
       <div class="t-actions">${p.url ? `<a class="k-btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open on ${esc(d.name)} ${icon('ext', 'sm')}</a>` : ''}
         ${d.reviewed ? `<a class="k-btn" href="${reviewHref(folder, id)}">${icon('bot')}Agent review</a>` : ''}
