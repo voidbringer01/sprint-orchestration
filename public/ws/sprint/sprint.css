@@ -218,7 +218,7 @@ h3.sec { font-size: 15px; margin: 4px 0 0; display: flex; gap: 8px; align-items:
 dialog.k-dialog { width: min(620px, calc(100vw - 24px)); }
 dialog.k-dialog .k-field { margin: 12px 0; }
 dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
-.dgrid { display: grid; gap: 0 10px; } .dgrid.two { grid-template-columns: 1fr 1fr; } .dgrid.three { grid-template-columns: 110px 1fr 1fr; }
+.dgrid { display: grid; gap: 0 10px; } .dgrid > * { min-width: 0; } .dgrid.two { grid-template-columns: 1fr 1fr; } .dgrid.three { grid-template-columns: 110px 1fr 1fr; }
 .pick-list { max-height: 240px; overflow: auto; }
 .pick-fields { border: 0; padding: 0; margin: 12px 0; min-width: 0; } .pick-fields legend { font-size: 12px; color: var(--muted); padding: 0 0 5px; }
 .pick-list label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 4px; border-top: 1px solid var(--line); cursor: pointer; font-size: 13.5px; }
@@ -249,6 +249,7 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
 .wf { margin: 12px 0 8px; }
 .wf-next { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; min-height: 48px; padding: 6px 6px 6px 12px; margin-bottom: 8px;
   border: 1px solid var(--accent-line); border-radius: var(--r); background: var(--accent-bg); }
+.wf-next .k-chip { height: auto; min-height: 22px; white-space: normal; }
 .wf-bar { display: inline-flex; gap: 3px; width: 200px; margin: 0 10px 0 4px; vertical-align: middle; }
 .wf-bar i { flex: 1; height: 5px; border-radius: 3px; background: var(--line-strong); }
 .wf-bar i:is(.done, .passed) { background: var(--green); } .wf-bar i.current { background: var(--accent); } .wf-bar i.attn { background: var(--amber); }
