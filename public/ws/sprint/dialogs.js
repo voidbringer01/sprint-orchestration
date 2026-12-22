@@ -33,12 +33,17 @@ export function statusDialog(t, preset) {
     title: `Set status · ${t.key}`, confirm: 'Save status',
     body: `${fld('Status', `<select name="status">${STATUSES.map(s => `<option ${s === (preset ?? current) ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
       ${fld('Note in the sprint README <span class="muted">(optional, after “—”)</span>', `<input name="note" value="${esc(statusNote(t.readmeStatus))}" maxlength="200">`)}
-      ${hint(`Writes the <code>Status:</code> line of <code>${esc(t.planPath)}</code> and the ticket's row in the sprint README.`)}`,
+      ${hint(`Writes the <code>Status:</code> line of <code>${esc(t.planPath)}</code> and the ticket's row in the sprint README.${isOn(state.ctx.settings, 'tracker') ? ' The status in the issue tracker stays as it is.' : ''}`)}`,
     run: async f => {
       await post('/api/ticket/status', { key: kn(t.key), status: f.get('status'), note: f.get('note'), expect: t.plan ? current : null });
       return `${t.key} → ${f.get('status')}`;
     },
   });
+}
+
+/** From the board, which knows only a ticket's key; without a status the dialog starts at the current one. */
+export async function moveDialog(key, status) {
+  try { statusDialog(await get(`/api/ticket?key=${kn(key)}`), status); } catch (e) { fail(e); }
 }
 
 export function workflowMarkDialog(t, id, mark) {

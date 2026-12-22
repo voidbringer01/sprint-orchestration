@@ -193,6 +193,7 @@ test('board lanes: by status, a note after the status is ignored, an unknown sta
   assert.deepEqual(show([t('DEMO-1', 'in progress — waits for the API'), t('DEMO-2', 'PR'), t('DEMO-3', 'done — released', true), t('DEMO-4', 'On hold'),
     t('DEMO-5', 'Blocked'), t('DEMO-6', undefined), t('DEMO-7', 'planned'), t('DEMO-8', 'In progress (backend)')]),
   [['Planned', 'DEMO-6 DEMO-7'], ['In progress', 'DEMO-1 DEMO-8'], ['PR', 'DEMO-2'], ['Blocked', 'DEMO-5'], ['on hold', 'DEMO-4'], ['Done', 'DEMO-3']]);
+  assert.deepEqual(lanes([], true).map(l => l.id), ['planned', 'in progress', 'pr', 'blocked', 'done'], 'every status is there to drop a card on');
 });
 
 test('one export answer unblocks both API work and QA: on, its questions free both tickets; off, the questions are as before', async () => {

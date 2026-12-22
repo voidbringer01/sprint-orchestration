@@ -116,7 +116,9 @@ comment. You correct the rows, and HQ adds them to the tracker. Time you already
 ![The sprint board](screenshots/board.png)
 
 The **board** has one card per ticket, in lanes by status: planned, in progress, PR, blocked (when a ticket is) and done.
-**Table** shows the same tickets as rows, with more detail and a filter per status; HQ remembers which one you use. The board shows the status in the sprint README and in Jira, each
+**Table** shows the same tickets as rows, with more detail and a filter per status; HQ remembers which one you use.
+Drag a card to another lane, or use **Move** on the card, to change its status: a dialog shows what is written before anything changes,
+and the status in Jira stays as it is. The board shows the status in the sprint README and in Jira, each
 repo's stage from git (planned → branch → commits → pushed → merged), PRs with approvals and requested changes,
 Jenkins results, sessions, open questions, and plan checks such as "no executed test plan before the PR".
 The numbers at the top filter the board: click *stuck* or *plan checks* to see only those tickets.

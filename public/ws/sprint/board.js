@@ -1,4 +1,5 @@
-import { state, esc, chip, btn, md, get, helpTip, page, searchBox, seg, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState } from './core.js';
+import { state, esc, chip, btn, md, get, helpTip, page, searchBox, seg, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState, STATUSES } from './core.js';
+import { moveDialog } from './dialogs.js';
 import { animate, holdFocus } from '../../ui/kit.js';
 import { stageBar, remoteChips, legend } from './render.js';
 
@@ -152,13 +153,14 @@ const planningRow = items => (items.length ? `<div class="planning" role="group"
   ${items.find(x => x.id === planningOpen)?.html ?? ''}` : '');
 
 const LANES = [['planned', 'Planned'], ['in progress', 'In progress'], ['pr', 'PR'], ['blocked', 'Blocked'], ['done', 'Done']];
+const statusOf = lane => STATUSES.find(s => s.toLowerCase() === lane);
 const laneOf = t => t.done ? 'done' : LANES.find(([id]) => new RegExp(`^${id}\\b`).test(statusKey(t)))?.[0] ?? (statusKey(t) || 'planned');
 
-/** The tickets by status, in board order. Blocked shows only when a ticket is; a status HQ does not know gets its own lane, before Done. */
-export function lanes(tickets) {
+/** The tickets by status, in board order. Blocked is there only when a ticket is, or with `all`; a status HQ does not know gets its own lane, before Done. */
+export function lanes(tickets, all = false) {
   const ids = tickets.map(laneOf), titles = new Map(LANES);
   const other = [...new Set(ids)].filter(id => !titles.has(id));
-  return ['planned', 'in progress', 'pr', ...ids.includes('blocked') ? ['blocked'] : [], ...other, 'done']
+  return ['planned', 'in progress', 'pr', ...all || ids.includes('blocked') ? ['blocked'] : [], ...other, 'done']
     .map(id => ({ id, title: titles.get(id) ?? id, tickets: tickets.filter((t, k) => ids[k] === id) }));
 }
 
@@ -204,7 +206,8 @@ function row(t) {
 
 function laneCard(t, lane) {
   const s = t.sessions, chips = `${sessionLink(t)}${s.build?.ok === false ? buildChip(s.build) : ''}${questionLink(t)}`;
-  return `<article class="lane-card" data-href="${tHref(t.key)}">
+  return `<article class="lane-card" draggable="true" data-key="${esc(t.key)}" data-href="${tHref(t.key)}">
+    ${btn('Move', { act: 'move', sm: true, attrs: `data-key="${esc(t.key)}" aria-label="Move ${esc(t.key)} to another status"` })}
     <div class="lane-key"><a href="${tHref(t.key)}">${esc(t.key)}</a><span class="muted">${esc(t.typeSp)}</span></div>
     <b>${esc(t.title)}</b>
     ${String(t.status ?? '').toLowerCase().trim() === lane.id ? '' : `<div class="muted small">${esc(t.status)}</div>`}${trackerChip(t.key)}
@@ -219,8 +222,49 @@ function ticketList(tickets) {
   if (boardView === 'table') return `<div class="k-table-box"><table class="k-table">
     <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Sessions</th><th>Questions</th></tr></thead>
     <tbody>${shown.map(row).join('')}</tbody></table></div>`;
-  return `<div class="lanes">${lanes(shown).filter(l => l.id !== 'done' || l.tickets.length || statusFilter === 'all').map(l => `<section class="lane" aria-label="${esc(l.title)}">
+  const onlyForDrop = l => !l.tickets.length && (l.id === 'blocked' || (l.id === 'done' && statusFilter !== 'all'));
+  return `<div class="lanes">${lanes(shown, true).map(l => `<section class="lane${onlyForDrop(l) ? ' drop-only' : ''}" aria-label="${esc(l.title)}" data-status="${esc(statusOf(l.id) ?? '')}">
     <h2>${esc(l.title)} <span class="muted">${l.tickets.length}</span></h2>${l.tickets.map(t => laneCard(t, l)).join('') || '<p class="muted small">No tickets</p>'}</section>`).join('')}</div>`;
+}
+
+/** A card dropped on another lane opens the status dialog for it; nothing is written before that is confirmed. */
+function dragCards(box) {
+  let card = null;
+  const near = (e, selector) => (e.target.closest ? e.target : e.target.parentElement)?.closest(selector); // a dragged selection starts at a text node
+  const clear = name => box.querySelectorAll(`.${name}`).forEach(x => x.classList.remove(name));
+  const laneAt = e => {
+    const lane = card && near(e, '.lane');
+    return lane?.dataset.status && lane !== card.closest('.lane') ? lane : null;
+  };
+  box.addEventListener('dragstart', e => {
+    card = near(e, '.lane-card');
+    if (!card) return;
+    const at = card.getBoundingClientRect();
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', card.dataset.key);
+    e.dataTransfer.setDragImage(card, e.clientX - at.left, e.clientY - at.top);
+    // Chrome ends the drag when the page moves under it within this event.
+    setTimeout(() => card?.closest('.lanes').classList.add('dragging'));
+  });
+  box.addEventListener('dragover', e => {
+    const lane = laneAt(e);
+    if (lane) e.preventDefault();
+    if (lane?.classList.contains('over')) return;
+    clear('over');
+    lane?.classList.add('over');
+  });
+  box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) clear('over'); });
+  box.addEventListener('drop', e => {
+    const lane = laneAt(e);
+    if (!lane) return;
+    e.preventDefault();
+    moveDialog(card.dataset.key, lane.dataset.status);
+  });
+  box.addEventListener('dragend', () => {
+    card = null;
+    clear('over');
+    clear('dragging');
+  });
 }
 
 const cardPlaces = root => new Map([...root.querySelectorAll('.lane-card')].map(card => {
@@ -274,6 +318,7 @@ export const board = page('board', async el => {
     refocus();
   };
   paintPlanning();
+  dragCards(box);
   const paintRows = () => {
     const rows = box.querySelector('#rows'), x = rows.firstElementChild?.scrollLeft ?? 0, refocus = holdFocus(rows), html = ticketList(d.tickets);
     if (html === painted) return;

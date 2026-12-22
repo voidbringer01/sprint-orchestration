@@ -60,6 +60,13 @@ tr.row:hover td, tr.row[aria-selected="true"] td { background: var(--raised); }
   font-size: 14px; overflow-wrap: anywhere; cursor: pointer; transition: border-color .15s; }
 .lane-card:hover, .lane-card:focus-within { border-color: var(--accent); }
 .lane-card > .chips { margin-top: 0; }
+.lane-card { position: relative; }
+.lane-card > [data-act="move"] { position: absolute; top: 6px; right: 6px; background: var(--raised); } .dragging [data-act="move"] { visibility: hidden; }
+@media (hover: hover) { .lane-card:not(:hover, :focus-within) > [data-act="move"] { opacity: 0; } }
+@media (hover: none) { .lane-card > [data-act="move"] { position: static; align-self: end; } }
+.lanes:not(.dragging) > .drop-only { display: none; }
+.dragging .lane[data-status=""] { opacity: .5; }
+.dragging .lane.over { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--accent-bg); }
 @keyframes live { 50% { opacity: .35; } }
 .live svg.i { animation: live 2s ease-in-out infinite; }
 @keyframes draw { from { stroke-dashoffset: 24; } }

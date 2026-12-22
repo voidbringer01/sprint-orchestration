@@ -74,7 +74,7 @@ async function refreshCommit() {
 
 let livePending = null;
 const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', 'release'], sessions: ['sessions', 'plan'], git: ['repos', 'checks', 'plan'], remote: ['repos', 'checks', 'plan'] };
-const busy = () => $('[data-pending-draft]') || $('#k-dialog')?.open || $('#ws :popover-open') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+const busy = () => $('[data-pending-draft]') || $('#k-dialog')?.open || $('#ws :popover-open') || $('#ws .dragging') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
   if (!state.ctx.development) return;
@@ -113,6 +113,7 @@ function onClick(e) {
     const a = act.dataset, t = state.current.ticket;
     const run = {
       status: () => d.statusDialog(t, a.status),
+      move: () => d.moveDialog(a.key),
       handover: () => d.handoverDialog(t),
       decision: () => d.decisionDialog(t, state.current.decisions, !!a.learned),
       learned: () => d.learnedDialog(),
@@ -253,6 +254,7 @@ export async function init(ctx) {
   document.addEventListener('toggle', catchUp, true);
   addEventListener('focusout', catchUp);
   document.addEventListener('draft-released', catchUp);
+  document.addEventListener('dragend', catchUp);
   setInterval(() => { if (ctx.development && !document.hidden) { state.polls.rescan = Date.now(); liveUpdate('git'); } }, 120_000);
   ctx.on('development', () => {
     const selected = Number(localStorage.getItem(ctx.storageKey + ':sprint'));
