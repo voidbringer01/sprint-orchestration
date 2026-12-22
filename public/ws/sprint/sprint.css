@@ -128,13 +128,11 @@ h2.person { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-it
 .wt { padding: 6px 0; border-bottom: 1px dashed var(--line); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .wt:last-child { border-bottom: 0; } .wt > div { flex-basis: 100%; }
 
-.back { display: inline-flex; align-items: center; gap: 4px; font: 14px var(--sans); }
 .t-head { display: flex; gap: 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
-.t-head h1 { margin: 2px 0 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.t-head h1 { margin: 0; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
 .t-head > div:first-child { flex: 1 1 320px; min-width: 0; }
 #product-origin:empty { display: none; }
 #tracker-details:not(:empty) { margin-top: 12px; max-height: 50vh; overflow: auto; }
-.t-head .k { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font: 600 14px var(--mono); color: var(--muted); }
 .t-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; }
 .t-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }

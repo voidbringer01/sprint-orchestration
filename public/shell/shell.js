@@ -1,7 +1,7 @@
 import { home, navigation, projectStorage } from './workspaces.js';
 import product, { hasSource } from '../ws/product/index.js';
 import { parseHash } from './router.js';
-import { crumbs } from './crumbs.js';
+import { crumbs, detailParent } from './crumbs.js';
 import { scrollMemory } from './scroll.js';
 import { api, confirm, toast, icon, esc, skeleton, holdFocus, animate } from '../ui/kit.js';
 import today from '../ws/today/index.js';
@@ -51,6 +51,7 @@ const ctx = {
   async saveSettings(patch) { state.settings = await api('/api/settings', { body: patch }); return state.settings; },
   notify,
   setTitle,
+  get detailParent() { return currentRoute?.parent; },
   refreshMenu: () => { const w = byId.get(state.current); if (w) paintMenu(w); },
 };
 
@@ -138,10 +139,21 @@ function markMenu() {
   if (best) best.setAttribute('aria-current', 'page');
 }
 
+$('#crumbs').onclick = async e => {
+  const button = e.target.closest('[data-copy-id]');
+  if (!button) return;
+  const id = button.textContent;
+  try {
+    await navigator.clipboard.writeText(id);
+    toast('Copied ' + id);
+  } catch { toast('Could not copy ' + id, 'error'); }
+};
+
+let currentRoute;
 let shownCrumbs = '';
 /** parents: the pages between the workspace and this one, [{ label, href }]. */
-function setTitle(text, parents = []) {
-  const html = crumbs([{ label: byId.get(state.current).title, href: `#/${state.current}` }, ...parents], text);
+function setTitle(text, parents = [], { copy = false } = {}) {
+  const html = crumbs([{ label: byId.get(state.current).title, href: `#/${state.current}` }, ...parents], text, copy);
   // A live repaint sets the same title again: keep the links, one may have the focus.
   if (html !== shownCrumbs) $('#crumbs').innerHTML = shownCrumbs = html;
 }
@@ -214,7 +226,15 @@ async function route() {
     return;
   }
   const name = page || Object.keys(pages)[0];
-  setTitle(w.pageTitles?.[name] ?? w.title);
+  const title = w.pageTitles?.[name] ?? w.title;
+  const detail = (ws === 'sprint' && (name === 't' || (name === 'prs' && params.length > 1))) ||
+    (ws === 'product' && name === 'idea');
+  const detailId = detail ? [ws, name, ...params.slice(0, name === 'prs' ? 2 : 1)].join('/') : null;
+  const parent = detail ? detailParent(currentRoute, ws, detailId, history.state?.detailParent) : null;
+  if (detail && history.state?.detailParent === undefined) history.replaceState({ ...history.state, detailParent: parent }, '');
+  const list = !params.length && !['draft', 'sync', 'idea', 'linked', 't'].includes(name) ? { label: title, href: location.hash } : null;
+  currentRoute = { ws, detailId, parent, list };
+  setTitle(title);
 
   // The new page is built hidden next to the old one, which stays until the new one has something to show.
   const root = $('#ws'), entry = places.entry(), id = [w.id, name, params[0]].join('/');

@@ -18,7 +18,7 @@ import { repoRows, syncState } from '../public/ws/sprint/pages.js';
 import { byFile } from '../public/ws/sprint/prs.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
 import { scrollMemory } from '../public/shell/scroll.js';
-import { crumbs } from '../public/shell/crumbs.js';
+import { crumbs, detailParent } from '../public/shell/crumbs.js';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
@@ -746,4 +746,22 @@ test('the breadcrumb links every parent page and marks the current one', () => {
   const html = crumbs([{ label: 'Sprint', href: '#/sprint' }, { label: 'DEMO-1', href: '#/sprint/t/1/next' }], '<Changes>');
   assert.deepEqual([...html.matchAll(/<a href="([^"]*)"[^>]*>([^<]*)</g)].map(m => m.slice(1)), [['#/sprint', 'Sprint'], ['#/sprint/t/1/next', 'DEMO-1']]);
   assert.match(html, /<span class="title" aria-current="page"[^>]*>&lt;Changes&gt;<\/span>$/);
+});
+
+test('detail breadcrumbs retain the list across tabs and restore the history entry on back', () => {
+  const list = { label: 'Waiting on me', href: '#/today/waiting' };
+  const detailId = 'sprint/t/42';
+  const parent = detailParent({ ws: 'today', list }, 'sprint', detailId);
+  assert.deepEqual(parent, list);
+  assert.deepEqual(detailParent({ detailId, parent }, 'sprint', detailId), list);
+  assert.equal(detailParent({ detailId, parent }, 'sprint', 'sprint/t/43'), null);
+  assert.equal(detailParent(null, 'sprint', detailId), null);
+  assert.deepEqual(detailParent(null, 'sprint', detailId, list), list);
+  assert.equal(detailParent({ ws: 'today', list }, 'sprint', detailId, null), null);
+  assert.equal(detailParent({ ws: 'today', list }, 'product', 'product/idea/1'), null);
+});
+
+test('a copyable breadcrumb is an accessible button with escaped ID text', () => {
+  const html = crumbs([], 'repo <a> #42', true);
+  assert.match(html, /<button .*aria-current="page".*aria-label="Copy repo &lt;a&gt; #42">repo &lt;a&gt; #42<\/button>/);
 });

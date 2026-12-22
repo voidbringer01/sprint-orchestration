@@ -298,7 +298,6 @@ function page(el, section, ctx) {
   const paint = () => {
     if (ctx.stale()) return;
     el.innerHTML = `<div class="k-page s-page s-section">
-      <a href="#/settings">← All settings</a>
       <div class="k-page-head"><div><h1>${esc(section.title)}</h1>
         <p>Profile · ${esc(profile(current))}${section.id === 'advanced' ? ' · Read only' : ' · Changes save automatically unless a Save button is shown.'}</p></div></div>
       ${section.render(current, data)}
