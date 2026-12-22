@@ -11,7 +11,7 @@ const exclusion = (x, c, i) => `<div class="exclusion">${x.check ? CHECK[x.check
 export const asksWrongResult = (c, done) => c.numeric && !c.exclusions.length && !done;
 
 /** The acceptance criteria in the Plan tab, each with what it must exclude and what checking that found; nothing for a plan without criteria. */
-export const criteriaCard = (criteria, done, boundary) => (criteria.length ? `<section class="k-card"><div class="k-card-head"><h2>Acceptance criteria</h2><span class="k-meta">${criteria.length}</span></div>
+export const criteriaCard = (criteria, done, boundary) => (criteria?.length ? `<section class="k-card"><div class="k-card-head"><h2>Acceptance criteria</h2><span class="k-meta">${criteria.length}</span></div>
   ${criteria.map((c, i) => `<div class="aside-q"><div class="small">${c.text ? inlineMd(c.text) : '<span class="muted">No criterion above these lines in the plan</span>'}</div>
     ${c.exclusions.map((x, n) => exclusion(x, i, n)).join('')}
     ${asksWrongResult(c, done) ? '<div class="muted small">A wrong result can have the right amount. Which one would still meet this?</div>' : ''}

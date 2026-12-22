@@ -257,11 +257,11 @@ test('start next: on, the board offers the one ready ticket and says why the oth
   }
 });
 
-test('board numbers: every one filters the list or opens a page, and a zero that needs nothing is left out', () => {
+test('board numbers: only filters appear above the board', () => {
   const t = (key, extra) => ({ key, status: 'planned', done: false, openQuestions: 0, risks: [], checks: [], repos: [], sessions: { active: 0, waiting: 0 }, ...extra });
   const html = kpis({ method: 'scrum', tickets: [t('DEMO-1', { repos: [{ stage: 'commits', dirty: 2 }] }), t('DEMO-2', { sessions: { active: 1, waiting: 0, build: { ok: false } } })] });
   assert.deepEqual([...html.matchAll(/data-kpi="(\w+)"/g)].map(m => m[1]), ['all', 'working', 'build', 'dirty']);
-  assert.equal(html.match(/class="kpi /g).length, html.match(/<(a|button) /g).length);
+  assert.doesNotMatch(html, /<a /);
 });
 
 test('waiting reasons: off, no waits and marking is refused; on, a wait is marked once, ended, logged without a name and counted in workdays', async () => {
@@ -393,6 +393,10 @@ test('work in progress warning: on, starting one more names the ticket in review
   const result = { agent: 'claude', folder: 'C:\\hq' };
   assert.equal(start.audit({ b: { incident: true }, result }), 'Started claude in C:\\hq · incident: started past the work in progress limit');
   assert.equal(start.audit({ b: {}, result }), 'Started claude in C:\\hq', 'without the box the log line is as before');
+});
+
+test('the Plan tab omits acceptance criteria when the server leaves them out', () => {
+  assert.equal(criteriaCard(undefined), '');
 });
 
 test('Export CSV → Hidden columns → Must exclude: an export that passes its tests shows the violation beside the criterion; off, nothing of it shows', async () => {

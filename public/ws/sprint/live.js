@@ -206,7 +206,7 @@ function onClick(e) {
   const jump = e.target.closest('[data-jump]');
   if (jump) { document.getElementById(jump.dataset.jump)?.scrollIntoView(); return; }
   const row = e.target.closest('tr.row, .lane-card');
-  if (row?.dataset.href && !e.target.closest('a, button')) location.hash = row.dataset.href;
+  if (row?.dataset.href && !e.target.closest('a, button, .stack-menu')) location.hash = row.dataset.href;
 }
 
 export async function init(ctx) {

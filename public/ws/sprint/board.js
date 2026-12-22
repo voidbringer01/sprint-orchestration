@@ -1,33 +1,27 @@
-import { state, esc, chip, btn, md, get, helpTip, page, searchBox, seg, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState, STATUSES } from './core.js';
-import { moveDialog } from './dialogs.js';
+import { state, esc, chip, icon, btn, md, get, helpTip, page, searchBox, seg, pageHead, tHref, LEVEL, sessionChip, buildChip, usageChip, ago, boardChipState, STATUSES } from './core.js';
+import { moveDialog, workflowMarkDialog } from './dialogs.js';
 import { animate, holdFocus } from '../../ui/kit.js';
-import { stageBar, remoteChips, legend } from './render.js';
+import { stageBar, remoteChips, remoteStatuses, legend } from './render.js';
 
 const inWork = t => !t.done && /^(in progress|pr)\b/.test(statusKey({ status: t.planStatus ?? t.status }));
 const checksOf = t => t.checks.filter(c => c.level !== 'info').length;
-// What a number tile counts, and the tickets it leaves in the list.
+// What a counter counts, and the tickets it leaves in the list.
 const TILES = {
-  stuck: { count: d => d.tickets.filter(t => t.risks.length).length, label: n => `ticket${n > 1 ? 's' : ''} stuck`, title: 'Why each one is stuck, the longest wait first', tone: 'attn' },
-  working: { name: 'Session working', count: d => d.tickets.reduce((a, t) => a + t.sessions.active, 0), label: n => `session${n > 1 ? 's' : ''} working now`, tone: 'ok', test: t => t.sessions.active > 0 },
-  build: { name: 'Local build failed', count: d => d.tickets.filter(t => TILES.build.test(t)).length, label: n => `ticket${n > 1 ? 's' : ''} with a failed local build`, tone: 'attn', test: t => !t.done && t.sessions.build?.ok === false },
+  stuck: { count: d => d.tickets.filter(t => t.risks.length).length, label: () => 'stuck', title: 'Why each one is stuck, the longest wait first', tone: 'attn' },
+  working: { name: 'Session working', count: d => d.tickets.reduce((a, t) => a + t.sessions.active, 0), label: n => `session${n > 1 ? 's' : ''} working`, tone: 'ok', test: t => t.sessions.active > 0 },
+  build: { name: 'Local build failed', count: d => d.tickets.filter(t => TILES.build.test(t)).length, label: n => `ticket${n > 1 ? 's' : ''} with failed builds`, tone: 'attn', test: t => !t.done && t.sessions.build?.ok === false },
   dirty: { name: 'Uncommitted work', count: d => d.tickets.flatMap(t => t.repos).filter(r => r.dirty).length, label: n => `repo${n > 1 ? 's' : ''} with uncommitted work`, tone: 'attn', test: t => t.repos.some(r => r.dirty) },
-  checks: { name: 'Plan checks', count: d => d.tickets.reduce((a, t) => a + checksOf(t), 0), label: n => `plan check${n > 1 ? 's' : ''} to look at`, tone: 'attn', test: t => checksOf(t) > 0 },
+  checks: { name: 'Plan checks', count: d => d.tickets.reduce((a, t) => a + checksOf(t), 0), label: n => `plan check${n > 1 ? 's' : ''}`, tone: 'attn', test: t => checksOf(t) > 0 },
 };
 
-/** The numbers above the list. Each one filters it or opens the page behind it; a number of zero that needs nothing is left out. */
+/** Only controls that filter the current board belong in this row. */
 export function kpis(d) {
-  const sum = of => d.tickets.reduce((a, t) => a + of(t), 0);
-  const open = sum(t => t.openQuestions), waiting = sum(t => t.sessions.waiting);
   const wip = d.tickets.filter(inWork).length, over = d.wipLimit > 0 && wip > d.wipLimit;
-  const inner = (v, l) => `<div class="v">${v}</div><div class="l">${l}</div>`;
+  const inner = (v, l) => `<strong>${v}</strong> ${l}`;
   const filter = (id, v, l, tone = '', title = '') => `<button type="button" class="kpi ${tone}" data-kpi="${id}" title="${title || 'Show only these tickets'}">${inner(v, l)}</button>`;
-  const link = (v, l, href, tone) => `<a class="kpi ${tone}" href="${href}">${inner(v, l)}</a>`;
-  return `<div class="kpis">
+  return `<div class="board-counts">
     ${filter('all', d.tickets.length, 'tickets', '', 'Show every ticket')}
     ${d.method === 'kanban' ? filter('wip', d.wipLimit ? `${wip}/${d.wipLimit}` : wip, over ? 'in progress: over your limit, finish before you start' : 'in progress or in review', over ? 'attn' : '') : ''}
-    ${d.cycle?.limit ? link(`≤ ${d.cycle.limit}`, `workdays for 85% of done tickets (${d.cycle.samples})`, '#/sprint/flow', '') : ''}
-    ${link(waiting, 'sessions waiting for you', '#/agents', waiting ? 'attn' : '')}
-    ${link(open, 'open questions', '#/sprint/questions', open ? 'attn' : '')}
     ${Object.entries(TILES).map(([id, x]) => { const n = x.count(d); return n ? filter(id, n, x.label(n), x.tone, x.title) : ''; }).join('')}
   </div>`;
 }
@@ -42,7 +36,7 @@ function progress(d) {
 const STATUS_FILTERS = { all: 'All', open: 'Not done', stuck: 'Stuck', 'in progress': 'In progress', pr: 'PR', planned: 'Planned', blocked: 'Blocked', done: 'Done' };
 const TILE_FILTERS = { wip: ['In progress or PR', inWork], ...Object.fromEntries(Object.entries(TILES).flatMap(([id, x]) => (x.test ? [[id, [x.name, x.test]]] : []))) };
 const statusKey = t => String(t.status ?? '').toLowerCase().split(/\s+[—–-]\s+/)[0].trim();
-const inFilter = (t, k) => k === 'all' || (k === 'open' ? !t.done : k === 'stuck' ? t.risks.length > 0 : TILE_FILTERS[k] ? TILE_FILTERS[k][1](t) : statusKey(t) === k);
+const inFilter = (t, k) => k === 'all' || (k === 'open' ? (boardView === 'workflow' ? !t.hasPlan || !!t.workflow?.current : !t.done) : k === 'stuck' ? t.risks.length > 0 : TILE_FILTERS[k] ? TILE_FILTERS[k][1](t) : statusKey(t) === k);
 const waitedSince = t => Math.min(...t.risks.filter(r => r.since).map(r => Date.parse(r.since)));
 
 function stuckLines(t) {
@@ -52,7 +46,7 @@ function stuckLines(t) {
 }
 const LANE_FILTERS = ['all', 'open', 'stuck'];
 let boardView, statusFilter;
-const filterKey = () => state.ctx.storageKey + (boardView === 'lanes' ? ':board-lanes' : ':board-status');
+const filterKey = () => state.ctx.storageKey + (boardView === 'workflow' ? ':board-workflow' : boardView === 'lanes' ? ':board-lanes' : ':board-status');
 const initialFilter = () => localStorage.getItem(state.ctx.storageKey + ':board-status') ?? localStorage.getItem('hq-board-status') ?? (localStorage.getItem('hq-hide-done') === '0' ? 'all' : 'open');
 
 let trackerStatus = new Map(), trackerName = 'Tracker', tracker = {}; // the last answer and its sprint, so the Planning row does not jump on a repaint
@@ -148,9 +142,37 @@ export function planning(d, drift) {
   ].flatMap(([id, html, label, says, attn]) => (html ? [{ id, html, label, says, attn: !!attn }] : []));
 }
 
-const planningRow = items => (items.length ? `<div class="planning" role="group" aria-label="Planning"><span class="muted small">Planning</span>${items.map(x =>
-  `<button type="button" class="k-btn sm" data-plan="${x.id}" aria-expanded="${x.id === planningOpen}">${esc(x.label)} <span class="${x.attn ? 'attn-text' : 'muted'}">${esc(x.says)}</span></button>`).join('')}</div>
-  ${items.find(x => x.id === planningOpen)?.html ?? ''}` : '');
+const boardViews = { workflow: 'Workflow', lanes: 'Status', table: 'Table' };
+
+function boardHeader(d, name, dates) {
+  const sum = of => d.tickets.reduce((a, t) => a + of(t), 0);
+  const open = sum(t => t.openQuestions), waiting = sum(t => t.sessions.waiting);
+  const details = [dates, progress(d)].filter(Boolean);
+  return `<header class="board-head">
+    <div class="board-actions">
+      <h1>${esc(name)}${details.length ? `<button type="button" popovertarget="board-details" aria-label="Board information" title="Board information">${icon('info')}</button>` : ''}</h1>
+      <div class="k-menu board-details" id="board-details" popover>${details.map(x => `<div>${esc(x)}</div>`).join('')}</div>
+      ${btn('Workflow ⌄', { sm: true, attrs: 'id="board-view" popovertarget="board-views"' })}
+      <div class="k-menu" id="board-views" popover>
+        ${Object.entries(boardViews).map(([id, label]) => btn(label, { attrs: `data-board-view="${id}"` })).join('')}
+      </div>
+      ${btn('+ Create ⌄', { sm: true, attrs: 'popovertarget="board-create"' })}
+      <div class="k-menu" id="board-create" popover>
+        ${btn('New work', { act: 'newwork', ic: 'pencil' })}
+        ${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}
+        ${d.method === 'kanban' ? '' : btn('Plan next sprint', { act: 'newsprint', ic: 'bot' })}
+      </div>
+      <button type="button" class="k-btn sm" id="board-more" popovertarget="board-tools" aria-label="More board actions">•••</button>
+      <div class="k-menu" id="board-tools" popover>
+        <a href="#/agents">Waiting sessions <span class="muted">${waiting}</span></a>
+        <a href="#/sprint/questions">Open questions <span class="muted">${open}</span></a>
+        ${d.cycle?.limit ? `<a href="#/sprint/flow">Cycle time · ≤ ${d.cycle.limit} workdays for 85% of done tickets (${d.cycle.samples})</a>` : ''}
+        <span id="planning-options"></span>
+      </div>
+    </div>
+    ${kpis(d)}
+  </header>`;
+}
 
 const LANES = [['planned', 'Planned'], ['in progress', 'In progress'], ['pr', 'PR'], ['blocked', 'Blocked'], ['done', 'Done']];
 const statusOf = lane => STATUSES.find(s => s.toLowerCase() === lane);
@@ -173,17 +195,18 @@ function matching(tickets) {
   return shown;
 }
 
+const checkLabel = c => `${c.repo ? c.repo + ': ' : ''}${c.text.replace(/[`*]/g, '')}`;
+const checkChip = c => chip(checkLabel(c), LEVEL[c.level][0], 'warn');
+
 function flagChips(t) {
   const serious = t.checks.filter(c => c.level !== 'info');
   const flags = [
-    ...serious.slice(0, 2).map(c => chip(`${c.repo ? c.repo + ': ' : ''}${c.text.replace(/[`*]/g, '')}`, LEVEL[c.level][0], 'warn')),
+    ...serious.slice(0, 2).map(checkChip),
     serious.length > 2 && `<a href="${tHref(t.key, 'checks')}">${chip(`+${serious.length - 2} more`, 'attn')}</a>`,
     t.repos.some(r => r.dirty) && chip('uncommitted changes', 'attn', 'pencil'),
   ].filter(Boolean).join('');
   return `${flags ? `<div class="chips clip">${flags}</div>` : ''}${statusFilter === 'stuck' ? stuckLines(t) : ''}`;
 }
-const releaseChip = t => t.done ? `<div class="chips">${t.release ? `<a href="${tHref(t.key, 'release')}">${chip('release info ready', 'ok', 'check')}</a>`
-  : btn('Generate release info', { act: 'release', ic: 'history', tone: 'amber', sm: true, attrs: `data-key="${esc(t.key)}"` })}</div>` : '';
 const sessionLink = (t, s = t.sessions) => s.count ? `<a href="${tHref(t.key, 'sessions')}" title="${esc(s.title ?? '')}">${s.waiting
   ? chip(`${s.waiting > 1 ? `${s.waiting} ` : ''}waiting for you`, 'attn', 'bot')
   : sessionChip({ state: boardChipState(s), lastAt: s.lastAt })}</a>` : '';
@@ -194,7 +217,7 @@ function row(t) {
   return `<tr class="row" data-href="${tHref(t.key)}">
     <td class="key"><a href="${tHref(t.key)}">${esc(t.key)}</a><div class="muted sans">${esc(t.typeSp)}</div></td>
     <td><b>${esc(t.title)}</b><div class="muted small">${esc(t.status)}</div>${trackerChip(t.key)}${flagChips(t)}
-      ${releaseChip(t)}</td>
+      </td>
     <td>${stageBar(t.repos)}${remoteChips(t.repos)}</td>
     <td>${s.count ? `${sessionLink(t)}
       <div class="muted small" style="margin-top:4px">${s.count} session${s.count > 1 ? 's' : ''}</div>` : ''}
@@ -204,21 +227,68 @@ function row(t) {
   </tr>`;
 }
 
+export function priorityStack(t, badges) {
+  const s = t.sessions;
+  const checks = t.checks.filter(c => c.level !== 'info')
+    .sort((a, b) => Number(b.level === 'error') - Number(a.level === 'error'))
+    .map(c => `<a href="${tHref(t.key, 'checks')}" title="${esc(checkLabel(c))}">${checkChip(c)}</a>`);
+  const actions = [
+    badges.conflicts, badges.failed, s.build?.ok === false && buildChip(s.build),
+    badges.changes, ...checks, s.waiting && sessionLink(t), questionLink(t), badges.comments,
+    t.repos.some(r => r.dirty) && chip('uncommitted changes', 'attn', 'pencil'),
+  ].filter(Boolean);
+  const activity = [badges.running, !s.waiting && sessionLink(t)].filter(Boolean);
+  const primary = actions.shift() || '';
+  const count = actions.length + activity.length;
+  if (!count && !primary) return '';
+  const group = (title, items) => items.length ? `<div class="muted small">${title}</div>${items.map(item => `<div>${item}</div>`).join('')}` : '';
+  const id = `statuses-${esc(t.key)}`;
+  return `<div class="chips priority-stack">${primary}${count ? `
+    <button type="button" class="stack-toggle" popovertarget="${id}" aria-label="Show ${count} more statuses for ${esc(t.key)}">${primary ? '+' + count : 'Activity'} ⌄</button>
+    <div class="k-menu stack-menu" id="${id}" popover>
+      ${group('Needs attention', checks.includes(primary) ? [primary, ...actions] : actions)}${group('Activity', activity)}
+    </div>` : ''}</div>`;
+}
+
 function laneCard(t, lane) {
-  const s = t.sessions, chips = `${sessionLink(t)}${s.build?.ok === false ? buildChip(s.build) : ''}${questionLink(t)}`;
-  return `<article class="lane-card" draggable="true" data-key="${esc(t.key)}" data-href="${tHref(t.key)}">
-    ${btn('Move', { act: 'move', sm: true, attrs: `data-key="${esc(t.key)}" aria-label="Move ${esc(t.key)} to another status"` })}
+  const { summary, badges } = remoteStatuses(t.repos);
+  const flow = boardView === 'workflow';
+  const canAdvance = flow && t.hasPlan && t.workflow.current && !t.workflow.blocked;
+  return `<article class="lane-card" draggable="${!flow || !!canAdvance}" data-next="${canAdvance ? esc(nextLane(t)) : ''}" data-key="${esc(t.key)}" data-href="${tHref(t.key)}">
+    ${flow ? '' : btn('Move', { act: 'move', sm: true, attrs: `data-key="${esc(t.key)}" aria-label="Move ${esc(t.key)} to another status"` })}
     <div class="lane-key"><a href="${tHref(t.key)}">${esc(t.key)}</a><span class="muted">${esc(t.typeSp)}</span></div>
     <b>${esc(t.title)}</b>
+    ${flow && t.workflow.blocked ? '<strong class="attn-text small">Blocked</strong>' : ''}
     ${String(t.status ?? '').toLowerCase().trim() === lane.id ? '' : `<div class="muted small">${esc(t.status)}</div>`}${trackerChip(t.key)}
-    ${t.repos.length ? `<div>${stageBar(t.repos)}${remoteChips(t.repos)}</div>` : ''}
-    ${chips ? `<div class="chips">${chips}</div>` : ''}${flagChips(t)}${releaseChip(t)}
+    ${t.repos.length ? `<div>${stageBar(t.repos, summary)}</div>` : ''}
+    ${priorityStack(t, badges)}${statusFilter === 'stuck' ? stuckLines(t) : ''}
   </article>`;
+}
+
+const laneId = t => !t.hasPlan ? ':inbox' : t.workflow.current ?? ':completed';
+const nextLane = t => t.workflow.steps.find(s => s.state === 'todo')?.id ?? ':completed';
+
+export function workflowLanes(tickets) {
+  const steps = tickets[0]?.workflow.steps ?? [];
+  return [{ id: ':inbox', label: 'Inbox' }, ...steps, { id: ':completed', label: 'Completed' }]
+    .map(({ id, label }) => ({ id, title: label, tickets: tickets.filter(t => laneId(t) === id) }));
+}
+
+function workflowBoard(tickets) {
+  return `<div class="lanes workflow-lanes">${workflowLanes(tickets).map(l => {
+    const title = `${esc(l.title)} <span class="muted">${l.tickets.length}</span>`;
+    const cards = l.tickets.map(t => laneCard(t, l)).join('');
+    const completed = l.id === ':completed';
+    return `<section class="lane${l.tickets.length ? '' : ' drop-only'}" aria-label="${esc(l.title)}" data-step="${esc(l.id)}">
+      ${completed ? `<details><summary>${title}</summary>${cards}</details>` : `<h2>${title}</h2>${cards}`}
+    </section>`;
+  }).join('')}</div>`;
 }
 
 function ticketList(tickets) {
   const shown = matching(tickets);
   if (!shown.length) return `<div class="k-empty">${state.filters.board ? `No ticket matches “${esc(state.filters.board)}”.` : 'No ticket with this status.'}</div>`;
+  if (boardView === 'workflow') return workflowBoard(shown);
   if (boardView === 'table') return `<div class="k-table-box"><table class="k-table">
     <thead><tr><th>Ticket</th><th>Title · status (README) · checks</th><th>Repos by stage</th><th>Sessions</th><th>Questions</th></tr></thead>
     <tbody>${shown.map(row).join('')}</tbody></table></div>`;
@@ -228,17 +298,20 @@ function ticketList(tickets) {
 }
 
 /** A card dropped on another lane opens the status dialog for it; nothing is written before that is confirmed. */
-function dragCards(box) {
+function dragCards(box, tickets) {
   let card = null;
   const near = (e, selector) => (e.target.closest ? e.target : e.target.parentElement)?.closest(selector); // a dragged selection starts at a text node
   const clear = name => box.querySelectorAll(`.${name}`).forEach(x => x.classList.remove(name));
   const laneAt = e => {
     const lane = card && near(e, '.lane');
+    if (lane?.dataset.step) return lane.dataset.step === card.dataset.next ? lane : null;
     return lane?.dataset.status && lane !== card.closest('.lane') ? lane : null;
   };
   box.addEventListener('dragstart', e => {
+    if (near(e, '.stack-menu')) return e.preventDefault();
     card = near(e, '.lane-card');
     if (!card) return;
+    if (!card.draggable) { card = null; e.preventDefault(); return; }
     const at = card.getBoundingClientRect();
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', card.dataset.key);
@@ -258,7 +331,10 @@ function dragCards(box) {
     const lane = laneAt(e);
     if (!lane) return;
     e.preventDefault();
-    moveDialog(card.dataset.key, lane.dataset.status);
+    if (!lane.dataset.step) return moveDialog(card.dataset.key, lane.dataset.status);
+    const t = tickets.find(x => x.key === card.dataset.key);
+    if (t.workflow.current === 'done') return moveDialog(t.key, statusOf('done'));
+    workflowMarkDialog(t, t.workflow.current, 'done');
   });
   box.addEventListener('dragend', () => {
     card = null;
@@ -302,9 +378,7 @@ export const board = page('board', async el => {
   const was = cardPlaces(el);
   const scrolled = el.querySelector('#rows')?.firstElementChild.scrollLeft;
   el.innerHTML = `<div class="k-page wide">
-    ${pageHead(name, [dates && `<span class="mono">${esc(dates)}</span>`, esc(progress(d))].filter(Boolean).join(' · '),
-      `${newWork}${btn('Add ticket', { act: 'addticket', ic: 'pencil' })}${d.method === 'kanban' ? '' : btn('Plan next sprint', { act: 'newsprint', ic: 'bot' })}`)}
-    ${kpis(d)}
+    ${boardHeader(d, name, dates)}
     <div id="planning"></div>
     <div class="k-card flush" id="tickets"></div>
     ${hiddenCard(d)}
@@ -312,13 +386,22 @@ export const board = page('board', async el => {
   const box = el.querySelector('#tickets'), plan = el.querySelector('#planning');
   let painted, drift = tracker.n === state.n ? tracker.g : null;
   const paintPlanning = () => {
-    const refocus = holdFocus(plan);
-    plan.innerHTML = planningRow(planning(d, drift));
-    plan.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => { planningOpen = planningOpen === b.dataset.plan ? null : b.dataset.plan; paintPlanning(); });
-    refocus();
+    const items = planning(d, drift), active = items.find(x => x.id === planningOpen);
+    const options = el.querySelector('#planning-options'), more = el.querySelector('#board-more');
+    more.classList.toggle('attention', items.some(x => x.attn));
+    options.innerHTML = items.map(x => `<button type="button" data-plan="${x.id}" aria-expanded="${x === active}">${esc(x.label)} <span class="${x.attn ? 'attn-text' : 'muted'}">${esc(x.says)}</span></button>`).join('');
+    plan.innerHTML = active ? `<button type="button" class="k-btn sm ghost" id="close-plan">Close ${esc(active.label)} ×</button>${active.html}` : '';
+    const choose = id => {
+      el.querySelector('#board-tools').hidePopover();
+      planningOpen = id;
+      paintPlanning();
+      (plan.querySelector('#close-plan') ?? more).focus();
+    };
+    options.querySelectorAll('[data-plan]').forEach(b => b.onclick = () => choose(planningOpen === b.dataset.plan ? null : b.dataset.plan));
+    if (active) plan.querySelector('#close-plan').onclick = () => choose(null);
   };
   paintPlanning();
-  dragCards(box);
+  dragCards(box, d.tickets);
   const paintRows = () => {
     const rows = box.querySelector('#rows'), x = rows.firstElementChild?.scrollLeft ?? 0, refocus = holdFocus(rows), html = ticketList(d.tickets);
     if (html === painted) return;
@@ -328,8 +411,15 @@ export const board = page('board', async el => {
   };
   const paintTickets = () => {
     const refocus = holdFocus(box);
-    boardView = localStorage.getItem(state.ctx.storageKey + ':board-view') === 'table' ? 'table' : 'lanes';
-    const inLanes = boardView === 'lanes';
+    const saved = localStorage.getItem(state.ctx.storageKey + ':board-view');
+    const view = el.querySelector('#board-view');
+    const hasWorkflow = d.tickets.every(t => Array.isArray(t.workflow?.steps));
+    el.querySelector('[data-board-view="workflow"]').disabled = !hasWorkflow;
+    boardView = ['lanes', 'table'].includes(saved) ? saved : hasWorkflow ? 'workflow' : 'lanes';
+    view.querySelector('span').textContent = boardViews[boardView] + ' ⌄';
+    view.setAttribute('aria-label', 'Board view: ' + boardViews[boardView]);
+    el.querySelectorAll('[data-board-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.boardView === boardView));
+    const inLanes = boardView !== 'table';
     const counts = Object.fromEntries(Object.keys(STATUS_FILTERS).map(k => [k, d.tickets.filter(t => inFilter(t, k)).length]));
     const filters = Object.fromEntries(Object.entries(STATUS_FILTERS).filter(([k]) => (inLanes ? LANE_FILTERS.includes(k) : true) && (k === 'all' || k === 'open' || counts[k]))
       .map(([k, v]) => [k, `${v} ${counts[k]}`]));
@@ -341,7 +431,7 @@ export const board = page('board', async el => {
     if (!filters[statusFilter]) statusFilter = inLanes ? 'all' : 'open';
     el.querySelectorAll('[data-kpi]').forEach(b => b.setAttribute('aria-pressed', b.dataset.kpi === statusFilter));
     box.innerHTML = `<div class="toolbar">${searchBox('filter', 'Filter by ticket, title, repo, session', state.filters.board)}
-      ${seg('status', filters, statusFilter)}${seg('view', { lanes: 'Lanes', table: 'Table' }, boardView)}<span class="spacer"></span>${legend()}</div>
+      ${seg('status', filters, statusFilter)}<span class="spacer"></span>${legend()}</div>
       <div id="rows">${painted = ticketList(d.tickets)}</div>`;
     box.querySelector('#filter').oninput = e => {
       state.filters.board = e.target.value;
@@ -349,11 +439,15 @@ export const board = page('board', async el => {
       paintRows();
     };
     box.querySelectorAll('[data-seg]').forEach(b => b.onclick = () => {
-      localStorage.setItem(b.dataset.seg === 'view' ? state.ctx.storageKey + ':board-view' : filterKey(), b.dataset.v);
+      localStorage.setItem(filterKey(), b.dataset.v);
       paintTickets();
     });
     refocus();
   };
+  el.querySelectorAll('[data-board-view]').forEach(b => b.onclick = () => {
+    localStorage.setItem(state.ctx.storageKey + ':board-view', b.dataset.boardView);
+    paintTickets();
+  });
   el.querySelectorAll('[data-kpi]').forEach(b => b.onclick = () => {
     localStorage.setItem(filterKey(), b.dataset.kpi === statusFilter ? 'all' : b.dataset.kpi);
     paintTickets();

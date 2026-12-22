@@ -12,7 +12,7 @@ export const stepper = s => `<div class="stepper" aria-hidden="true">${STAGES.sl
 export const legend = () => `<div class="legend" aria-label="Stage legend">${STAGES.map(s =>
   `<span title="${esc(STAGE_HELP[s])}"><i class="sw s-${s}"></i>${s}</span>`).join('')}</div>`;
 
-export function stageBar(repos) {
+export function stageBar(repos, summary = '') {
   if (!repos.length) return '<span class="muted">—</span>';
   const count = Object.fromEntries([...STAGES, 'error'].map(s => [s, repos.filter(r => r.stage === s).length]));
   const order = ['merged', 'pushed', 'commits', 'branch', 'planned', 'error'].filter(s => count[s]);
@@ -20,25 +20,31 @@ export function stageBar(repos) {
   return `<div title="${esc(tip)}">
     <div class="sbar" role="img" aria-label="${esc(order.map(s => `${count[s]} ${s}`).join(', '))}">${order.map(s =>
       `<i class="s-${s}" style="width:${(count[s] / repos.length) * 100}%"></i>`).join('')}</div>
-    <div class="ssum">${order.map(s => `${count[s]} ${s}`).join(' · ')}</div></div>`;
+    <div class="ssum">${order.map(s => `${count[s]} ${s}`).join(' · ')}${summary ? ' · ' + esc(summary) : ''}</div></div>`;
 }
 
-export function remoteChips(repos) {
+export function remoteStatuses(repos) {
   const prs = repos.flatMap(r => r.prs ?? []), ci = repos.map(r => r.ci).filter(Boolean);
   const n = (list, ...st) => list.filter(x => st.includes(x)).length;
   const [open, merged, failed, running, passed] = [n(prs, 'OPEN'), n(prs, 'MERGED'), n(ci, 'FAILED', 'STOPPED'), n(ci, 'INPROGRESS'), n(ci, 'SUCCESSFUL')];
   const rv = repos.map(r => r.review).filter(Boolean);
   const comments = rv.reduce((a, r) => a + (r.comments ?? 0), 0);
-  const out = [
-    open && chip(`${open} PR${open > 1 ? 's' : ''} open`, 'ok', 'branch'),
-    merged && chip(`${merged} PR${merged > 1 ? 's' : ''} merged`, '', 'branch'),
-    failed && chip(`CI: ${failed} failed`, 'danger', 'warn'),
-    running && chip(`CI: ${running} running`, 'attn', 'history'),
-    passed && !failed && chip(`CI: ${passed} passed`, 'ok', 'check'),
-    rv.some(r => r.changes) && chip('changes requested', 'danger', 'warn'),
-    rv.some(r => r.conflicts) && chip('merge conflicts', 'danger', 'warn'),
-    comments && chip(`${comments} PR comment${comments > 1 ? 's' : ''}`, 'attn', 'message'),
-  ].filter(Boolean);
+  const summary = [[open, 'open'], [merged, 'merged']].flatMap(([count, state]) =>
+    count ? [`${count} PR${count > 1 ? 's' : ''} ${state}`] : []).join(' · ');
+  return { summary, badges: {
+    open: open && chip(`${open} PR${open > 1 ? 's' : ''} open`, 'ok', 'branch'),
+    merged: merged && chip(`${merged} PR${merged > 1 ? 's' : ''} merged`, '', 'branch'),
+    failed: failed && chip(`CI: ${failed} failed`, 'danger', 'warn'),
+    running: running && chip(`CI: ${running} running`, 'attn', 'history'),
+    passed: passed && !failed && chip(`CI: ${passed} passed`, 'ok', 'check'),
+    changes: rv.some(r => r.changes) && chip('changes requested', 'danger', 'warn'),
+    conflicts: rv.some(r => r.conflicts) && chip('merge conflicts', 'danger', 'warn'),
+    comments: comments && chip(`${comments} PR comment${comments > 1 ? 's' : ''}`, 'attn', 'message'),
+  } };
+}
+
+export function remoteChips(repos) {
+  const out = Object.values(remoteStatuses(repos).badges).filter(Boolean);
   return out.length ? `<div class="chips">${out.join('')}</div>` : '';
 }
 
