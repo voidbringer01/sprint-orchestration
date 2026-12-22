@@ -147,8 +147,20 @@ h2.person { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-it
 .t-side h2 { margin: 0; padding: 2px 10px 4px; font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .side-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 32px; padding: 4px 10px; border-radius: var(--r-sm); color: var(--text); font-size: 13.5px; }
 .side-row > span:first-child { flex: none; max-width: 65%; overflow: hidden; text-overflow: ellipsis; }
+div.side-row > span:first-child { color: var(--muted); }
+a.side-row { gap: 8px; font-weight: 500; cursor: pointer; }
+a.side-row .side-v { margin-left: auto; }
 .side-repo { padding-left: 22px; }
-a.side-row:hover { background: var(--raised); color: var(--text); }
+.side-repo > span:first-child { flex-shrink: 1; white-space: nowrap; }
+.side-repo .side-v { flex: none; }
+.side-row > a, #tracker-chip a, .side-links a { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; }
+a.side-row::after, .side-row > a::after, .side-links a:not([target])::after {
+  content: ""; flex: none; width: 7px; height: 7px; margin-right: 2px;
+  border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg);
+}
+#tracker-chip a::after, .side-links a[target="_blank"]::after { content: "↗" / ""; color: var(--muted); }
+a.side-row:is(:hover, :focus-visible) { background: var(--raised); color: var(--text); }
+a.side-row:is(:hover, :focus-visible, [aria-current="true"])::after { border-color: currentColor; }
 a.side-row[aria-current="true"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
 .side-v { min-width: 0; text-align: right; overflow-wrap: anywhere; font-size: 13px; color: var(--muted); }
 .side-v .k-chip, .side-row > a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
