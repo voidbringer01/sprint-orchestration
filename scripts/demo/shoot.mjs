@@ -30,8 +30,7 @@ export const SHOTS = [
     "document.querySelector('[name=second]').scrollIntoView({block:'center'})",
   ] },
   { name: 'planning', hash: '#/sprint', h: 1200, steps: [
-    until(`() => ['Start next', 'Prerequisite deadlines', 'Reviewer capacity'].every(t => document.body.innerText.includes(t))`, 'planning cards'),
-    "[...document.querySelectorAll('h2')].find(h => h.textContent === 'Start next').scrollIntoView(); scrollBy(0, -80)",
+    click('[data-plan=capacity]'), until(`() => document.querySelector('#planning')?.innerText.includes('Reviewer capacity')`, 'the reviewer capacity'),
   ] },
   { name: 'approval', hash: '#/sprint/prs/orders-service/221', steps: [
     click('[data-decision=approve]'), until(`() => /Revision [a-f0-9]{12}/.test(document.querySelector('#k-dialog')?.innerText)`, 'reviewed revision'),
@@ -73,6 +72,7 @@ export const SHOTS = [
   { name: 'prs', hash: '#/sprint/prs', h: 760 },
   { name: 'pr-review', hash: '#/sprint/prs/orders-service/221', h: 760 },
   { name: 'standup', hash: '#/sprint/standup', h: 1000 },
+  { name: 'flow', hash: '#/sprint/flow', h: 860 },
   { name: 'plan-sprint', hash: '#/sprint', steps: [click('[data-act=newsprint]'), pick('select[name=pickSprint]', 'Sprint 58')] },
 ];
 

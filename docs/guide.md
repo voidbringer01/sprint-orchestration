@@ -5,7 +5,7 @@ version and how to install it.
 
 ## Find a setting
 
-Open **Settings** from the rail or Ctrl+K. Choose a section from the list or sidebar. On a narrow screen, open the menu or use **All settings** to return to the list. Each section has its own address, so you can bookmark it or use Back and Forward.
+Open **Settings** from the rail or Ctrl+K. Choose a section from the list or sidebar. On a narrow screen, open the menu or use **All settings** to return to the list. Each section has its own address, so you can bookmark it or use Back and Forward. The overview shows what each section is set to: a service is *connected* once an automatic check got an answer since HQ started, and *token saved* until then.
 
 ![Settings index with nine sections](screenshots/settings.png)
 
@@ -96,9 +96,9 @@ With an agent enabled, choose **Plan first** to ask for an implementation plan a
 ![Today: what waits on you](screenshots/today.png)
 
 **Today** collects everything that needs you: PRs where you are a requested reviewer, agent sessions that finished
-their turn or have gone quiet on a tool call, and the open questions in the plans.
+their turn or have gone quiet on a tool call, and the open questions in the plans. That list comes first on the page.
 
-Press **Ctrl+K** to find a page or run a command. After two characters, **Search** also looks for the phrase in
+Press **Ctrl+K** to find a page or run a command. The tickets you opened last are on top of the list. After two characters, **Search** also looks for the phrase in
 the selected sprint's tickets and plans, Notes, recent agent conversations and tracked files in the repos' main
 checkouts. Use the arrow keys to select a result and Enter to open it. A code match shows the file and line
 and opens the filtered repo list.
@@ -119,7 +119,9 @@ The **board** has one card per ticket, in lanes by status: planned, in progress,
 **Table** shows the same tickets as rows, with more detail and a filter per status; HQ remembers which one you use. The board shows the status in the sprint README and in Jira, each
 repo's stage from git (planned → branch → commits → pushed → merged), PRs with approvals and requested changes,
 Jenkins results, sessions, open questions, and plan checks such as "no executed test plan before the PR".
-**Board vs Jira** flags tickets that drifted apart or are missing from the board.
+The numbers at the top filter the board: click *stuck* or *plan checks* to see only those tickets.
+The **Planning** row opens the ticket to start next, the deadlines of prerequisites, the reviewer capacity, and **Board vs Jira**,
+which flags tickets that drifted apart or are missing from the board. The question mark in a card explains the lines it reads from a plan.
 
 **GitHub Issues** works with one GitHub.com repository per profile. In setup or **Settings → Services → Issue tracker**,
 choose GitHub Issues and enter a repository URL such as `https://github.com/owner/repo`. Create a fine-grained personal
@@ -222,7 +224,7 @@ At launch, list paths you expect to edit. For 30 minutes another launch in the f
 owner and claim before sharing. The normal active-session warning still applies after expiry.
 Claims are advisory. Editors and processes outside HQ can still change those files.
 
-The **Agents** workspace opens on **Live agents**. Each open board ticket can have several sessions. A session linked to multiple tickets gets one card with links to each ticket. Waiting and approval requests appear before working sessions. Cards show the last reply, branch, pull request and build status, and today's usage when available.
+The **Agents** workspace opens on **Live agents**. Each open board ticket can have several sessions. A session linked to multiple tickets gets one card with links to each ticket. Waiting and approval requests appear before working sessions. Cards lead with the last reply, followed by branch, pull request and build status, and today's usage when available.
 
 ![Live agents](screenshots/agents.png)
 
@@ -245,7 +247,7 @@ start yourself, the card has a snippet for your own `~/.claude/settings.json`.
 
 ![Agent usage per day, ticket and session](screenshots/usage.png)
 
-**Agent usage** adds up the tokens of all agents per day, ticket and session. Copilot writes its tokens when a session ends. The board row and the ticket page show a ticket's tokens
+**Agent usage** adds up the tokens of all agents per day, ticket and session. Copilot writes its tokens when a session ends. Click a bar to see one day; the numbers of each day are under **As a table**. The board row and the ticket page show a ticket's tokens
 with their cost at the API list prices; with a budget per ticket (Settings → Agents → Background runs and budget) that chip turns
 amber at 80 % of it and red above it, and sessions still start. Background runs have their own cost column on the page.
 
@@ -322,7 +324,7 @@ Clarify requirements** (on by default). Off, answers have no mark and stay answe
 ### Say what a correct result must not contain
 
 A result can meet a criterion and still be wrong: an export with every order that also shows the hidden columns. The
-**Acceptance criteria** card on the Plan tab lists the criteria of the plan. **Add must exclude** writes the forbidden outcome
+**Acceptance criteria** card below the plan lists the criteria of the plan. **Add must exclude** writes the forbidden outcome
 under its criterion:
 
 ```markdown
@@ -484,8 +486,8 @@ each. No report means no published evidence. It does not imply a pass.
 to the lines they are about, and **Reply** to them there. When the PR is for a ticket of the sprint, **Start
 session** starts an agent on that one comment. **Save for later** keeps a thread in the [findings inbox](#all-features) instead of
 handling it now. Very long files are left to Bitbucket. **Review with agent** checks the PR
-out into its own worktree and runs two read-only review sessions. Their findings come back sorted by severity, with file,
-line and a suggested fix. Reply, approve, request changes, decline or post the review to Bitbucket, each through a dialog.
+out into its own worktree and runs two read-only review sessions. Their findings come back per file, the file with the worst one first, with
+line and a suggested fix. A line number opens the changes at that line. Reply, approve, request changes, decline or post the review to Bitbucket, each through a dialog.
 
 ### 9. Standup and sprint review
 
@@ -494,6 +496,11 @@ line and a suggested fix. Reply, approve, request changes, decline or post the r
 **Standup** shows what changed since your last workday: status changes from the workspace's git history, commits on
 ticket branches, sessions and builds. **Copy as Markdown** and paste it into chat. **Sprint review** builds
 release notes and a per-ticket summary the same way.
+
+![Flow: where each ticket spent its days](screenshots/flow.png)
+
+**Flow** has one bar per ticket of the sprint: working, waiting for a first review, in review, and the waits you marked, all on
+the same scale, so the longest wait stands out. The numbers are under **As a table**, with the medians per sprint below.
 
 ## Try it on the demo
 
@@ -581,7 +588,8 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Jenkins**: per repo (Settings → Builds) a CI job (multibranch or one job), an artifact job (or "CI
   builds the artifact") and a deploy job, with parameters (`{branch}` = base branch). Branch build results, why a build
   failed, and starting the artifact or deploy job from the ticket's Repos tab.
-- **Standup**, **Sprint review**, **Questions** by person, **Repos**, **Agents**, **Sessions**, **Agent usage**, **Sync**.
+- **Standup**, **Sprint review**, **Flow**, **Questions** by person, **Repos**, **Agents**, **Sessions**, **Agent usage**.
+- **Sync**: one line says whether everything works or what needs a look, with the details of each connection and check below.
 - **Notes**: lists, topics, learning and reviews, Quick add (Ctrl Shift A); ticket keys in an entry link to the ticket.
   **Vault**: DPAPI-encrypted logins and tokens with an audit log.
 - **Settings**: instance (project key, folders, branch naming), profiles with a switch per workspace and service, tokens

@@ -132,7 +132,7 @@ linked assertion. The demo leaves the coverage decision to you. To try quota rec
   </tr>
   <tr>
     <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/prs.png" alt="Pull requests waiting on your review" /></a><br /><b>Pull requests</b>: what waits on your review</td>
-    <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/pr-review.png" alt="An agent's review of a pull request, sorted by severity" /></a><br /><b>PR review</b>: findings by severity, with a fix each</td>
+    <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/pr-review.png" alt="An agent's review of a pull request, per file" /></a><br /><b>PR review</b>: findings per file, worst first, with a fix each</td>
   </tr>
   <tr>
     <td width="50%"><a href="./docs/screenshots/planning.png"><img src="./docs/screenshots/planning.png" alt="Sprint planning" /></a><br /><b>Sprint planning</b> · See the WIP limit, prerequisite dates and review slots together.</td>
