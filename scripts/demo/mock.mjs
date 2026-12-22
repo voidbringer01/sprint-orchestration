@@ -1,4 +1,4 @@
-// Loaded with node --import into the demo server: Bitbucket, Jenkins, Jira, GitHub, Confluence and an ICS calendar answer with made-up data, nothing leaves the machine.
+// Loaded with node --import into the demo server: Bitbucket, Jenkins, Jira, GitHub, Confluence, Sentry and an ICS calendar answer with made-up data, nothing leaves the machine.
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as bitbucket from './mock/bitbucket.mjs';
@@ -7,11 +7,12 @@ import * as github from './mock/github.mjs';
 import * as jira from './mock/jira.mjs';
 import * as confluence from './mock/confluence.mjs';
 import * as calendar from './mock/calendar.mjs';
+import * as sentry from './mock/sentry.mjs';
 import { json } from './mock/common.mjs';
 
 const realFetch = globalThis.fetch;
 
-const FAKED = { 'api.github.com': github, 'api.bitbucket.org': bitbucket, 'jenkins.example.com': jenkins, 'tracker.example.com': jira, 'wiki.example.com': confluence, 'calendar.example.com': calendar };
+const FAKED = { 'api.github.com': github, 'api.bitbucket.org': bitbucket, 'jenkins.example.com': jenkins, 'tracker.example.com': jira, 'wiki.example.com': confluence, 'calendar.example.com': calendar, 'sentry.io': sentry };
 const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]'];
 export const unanswered = [], writes = [], faults = [];
 

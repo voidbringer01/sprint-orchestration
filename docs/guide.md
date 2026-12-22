@@ -508,13 +508,22 @@ the same scale, so the longest wait stands out. The numbers are under **As a tab
 
 `npm run demo` builds this demo and runs the app on it at http://127.0.0.1:4790. It creates the workspace, git repos
 with ticket branches and session transcripts in `%TEMP%\hq-demo\<port>` (wiped and rebuilt on every run; `HQ_DEMO_ROOT`
-picks another folder, `PORT` another port). Bitbucket, Jenkins, Jira and Confluence answer from made-up data inside the
+picks another folder, `PORT` another port). Bitbucket, Jenkins, Jira, Confluence and Sentry answer from made-up data inside the
 server process, and the demo repos push and fetch local bare repos under `demo\_remote\`, so nothing leaves your machine and
 your own tokens are not read. A control port at PORT+1 (http://127.0.0.1:4791/__mock/writes) lists what HQ asked the
 fakes to write and can reset them or make them fail. The agents are fakes too (`scripts/demo/fake-claude.mjs`, `fake-codex.mjs`, `fake-copilot.mjs`): background
 runs answer from it, and a session opens in Windows Terminal, writes a transcript and, once **Live session state** is on, sends the hooks a
 real one would. `npm run demo -- --kanban` builds the same tickets as one Kanban board, with the cycle times of earlier
 tickets in the event log, so aging work, Delivered and archiving old done rows have something to show.
+
+Features that are off by default are on in the demo, except GitHub (it would replace Bitbucket) and the Codex app. Places to start:
+
+- **Product**: open *Export filtered orders* for demand, trials, assumptions and a proposed split. *Order again from the order history* has
+  two customers behind it, so **Scout one draft** finds a proposal.
+- **DEMO-4109**: a success measure with a check-in that is due, a reply to the requester and a flag to review. Compare 4109 with 4031 under
+  **Reusable checklist**.
+- **DEMO-4033 → Decisions**: a decision to revisit, and a learned note it may contradict.
+- **Sprint review**: release drafts, and the errors of release `orders-service@2.4.0`.
 The `verify-demo` skill (`.claude/skills/`) walks a change through all of it; [plan-demo-mocks.md](plan-demo-mocks.md)
 has the design. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures
 the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.

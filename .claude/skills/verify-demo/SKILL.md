@@ -6,7 +6,7 @@ description: Check a Sprint HQ change end to end on the demo (`npm run demo`) ag
 # Verify a change on the demo
 
 The demo is HQ running on made-up data. `node scripts/demo/run.mjs` builds a workspace, git repos and Claude
-transcripts in `%TEMP%\hq-demo\<port>` and starts HQ. Jira, Bitbucket, Jenkins and Confluence are fakes inside the
+transcripts in `%TEMP%\hq-demo\<port>` and starts HQ. Jira, Bitbucket, Jenkins, Confluence and Sentry are fakes inside the
 server process (one file per vendor in `scripts/demo/mock/`); nothing leaves the machine. A control port, PORT+1, shows what the fakes were
 asked to do. Details: `docs/plan-demo-mocks.md`.
 
@@ -50,7 +50,7 @@ Call both APIs with `curl -s` from the Bash tool.
 5. **Error paths.** For each new error branch, set one fault, repeat the action, and check that the page shows the
    adapter's message and that nothing else was written. Then clear it.
    `curl -s -X POST -H "x-hq: 1" -d '{"host":"tracker.example.com","method":"POST","path":"/rest/api/2/issue","answer":503}' $MOCK/__mock/fault`
-   - `host`: `tracker.example.com`, `api.bitbucket.org`, `jenkins.example.com` or `wiki.example.com`.
+   - `host`: `tracker.example.com`, `api.bitbucket.org`, `jenkins.example.com`, `wiki.example.com` or `sentry.io`.
    - `answer`: an HTTP status from 400 to 599, `down` (connection refused), `timeout` (no answer until the
      adapter gives up, 10 to 60 seconds) or `html` (a login page instead of JSON).
    - `method` and `path` (the start of the URL path, never the query) are optional.

@@ -111,7 +111,7 @@ npm run demo
 ```
 
 This builds a made-up `DEMO` project in `%TEMP%\hq-demo\4790` (repos, ticket branches, session transcripts) and starts
-HQ on it: open http://127.0.0.1:4790. Jira, Bitbucket, Jenkins, Confluence and the agents are fakes inside the demo, so
+HQ on it: open http://127.0.0.1:4790. Jira, Bitbucket, Jenkins, Confluence, Sentry and the agents are fakes inside the demo, so
 nothing leaves your machine and your own tokens are not read. A control port next to it shows what HQ asked them to
 do. More in the [guide](./docs/guide.md#try-it-on-the-demo).
 
