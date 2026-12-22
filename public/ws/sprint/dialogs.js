@@ -612,7 +612,6 @@ export async function pipelineDialog(t) {
     const blocked = auto.map(s => a.runs[s.id].blocked).find(Boolean);
     form.querySelector('#pl-runs').innerHTML = auto.length ? `${hint('Starts by itself, in the worktree of the repo, with the prompt as input:')}
       <pre class="cmd mono" style="word-break:normal">${[...Map.groupBy(auto, s => a.runs[s.id].command || 'not available')].map(([command, steps]) => `${esc(steps.map(s => s.label).join(', '))}\n  ${esc(command)}`).join('\n')}</pre>
-      ${r.interrupted ? '<p>Previous head → current head → plan → tracker</p><p class="mono">' + esc(r.recovery) + '</p><label><input type="checkbox" required name="checkedWriter"> I checked the ticket, branch and interrupted process. It has stopped and another write is safe.</label>' : ''}
       ${hint(`Model · ${auto.map(s => `${esc(s.label)}: ${esc(a.runs[s.id].model || 'CLI default')}`).join(' · ')}. ${a.stopsAtLimit ? `Each stops after ${p.minutes} minutes or at the run limit.` : `Each stops after ${p.minutes} minutes. ${esc(a.name)} reports no cost, so the whole run limit counts.`}`)}
       ${blocked ? `<p class="hint attn-text">Would stop at once: ${esc(blocked)}</p>` : ''}` : hint('No step is automatic: HQ only reminds you.');
   };
