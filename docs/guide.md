@@ -289,8 +289,8 @@ Each triage or suggestion allows one background repair on the same revision. Ope
 and choose **Verify with a local task**. Confirm the command that reproduces the failure. A local
 result does not replace CI. If the repair fails, investigate again before another attempt.
 
-**The ticket pipeline** lets HQ start the next step of a ticket. It is off until you press **Turn on** under the workflow on the
-ticket page. The steps are fixed: implement, test plan, review, fix the findings, PR description; the triage of failed builds
+**The ticket pipeline** lets HQ start the next step of a ticket. You start each step yourself until you press
+**Automate steps** under the workflow on the ticket page. The steps are fixed: implement, test plan, review, fix the findings, PR description; the triage of failed builds
 runs next to them. Per step you choose *off*, *ask me* (it shows on Today with a button that opens its dialog) or, for the
 read-only background runs, *automatic*. HQ's own code decides when a step is done, so deciding costs no tokens. Each step runs
 once per repo and each failed build is triaged once, one automatic run at a time, within the limits above and with no second try

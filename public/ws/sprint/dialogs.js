@@ -590,7 +590,7 @@ export async function pipelineDialog(t) {
   if (!p.configured) return fail(new Error('Turn on an agent, background runs and the ticket pipeline in Settings → Agents.'));
   const picker = agentPicker(p), stopped = t.pipeline?.steps.find(x => x.state === 'stopped' && x.why);
   const form = dialog({
-    title: `Pipeline · ${t.key}`, confirm: { none: 'Turn on', on: 'Save' }[p.state] ?? 'Resume',
+    title: `Automate steps · ${t.key}`, confirm: { none: 'Turn on', on: 'Save' }[p.state] ?? 'Resume',
     body: `${p.state === 'stopped' && stopped ? `<p class="hint attn-text">Stopped at ${esc(stopped.label)}: ${esc(stopped.why)}</p>` : ''}
       <p>HQ starts the next step when the one before it is done. Each step runs once per repo, one automatic run at a time, and a failed run is not tried again.</p>
       <div class="dgrid two">${p.steps.map(s => fld(esc(s.label), `<select name="${s.id}">${s.modes.map(m => `<option value="${m}" ${m === p.modes[s.id] ? 'selected' : ''}>${s.id === 'implement' && m === 'off' ? 'You start it' : MODE_LABEL[m]}</option>`).join('')}</select>`)).join('')}</div>
@@ -604,7 +604,7 @@ export async function pipelineDialog(t) {
       const { agent } = picker;
       await post('/api/pipeline', { key, agent: agent.id, runUsd: p.runUsd, modes: Object.fromEntries(p.steps.map(s => [s.id, f.get(s.id)])),
         models: Object.fromEntries(Object.entries(agent.runs).map(([kind, r]) => [kind, r.model])) });
-      return `Pipeline of ${t.key} is on`;
+      return `HQ starts the next steps of ${t.key}`;
     },
   });
   const paint = () => {
@@ -621,9 +621,9 @@ export async function pipelineDialog(t) {
 
 export function pipelinePauseDialog(t) {
   dialog({
-    title: `Pause pipeline · ${t.key}`, confirm: 'Pause',
+    title: `Pause automated steps · ${t.key}`, confirm: 'Pause',
     body: `<p>HQ starts and asks nothing more for ${esc(t.key)} until you resume it.</p>${hint('A run that is going goes on; stop it in the Sessions tab.')}`,
-    run: async () => { await post('/api/pipeline/pause', { key: kn(t.key) }); return 'Pipeline paused'; },
+    run: async () => { await post('/api/pipeline/pause', { key: kn(t.key) }); return 'Automated steps paused'; },
   });
 }
 

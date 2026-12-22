@@ -189,9 +189,10 @@ test('builds that had failed before it was turned on are left alone, a new one i
   assert.deepEqual(started, [['triage', true]], 'once, though the page and the observer both look');
 });
 
-test('the ticket page: off with one button, on with its steps, what waits and the buttons for it; text is escaped', () => {
+test('the ticket page: by hand with one button and no off label, automated with its steps, what waits and the buttons for it; text is escaped', () => {
   assert.equal(pipelineRow(null), '');
   assert.deepEqual(pipelineRow({ state: 'none', steps: [] }).match(/data-act="[\w-]+"/g), ['data-act="pipeline"']);
+  assert.doesNotMatch(pipelineRow({ state: 'none', steps: [] }), /k-chip|>off</);
   const v = evaluatePipeline(file(), facts({ repos: [repo({ name: '<api>' })], runs: [run('review', { repo: '<api>', ...found(1) })] }));
   const html = pipelineRow(v);
   assert.deepEqual(html.match(/data-act="[\w-]+"/g), ['data-act="pl-ask"', 'data-act="wf-mark"', 'data-act="pl-pause"', 'data-act="pipeline"']);
