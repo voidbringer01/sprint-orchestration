@@ -268,12 +268,18 @@ Under **Settings → Agents → Background runs and budget**, choose a Claude mo
 or leave it at the CLI default. Codex and Copilot use their own default model. Before you start, the dialog shows
 the model and the remaining budgets at API list prices.
 
-By default, HQ reserves $0.50 for each run and checks that it fits within both the ticket's budget and $5 for the day.
-A run that could go over the budget is refused. A ticket without a budget has a limit for its runs alone, $2 by default,
-which spans days. Set the daily limit to zero to disable all background runs. Run costs come from the saved runs in
+By default, HQ reserves $10 per read-only run. Each ticket has $100 per sprint for sessions and runs together.
+All background runs share a $500 daily limit. Existing explicit settings take precedence.
+Set defaults by step in **Settings → Agents → Background runs and budget**. Open **More → Budgets** on a ticket
+to override its total or the maximum for each execution of a step. Clear an override to inherit the default.
+A zero ticket budget uses the background-only limit ($100 across saved runs). Zero for a step disables that step.
+
+When the next run would exceed the ticket or daily limit, automation stops. **Start manually** opens a preview
+with projected spending. Confirm the extra spending for that run only. The run limit still applies.
+Use **Resume** separately to restart automation. Delegated and competing groups still require the full budget. Set the daily limit to zero to disable all background runs. Run costs come from the saved runs in
 `workspace/runs/`. Deleting those files resets the corresponding totals.
 
-**Write runs** are off until you set a positive limit per write run. Claude Code can edit one clean worktree
+**Write runs** default to $25 per run. Start them manually or approve specific automatic steps on a ticket. Set the write limit to zero to disable them. Claude Code can edit one clean worktree
 with no shell access. The default time limit is 20 minutes. The dialog shows the folder, prompt and command.
 Start **Implement in the background** from the Implement step after approving the plan. Open a Triage answer for
 **Fix it in the background**, or a Suggest fix answer for **Apply in the background**. A successful rework with
@@ -291,12 +297,19 @@ result does not replace CI. If the repair fails, investigate again before anothe
 
 **The ticket pipeline** lets HQ start the next step of a ticket. You start each step yourself until you press
 **Automate steps** under the workflow on the ticket page. The steps are fixed: implement, test plan, review, fix the findings, PR description; the triage of failed builds
-runs next to them. Per step you choose *off*, *ask me* (it shows on Today with a button that opens its dialog) or, for the
-read-only background runs, *automatic*. HQ's own code decides when a step is done, so deciding costs no tokens. Each step runs
+runs next to them. Per step you choose *off*, *ask me* (it shows on Today with a button that opens its dialog) or, for background runs, *automatic*. HQ's own code decides when a step is done, so deciding costs no tokens. Each step runs
 once per repo and each failed build is triaged once, one automatic run at a time, within the limits above and with no second try
 after a failure. At a limit the pipeline stops and says so on Today until you press **Resume**. A step that needs a worktree, or
 whose worktree is behind origin, waits and says why. **Pause** stops the whole pipeline. Pushing, creating the pull request and
 merging are never automatic. The modes a ticket starts with are in Settings → Agents → Ticket pipeline.
+
+**Automatic writes** are selected by default for new Claude Code pipelines with a ticket worktree and positive write limits.
+In **Automate steps**, check the selected worktree or choose one if there are several. **Turn on with automatic edits**
+approves the displayed steps for that worktree. Existing pipelines keep their saved choices. Implementation waits for the Implement step and an in-progress plan.
+**Repair after triage** and **Apply PR suggestions** act on successful investigations started after approval,
+on the selected branch and revision. Enable automatic triage separately if you want new failed builds investigated too.
+Each investigation allows one repair attempt. A dirty worktree waits for review. Review and commit edits yourself.
+Pausing prevents new starts. Use Sessions to stop a run already in progress.
 
 **Agents → Live agents** shows active background runs across all tickets, followed by results for runs started
 today. The daily total includes reservations for active runs started today. A run that crosses midnight stays

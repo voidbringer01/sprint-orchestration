@@ -16,6 +16,20 @@ export const AGENTS = {
 export const agentIds = Object.keys(AGENTS);
 export const agentShort = id => AGENTS[id]?.short ?? 'Agent';
 
+export const budgetSteps = { review: 'Review', describe: 'PR description', triage: 'Failed build triage', suggest: 'PR suggestion',
+  implement: 'Implementation', fixbuild: 'Build repair', rework: 'PR rework' };
+
+export function budgetLimits({ claude = {}, budgets = {} }, key) {
+  const own = budgets[key] ?? {};
+  const runUsd = Number(claude.runUsd ?? 10), writeRunUsd = Number(claude.writeRunUsd ?? 25);
+  const stepUsd = Object.fromEntries(Object.keys(budgetSteps).map(kind => {
+    const base = ['implement', 'fixbuild', 'rework'].includes(kind) ? writeRunUsd : runUsd;
+    return [kind, base > 0 ? Number(own[kind] ?? claude[kind + 'Usd'] ?? base) : 0];
+  }));
+  return { runUsd, writeRunUsd, stepUsd, ticketUsd: Number(own.ticketUsd ?? claude.ticketUsd ?? 100),
+    dayUsd: Number(claude.dayUsd ?? 500), runTicketUsd: Number(claude.runTicketUsd ?? 100) };
+}
+
 export const FEATURES = [
   { id: 'workers', group: 'service', needs: 'delegation', label: 'Coordinated workers', text: 'After research sign-off, assign three isolated Claude writers. Confirm two first and a third separately. Review and test their combined patch before applying.' },
   { id: 'delegation', group: 'service', needs: 'runs', label: 'Delegated research', text: 'Run two read-only Claude Code investigations from Repos and sign off on one contract after both reports arrive.' },
@@ -100,10 +114,11 @@ export const FEATURES = [
   // The fields keep the claude.* paths that saved settings already use.
   { id: 'runs', group: 'service', needs: agentIds, label: 'Background runs and budget', text: 'Triage a failed build, suggest a fix for a PR comment, review a branch, write its PR description or reword your standup, with any agent that is on.',
     fields: [
-      { path: 'claude.runUsd', type: 'number', label: 'Limit per read-only run ($)', placeholder: '0.5', help: 'Claude Code stops there. Codex and Copilot report no cost and cannot stop at an amount: they end at the time limit, and each run counts with this whole limit. Amounts are API list prices, also with a subscription.' },
-      { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Only for tickets without a budget (below). Counts saved runs across all days. Deleting run history resets the total.' },
-      { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '5', help: 'Set to 0 to turn all background runs off.' },
-      { path: 'claude.writeRunUsd', type: 'number', label: 'Limit per write run ($)', placeholder: '0', help: 'Enables Claude Code to edit files in one clean worktree. Review changes before committing. Zero disables only write runs.' },
+      { path: 'claude.runUsd', type: 'number', label: 'Limit per read-only run ($)', placeholder: '10', help: 'Claude Code stops there. Codex and Copilot report no cost and cannot stop at an amount: they end at the time limit, and each run counts with this whole limit. Amounts are API list prices, also with a subscription.' },
+      { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '100', help: 'Only for tickets without a budget (below). Counts saved runs across all days. Deleting run history resets the total.' },
+      { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '500', help: 'Set to 0 to turn all background runs off.' },
+      { path: 'claude.writeRunUsd', type: 'number', label: 'Limit per write run ($)', placeholder: '25', help: 'Approved Claude Code runs can edit one clean worktree. Review changes before committing. Set to zero to disable writes.' },
+      ...Object.entries(budgetSteps).map(([kind, label]) => ({ path: 'claude.' + kind + 'Usd', type: 'number', label: label + ' per run ($)', placeholder: 'Inherit read or write limit', help: 'Zero disables this step. Writes also require a positive write limit.' })),
       { path: 'claude.writeMinutes', type: 'number', label: 'Minutes per write run', placeholder: '20' },
       { path: 'claude.implementModel', type: 'select', label: 'Claude model for write runs', options: RUN_MODELS },
       { path: 'claude.triageModel', type: 'select', label: 'Claude model for Triage', options: RUN_MODELS },
@@ -111,17 +126,19 @@ export const FEATURES = [
       { path: 'claude.reviewModel', type: 'select', label: 'Claude model for Review', options: RUN_MODELS },
       { path: 'claude.describeModel', type: 'select', label: 'Claude model for PR description', options: RUN_MODELS },
       { path: 'claude.standupModel', type: 'select', label: 'Claude model for Standup', options: [RUN_MODELS[1], RUN_MODELS[0], ...RUN_MODELS.slice(2)], help: 'Rewords a few sentences, so a small model is enough.' },
-      { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start, a background run that could go over it does not. Estimated from tokens at API list prices.' },
+      { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: '100', help: 'Zero uses the background-only limit. For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start. Automatic runs stop before going over. Manual runs require confirmation. Estimated from tokens at API list prices.' },
     ] },
   // The first option is the default of lib/pipeline.mjs.
   { id: 'pipeline', group: 'service', needs: 'runs', label: 'Ticket pipeline', text: 'You start each step yourself until you press Automate steps on a ticket. Then HQ starts the next step when the one before it is done, within the limits above: once per repo, one automatic run at a time, and a failed run is not tried again. Ask me puts the step on Today with a button. Failed builds: only ones that fail after you turned it on. At a limit it stops and says so on Today. These are the modes a ticket starts with.',
     fields: [
-      { path: 'pipeline.implement', type: 'select', label: 'Implement the plan', options: [STEP_MODES.off, STEP_MODES.ask] },
+      { path: 'pipeline.implement', type: 'select', label: 'Implement the plan', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off] },
       { path: 'pipeline.testplan', type: 'select', label: 'Write and run the test plan', options: [STEP_MODES.ask, STEP_MODES.off] },
       { path: 'pipeline.review', type: 'select', label: 'Review the branch', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off] },
       { path: 'pipeline.fix', type: 'select', label: 'Fix the findings', options: [STEP_MODES.ask, STEP_MODES.off] },
       { path: 'pipeline.describe', type: 'select', label: 'PR description', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off] },
-      { path: 'pipeline.triage', type: 'select', label: 'Triage a failed build', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off], help: 'Only runs that can just read files can be automatic. Nothing here changes code, pushes or posts.' },
+      { path: 'pipeline.triage', type: 'select', label: 'Triage a failed build', options: [STEP_MODES.auto, STEP_MODES.ask, STEP_MODES.off], help: 'Automatic triage reads the failure. Repair is a separate option.' },
+      { path: 'pipeline.fixbuild', type: 'select', label: 'Repair after triage', options: [STEP_MODES.auto, STEP_MODES.off] },
+      { path: 'pipeline.rework', type: 'select', label: 'Apply PR suggestions', options: [STEP_MODES.auto, STEP_MODES.off], help: 'Automatic edits require Claude Code and approval for a specific ticket worktree. Nothing is committed, pushed or posted.' },
     ] },
   { id: 'mcp', group: 'service', needs: agentIds, label: 'HQ tools for agents (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json for Claude Code and passes it to the Codex and Copilot sessions HQ starts: sessions in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, add an open question to the plan, and save a finding for later.' },
 

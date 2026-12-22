@@ -80,6 +80,7 @@ export const ticket = page('t', async (el, params) => {
         <div class="k-menu" id="t-menu" popover>
           <span id="tracker-btn"></span>
           ${btn('Set status', { act: 'status', ic: 'pencil' })}
+          ${btn('Budgets', { act: 'budgets' })}
           ${btn('Handover', { act: 'handover', ic: 'copy' })}
           <span id="tracker-open">${t.issueUrl || t.plan?.link ? `<a class="k-btn" href="${esc(t.issueUrl || t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
         </div>

@@ -79,7 +79,12 @@ test('write runs recheck approval, budgets, session and worktree, then leave a r
   now.checkedBranch = 'another';
   await refused(start(), 409, /branch/);
   now.checkedBranch = repos[0].state.branch;
-  await start();
+  const auto = { ...q, ...preview, runUsd: writeRunUsd, agent: 'claude' };
+  await refused(runs.start(ticket, auto, {}, { automatic: true }), 409, /ticket approval/);
+  let checks = 0;
+  await refused(runs.start(ticket, auto, {}, { automatic: true, stillApproved: () => ++checks === 1 }), 409, /approval changed/);
+  await runs.start(ticket, auto, {}, { automatic: true, stillApproved: () => true });
+  assert.equal(runs.active()[0].automatic, true);
   assert.equal(runs.writers().length, 1);
   await refused(start(), 409, /using/);
   for (let i = 0; runs.writers().length && i < 200; i++) await new Promise(resolve => setTimeout(resolve, 25));
@@ -441,6 +446,31 @@ test('with a budget for the ticket, sessions and runs count together and replace
   assert.deepEqual([own.ticketLimit, own.spentTicket, own.blocked], [2, 0.5, ''], 'no budget: the runs alone, with their own limit');
 });
 
+test('only a manual start can confirm the current ticket and daily overage', async () => {
+  const settings = { runUsd: 10, dayUsd: 5, stepUsd: { triage: 7 } };
+  const usage = { budgetUsd: 100, usd: 98 };
+  const { runs, build, start } = setup({ limits: () => settings, usageOf: () => usage });
+  const q = { kind: 'triage', repo: 0 };
+  const d = await runs.draft(t, q);
+  assert.equal(d.runUsd, 7);
+  assert.ok(d.confirmation);
+  const b = { ...q, agent: 'claude', prompt: 'manual', url: build.last.url, confirmBudget: d.confirmation };
+  await refused(runs.start(t, b, {}, { automatic: true }), 409, /may cost/);
+  await refused(start('no confirmation'), 409, /may cost/);
+  usage.usd = 99;
+  await refused(start('stale', b), 409, /may cost/);
+  settings.dayUsd = 0;
+  assert.equal((await runs.draft(t, q)).confirmation, null);
+  await refused(start('disabled', b), 409, /turned off/);
+  settings.dayUsd = 5;
+  usage.usd = 0;
+  const daily = await runs.draft(t, q);
+  assert.match(daily.blocked, /today/);
+  const { id } = await start('[demo:hang]', { confirmBudget: daily.confirmation });
+  assert.equal(runs.list(t.key)[0].budgetOverride, true);
+  await runs.stop(t.key, id);
+});
+
 test('costs: finished runs since a day, per ticket and day', async () => {
   const { runs, dir } = setup();
   mkdirSync(dir, { recursive: true });
@@ -456,7 +486,7 @@ test('models come from the allowed settings for each task and match the preview'
   const models = { triage: 'haiku', suggest: 'sonnet' };
   const { runs, start, finished } = setup({ limits: () => ({ runUsd: 0.5, dayUsd: 5, models }) });
   const draft = await runs.draft(t, { kind: 'triage', repo: 0 });
-  assert.equal(draft.ticketLimit, 2);
+  assert.equal(draft.ticketLimit, 100);
   assert.equal((await finished('triage')).model, 'haiku');
   assert.equal(draft.agents[0].command, `claude ${seen().args.join(' ')}`);
   assert.match(draft.agents[0].command, /--model haiku/);

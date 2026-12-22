@@ -1,5 +1,5 @@
 import { agentPicker, agentRadios } from '../../ui/agents.js';
-import { isOn } from '../../shell/features.js';
+import { budgetLimits, budgetSteps, isOn } from '../../shell/features.js';
 import { changesFiles, runCost } from './runs.js';
 import { bindPreview, previewPanel } from './preview.js';
 import { pinContext, localServer } from './session-tools.js';
@@ -401,6 +401,26 @@ export async function offerReply(ev) {
     if (r?.ok && r.changed?.length) await openReply(r);
   } catch (e) { fail(e); }
 }
+export async function budgetDialog(t) {
+  let workspaces;
+  try { ({ workspaces } = await get('/api/settings')); } catch (e) { return fail(e); }
+  const own = workspaces.budgets?.[t.key] ?? {}, defaults = budgetLimits(workspaces);
+  const fields = { ticketUsd: 'Ticket this sprint', ...budgetSteps };
+  dialog({
+    title: 'Budgets · ' + t.key, confirm: 'Save budgets',
+    body: hint('Amounts in USD. Leave a field empty to inherit the amount shown. The ticket total includes interactive sessions. Each step limit applies per background run.') +
+      '<div class="dgrid two">' + Object.entries(fields).map(([id, label]) =>
+        fld(label, '<input type="number" min="0" step="0.01" name="' + id + '" value="' + esc(own[id] ?? '') +
+          '" placeholder="' + (defaults.stepUsd[id] ?? defaults.ticketUsd) + '">')).join('') + '</div>' +
+      hint('Zero disables a step. A zero ticket budget uses the background-only limit. Automatic writes require approval in Automate steps. After changing automatic run limits, review and save the pipeline again.'),
+    run: async f => {
+      const limits = Object.fromEntries(Object.keys(fields).filter(id => f.get(id) !== '').map(id => [id, Number(f.get(id))]));
+      await post('/api/settings', { workspaces: { budgets: { [t.key]: Object.keys(limits).length ? limits : null } } });
+      return 'Budgets saved for ' + t.key;
+    },
+  });
+}
+
 const RUN_LOCAL = { triage: ' that the build did not have', suggest: ' that the pull request does not have', review: ', and the review includes that', describe: '. Only what is committed goes into the description' };
 /** A headless run for a ticket: shows the whole prompt and command before it starts. what = { kind: 'triage', 'review' or 'describe', repo: index } or { kind: 'suggest', repo: folder, pr, comment }. */
 export async function runDialog(t, what) {
@@ -425,10 +445,12 @@ export async function runDialog(t, what) {
       ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${standup ? '' : `${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · `}${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
       <p class="hint" id="provider-limit"></p><label hidden><input type="checkbox" name="checkedQuota" required disabled> I checked the provider limit and want to retry this run once.</label><p class="hint" id="run-range"></p>
       ${budgetNote(t.key, r.usage, 'Its sessions and background runs count together.')}
+      ${r.confirmation ? `<p class="hint attn-text">${esc(r.blocked)} Projected maximum including this run · ${standup ? '' : `${usd(r.spentTicket + r.runUsd)} of ${usd(r.ticketLimit)} for this ticket · `}${usd(r.spentToday + r.runUsd)} of ${usd(r.dayUsd)} today.</p>
+        <label><input type="checkbox" name="checkedBudget" required> Allow this run to exceed the budget. Reserve up to ${usd(r.runUsd)} for this run only. Keep budget settings unchanged.</label>` : ''}
       <p class="hint attn-text" id="run-blocked"></p>
       ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> ${standup ? 'The new wording comes to the Standup page. Choose the Claude model in Settings → Agents.' : `The answer comes to the Sessions tab of ${esc(t.key)}.`}`)}`,
     run: async f => {
-      const started = await post(path, { key, ...what, confirmQuota: f.has('checkedQuota') && picker.agent.quotaRetry, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd,
+      const started = await post(path, { key, ...what, confirmBudget: f.has('checkedBudget') && r.confirmation, confirmQuota: f.has('checkedQuota') && picker.agent.quotaRetry, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd,
         prompt: f.get('prompt') + (f.get('wish')?.trim() ? `\n\nAlso: ${f.get('wish').trim()}` : '') });
       if (what.kind === 'rework') pendingReplies.add(started.id);
       return `${r.about} started: HQ tells you when it is ready`;
@@ -444,10 +466,12 @@ export async function runDialog(t, what) {
       x.kind + ' ' + usd(x.low) + '–' + usd(x.high) + ' (' + x.count + ' runs, ' + (x.fits ? 'within remaining budget' : 'may exceed budget') + ')');
     form.querySelector('#run-range').textContent = estimates?.length ? 'Recent costs · ' + estimates.join(' · ') + '. Launch still reserves the full limit.' : 'Cost estimate unknown';
     form.querySelector('#run-model').textContent = a.model || 'CLI default';
-    form.querySelector('#run-blocked').textContent = a.blocked;
+    const block = r.confirmation ? a.manualBlock : a.blocked;
+    if (form.elements.checkedBudget) form.elements.checkedBudget.checked = false;
+    form.querySelector('#run-blocked').textContent = block;
     form.querySelector('#run-stop').textContent = a.stopsAtLimit ? `It stops after ${r.minutes} minutes or at the run limit.`
       : `It stops after ${r.minutes} minutes. ${a.name} cannot stop at an amount and reports no cost, so the whole run limit counts.`;
-    form.querySelector('[type=submit]').disabled = !a.ready || !!a.blocked;
+    form.querySelector('[type=submit]').disabled = !a.ready || !!block;
   });
 }
 
@@ -589,11 +613,26 @@ export async function pipelineDialog(t) {
   let p;
   try { p = await get(`/api/pipeline?key=${key}`); } catch (e) { return fail(e); }
   if (!p.configured) return fail(new Error('Turn on an agent, background runs and the ticket pipeline in Settings → Agents.'));
+  const targets = t.repos.filter(r => r.state.worktree && r.state.branch).map(r => ({ name: r.name, folder: r.state.worktree, branch: r.state.branch }));
+  const action = { none: 'Turn on', on: 'Save' }[p.state] ?? 'Resume';
+  const target = p.writeTarget ?? (targets.length === 1 ? targets[0] : null);
   const picker = agentPicker(p), stopped = t.pipeline?.steps.find(x => x.state === 'stopped' && x.why);
+  if (p.state === 'none') {
+    for (const step of p.steps) {
+      if (step.write && p.modes[step.id] === 'auto' && (!targets.length || picker.agent.id !== 'claude' || !picker.agent.ready || !p.stepUsd[step.id]))
+        p.modes[step.id] = 'off';
+    }
+  }
   const form = dialog({
-    title: `Automate steps · ${t.key}`, confirm: { none: 'Turn on', on: 'Save' }[p.state] ?? 'Resume',
+    title: `Automate steps · ${t.key}`, confirm: action,
     body: `${p.state === 'stopped' && stopped ? `<p class="hint attn-text">Stopped at ${esc(stopped.label)}: ${esc(stopped.why)}</p>` : ''}
       <div id="pl-summary"></div>
+      <div id="pl-write" hidden>
+        ${fld('Worktree for automatic edits', `<select name="writeTarget" required disabled><option value="">Choose a ticket worktree</option>${targets.map((r, i) =>
+          `<option value="${i}" ${r.folder === target?.folder && r.branch === target.branch ? 'selected' : ''}>${esc(r.name)} · ${esc(r.branch)} · ${esc(r.folder)}</option>`).join('')}</select>`)}
+        ${hint(targets.length ? 'Implementation follows the approved plan. Repairs use new successful triage or PR suggestion runs on the same revision. Review changes and commit them yourself.' : 'Create a ticket worktree in Repos first.')}
+
+      </div>
       <details ${p.state === 'on' ? 'open' : ''}><summary>Change steps, agent or see the commands</summary>
         <div class="dgrid two">${p.steps.map(s => fld(esc(s.label), `<select name="${s.id}">${s.modes.map(m => `<option value="${m}" ${m === p.modes[s.id] ? 'selected' : ''}>${s.id === 'implement' && m === 'off' ? 'You start it' : MODE_LABEL[m]}</option>`).join('')}</select>`)).join('')}</div>
         ${picker.html}
@@ -602,21 +641,25 @@ export async function pipelineDialog(t) {
       </details>`,
     run: async f => {
       const { agent } = picker;
-      await post('/api/pipeline', { key, agent: agent.id, runUsd: p.runUsd, modes: Object.fromEntries(p.steps.map(s => [s.id, f.get(s.id)])),
+      await post('/api/pipeline', { key, confirmWrites: f.has('writeTarget'), writeTarget: targets[f.get('writeTarget')], agent: agent.id, runUsd: p.runUsd, stepUsd: p.stepUsd, modes: Object.fromEntries(p.steps.map(s => [s.id, f.get(s.id)])),
         models: Object.fromEntries(Object.entries(agent.runs).map(([kind, r]) => [kind, r.model])) });
       return `HQ starts the next steps of ${t.key}`;
     },
   });
   const paint = () => {
     const a = picker.agent, auto = p.steps.filter(s => s.run && form.elements[s.id].value === 'auto');
+    const writes = auto.some(s => s.write);
+    form.querySelector('#pl-write').hidden = form.elements.writeTarget.disabled = !writes;
+    form.querySelector('[type=submit]').textContent = writes ? action + ' with automatic edits' : action;
+    form.querySelector('[type=submit]').disabled = writes && (a.id !== 'claude' || !targets.length || !a.ready);
     const blocked = auto.length && !a.ready ? a.message : auto.map(s => a.runs[s.id].blocked).find(Boolean);
     const inMode = m => p.steps.filter(s => form.elements[s.id].value === m).map(s => esc(s.label)).join(', ');
     form.querySelector('#pl-summary').innerHTML = `${Object.entries(MODE_SUMMARY).map(([m, label]) => (inMode(m) ? `<p><b>${label}:</b> ${inMode(m)}</p>` : '')).join('')}
-      ${auto.length ? hint(`On its own, ${esc(a.name)} only reads files: it never changes code, pushes or posts. Up to ${usd(p.runUsd)} per run.`) : ''}
+      ${auto.length ? hint(`${writes ? 'Claude Code can edit files. Changes stay uncommitted.' : 'Automatic runs only read files.'} Per run · ${auto.map(s => esc(s.label) + ' ' + usd(p.stepUsd[s.id])).join(' · ')}.`) : ''}
       ${blocked ? `<p class="hint attn-text">Would stop at once: ${esc(blocked)}</p>` : ''}`;
     form.querySelector('#pl-runs').innerHTML = auto.length ? `${hint('Starts by itself, in the worktree of the repo, with the prompt as input:')}
       <pre class="cmd mono" style="word-break:normal">${[...Map.groupBy(auto, s => a.runs[s.id].command || 'not available')].map(([command, steps]) => `${esc(steps.map(s => s.label).join(', '))}\n  ${esc(command)}`).join('\n')}</pre>
-      ${hint(`Model · ${auto.map(s => `${esc(s.label)}: ${esc(a.runs[s.id].model || 'CLI default')}`).join(' · ')}. ${a.stopsAtLimit ? `Each stops after ${p.minutes} minutes or at the run limit.` : `Each stops after ${p.minutes} minutes. ${esc(a.name)} reports no cost, so the whole run limit counts.`}`)}` : '';
+      ${hint(`Model · ${auto.map(s => `${esc(s.label)}: ${esc(a.runs[s.id].model || 'CLI default')}`).join(' · ')}. ${a.stopsAtLimit ? `Read limit · ${p.minutes} minutes${writes ? ' · Write limit · ' + p.writeMinutes + ' minutes' : ''}. Dollar limits also apply.` : `Each stops after ${p.minutes} minutes. ${esc(a.name)} reports no cost, so the whole run limit counts.`}`)}` : '';
   };
   picker.bind(form, paint);
   form.addEventListener('change', paint);
