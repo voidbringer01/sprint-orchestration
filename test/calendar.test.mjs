@@ -232,13 +232,25 @@ test('the next meeting: only a timed one that starts within 30 minutes; off, no 
 
 test('Today shows the meetings in local time, and the start dialog the next one', () => {
   const html = meetingsCard({ configured: true, events: day, unexpanded: ['Monthly planning'] }, Date.parse('2026-03-30T10:00:00Z'));
-  assert.match(html, /09:00–09:15<\/span><span>Standup/);
-  assert.match(html, /15:00–16:00<\/span><span>Customer call/);
-  assert.match(html, /All day: Release day/);
-  assert.match(html, /2 meetings/);
+  assert.match(html, /Standup.*09:00–09:15/);
+  assert.match(html, /Customer call.*15:00–16:00/);
+  assert.match(html, /Release day.*All day/);
+  assert.match(html, /1 of 2 left/);
   assert.match(html, /not placed by HQ.*Monthly planning/);
   assert.match(meetingsCard({ configured: false }), /Settings → Services → Calendar/);
   assert.match(meetingsCard({ configured: true, events: [], unexpanded: [] }), /No meetings today/);
   assert.match(meetingNote({ title: 'Customer call', start: '2026-03-30T13:00:00.000Z', minutes: 29 }), /Next meeting in 29 min.*Customer call at 15:00/s);
   assert.equal(meetingNote(undefined), '');
+});
+
+test('The agenda places now, the free time and overlapping meetings', () => {
+  const at = t => `2026-03-30T${t}:00Z`;
+  const ev = (title, start, end) => ({ title, start: at(start), end: at(end), allDay: false });
+  const events = [ev('Standup', '07:00', '07:15'), ev('Review', '09:00', '10:00'), ev('Debrief', '09:30', '10:30'), ev('Planning', '12:00', '12:45')];
+  const text = now => meetingsCard({ configured: true, events }, Date.parse(at(now))).replace(/<[^>]*>/g, '|').replace(/[|\s]+/g, ' ');
+  assert.match(text('08:00'), /Standup.*Now 10:00 1 h free Review 11:00–12:00 in 1 h Debrief 11:30–12:30 1 h 1 h 30 min free Planning/);
+  assert.match(text('09:40'), /Review 11:00–12:00 20 min left Debrief 11:30–12:30 50 min left 1 h 30 min free Planning 14:00–14:45 in 2 h 20 min/);
+  assert.doesNotMatch(text('09:40'), /Now/);
+  assert.match(text('13:00'), /0 of 4 left.*Planning 14:00–14:45 45 min Now 15:00 No more meetings today/);
+  assert.equal(meetingsCard({ configured: true, events }, Date.parse(at('08:00'))).match(/class="meet-group"/g).length, 3);
 });

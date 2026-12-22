@@ -1,0 +1,23 @@
+.meet { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 14px; font-variant-numeric: tabular-nums; }
+.meet-date { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; font-weight: 500; color: var(--accent); }
+.meet-date b { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; background: var(--primary); color: var(--on-primary); font-size: 17px; font-weight: 600; }
+.meet-day { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.meet-group { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px; }
+.meet-ev { flex: 1 1 110px; display: flex; flex-wrap: wrap; align-content: flex-start; justify-content: space-between; gap: 0 12px; min-width: 0; padding: 6px 12px; border-radius: var(--r); background: var(--raised); }
+.meet-ev > :first-child { min-width: 0; }
+.meet-title { font-weight: 500; line-height: 1.4; overflow-wrap: anywhere; }
+.meet-time, .meet-note { font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.meet-note { flex: none; }
+.meet-ev.allday { flex: none; background: var(--blue-bg); }
+.meet-ev.allday .meet-title { color: var(--blue-text); }
+.meet-ev.next { background: var(--accent-bg); }
+.meet-ev.next .meet-note { color: var(--accent); font-weight: 600; }
+.meet-ev.now { background: var(--primary); }
+.meet-ev.now * { color: var(--on-primary); }
+.meet-ev.past { background: var(--sunken); }
+.meet-ev.past .meet-title { color: var(--muted); font-weight: 400; }
+.meet-free { padding: 2px 12px; font-size: 12.5px; color: var(--muted); }
+.meet-now { position: relative; height: 2px; margin: 7px 0; border-radius: 1px; background: var(--red); }
+.meet-now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
+.meet-now > span { position: absolute; right: calc(100% + 12px); top: -9px; font-size: 12.5px; line-height: 20px; font-weight: 600; color: var(--red-text); }
+.meet-foot { margin: 14px 0 0; }
