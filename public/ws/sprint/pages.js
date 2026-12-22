@@ -12,8 +12,8 @@ import { isOn } from '../../shell/features.js';
 import { answerBox, answerButton, questionChip } from './ticket.js';
 import { holdFocus, pollTable } from '../../ui/kit.js';
 
-const copyBtn = (text, label, tone = '') => `<button type="button" class="k-btn sm ${tone}" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
-const note = html => `<p class="muted small">${html}</p>`;
+export const copyBtn = (text, label, tone = '') => `<button type="button" class="k-btn sm ${tone}" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
+export const note = html => `<p class="muted small">${html}</p>`;
 
 export const questionsPage = page('questions', async el => {
   const groups = await get('/api/questions');
@@ -66,20 +66,6 @@ function personMessage(g) {
     'Thanks!',
   ].join('\n');
 }
-
-let standupSince = '';
-export const standupPage = page('standup', async el => {
-  const s = await get(`/api/standup?since=${standupSince}`);
-  el.innerHTML = `<div class="k-page">
-    ${pageHead('Standup report', 'plans, ticket branches and agent sessions since the date')}
-    <div class="k-card toolbar-card">
-      <label class="k-row small">Since <input id="since" type="date" class="k-input" value="${esc(s.since)}"></label>
-      <span class="spacer"></span>${copyBtn(s.markdown, 'Copy as Markdown', 'primary')}
-    </div>
-    <div class="k-card"><div class="md">${md(s.markdown)}</div></div>
-    ${note('Commits count only on ticket branches not yet in the base branch, as of the last fetch. Status changes compare the plan\'s last commit before the date with the plan now.')}</div>`;
-  el.querySelector('#since').onchange = e => { standupSince = e.target.value; standupPage(el); };
-});
 
 export const reviewPage = page('review', async el => {
   el.innerHTML = `<div class="k-page"><p class="muted" role="status">Collecting PRs, CI runs and commits for every ticket…</p></div>`;

@@ -1,0 +1,55 @@
+import { state, esc, chip, btn, md, ago, get, page, pageHead, tHref } from './core.js';
+import { copyBtn, note } from './pages.js';
+import { agentShort } from '../../shell/features.js';
+
+const LINES = [['status', 'Status', 'ok'], ['next', 'Next', 'next'], ['waiting', 'Waiting', 'attn']];
+const linesOf = t => LINES.flatMap(([id, label, tone]) => (t[id] ? [{ label, tone, text: t[id] }] : []));
+let since = '', ownWords = false;
+
+/** The lines as Markdown, to paste into chat. */
+export const talkText = talk => [talk.opening, '',
+  ...talk.tickets.flatMap(t => [`**${t.title}** (${t.key})`, ...linesOf(t).map(l => `- ${l.label}: ${l.text}`), '']),
+  talk.closing].join('\n') + '\n';
+
+const ticket = t => `<section class="talk-ticket">
+  <h2>${esc(t.title)} <a class="mono xs" href="${tHref(t.key)}">${esc(t.key)}</a></h2>
+  <dl>${linesOf(t).map(l => `<dt class="${l.tone}">${l.label}</dt><dd>${esc(l.text)}</dd>`).join('')}</dl></section>`;
+
+function wording(s, talk) {
+  const { run, reworded: r } = s;
+  return [
+    run?.running ? `${chip('running', '', 'history')} An agent is rewording the lines. ${btn('Stop', { act: 'standup-stop', sm: true })}` : '',
+    run?.error ? `<span class="attn-text" role="alert">${esc(run.error)}</span>` : '',
+    r ? `${talk === r ? `Worded by ${esc(agentShort(r.agent))}${r.model ? ` · ${esc(r.model)}` : ''} · ${ago(r.at)}. Check it before you say it.` : 'HQ\'s own wording.'}
+      ${talk === r && r.changed.length ? `HQ's wording for ${esc(r.changed.join(', '))}: changed since, or not in the answer.` : ''}
+      <button type="button" class="k-btn sm" id="wording">${talk === r ? 'Show HQ\'s wording' : 'Show the agent\'s wording'}</button>` : '',
+  ].map(x => (x ? `<div class="k-row small">${x}</div>` : '')).join('');
+}
+
+export const standupPage = page('standup', async el => {
+  const s = await get(`/api/standup?since=${since}`);
+  state.current.standupRun = s.run;
+  if (s.run?.running) ownWords = false;
+  const paint = () => {
+    const talk = s.reworded && !ownWords ? s.reworded : s.talk;
+    el.querySelector('#talk').innerHTML = `${wording(s, talk)}
+      <div class="k-card talk"><p>${esc(talk.opening)}</p>${talk.tickets.map(ticket).join('')}<p>${esc(talk.closing)}</p></div>`;
+    el.querySelector('#talk-copy').innerHTML = copyBtn(talkText(talk), 'Copy as Markdown');
+    const swap = el.querySelector('#wording');
+    if (swap) swap.onclick = () => { ownWords = !ownWords; paint(); el.querySelector('#wording').focus(); };
+  };
+  el.innerHTML = `<div class="k-page">
+    ${pageHead('Standup', 'what to say, ticket by ticket; problems come first')}
+    <div class="k-card toolbar-card">
+      <label class="k-row small">Since <input id="since" type="date" class="k-input" value="${esc(s.since)}"></label>
+      <span class="spacer"></span><span id="talk-copy"></span>
+      ${btn('Regenerate with agent', { act: 'standup-agent', ic: 'pencil', tone: 'primary', sm: true, attrs: `data-since="${esc(s.since)}" ${s.run?.running || !s.talk.tickets.length ? 'disabled' : ''}` })}
+    </div>
+    <div id="talk" class="stack"></div>
+    <details class="k-card"><summary>If someone asks: commits, builds, sessions and tickets that did not move</summary>
+      <div class="md">${md(s.markdown)}</div>
+      ${note('Commits count only on ticket branches not yet in the base branch, as of the last fetch. Status changes compare the plan\'s last commit before the date with the plan now.')}
+      ${copyBtn(s.markdown, 'Copy the report')}</details></div>`;
+  paint();
+  el.querySelector('#since').onchange = e => { since = e.target.value; standupPage(el); };
+});

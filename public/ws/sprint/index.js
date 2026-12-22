@@ -2,7 +2,8 @@ import { state, tHref, kanban as kanbanNow, menuTickets, recentTickets } from '.
 import { agentsOn } from '../../shell/features.js';
 import { board } from './board.js';
 import { linked, ticket } from './ticket.js';
-import { questionsPage, standupPage, reviewPage, flowPage, syncPage, reposPage } from './pages.js';
+import { questionsPage, reviewPage, flowPage, syncPage, reposPage } from './pages.js';
+import { standupPage } from './standup.js';
 import { prsPage } from './prs.js';
 import { findingsPage, newFindingDialog } from './findings.js';
 import { init, fetchNow, rescanNow } from './live.js';

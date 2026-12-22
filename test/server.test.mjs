@@ -864,6 +864,8 @@ test('standup: plans committed after the date count as new; open questions by pe
   assert.match(s.markdown, /^# Standup — /);
   assert.match(s.markdown, /^- \*\*DEMO-4122\*\* .* — new plan, \*\*in progress\*\*$/m); // fixture repo was created today
   assert.match(s.markdown, /^- Waiting on \*\*Ada[^*]*\*\*: \d+ open questions/m);
+  assert.ok(s.talk.tickets.some(t => t.key === 'DEMO-4122' && t.status.startsWith('I started on this.')));
+  assert.deepEqual([s.reworded, s.run], [null, null]);
   assert.match((await (await fetch(`${BASE}/api/standup?sprint=57&since=junk`)).json()).since, /^\d{4}-\d{2}-\d{2}$/);
 });
 
