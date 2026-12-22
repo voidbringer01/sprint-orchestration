@@ -14,7 +14,8 @@
 .nt-group { padding: 8px 16px; background: var(--sunken); font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; border-bottom: 1px solid var(--line); }
 .nt-row { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); min-height: 44px; }
 .nt-row:last-child { border-bottom: 0; }
-.nt-row.sel { background: var(--accent-tint); box-shadow: inset 3px 0 0 var(--accent); }
+.nt-row.sel { background: var(--accent-bg); }
+.nt-row.sel .nt-t { color: var(--accent); font-weight: 600; }
 .nt-row[draggable="true"] { cursor: grab; }
 .nt-row input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--primary); flex: none; }
 .nt-main { flex: 1; min-width: 0; color: var(--text); display: flex; flex-direction: column; }
@@ -76,7 +77,7 @@ details.nt-block > summary { cursor: pointer; }
 .nt-md code { font-family: var(--mono); font-size: 13px; background: var(--sunken); padding: 1px 4px; border-radius: 4px; }
 .nt-md pre { overflow-x: auto; padding: 10px; background: var(--sunken); border-radius: 6px; }
 .nt-md pre code { padding: 0; background: none; }
-.nt-md blockquote { border-left: 3px solid var(--line); padding-left: 10px; color: var(--muted); }
+.nt-md blockquote { background: var(--raised); border-radius: var(--r-sm); padding: 8px 12px; color: var(--muted); }
 .nt-md table { border-collapse: collapse; display: block; overflow-x: auto; }
 .nt-md :is(th, td) { border: 1px solid var(--line); padding: 4px 8px; }
 [data-md-view] { cursor: text; border-radius: 6px; padding: 6px 8px; margin: 0 -8px; }

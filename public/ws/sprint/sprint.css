@@ -149,7 +149,7 @@ h2.person { font-size: 17px; margin: 0 0 4px; display: flex; gap: 10px; align-it
 .side-row > span:first-child { flex: none; max-width: 65%; overflow: hidden; text-overflow: ellipsis; }
 .side-repo { padding-left: 22px; }
 a.side-row:hover { background: var(--raised); color: var(--text); }
-a.side-row[aria-current="true"] { background: var(--raised); font-weight: 600; box-shadow: inset 2px 0 var(--accent); }
+a.side-row[aria-current="true"] { background: var(--accent-bg); color: var(--accent); font-weight: 600; }
 .side-v { min-width: 0; text-align: right; overflow-wrap: anywhere; font-size: 13px; color: var(--muted); }
 .side-v .k-chip, .side-row > a { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .side-row:has(> #tracker-chip:empty), .side-links:has(> #links:empty), #t-more:has(> #tracker-details:empty) { display: none; }
@@ -168,7 +168,7 @@ a.side-row[aria-current="true"] { background: var(--raised); font-weight: 600; b
 .aside-row .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .aside-q { padding: 10px 0; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .aside-q p { margin: 0; }
-.exclusion { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding-left: 12px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
+.exclusion { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 8px 12px; background: var(--raised); border-radius: var(--r-sm); overflow-wrap: anywhere; }
 .bc-case { padding: 6px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; } dialog.k-dialog .bc-case .k-field { margin: 0 0 8px 26px; }
 
 .session h2 { font-size: 17px; margin: 0; }
@@ -240,7 +240,7 @@ h3.sec { font-size: 15px; margin: 4px 0 0; display: flex; gap: 8px; align-items:
 .patch .lh { background: var(--hunk-bg); color: var(--muted); }
 .patch.numbered .l { padding-left: 0; } .patch .l i { display: inline-block; width: 5ch; padding-right: 1ch; text-align: right; font-style: normal; color: var(--muted); user-select: none; }
 .patch .nolines { padding: 8px 12px; }
-.reminder-note { padding: 6px 12px; border-left: 3px solid var(--attn); font-size: 13px; }
+.reminder-note { padding: 6px 12px; background: var(--attn-bg); border-radius: var(--r-sm); font-size: 13px; }
 .thread { max-width: 760px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--raised); }
 .patch .thread { position: sticky; left: 12px; width: calc(100% - 24px); margin: 8px 12px; }
 .thread .cm + .cm { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
