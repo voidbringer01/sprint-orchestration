@@ -25,7 +25,7 @@ import { wikiContract } from './contracts/wiki.contract.mjs';
 import { calendarContract } from './contracts/calendar.contract.mjs';
 import { cycleTimes, flowTimes } from '../lib/risk.mjs';
 
-const root = mkdtempSync(join(tmpdir(), 'hq-demo-'));
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'hq-demo-')));
 after(() => rmSync(root, { recursive: true, force: true }));
 const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args]).toString().trim();
 
