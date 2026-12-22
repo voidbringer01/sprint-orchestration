@@ -1,5 +1,5 @@
 import { esc, empty, chip, button } from '../../ui/kit.js';
-import { S, load, mods, write, call, colls, collOf, itemsOf, titleOf } from './data.js';
+import { S, load, mods, write, call, colls, collOf, itemsOf, titleOf, collHref } from './data.js';
 import { detailHtml, bindDetail, onPasteLines, mdHtml } from './detail.js';
 import { structureDialog, deleteCollection } from './structure.js';
 
@@ -20,6 +20,8 @@ function trackCard(c, sch) {
     ${button('Open track', { href: `#/notes/learn/${c.id}`, size: 'sm' })}</div></section>`;
 }
 
+const LEARNING = { label: 'Learning', href: '#/notes/learn' };
+
 export async function learnPage(el, [id, itemId], ctx) {
   await load();
   const m = await mods();
@@ -34,8 +36,8 @@ export async function learnPage(el, [id, itemId], ctx) {
   const render = () => {
     const c = collOf(id);
     if (!c) { el.innerHTML = `<div class="k-page">${empty('Track not found')}</div>`; return; }
-    ctx.setTitle(c.name);
     const items = itemsOf(c.id), item = items.find(i => i.id === itemId);
+    if (item) ctx.setTitle(titleOf(c, item), [LEARNING, { label: c.name, href: collHref(c) }]); else ctx.setTitle(c.name, [LEARNING]);
     const section = c.fields.find(f => f.id === 'section');
     const stats = sch.trackStats(items), plan = sch.learnToday(c, items);
     const groups = new Map((section?.options ?? []).map(o => [o.id, { label: o.label, items: [] }]));
@@ -83,7 +85,7 @@ export async function reviewPage(el, [id], ctx) {
   const { scheduler: sch, session: ses, util: u } = m;
   const c = collOf(id);
   if (!c || c.kind !== 'learning') { el.innerHTML = `<div class="k-page">${empty('Pick a learning track', '', button('Learning', { href: '#/notes/learn' }))}</div>`; return; }
-  ctx.setTitle(`Review · ${c.name}`);
+  ctx.setTitle('Review', [LEARNING, { label: c.name, href: collHref(c) }]);
   const plan = sch.learnToday(c, itemsOf(c.id));
   const queue = [...plan.due, ...plan.fresh].map(i => ({ collectionId: c.id, itemId: i.id }));
   if (!queue.length) { el.innerHTML = `<div class="k-page">${empty('Nothing to review today', 'Come back tomorrow, or add new items to the track.', button('Back to track', { href: `#/notes/learn/${c.id}` }))}</div>`; return; }
@@ -94,9 +96,9 @@ export async function reviewPage(el, [id], ctx) {
       (review history only). Space reveals, 1–4 rate, Backspace undoes the last rating, Esc ends.</p>`,
   });
   document.querySelector('#k-dialog [type=submit]')?.focus();
-  if (!ok || ctx.stale()) { if (!ctx.stale()) ctx.go(`#/notes/learn/${c.id}`); return; }
+  if (!ok || ctx.stale()) { if (!ctx.stale()) location.replace(collHref(c)); return; }
   let s = ses.startSession(queue), busy = false;
-  const end = () => { removeEventListener('keydown', onKey); if (!ctx.stale()) ctx.go(`#/notes/learn/${c.id}`); };
+  const end = () => { removeEventListener('keydown', onKey); if (!ctx.stale()) location.replace(collHref(c)); };
   const paint = () => {
     if (ses.isFinished(s)) {
       const n = ses.summary(s);

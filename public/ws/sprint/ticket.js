@@ -14,7 +14,7 @@ import { selectionPanel } from './test-selection.js';
 import { mountReplay } from './replay.js';
 import { reportsButton, bindReports } from './insights.js';
 import {
-  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
+  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, pkey, tHref, backLink, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, draftId, withoutWho, answerButton, buildChip, tokChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE, recentTickets,
 } from './core.js';
 import { mountScout } from './maintenance.js';
@@ -40,7 +40,7 @@ const TABS = { next: 'Next step', plan: 'Plan', timeline: 'Timeline', repos: 'Re
 export const linked = page('linked', async (el, [key]) => {
   if (!state.ctx.both) throw new Error('The Product handoff is unavailable in this workspace.');
   const t = await get('/api/product/ticket/' + encodeURIComponent(key));
-  if (!t.linked) return state.ctx.openTicket(t);
+  if (!t.linked) return state.ctx.openTicket(t, undefined, hash => location.replace(hash));
   state.ctx.setTitle(t.key);
   const url = new URL(t.url);
   const external = ['https:', 'http:'].includes(url.protocol) ? `<a href="${esc(url.href)}" target="_blank" rel="noopener">Open in tracker</a>` : '';
@@ -58,20 +58,21 @@ export const ticket = page('t', async (el, params) => {
   if (!/^L?\d+$/.test(key ?? '')) { location.replace('#/sprint'); return; }
   const tab = TABS[tabArg] ? tabArg : 'next';
   const repoIdx = idxArg != null ? Number(idxArg) : undefined;
+  const full = `${pkey()}-${key}`, isHome = tab === 'next';
+  state.ctx.setTitle(isHome ? full : TABS[tab], isHome ? [] : [{ label: full, href: tHref(key) }]);
   const t = await get(`/api/ticket?key=${key}`);
   if (state.current.ticket?.key !== t.key) state.current.tracker = null;
   state.current.ticket = t;
   // A repaint passes the same params and keeps the step that was picked; a new visit starts at the next step.
   if (params !== shownParams) pickStep(t.key, null);
   shownParams = params;
-  state.ctx.setTitle?.(t.key);
   recentTickets(t.key);
   const qs = (t.plan?.questions ?? []).map((q, index) => ({ ...q, index, key: t.key }));
   const panel = localStorage.getItem(sideKey()) !== '0';
   const head = `
     <div class="t-head">
-      <div><div class="k"><a class="back" href="#/sprint">${icon('back', 'sm')}Board</a><span id="product-origin"></span>${
-        state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}<span>${esc(t.key)}</span></div>
+      <div><div class="k">${isHome ? backLink('#/sprint', 'Board') : backLink(tHref(key), t.key)}<span id="product-origin"></span>${
+        state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}${isHome ? `<span>${esc(t.key)}</span>` : ''}</div>
         <h1>${esc(t.title)}</h1></div>
       <div class="t-actions">
         ${btn('Start session', { act: 'session', ic: 'bot', tone: 'primary' })}

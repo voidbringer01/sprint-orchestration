@@ -1,4 +1,4 @@
-import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tLink, toast, STALE } from './core.js';
+import { state, esc, chip, icon, btn, md, inlineMd, ago, get, page, searchBox, seg, pageHead, emptyCard, fmtTok, ext, tHref, backLink, toast, STALE } from './core.js';
 import { jenkinsPill } from './render.js';
 import { reportsButton, bindReports } from './insights.js';
 import { documentation } from './documentation.js';
@@ -14,6 +14,7 @@ const prFilter = { who: null, q: '' };
 const findingChips = r => (r.findings
   ? Object.entries(r.bySeverity ?? {}).sort(([a], [b]) => Object.keys(SEV).indexOf(a) - Object.keys(SEV).indexOf(b)).map(([s, n]) => chip(`${n} ${s}`, SEV[s] ?? '')).join('')
   : chip('no findings', 'ok', 'check'));
+const PRS = { label: 'Pull requests', href: '#/sprint/prs' };
 const reviewHref = (repo, id) => `#/sprint/prs/${encodeURIComponent(repo)}/${id}`;
 const changesHref = (repo, id) => `${reviewHref(repo, id)}/changes`;
 const needsBitbucket = () => emptyCard('Needs a code host: turn on Bitbucket or GitHub and add a token in <a href="#/settings/services">Settings → Services</a>.');
@@ -102,7 +103,7 @@ function showLine(el, files, at) {
 
 async function review(el, repo, id) {
   const folder = decodeURIComponent(repo);
-  state.ctx.setTitle?.(`${folder} #${id}`);
+  state.ctx.setTitle(`${folder} #${id}`, [PRS]);
   const r = await get(`/api/prs/review?repo=${repo}&id=${id}`);
   if (r.pending) {
     el.innerHTML = emptyCard('Waiting for both independent reviews. Check the two local sessions if one has stopped.');
@@ -113,7 +114,7 @@ async function review(el, repo, id) {
   state.current.review = { repo: m.repo ?? folder, id: Number(id), name: `${m.repo}-PR${id}`, findings: f.length, comment: r.comment, title: m.title,
     author: { name: m.author ?? '' }, source: m.source, destination: m.destination, commit: m.commit };
   el.innerHTML = `<div class="k-page wide">
-    <a class="back" href="#/sprint/prs">${icon('back', 'sm')}Pull requests</a>
+    ${backLink(PRS.href, PRS.label)}
     <div class="k-card"><div class="t-head">
       <div><div class="k">${esc(m.repo)} #${esc(m.id)}</div><h1>${esc(m.title ?? '')}</h1>
         <div class="meta">${chip(`${m.author ?? '?'}`)}${chip(`${m.source} → ${m.destination}`, '', 'branch')}${chip(`commit ${String(m.commit ?? '').slice(0, 12)}`)}
@@ -160,7 +161,7 @@ function fileDiff(f, i, name, reminders) {
 
 async function changes(el, repo, id, fresh = false, full = false, at = '') {
   const folder = decodeURIComponent(repo), api = `/api/prs/changes?repo=${repo}&id=${id}${fresh ? '&fresh=1' : ''}`;
-  state.ctx.setTitle?.(`${folder} #${id}`);
+  state.ctx.setTitle(`${folder} #${id}`, [PRS]);
   if (el.querySelector('#prchanges')?.dataset.pr !== `${repo}/${id}`) el.innerHTML = `<div class="k-page"><p class="muted" role="status">Loading the changes and comments of ${esc(folder)} #${esc(id)}…</p></div>`;
   const key = 'hq-review:' + JSON.stringify([state.ctx.settings?.profile, folder, id]);
   const checkpoints = isOn(state.ctx.settings, 'diffnotes');
@@ -176,11 +177,11 @@ async function changes(el, repo, id, fresh = false, full = false, at = '') {
   const nav = d.files.map((f, i) => `<button type="button" data-jump="f-pr-${i}"><span class="add">+${f.add}</span> <span class="del">−${f.del}</span> ${esc(f.path)}
     ${f.threads.length ? chip(plural(f.threads.length, 'thread'), 'attn', 'message') : ''}${live.some(r => r.files.includes(f.path)) ? chip('reminder', 'info', 'history') : ''}</button>`).join('');
   el.innerHTML = `<div class="k-page wide" id="prchanges" data-pr="${esc(`${repo}/${id}`)}">
-    <a class="back" href="#/sprint/prs">${icon('back', 'sm')}Pull requests</a>
+    <div class="k-row">${backLink(PRS.href, PRS.label)}${d.ticket ? backLink(tHref(d.ticket), d.ticket) : ''}</div>
     <div class="k-card"><div class="t-head">
       <div><div class="k">${esc(folder)} #${p.id}</div><h1>${esc(p.title)}</h1>
         <div class="meta">${chip(p.author.name)}${chip(`${p.source} → ${p.destination}`, '', 'branch')}${p.commit ? chip(`commit ${p.commit.slice(0, 12)}`) : ''}
-          ${chip(plural(d.files.length, 'file'))}${chip(plural(threads, 'open thread'), threads ? 'attn' : '', 'message')}${d.ticket ? tLink(d.ticket) : ''}</div></div>
+          ${chip(plural(d.files.length, 'file'))}${chip(plural(threads, 'open thread'), threads ? 'attn' : '', 'message')}</div></div>
       <div class="t-actions">${p.url ? `<a class="k-btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open on ${esc(d.name)} ${icon('ext', 'sm')}</a>` : ''}
         ${d.reviewed ? `<a class="k-btn" href="${reviewHref(folder, id)}">${icon('bot')}Agent review</a>` : ''}
         ${isOn(state.ctx.settings, 'reminders') ? btn('Remember a resolved thread', { act: 'pr-remember', attrs: 'title="Keeps a resolved thread as a reminder for later reviews of these paths. Nothing is sent to the code host."' }) : ''}

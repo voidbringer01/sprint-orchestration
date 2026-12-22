@@ -94,6 +94,7 @@ export function recentTickets(key) {
   return keys;
 }
 export const tLink = key => `<a class="mono" href="${tHref(key)}">${esc(key)}</a>`;
+export const backLink = (href, label) => `<a class="back" href="${esc(href)}">${icon('back', 'sm')}${esc(label)}</a>`;
 export const searchBox = (id, label, value) => `<label class="search">${icon('search')}<span class="sr-only">${label}</span>
   <input id="${id}" type="search" placeholder="${label}…  ( / )" value="${esc(value)}"></label>`;
 export const seg = (name, opts, cur) => `<div class="k-seg" role="group" aria-label="${esc(name)}">${Object.entries(opts).map(([k, v]) =>

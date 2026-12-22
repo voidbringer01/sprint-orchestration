@@ -136,7 +136,7 @@ lib/                       server-side modules, plain functions; one concern per
   ws/product/drift.mjs     what changed in a Product brief since a ticket was built locally from it, and taking one change into its plan
                            (pure). What was submitted, and the changes the user dismissed, are in the idea file with the ticket's key
 public/                    the page: no framework, no bundler; ES modules served as is
-  shell/                   rail, router, Ctrl+K palette, settings, setup wizard, feature switches (features.js)
+  shell/                   rail, router, breadcrumb (ctx.setTitle(title, parents)), Ctrl+K palette, settings, setup wizard, feature switches (features.js)
                            route() builds the next page hidden while the old one stays: while a page paints it cannot take focus or
                            scroll (use the autofocus attribute); scroll.js keeps the scroll position of each history entry
   ui/kit.js, ui/tokens.css shared components and design tokens
