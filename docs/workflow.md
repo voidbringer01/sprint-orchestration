@@ -34,7 +34,7 @@ there until it is approved and green.
 An amber ring means the step needs you: open questions, uncommitted changes, failing test cases, CI failed, PR comments.
 `blocked` in the ticket's status shows on the row too.
 
-**Mark done**, **Skip** and **Undo** keep the mark in `workflows/<KEY>.json` in the HQ folder, behind a dialog. The same
+**Mark done** (✓), **Skip** (–) and **Undo**, in the top right corner of the step, keep the mark in `workflows/<KEY>.json` in the HQ folder, behind a dialog. The same
 file keeps every move from one step to the next; a move also goes into the event log (`workflow.step`, in the
 Timeline under Plan & status).
 
