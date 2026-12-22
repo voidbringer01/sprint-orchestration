@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software factories and HQ</title>
+<meta name="claude:search" content="A research report comparing Sprint HQ with six open-source AI software factories, plus an analysis of how the uzi project creates its GitHub issues. Filter 30 features by project and by whether HQ has them, open each for details, and browse example issues by source. Deep blue page with sky and pink blocks. Also: competitor comparison, feature gap analysis.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;600&display=swap">
+<style>
+:root{color-scheme:dark;--bg:#0a2540;--deep:#071b30;--lift:#12365a;--ink:#fff;--soft:#c3d9ea;--sky:#8fd3ff;--pink:#ff5c8a;--line:#2d5278}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk","Segoe UI",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.band>*{max-width:1240px;margin-inline:auto}
+.band.deep{background:var(--deep)}
+h1{font-size:clamp(34px,5.2vw,52px);font-weight:300;line-height:1.05;margin-block:0 14px;text-wrap:balance}
+h2{font-size:clamp(27px,3.6vw,38px);font-weight:300;line-height:1.1;margin-block:0 12px;text-wrap:balance}
+h3{font-size:19px;line-height:1.25;margin:0 0 6px}
+p{margin:0 0 12px}
+.band>p{max-width:1240px}.band>p>span{display:block;max-width:68ch}
+a{color:var(--sky);text-underline-offset:3px}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+button,summary{font:inherit;color:inherit;cursor:pointer}
+nav{position:relative;z-index:2;background:var(--deep);display:flex;gap:22px;padding-inline:max(5vw,16px);overflow-x:auto}
+nav a{flex:none;color:#fff;text-decoration:none;padding-block:11px}
+nav a:hover{text-decoration:underline}
+@media(min-width:900px){nav{position:sticky;top:0}}
+.filter{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.filter button{min-height:44px;padding:4px 14px;border:1px solid var(--line);border-radius:22px;background:none}
+.filter button:hover{border-color:var(--sky)}
+.filter button[aria-pressed=true]{background:#fff;color:#0a2540;border-color:#fff}
+#about{min-height:3.2em;color:var(--soft);margin-block:6px 14px}
+.row{display:grid;grid-template-columns:118px minmax(0,1fr);gap:8px 16px;padding-block:10px;border-top:1px solid var(--line)}
+.row h3{font-size:18px;margin:9px 0 0;font-weight:400}
+.tiles{display:flex;flex-wrap:wrap;gap:8px}
+.tile{min-height:44px;padding:7px 13px;border:2px solid var(--sky);border-radius:4px;text-align:left;line-height:1.25;font-size:15px}
+.yes{background:var(--sky);color:#071b30}
+.part{background:linear-gradient(to top,#2f6d99 0 50%,transparent 50%);color:#fff}
+.no{background:var(--pink);border-color:var(--pink);color:#2b0211}
+.skip{background:none;border:2px dashed #7f9fbc;color:var(--soft)}
+.tile[aria-expanded=true]{outline:3px solid #fff;outline-offset:2px}
+.tile.off{display:none}
+.row .none{margin:9px 0 0;color:var(--soft)}
+.info{grid-column:2;background:var(--lift);padding:14px 16px;border-radius:4px;max-width:76ch}
+.info p{margin:0 0 6px}.info p:last-child{margin:0}
+.gaps{display:grid;gap:0;padding:0;list-style:none}
+.gaps li{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:8px 36px;padding-block:22px;border-top:1px solid var(--line)}
+.gaps h3{font-size:24px;font-weight:400}
+.gaps dl{margin:0;display:grid;grid-template-columns:104px minmax(0,1fr);gap:6px 14px}
+dt{color:var(--sky)}dd{margin:0}
+.gaps li:first-child{background:var(--pink);color:#2b0211;border:0;border-radius:4px;padding:24px}
+.gaps li:first-child dt{color:#2b0211;font-weight:600}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:30px 48px}
+.figs{display:flex;flex-wrap:wrap;gap:18px 52px;margin-block:18px 30px}
+.figs div{flex:0 1 auto}.figs b{display:block;font-size:46px;font-weight:300;line-height:1}
+.figs span{color:var(--soft)}
+details{border-top:1px solid var(--line)}
+summary,.bar{display:grid;grid-template-columns:minmax(0,1fr) 88px;gap:6px 14px;padding-block:12px;min-height:44px;list-style:none}
+summary::-webkit-details-marker{display:none}
+:is(summary,.bar)>b{font-weight:400}:is(summary,.bar)>i{font-style:normal;text-align:right;font-variant-numeric:tabular-nums}
+:is(summary,.bar)>u{grid-column:1/-1;height:14px;background:var(--lift);display:block;text-decoration:none}
+:is(summary,.bar)>u>s{display:block;height:100%;background:var(--sky)}
+details[open] summary>u>s{background:var(--pink)}
+details ul{margin:0 0 16px;padding-left:18px}details li{margin-bottom:5px}
+details p{color:var(--soft);max-width:72ch}
+.scroll{overflow-x:auto}
+.weeks{display:flex;align-items:flex-end;gap:5px;height:220px;min-width:680px;margin-top:6px}
+.weeks div{flex:1;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+.weeks s{display:block;background:var(--sky);margin-block:3px}
+.weeks .top s{background:var(--pink)}.weeks small{font-size:13px;color:var(--soft);white-space:nowrap;display:block;height:20px}
+.plain{padding-left:18px;margin:0}.plain li{margin-bottom:8px;max-width:70ch}
+@media(max-width:760px){.two,.gaps li{grid-template-columns:minmax(0,1fr)}.row{grid-template-columns:minmax(0,1fr)}.row h3{margin:0}.info{grid-column:1}.gaps li:first-child{padding:18px}}
+@media(max-width:430px){.gaps dl{grid-template-columns:minmax(0,1fr);gap:0}.gaps dd{margin-bottom:8px}}
+</style>
+</head>
+<body>
+<nav aria-label="Sections"><a href="#compare">Compare features</a><a href="#gaps">What HQ lacks</a><a href="#uzi">How uzi makes issues</a><a href="#method">Method and limits</a></nav>
+
+<section class="band" id="compare">
+<h1>HQ is strong until the agent says “done”</h1>
+<p><span>These are 30 features from six similar open-source projects, five from each, placed where they act on a ticket. Pick a project or a status to filter, and select a block to see what HQ does today.</span></p>
+<div class="filter" id="projects" role="group" aria-label="Project"></div>
+<div class="filter" id="states" role="group" aria-label="Status in HQ"></div>
+<p id="about" aria-live="polite"></p>
+<div id="map"></div>
+</section>
+
+<section class="band deep" id="gaps">
+<h2>What HQ lacks most, in the order I’d build it</h2>
+<p><span>Changing code in the background would have been first, but <a href="https://github.com/voidbringer01/sprint-orchestration/pull/124">sprint-orchestration PR 124</a> already adds it. It was open on 19 December 2026 with no CI checks. Merge it before starting these.</span></p>
+<ol class="gaps" id="gaplist"></ol>
+<h3 style="margin-top:26px">What I’d leave out</h3>
+<p><span>Autopilot, crews of agents, cloud workers, phone apps, schedules and automatic merging. They conflict with HQ being a local app for one person where every write is confirmed. These are the dashed blocks above.</span></p>
+</section>
+
+<section class="band" id="uzi">
+<h2>uzi’s issues are mostly follow-up work from building itself</h2>
+<p><span><a href="https://github.com/vtmocanu/uzi/issues">vtmocanu/uzi</a> has 2,366 issues. These figures cover the newest 2,000, opened from 19 August to 19 December 2026.</span></p>
+<div class="figs">
+<div><b>95%</b><span>opened by the owner’s account</span></div>
+<div><b>16 hours</b><span>median time to close, for closed issues</span></div>
+<div><b>25</b><span>most issues opened in one minute</span></div>
+<div><b>1,404</b><span>labelled “reviewed”</span></div>
+</div>
+<div class="two">
+<div><h3>Who opens them</h3><div id="who"></div></div>
+<div><h3>What sets off the owner’s 1,892 issues</h3><div id="why"></div></div>
+</div>
+<h3 style="margin-top:38px">Issues opened per week</h3>
+<div class="scroll"><div class="weeks" id="weeks"></div></div>
+<p style="color:var(--soft);margin-top:10px"><span>Weeks start on Monday. The first and last weeks are incomplete.</span></p>
+<div class="two" style="margin-top:34px">
+<div><h3>Are they written by AI?</h3>
+<p>Mostly, I think, but that is a conclusion and not something he states. At most 28 of the 2,000 mention an AI tool as author.</p>
+<ul class="plain">
+<li><a href="https://github.com/vtmocanu/uzi/blob/main/AGENTS.md">AGENTS.md</a> tells agents how to file an issue: search earlier work, check the claims against the code, and label the area and priority.</li>
+<li>A second agent must approve the final draft before it gets the “reviewed” label.</li>
+<li>Urgent and high-priority issues also get separate reviews from Claude and Codex before filing.</li>
+<li>About half use the same headings: Problem (1,086), Acceptance (1,044), Out of scope (519), Fix (465).</li>
+</ul></div>
+<div><h3>Where do new ideas come from?</h3>
+<ul class="plain">
+<li>A weekly job called <b>feature-bingo</b> proposes one feature. Only 8 of the 2,000 issues came from it.</li>
+<li><b>refactor-scout</b> and <b>ci-scout</b> do the same for code structure and CI speed.</li>
+<li>He studies other projects and lists what to borrow, as in <a href="https://github.com/vtmocanu/uzi/issues/4128">his notes on no-mistakes</a>.</li>
+<li>A “judge” reviews finished runs. A suggestion that keeps coming back becomes an issue: <a href="https://github.com/vtmocanu/uzi/issues/4539">this one</a> had been recorded on 50 runs.</li>
+<li>Ten outside people opened 36 issues, including requests for Asana and YouTrack support.</li>
+</ul></div>
+</div>
+<h3 style="margin-top:38px">Which parts of uzi they are about</h3>
+<div id="areas"></div>
+<p style="margin-top:16px"><span>The two largest areas are uzi’s own runtime and crash recovery. His issue count reflects the cost of running a platform, so don’t read it as a list of features to copy.</span></p>
+</section>
+
+<section class="band deep" id="method">
+<h2>Method and limits</h2>
+<ul class="plain">
+<li>I picked the five features per project from each README, and for Symphony also its spec and workflow file. I didn’t run any of the apps.</li>
+<li>I checked what HQ has against its code and guide on the <code>ticket-pipeline</code> branch. I didn’t review PR 124’s code.</li>
+<li>“Partly” corrects my earlier chat answer, which marked several features as missing that HQ covers in part.</li>
+<li>Issue sources come from keyword matching, and each issue counts once, under the first match. Treat the shares as rough.</li>
+<li>Star counts are from 19 December 2026.</li>
+<li>More projects: <a href="https://github.com/varun1505/awesome-software-factories">Awesome Software Factories</a>. I also read about <a href="https://github.com/multica-ai/multica">Multica</a> and <a href="https://github.com/gastownhall/gastown">Gas Town</a>. Multica is built for teams and has no sprints; Gas Town is for running 20 to 30 agents at once.</li>
+</ul>
+</section>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const issue = n => `https://github.com/vtmocanu/uzi/issues/${n}`;
+const STATES = { yes: 'HQ has it', part: 'Partly', no: 'Missing', skip: 'Missing by choice' };
+const STAGES = ['Intake', 'Plan', 'Build', 'Check', 'Review', 'Merge', 'Oversee'];
+const PROJECTS = {
+  ao: ['Agent Orchestrator', 'OrchestratorInc/agent-orchestrator', '16,010 stars. A local desktop app for running many agents, also on Windows.'],
+  vk: ['Vibe Kanban', 'BloopAI/vibe-kanban', '29,050 stars. The closest to HQ in spirit, but its makers are shutting it down.'],
+  sy: ['Symphony', 'openai/symphony', '28,534 stars. OpenAI’s spec and sample app, where the issue tracker drives the work.'],
+  sf: ['AI Software Factory', 'coleam00/ai-software-factory', '592 stars. Turns a release plan into merged pull requests, with strict checks before each merge.'],
+  di: ['DevIntern', 'getdevintern/devintern', '6 stars. A self-hosted worker for Jira, Linear and GitHub tickets. Unattended use needs a paid licence.'],
+  op: ['Optio', 'jonwiggins/optio', '1,159 stars. Runs agents on Kubernetes or your own machines, started by many kinds of event.'],
+};
+const F = [
+  ['ao', 'Build', 'skip', 'Main agent splits work among workers', 'Task prompts let a session use subagents, but no agent starts or manages other tickets’ sessions.'],
+  ['ao', 'Oversee', 'yes', 'Board sorted by what needs you', 'Today and Live agents put waiting sessions, approvals and questions first.'],
+  ['ao', 'Review', 'part', 'CI failures and reviews go back to the agent', 'HQ gathers the failure or the comments into a prompt, and you start the session.'],
+  ['ao', 'Check', 'no', 'A browser for each agent to test the app', 'HQ can run npm scripts and Maven goals in a worktree, but nothing opens the app.'],
+  ['ao', 'Oversee', 'skip', 'Phone app', 'HQ runs on 127.0.0.1 only and has desktop notifications.'],
+  ['vk', 'Plan', 'yes', 'Kanban planning', 'HQ has both sprints and a continuous Kanban board.'],
+  ['vk', 'Build', 'yes', 'A worktree per task', 'Each ticket gets its own worktree in every repo it touches.'],
+  ['vk', 'Review', 'no', 'Comment on a diff and send it to the agent', 'The Changes tab only shows the diff. Comments work once a pull request exists.'],
+  ['vk', 'Check', 'no', 'Built-in app preview', 'There is no preview of the running app.'],
+  ['vk', 'Merge', 'yes', 'Pull requests with AI descriptions', 'A background run drafts the description, and the Create PR dialog picks it up.'],
+  ['sy', 'Intake', 'skip', 'Tracker status starts the work', 'HQ compares the tracker with your board, but never starts work from it.'],
+  ['sy', 'Check', 'part', 'Proof of work, including walkthrough videos', 'The test plan records results per case, filled in by the agent itself. There are no videos or screenshots.'],
+  ['sy', 'Intake', 'no', 'Agents file out-of-scope finds as tickets', 'Agents can only add a question to the ticket’s plan.'],
+  ['sy', 'Oversee', 'part', 'Stalled runs are detected and retried', 'The Stuck filter shows why a ticket waits. HQ never retries a run, on purpose.'],
+  ['sy', 'Plan', 'yes', 'Workflow kept in an editable file', 'You can change the task presets as files in your workspace.'],
+  ['sf', 'Intake', 'part', 'Splits a release plan into linked issues', 'The Product workspace turns an idea into ticket drafts, but doesn’t link them by dependency.'],
+  ['sf', 'Review', 'part', 'Two independent reviewers', 'HQ reviews pull requests with agent sessions and can review a branch against its plan in the background. Nothing blocks a merge.'],
+  ['sf', 'Check', 'no', 'Hidden test scenarios the builder can’t see', 'The agent that writes the code also sees and fills in the test plan.'],
+  ['sf', 'Plan', 'no', 'A “must never become” list', 'Each idea has an out-of-scope section, but there is no list for the whole product.'],
+  ['sf', 'Merge', 'skip', 'Automatic merge to staging', 'HQ merges only after you confirm it in a dialog.'],
+  ['di', 'Intake', 'skip', 'Picks up ready Jira tickets', 'You choose the tickets when you plan a sprint.'],
+  ['di', 'Plan', 'part', 'Asks questions on vague tickets', 'Agents write open questions into the plan and you answer them there. HQ doesn’t post them to the tracker by itself.'],
+  ['di', 'Merge', 'part', 'Resolves merge conflicts', 'HQ shows which ticket branches conflict and in which files. Resolving them is up to you.'],
+  ['di', 'Build', 'no', 'Pauses at usage limits', 'HQ stops at its own dollar limits, but doesn’t know your Claude or Codex limits.'],
+  ['di', 'Intake', 'no', 'Turns Sentry errors into fixes', 'Reading production errors per release is an open idea in sprint-orchestration issue 19.'],
+  ['op', 'Intake', 'skip', '15 kinds of trigger', 'Work starts from your click. Only a ticket’s pipeline may start read-only runs.'],
+  ['op', 'Build', 'skip', 'Scheduled jobs', 'HQ polls services in the background, but has no scheduled agent work.'],
+  ['op', 'Oversee', 'no', 'Provider usage limits on the overview', 'HQ shows the tokens and cost you used, not how much is left.'],
+  ['op', 'Check', 'yes', 'Fix a failed check from the PR list', 'Fix failing build starts a session with the failure already in the prompt.'],
+  ['op', 'Oversee', 'skip', 'iOS and Android apps', 'HQ is a local web app for one computer.'],
+].map(([p, stage, state, name, hq]) => ({ p, stage, state, name, hq }));
+
+let project = 'all', state = 'all', open = null;
+const shown = f => (project === 'all' || f.p === project) && (state === 'all' || f.state === state);
+
+$('map').innerHTML = STAGES.map(s => `<div class="row"><h3>${s}</h3><div class="tiles">${
+  F.map((f, i) => f.stage === s ? `<button class="tile ${f.state}" data-i="${i}" aria-expanded="false">${esc(f.name)}</button>` : '').join('')
+}<p class="none" hidden>Nothing here for this filter</p></div><div class="info" hidden></div></div>`).join('');
+
+function draw() {
+  const count = fn => F.filter(fn).length;
+  const pill = (id, label, n, on) => `<button data-v="${id}" aria-pressed="${on}">${esc(label)} (${n})</button>`;
+  const inProject = f => project === 'all' || f.p === project, inState = f => state === 'all' || f.state === state;
+  $('projects').innerHTML = pill('all', 'All projects', count(inState), project === 'all')
+    + Object.entries(PROJECTS).map(([id, [n]]) => pill(id, n, count(f => f.p === id && inState(f)), project === id)).join('');
+  $('states').innerHTML = pill('all', 'Any status', count(inProject), state === 'all')
+    + Object.entries(STATES).map(([id, n]) => pill(id, n, count(f => f.state === id && inProject(f)), state === id)).join('');
+  const p = PROJECTS[project], n = s => count(f => f.state === s);
+  $('about').innerHTML = p ? `<a href="https://github.com/${p[1]}">${esc(p[0])}</a>: ${esc(p[2])}`
+    : `Of the 30, HQ has ${n('yes')}, covers ${n('part')} in part, and lacks ${n('no') + n('skip')}, of which ${n('skip')} are out by choice. Solid blue is in HQ, half-filled is partly, pink is missing, dashed is missing by choice.`;
+  if (open !== null && !shown(F[open])) open = null;
+  for (const row of $('map').children) {
+    const tiles = [...row.querySelectorAll('.tile')], info = row.querySelector('.info');
+    for (const t of tiles) { t.classList.toggle('off', !shown(F[t.dataset.i])); t.setAttribute('aria-expanded', +t.dataset.i === open); }
+    row.querySelector('.none').hidden = tiles.some(t => shown(F[t.dataset.i]));
+    const f = tiles.some(t => +t.dataset.i === open) ? F[open] : null;
+    info.hidden = !f;
+    info.innerHTML = f ? `<p><b>${esc(f.name)}</b></p><p>Seen in <a href="https://github.com/${PROJECTS[f.p][1]}">${esc(PROJECTS[f.p][0])}</a>. Status in HQ: ${STATES[f.state].toLowerCase().replace('hq', 'HQ')}.</p><p>${esc(f.hq)}</p>` : '';
+  }
+}
+const pick = (id, set) => $(id).addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  set(b.dataset.v); draw(); $(id).querySelector(`[data-v="${b.dataset.v}"]`).focus();
+});
+pick('projects', v => { project = v; });
+pick('states', v => { state = v; });
+$('map').addEventListener('click', e => { const t = e.target.closest('.tile'); if (t) { open = open === +t.dataset.i ? null : +t.dataset.i; draw(); } });
+open = F.findIndex(f => f.name.startsWith('Hidden test'));
+draw();
+addEventListener('claude:export', e => e.detail.setRows('#map', F.map(f => ({ Stage: f.stage, Feature: f.name, Project: PROJECTS[f.p][0], 'Status in HQ': STATES[f.state], 'HQ today': f.hq }))));
+
+const GAPS = [
+  ['An independent acceptance check', 'The agent that writes the code also fills in its own test plan. The background review compares a branch with its plan, but gives no verdict per criterion.', 'A read-only run that takes each acceptance criterion and answers met, not met or can’t tell, with the file and line. Background runs already provide the limits and the dialog.', 'AI Software Factory, Symphony'],
+  ['A findings inbox', 'Agents notice unrelated bugs, and the note is lost when the session ends.', 'A report_finding tool next to the existing ask_question tool. You dismiss each finding or turn it into a ticket.', 'Symphony, uzi'],
+  ['Comments on the local diff', 'The Changes tab is view-only, so feedback before a pull request has to be typed into a terminal.', 'Mark lines, write a note, and start a session with all the notes in its prompt.', 'Vibe Kanban'],
+  ['Agent results per ticket', 'You see what a ticket cost, but not whether the work was good. That leaves no basis for choosing a model or preset.', 'First build passed or not, review rounds, sessions, tokens and model per ticket. Planned as <a href="https://github.com/voidbringer01/sprint-orchestration/issues/45">sprint-orchestration issue 45</a>.', 'uzi'],
+  ['Usage limits before you start', 'A long run can hit your Claude or Codex limit halfway.', 'Show how much is left on Live agents and in the start dialog. Still to check: whether each CLI exposes this.', 'Optio, DevIntern'],
+];
+$('gaplist').innerHTML = GAPS.map(([t, now, add, seen]) => `<li><div><h3>${t}</h3></div><dl><dt>Today</dt><dd>${now}</dd><dt>Add</dt><dd>${add}</dd><dt>Seen in</dt><dd>${seen}</dd></dl></li>`).join('');
+
+const bars = (rows, total, first) => { const max = Math.max(...rows.map(r => r[1])); return rows.map(([name, n, note, ex], i) =>
+  `<details${i === first ? ' open' : ''}><summary><b>${esc(name)}</b><i>${n.toLocaleString('en')}${total ? ` · ${n / total < .01 ? '<1' : Math.round(n / total * 100)}%` : ''}</i><u><s style="width:${Math.max(n / max * 100, .6)}%"></s></u></summary>${note ? `<p>${esc(note)}</p>` : ''}${
+    ex ? `<ul>${ex.map(([k, t]) => `<li><a href="${issue(k)}">${esc(t)}</a></li>`).join('')}</ul>` : ''}</details>`).join(''); };
+
+$('who').innerHTML = bars([
+  ['Owner’s account', 1892, 'By hand or through his agents, which use the same account.', [[5227, 'Code cross-check brief: trace changed guards, state and contracts'], [5155, 'An extension granted while planning isn’t applied to the planning timer'], [5139, 'Evals: show an in-progress count badge on the sidebar item']]],
+  ['uzi’s bot account', 53, 'Proposals from scheduled jobs, and bugs agents found during other work.', [[5156, 'bingo: browser notifications when a run needs you'], [5158, 'refactor-scout: one git environment for agent tests'], [4102, 'ci-scout: lint-api runs 53 to 64 minutes'], [2483, 'Unbounded authenticated nonterminal outbox record reads']]],
+  ['Ten outside people', 36, 'Real users of uzi. His triage looks at these first.', [[5167, 'Idea: support GitHub Spec Kit workflows'], [4765, 'PRD: Asana as an external issue tracker'], [4416, 'PRD: per-repo secrets and variables for runs'], [4399, 'Enabling a large repo returns 504']]],
+  ['GitHub Actions', 19, 'Opened automatically, mostly when a nightly test fails.', [[4570, 'Nightly compose E2E failing on the GitLab lane'], [3545, 'Release automation failures'], [3133, 'Pricing data needs re-verification']]],
+], 2000, 1);
+$('why').innerHTML = bars([
+  ['No clear source', 519, 'The text names no trigger my keywords recognise.', [[5210, 'Decide whether the implement phase parks on a wall trip'], [5160, 'Plan cross-check: stop failing plans over harmless tool-file placement'], [5115, 'Custom providers: optional reasoning effort per model-map entry']]],
+  ['Follow-up of an earlier issue', 461, 'Split off, postponed or left over from larger work.', [[5226, 'Code cross-check replay corpus: add sibling-path cases'], [5205, 'Planning-wall session proof: audit the remaining writers'], [5185, 'Evals: let a token write the owner’s own evals']]],
+  ['Seen on a real run or live install', 435, 'Usually quotes the run and what it did.', [[5203, 'Plan cross-check: steer revisions so rounds converge'], [5168, 'Judge a self-improvement plan against its chosen candidate'], [5142, 'Let the owner extend a running eval’s time limit']]],
+  ['Left over from a review', 341, 'Findings by review bots such as CodeRabbit, or by his own review agents.', [[5209, 'Restart an interrupted dependency install'], [5175, 'A newer top-level note skips the stale-head check'], [5172, 'Unjournaled terminal reports: drain, gap-fill and resend']]],
+  ['The judge, or a bug found along the way', 72, 'The judge is an agent that reviews finished runs.', [[5077, 'Size milestones so a time-limit park leaves earlier phases complete'], [4975, 'Secret-scan header names the wrong ruleset']]],
+  ['Flaky tests and CI failures', 62, '', [[5059, 'Flaky: eval wall deadline under bare-lock wait'], [5010, 'Flaky: eval retention cap on cancel'], [4629, 'Stabilise the HTTP/2 publish deadline test']]],
+  ['A user report', 2, 'Only where the owner’s text says that a user asked.', [[3410, 'Findings: file a multi-repo selection as one issue per repo'], [2502, 'Use on-screen labels in docs, CLI and skill']]],
+], 1892, 1);
+
+const W = [['17 Aug',95],['24 Aug',81],['31 Aug',118],['7 Sep',82],['14 Sep',64],['21 Sep',142],['28 Sep',189],['5 Oct',221],['12 Oct',141],['19 Oct',162],['26 Oct',99],['2 Nov',142],['9 Nov',121],['16 Nov',98],['23 Nov',112],['30 Nov',78],['7 Dec',21],['14 Dec',34]];
+$('weeks').innerHTML = W.map(([d, n], i) => `<div class="${n === 221 ? 'top' : ''}">${n}<s style="height:${n / 221 * 168}px"></s><small>${i % 2 ? '' : d}</small></div>`).join('');
+
+const A = [['Runtime',354],['Recovery',304],['Interfaces',247],['Quality',230],['Platform',118],['Security',58],['Forge (GitHub, GitLab, Forgejo)',36],['Tooling',31],['Release',25]];
+$('areas').innerHTML = `<div class="two" style="gap:4px 48px">${A.map(([n, v]) => `<div class="bar"><b>${n}</b><i>${v}</i><u><s style="width:${v / 354 * 100}%"></s></u></div>`).join('')}</div>`;
+}
+</script>
+</body>
+</html>
