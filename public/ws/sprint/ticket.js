@@ -15,12 +15,14 @@ import { mountReplay } from './replay.js';
 import { reportsButton, bindReports } from './insights.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
-  buildCmd, draftId, withoutWho, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE, recentTickets,
+  buildCmd, draftId, withoutWho, answerButton, buildChip, tokChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE, recentTickets,
 } from './core.js';
 import { mountScout } from './maintenance.js';
 import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
-import { workflowCard } from './workflow.js';
+import { pickStep, workflowLine } from './workflow.js';
+import { nextView, planCard } from './next.js';
+import { sideKey, sidePanel } from './side.js';
 import { asks } from './pipeline.js';
 import { ruleConflicts } from './retrospective.js';
 import { mountPlaybook } from './playbook.js';
@@ -33,8 +35,7 @@ import { waitCard } from './waits.js';
 
 // Parts of the ticket's head that are filled after the page is painted.
 const LATE = ['product-origin', 'tracker-chip', 'tracker-btn', 'tracker-open', 'links', 'tracker-count', 'tracker-details', 'brief-changes'];
-const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', posttask: 'Post-completion', release: 'Legacy release' };
-const MORE = ['timeline', 'decisions', 'checks', 'history'];
+const TABS = { next: 'Next step', plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', posttask: 'Post-completion', release: 'Legacy release' };
 
 export const linked = page('linked', async (el, [key]) => {
   if (!state.ctx.both) throw new Error('The Product handoff is unavailable in this workspace.');
@@ -51,32 +52,24 @@ export const linked = page('linked', async (el, [key]) => {
     <a href="#/sprint">Go to the board to plan work</a></div>`;
 });
 
-export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
+let shownParams;
+export const ticket = page('t', async (el, params) => {
+  const [key, tabArg, idxArg] = params;
   if (!/^L?\d+$/.test(key ?? '')) { location.replace('#/sprint'); return; }
-  const tab = TABS[tabArg] ? tabArg : 'plan';
+  const tab = TABS[tabArg] ? tabArg : 'next';
   const repoIdx = idxArg != null ? Number(idxArg) : undefined;
   const t = await get(`/api/ticket?key=${key}`);
   if (state.current.ticket?.key !== t.key) state.current.tracker = null;
   state.current.ticket = t;
+  // A repaint passes the same params and keeps the step that was picked; a new visit starts at the next step.
+  if (params !== shownParams) pickStep(t.key, null);
+  shownParams = params;
   state.ctx.setTitle?.(t.key);
   recentTickets(t.key);
   const qs = (t.plan?.questions ?? []).map((q, index) => ({ ...q, index, key: t.key }));
-  const serious = t.checks.filter(c => c.level !== 'info').length;
-  const counts = {
-    repos: t.repos.length, changes: t.repos.filter(r => r.state.branch).length, sessions: t.sessions.length,
-    questions: qs.filter(q => q.open).length, checks: t.checks.length,
-    tests: (t.testPlan?.match(/\|\s*❌\s*\|/gu) ?? []).length,
-  };
-  const active = t.sessions.filter(s => s.active).length;
-  const done = /^done\b/i.test(t.plan?.status ?? '') || /^done\b/i.test(t.readmeStatus ?? '');
-  const waiting = done ? 0 : t.sessions.filter(needsYou).length;
-  const build = t.sessions.map(s => s.lastBuild).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
-  const base = [...new Set(t.repos.map(r => r.state.baseRef).filter(Boolean))].join(', ');
-  const type = t.plan?.fields['Type / SP / Priority'];
-  const tabLink = k => `<a ${MORE.includes(k) && k !== tab ? '' : `role="tab" aria-selected="${k === tab}" `}href="${tHref(key, k)}">${TABS[k]}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`;
-  const shown = Object.keys(TABS).filter(k => !MORE.includes(k) && (k !== 'release' || t.release) && (k !== 'posttask' || t.result || (done && t.workflow?.steps.some(s => s.id === 'posttask'))));
+  const panel = localStorage.getItem(sideKey()) !== '0';
   const head = `
-    <div class="k-card t-card"><div class="t-head">
+    <div class="t-head">
       <div><div class="k"><a class="back" href="#/sprint">${icon('back', 'sm')}Board</a><span id="product-origin"></span>${
         state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}<span>${esc(t.key)}</span></div>
         <h1>${esc(t.title)}</h1></div>
@@ -89,37 +82,17 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
           ${btn('Handover', { act: 'handover', ic: 'copy' })}
           <span id="tracker-open">${t.issueUrl || t.plan?.link ? `<a class="k-btn" href="${esc(t.issueUrl || t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
         </div>
-      </div></div>
-      <div class="meta">
-        <span title="${esc(t.plan?.status ?? '')}">${chip(`plan: ${shortStatus(t.plan?.status) || '—'}`, statusTone(t.plan?.status))}</span>
-        <span id="tracker-chip"></span>
-        ${serious ? `<a href="${tHref(key, 'checks')}">${chip(`${serious} plan check${serious > 1 ? 's' : ''}`, 'attn', 'warn')}</a>` : ''}
-        ${active ? `<a href="${tHref(key, 'sessions')}">${chip(`${active} session active`, 'ok', 'bot')}</a>` : ''}
-        ${waiting ? `<a href="${tHref(key, 'sessions')}">${chip(`${waiting} waiting for you`, 'attn', 'bot')}</a>` : ''}
-        ${build ? buildChip(build) : ''}
-        ${(c => (c ? `<a href="${tHref(key, 'sessions')}">${c}</a>` : ''))(usageChip(t.usage))}
-        <span class="muted small">${esc([type, t.plan?.branch].filter(Boolean).join(' · '))}</span>
-      </div>
-      ${workflowCard(t, key)}
-      ${done && !t.release && (isOn(state.ctx.settings, 'measure') || isOn(state.ctx.settings, 'replies'))
-        ? btn(t.workflow.releaseEvidence ? 'Undo release confirmation' : 'Confirm release', { act: 'wf-mark', sm: true, attrs: `data-step="release" data-state="${t.workflow.releaseEvidence ? '' : 'done'}"` }) : ''}
-      <details id="t-more"><summary>Details<span id="tracker-count"></span></summary>
-        <div class="meta">
-          ${t.readmeStatus && t.readmeStatus !== t.plan?.status ? `<span title="${esc(t.readmeStatus)}">${chip(`README: ${shortStatus(t.readmeStatus)}`)}</span>` : ''}
-          ${base ? chip(`base ${base}`) : ''}<span class="muted mono small">${esc(t.planPath)}</span></div>
-        <div id="links" class="chips" aria-label="Linked to this ticket"></div>
-        <div id="tracker-details"></div></details>
-    </div>
-    <div id="brief-changes" style="display:contents"></div>
-    <nav class="k-tabs" role="tablist">${[...shown, ...MORE.includes(tab) ? [tab] : []].map(tabLink).join('')}<button type="button" popovertarget="t-tabs" aria-label="More tabs">More</button></nav>
-    <div class="k-menu" id="t-tabs" popover>${MORE.map(k => k === tab ? '' : tabLink(k)).join('')}</div>`;
+        <span class="side-wide">${btn('Panel', { act: 'side', attrs: `aria-controls="t-side" aria-expanded="${panel}"` })}</span>
+        <span class="side-narrow">${btn('Panel', { attrs: 'popovertarget="t-side"' })}</span>
+      </div></div>`;
 
   let body = '';
-  if (tab === 'plan') body = planTab(t, key, qs);
+  if (tab === 'next') body = nextView(t, key);
+  if (tab === 'plan') body = planTab(t);
   if (tab === 'repos') body = reposTable(t, key);
   if (tab === 'posttask') body = `<div class="k-card toolbar-card">
     <a href="#/settings/presets">Edit task prompt</a><span class="spacer"></span>
-    ${done && t.workflow?.steps.some(s => s.id === 'posttask') ? btn(t.result ? 'Run again' : 'Run task', { act: 'session', tone: 'primary', attrs: 'data-preset="posttask"' }) : ''}
+    ${t.done && t.workflow?.steps.some(s => s.id === 'posttask') ? btn(t.result ? 'Run again' : 'Run task', { act: 'session', tone: 'primary', attrs: 'data-preset="posttask"' }) : ''}
     </div><div class="k-card"><div class="muted small mono">${esc(t.resultPath)}</div>
     ${t.result ? `<div class="md">${md(t.result)}</div>` : '<p>The agent will save the result here after the task runs.</p>'}</div>`;
   if (tab === 'release') body = '<div id="release-plan"></div>' + releaseTab(t);
@@ -132,20 +105,22 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'decisions') body = '<div id="dec"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
   const before = document.querySelector(`#ws > :not([hidden]) > .ticket[data-key="${t.key}"]`);
-  el.innerHTML = `<div class="k-page wide ticket" data-key="${esc(t.key)}">${head}${body}</div>`;
+  el.innerHTML = `<div class="k-page wide ticket${panel ? '' : ' no-side'}" data-key="${esc(t.key)}">${head}
+    <div class="t-grid"><div class="t-main">${tab === 'next' ? '' : workflowLine(t, key)}<div id="brief-changes" style="display:contents"></div>${body}</div>${sidePanel(t, key, tab)}</div></div>`;
+  const main = el.querySelector('.t-main');
   for (const id of before ? LATE : []) el.querySelector('#' + id).innerHTML = before.querySelector('#' + id).innerHTML;
-  for (const id of ['wf-all', 't-more']) if (before?.querySelector('#' + id)?.open) el.querySelector('#' + id).open = true;
+  if (before?.querySelector('#t-more').open) el.querySelector('#t-more').open = true;
   if (tab === 'plan' && isOn(state.ctx.settings, 'sharingreview')) mountHandover(el, t, state.ctx);
   if (tab === 'plan' && isOn(state.ctx.settings, 'playbooks')) mountPlaybook(el, get);
   if (tab === 'plan' && isOn(state.ctx.settings, 'repodefaults')) mountDefaults(el, t, state.ctx);
   if (tab === 'release') mountRelease(el, t);
   if (tab === 'repos') mountDeployments(el, t);
-  if (tab === 'repos' && isOn(state.ctx.settings, 'competition')) mountCompetition(el.querySelector('.ticket'), t);
-  if (tab === 'repos' && isOn(state.ctx.settings, 'delegation')) mountDelegation(el.querySelector('.ticket'), t);
-  if (tab === 'repos') mountTasks(el.querySelector('.ticket'), t.key);
+  if (tab === 'repos' && isOn(state.ctx.settings, 'competition')) mountCompetition(main, t);
+  if (tab === 'repos' && isOn(state.ctx.settings, 'delegation')) mountDelegation(main, t);
+  if (tab === 'repos') mountTasks(main, t.key);
   if (tab === 'repos') bindReports(el);
   if (tab === 'tests') mountEvidence(el.querySelector('#acceptance-evidence'), t.key);
-  if (tab === 'tests' && isOn(state.ctx.settings, 'diffnotes')) mountReplay(el.querySelector('.ticket'));
+  if (tab === 'tests' && isOn(state.ctx.settings, 'diffnotes')) mountReplay(main);
   if (state.ctx.both) {
     const origin = el.querySelector('#product-origin');
     get('/api/product/source/' + encodeURIComponent(t.key)).then(source => {
@@ -169,7 +144,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
     try { if (task) await sessionDialog(t, task); } finally { state.newWork = null; }
   }
   // Today links here to open what the pipeline waits for; the address goes back to the ticket, so a repaint does not open it again.
-  if (location.hash === tHref(key, 'plan/next')) {
+  if (location.hash === tHref(key, 'next/ask')) {
     window.history.replaceState(window.history.state, '', tHref(key));
     const [step] = asks(t.pipeline);
     if (step) pipelineStepDialog(t, step.id);
@@ -278,32 +253,14 @@ function jobsCard(t) {
     <div class="k-table-box"><table class="k-table"><thead><tr><th>Repo</th><th>CI</th><th>Artifact</th><th>Deploy</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 
-const shortStatus = s => String(s ?? '').split(/\s+[—–-]\s+/)[0].trim();
-const statusTone = s => ({ done: 'ok', pr: 'info', blocked: 'danger', 'in progress': 'olive' })[String(s ?? '').toLowerCase().split(/\s+[—–-]\s+/)[0].trim()] ?? '';
-
-function planTab(t, key, qs) {
-  const open = qs.filter(q => q.open);
-  const aside = `<aside class="t-aside">
-    <section class="k-card"><div class="k-card-head"><h2>Repos</h2><a class="k-meta" href="${tHref(key, 'repos')}">Details</a></div>
-      ${t.repos.map(r => `<div class="aside-row"><div><b>${esc(r.name)}</b><div class="muted small">${esc(r.state.branch ?? 'no branch yet')}</div></div>
-        <div>${stageLabel(r.state.stage)}${stepper(r.state.stage)}</div></div>`).join('') || '<p class="muted small">No repos in the plan.</p>'}</section>
-    <section class="k-card"><div class="k-card-head"><h2>Open questions</h2><span class="k-meta">${open.length}</span></div>
-      ${open.map(q => `<div class="aside-q">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}<div class="small">${inlineMd(withoutWho(q))}</div>${answerButton(q)}</div>`).join('')
-        || '<p class="muted small">None open.</p>'}</section>
-    <button type="button" class="k-btn sm" data-jump="t-below">More below the plan</button>
-  </aside>`;
-  const below = `<div class="t-below" id="t-below">
+const planTab = t => `<div class="muted mono small">${esc(t.planPath)}</div>${planCard(t)}
+  <div class="t-below">
     ${criteriaCard(t.criteria, t.done, isOn(state.ctx.settings, 'boundary'))}
     ${measureCard(t.measure)}
     ${replyCard(t.replies)}
     ${waitCard(t.waits)}
     ${isOn(state.ctx.settings, 'wiki') ? '<section class="k-card" id="wiki"><div class="k-card-head"><h2>Wiki pages</h2></div></section>' : ''}
-    <section class="k-card"><div class="k-card-head"><h2>Sessions</h2><a class="k-meta" href="${tHref(key, 'sessions')}">All</a></div>
-      ${t.sessions.slice(0, 4).map(s => `<div class="aside-row"><div class="grow"><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted small">${ago(s.lastAt)}</div></div>${sessionChip(s)}</div>`).join('')
-        || `<p class="muted small">None yet.</p>`}</section>
   </div>`;
-  return `<div class="t-plan"><div class="k-card">${t.md ? `<div class="md">${md(t.md)}</div>` : '<div class="k-empty">No plan file for this ticket.</div>'}</div>${aside}</div>${below}`;
-}
 
 function testsTab(t) {
   if (!t.testPlan) return emptyCard(`No test plan yet for ${esc(t.key)}.<br>
@@ -342,14 +299,13 @@ function reposTable(t, key) {
       ...(r.conflicts ?? []).map(c => `<span title="${esc(`${c.branch} conflicts in:\n${c.files.join('\n')}`)}">${chip(`conflicts with ${c.key} (${c.files.length} file${c.files.length > 1 ? 's' : ''})`, 'danger', 'warn')}</span>`),
     ].filter(Boolean).join('');
     return `<tr class="${r.note ? 'has-note' : ''}">
-      <td><b>${esc(r.name)}</b><div class="muted mono xs">${esc(r.path)}</div>${flags ? `<div class="chips">${flags}</div>` : ''}<div class="task-controls" data-task-repo="${i}"></div></td>
-      <td>${stageLabel(s.stage)}${stepper(s.stage)}</td>
-      <td class="mono">${s.branch ? `${esc(s.branch)}<div class="muted xs">${[s.hasLocal && 'local', s.hasRemote && 'origin'].filter(Boolean).join(' + ')}</div>` : '<span class="muted">—</span>'}
-        ${s.others?.length ? `<div class="muted xs">also: ${esc(s.others.join(', '))}</div>` : ''}</td>
-      <td style="min-width:200px">${remoteCell(r, t)}${t.insights && openPr ? reportsButton(folder, openPr.id) : ''}</td>
-      <td class="num">${esc(s.baseRef ?? '—')}${s.ahead != null ? `<div><span class="add" title="commits ahead">+${s.ahead}</span> <span class="del" title="commits behind">−${s.behind}</span></div>` : ''}</td>
-      <td class="mono xs" style="max-width:240px;word-break:break-all">${s.worktree ? `${icon('folder', 'sm')} ${esc(s.worktree)}` : '<span class="muted">—</span>'}</td>
-      <td style="max-width:280px">${s.lastCommit ? `${esc(s.lastCommit.subject)}<div class="muted small">${ago(s.lastCommit.date)}</div>` : '<span class="muted">—</span>'}</td>
+      <td style="max-width:260px"><b>${esc(r.name)}</b><div class="muted mono xs" style="overflow-wrap:anywhere">${esc(r.path)}</div>${flags ? `<div class="chips">${flags}</div>` : ''}<div class="task-controls" data-task-repo="${i}"></div></td>
+      <td class="mono">${stageLabel(s.stage)}${stepper(s.stage)}<div style="margin-top:8px">${s.branch ? `${esc(s.branch)}<div class="muted xs">${[s.hasLocal && 'local', s.hasRemote && 'origin'].filter(Boolean).join(' + ')}</div>` : ''}</div>
+        ${s.others?.length ? `<div class="muted xs">also: ${esc(s.others.join(', '))}</div>` : ''}
+        ${s.worktree ? `<div class="muted xs" style="overflow-wrap:anywhere">${icon('folder', 'sm')} ${esc(s.worktree)}</div>` : ''}</td>
+      <td>${remoteCell(r, t)}${t.insights && openPr ? reportsButton(folder, openPr.id) : ''}</td>
+      <td><div class="mono">${esc(s.baseRef ?? '—')}${s.ahead != null ? `<div><span class="add" title="commits ahead">+${s.ahead}</span> <span class="del" title="commits behind">−${s.behind}</span></div>` : ''}</div>
+        ${s.lastCommit ? `<div class="small" style="margin-top:8px">${esc(s.lastCommit.subject)}<div class="muted">${ago(s.lastCommit.date)}</div></div>` : ''}</td>
       <td class="acts">${s.branch ? `<a href="${tHref(key, `changes/${i}`)}">Changes</a>` : ''}
         ${openPr ? `<a href="#/sprint/prs/${encodeURIComponent(folder)}/${openPr.id}/changes">PR comments</a>` : ''}
         ${prs && s.ahead && s.stage !== 'merged' && !openPr ? btn('Create PR', { act: 'pr-create', ic: 'branch', sm: true, attrs: `data-repo="${i}"` }) : ''}
@@ -357,23 +313,16 @@ function reposTable(t, key) {
         ${r.path && !s.worktree && s.stage !== 'error' && s.stage !== 'merged' ? btn('Create worktree', { act: 'worktree', ic: 'folder', sm: true, attrs: `data-repo="${i}"` }) : ''}
         ${s.stage === 'merged' && s.worktree ? btn('Clean up', { act: 'cleanup', ic: 'folder', sm: true, attrs: `data-repo="${i}"` }) : ''}</td>
     </tr>
-    ${r.note ? `<tr class="note"><td colspan="8">${inlineMd(r.note)}</td></tr>` : ''}`;
+    ${r.note ? `<tr class="note"><td colspan="5">${inlineMd(r.note)}</td></tr>` : ''}`;
   }).join('');
   const merged = t.repos.filter(r => r.state.stage === 'merged' && r.state.worktree).length;
   return `${merged > 1 ? `<div class="k-card toolbar-card"><span>${merged} repos are merged and still have a worktree.</span><span class="spacer"></span>
       ${btn(`Clean up merged worktrees (${merged})`, { act: 'cleanup', ic: 'folder', sm: true })}</div>` : ''}
     <div class="k-card flush"><div class="k-table-box"><table class="k-table">
-    <thead><tr><th>Repo</th><th>Stage</th><th>Branch</th><th>Code host · CI</th><th>Base · ahead/behind</th><th>Worktree</th><th>Last commit</th><th><span class="sr-only">Actions</span></th></tr></thead>
-    <tbody>${rows || '<tr><td colspan="8"><div class="k-empty">No repos for this ticket yet.</div></td></tr>'}</tbody></table></div></div>
+    <thead><tr><th>Repo</th><th>Branch</th><th>Code host · CI</th><th>Base</th><th><span class="sr-only">Actions</span></th></tr></thead>
+    <tbody>${rows || '<tr><td colspan="5"><div class="k-empty">No repos for this ticket yet.</div></td></tr>'}</tbody></table></div></div>
     <div class="task-logs"></div>
     ${jobsCard(t)}`;
-}
-
-export function answerButton(q) {
-  if (!q.open) return '';
-  const id = `${q.key}#${q.index}`;
-  state.current.questions.set(id, q);
-  return btn(q.review ? 'Review answer' : 'Answer', { act: 'answer', ic: 'pencil', sm: true, attrs: `data-qid="${esc(id)}"` });
 }
 
 /** Where an answer is typed next to its question; Enter opens the save dialog with it (live.js). What is typed stays through repaints. */

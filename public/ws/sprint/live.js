@@ -6,7 +6,9 @@ import { answerCheckinDialog, checkinDialog, measureDialog, observeDialog } from
 import { replyDialog } from './reply.js';
 import { waitDialog, waitEndDialog } from './waits.js';
 import { notification, awaySummary, NOTIFY_KINDS } from './events.js';
-import { pickStep, workflowCard } from './workflow.js';
+import { pickStep } from './workflow.js';
+import { nextView } from './next.js';
+import { sideKey } from './side.js';
 
 const $ = s => document.querySelector(s);
 let lastJobEnd, jobTimer = null;
@@ -73,7 +75,7 @@ async function refreshCommit() {
 }
 
 let livePending = null;
-const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', 'release', 'posttask'], sessions: ['sessions', 'plan'], git: ['repos', 'checks', 'plan'], remote: ['repos', 'checks', 'plan'] };
+const LIVE_TABS = { plans: ['next', 'plan', 'questions', 'checks', 'history', 'tests', 'release', 'posttask'], sessions: ['next', 'sessions', 'plan'], git: ['next', 'repos', 'checks', 'plan'], remote: ['next', 'repos', 'checks', 'plan'] };
 const busy = () => $('[data-pending-draft]') || $('#k-dialog')?.open || $('#ws :popover-open') || $('#ws .dragging') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
@@ -86,10 +88,11 @@ function liveUpdate(kind) {
   if (kind === 'fetch') return;
   const v = currentPage();
   if (!v) return;
-  const tab = v.params?.[1] ?? 'plan';
+  const tab = v.params?.[1] || 'next';
   const fits = v.name === 't' ? (LIVE_TABS[kind] ?? []).includes(tab)
     : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews'
     : v.name === 'findings' ? kind === 'findings'
+    : v.name === 'standup' ? kind === 'sessions' && state.current.standupRun?.running
     : v.name === 'prs' ? kind === 'reviews' || kind === 'remote' : v.name === 'usage' ? kind === 'sessions'
     : v.name === 'agents' ? ['sessions', 'git', 'remote'].includes(kind)
     : v.name === 'board' && kind !== 'reviews' && kind !== 'findings';
@@ -126,6 +129,8 @@ function onClick(e) {
       'pl-ask': () => d.pipelineStepDialog(t, a.step, a.run),
       'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),
       'run-stop': () => d.stopRunDialog(state.current.runs.find(r => r.id === a.id)),
+      'standup-agent': () => d.runDialog({ key: 'standup' }, { kind: 'standup', since: a.since }),
+      'standup-stop': () => d.stopRunDialog({ kind: 'standup', ...state.current.standupRun }),
       newwork: () => d.newWorkDialog(),
       'finding-new': () => f.newFindingDialog(),
       'finding-draft': () => f.draftFindingDialog(a.id),
@@ -187,7 +192,16 @@ function onClick(e) {
       'sync-fetch': async () => { act.disabled = true; await fetchNow(); rerender(); },
       'sync-rescan': async () => { act.disabled = true; await rescanNow(); },
       'sync-commit': () => d.commitDialog(),
-      'wf-pick': () => { pickStep(t.key, a.step); document.querySelector('#wf').outerHTML = workflowCard(t, kn(t.key)); document.querySelector('#wf-all').open = true; },
+      'wf-pick': () => {
+        pickStep(t.key, a.step === t.workflow.current ? null : a.step);
+        document.querySelector('#t-home').outerHTML = nextView(t, kn(t.key));
+        document.querySelector('#wf [aria-pressed="true"]').focus();
+      },
+      side: () => {
+        const hidden = act.closest('.ticket').classList.toggle('no-side');
+        localStorage.setItem(sideKey(), hidden ? '0' : '1');
+        act.setAttribute('aria-expanded', !hidden);
+      },
       'wf-mark': () => d.workflowMarkDialog(t, a.step, a.state || null),
       'wf-run': () => d.workflowRunDialog(t, a.step, Number(a.action)),
     }[a.act];

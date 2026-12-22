@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { standupAnswer } from './fake-standup.mjs';
 
 const file = process.env.HQ_CODEX_EVENT, sessions = process.env.CODEX_SESSIONS, args = process.argv.slice(2);
 if (process.env.HQ_DEMO_AGENTS !== '1' || !sessions) throw new Error('Start this session through the Sprint HQ demo.');
@@ -10,7 +11,7 @@ if (process.env.HQ_DEMO_AGENTS !== '1' || !sessions) throw new Error('Start this
 if (args[0] === 'exec') {
   let prompt = '';
   process.stdin.setEncoding('utf8').on('data', d => { prompt += d; }).on('end', () => {
-    const text = `Simulated Codex (Sprint HQ demo) read the prompt. It starts: "${prompt.split('\n')[0].slice(0, 160)}"\n\nA real run would answer here.`;
+    const text = standupAnswer(prompt) ?? `Simulated Codex (Sprint HQ demo) read the prompt. It starts: "${prompt.split('\n')[0].slice(0, 160)}"\n\nA real run would answer here.`;
     console.log(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text } }));
     console.log(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 1200, cached_input_tokens: 0, output_tokens: 80 } }));
   });

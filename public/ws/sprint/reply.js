@@ -17,7 +17,7 @@ If it does not work the way you need, reply to this message.${ask}
 Thanks for raising it.`;
 }
 
-/** Drafted replies to the people who asked for the ticket, in the aside of the plan tab; nothing when the feature is off. */
+/** Drafted replies to the people who asked for the ticket, below the plan and in the Next step view once the ticket is done; nothing when the feature is off. */
 export function replyCard(r) {
   if (r === undefined) return '';
   const head = '<div class="k-card-head"><h2>Reply to the requester</h2></div>';

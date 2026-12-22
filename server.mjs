@@ -45,6 +45,7 @@ import { createDecisions } from './lib/services/decisions.mjs';
 import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createStandup } from './lib/services/standup.mjs';
 import { createDelegation } from './lib/services/delegation.mjs';
 import { createCompetition } from './lib/services/competition.mjs';
 import { createPipeline } from './lib/services/pipeline.mjs';
@@ -382,7 +383,7 @@ const headless = createHeadless({ redact: services.redact, recoveryStatus: track
   limits: () => {
     const c = loadSettings().workspaces.claude ?? {};
     return { writeRunUsd: Number(c.writeRunUsd ?? 0), writeMinutes: Number(c.writeMinutes), runUsd: Number(c.runUsd ?? 0.5), dayUsd: Number(c.dayUsd ?? 5), runTicketUsd: Number(c.runTicketUsd ?? 2),
-      models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel } };
+      models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku' } };
   },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
 const pipeline = createPipeline({ dir: join(HQ, 'pipelines'), enabled: () => isOn(loadSettings(), 'pipeline'), defaults: () => loadSettings().workspaces.pipeline, headless,
@@ -476,6 +477,7 @@ const app = {
   fetchJob: gitRepos.fetchJob,
   agents,
   headless,
+  standup: createStandup({ hq: HQ, events, headless, lastBuild, sessionsByKey, ticketRepos }),
   hooks,
   httpError,
   integrations: services,

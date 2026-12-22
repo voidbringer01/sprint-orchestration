@@ -212,7 +212,8 @@ async function route() {
 
   // The new page is built hidden next to the old one, which stays until the new one has something to show.
   const root = $('#ws'), entry = places.entry(), id = [w.id, name, params[0]].join('/');
-  const tabs = id === shownPage ? root.querySelector(':scope > :not([hidden]) .k-tabs') : null;
+  const tabs = id === shownPage ? root.querySelector(':scope > :not([hidden]) :is(.k-tabs, .k-side)') : null;
+  const marked = tabs?.matches('.k-side') ? 'aria-current' : 'aria-selected';
   root.querySelector(':scope > [hidden]')?.remove();
   const el = document.createElement('div');
   el.hidden = true;
@@ -230,7 +231,7 @@ async function route() {
     if (document.activeElement === document.body) el.querySelector('[autofocus]')?.focus({ preventScroll: true });
   };
   // The underline starts at the tab that was left; a page that is ready midway continues it from there.
-  const left = tabs?.querySelector('[aria-selected="true"]');
+  const left = tabs?.querySelector(`[${marked}="true"]`);
   const from = left && { x: left.offsetLeft, y: left.offsetTop, w: left.offsetWidth, at: performance.now() };
   const slideLine = tab => {
     if (!from || !tab || tab.offsetTop !== from.y) return;
@@ -246,7 +247,7 @@ async function route() {
     while (el.nextSibling) el.nextSibling.remove();
     root.removeAttribute('aria-busy');
     shownPage = id;
-    if (onTab) el.querySelector('.k-tabs [aria-selected="true"]')?.focus({ preventScroll: true });
+    if (onTab) el.querySelector(`:is(.k-tabs, .k-side) [${marked}="true"]`)?.focus({ preventScroll: true });
     arrive();
     if (tabs) {
       slideLine(el.querySelector('.k-tabs [aria-selected="true"]'));
@@ -257,7 +258,7 @@ async function route() {
   else {
     root.setAttribute('aria-busy', 'true');
     const to = tabs && [...tabs.querySelectorAll('a')].find(a => `${location.hash}/`.startsWith(`${a.getAttribute('href')}/`));
-    if (to) for (const a of tabs.querySelectorAll('a')) a.setAttribute('aria-selected', a === to);
+    if (to) for (const a of tabs.querySelectorAll('a')) a.setAttribute(marked, a === to);
     slideLine(to);
     timer = setInterval(() => { if (seq !== pageSeq || !tabs || painted()) show(); }, SKELETON_AFTER);
   }

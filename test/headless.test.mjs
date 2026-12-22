@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHeadless, repairTree, repeatedFailure } from '../lib/services/headless.mjs';
-import { describePrompt, reviewPrompt, suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
+import { describePrompt, reviewPrompt, standupPrompt, suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const t = { key: 'DEMO-1', title: 'Export', plan: null };
@@ -701,4 +701,26 @@ test('unknown reset holds manual, pipeline and batch launches until a confirmed 
   while (runs.active().length) await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(runs.list(t.key)[0].ok, true);
   assert.equal(runs.batchTerms(t, undefined, 'research').total, 1);
+});
+
+test('a standup run needs its own subject, counts against no ticket, and fails on an answer HQ cannot read', async () => {
+  const { runs, log, dir } = setup({ limits: () => ({ runUsd: 0.5, dayUsd: 5, runTicketUsd: 0.1, models: { standup: 'haiku' } }), usageOf: () => assert.fail('no ticket usage') });
+  await assert.rejects(runs.draft(t, { kind: 'standup' }), e => e.status === 400);
+  const talk = { tickets: [{ key: 'DEMO-1', title: 'Export', status: 'I started on this.', next: 'More today.', waiting: '' }] };
+  const mine = { key: 'standup', subject: { r: { name: 'sprint-1', path: root, state: { worktree: root } }, about: 'Standup Sprint 1', url: null, facts: { 'DEMO-1': 'x' }, promptWith: () => standupPrompt(talk) } };
+  const d = await runs.draft(mine, { kind: 'standup' });
+  assert.deepEqual([d.agents[0].model, d.agents[0].blocked], ['haiku', '']);
+  assert.match(d.prompt, /"status": "I started on this\."/);
+  const run = async prompt => {
+    const seenBefore = log.length;
+    await runs.start(mine, { agent: 'claude', kind: 'standup', about: d.about, model: 'haiku', runUsd: 0.5, prompt });
+    while (log.length === seenBefore) await new Promise(r => setTimeout(r, 50));
+    return runs.list('standup')[0];
+  };
+  const ok = await run(d.prompt);
+  assert.deepEqual([ok.ok, ok.talk['DEMO-1'].status, ok.facts], [true, 'Demo wording: I started on this.', { 'DEMO-1': 'x' }]);
+  const bad = await run('Say hello');
+  assert.deepEqual([bad.ok, /format HQ reads/.test(bad.error)], [false, true]);
+  assert.deepEqual(log.map(e => [e.kind, e.key]), [['standup.ready', undefined], ['standup.failed', undefined]]);
+  assert.equal(readdirSync(dir).length, 2);
 });

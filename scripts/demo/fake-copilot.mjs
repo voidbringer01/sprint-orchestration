@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { standupAnswer } from './fake-standup.mjs';
 
 const sessions = process.env.COPILOT_SESSIONS, args = process.argv.slice(2);
 if (process.env.HQ_DEMO_AGENTS !== '1' || !sessions) throw new Error('Start this session through the Sprint HQ demo.');
@@ -11,7 +12,7 @@ if (args.includes('--help')) console.log('  --session-id <id>');
 else if (args.includes('--silent')) {
   let prompt = '';
   process.stdin.setEncoding('utf8').on('data', d => { prompt += d; }).on('end', () => {
-    console.log(`Simulated Copilot (Sprint HQ demo) read the prompt. It starts: "${prompt.split('\n')[0].slice(0, 160)}"\n\nA real run would answer here.`);
+    console.log(standupAnswer(prompt) ?? `Simulated Copilot (Sprint HQ demo) read the prompt. It starts: "${prompt.split('\n')[0].slice(0, 160)}"\n\nA real run would answer here.`);
   });
 } else interactive();
 

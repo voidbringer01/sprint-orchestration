@@ -208,10 +208,13 @@ in Settings → Automation restores the check for failures alone.
 
 ![A ticket page](screenshots/ticket.png)
 
-The ticket page has the plan, each repo's stage, the ticket's sessions and its open questions. Its tabs show
-the timeline, the diff against the base branch, the test plan, checks and git history. **Start session** has
+The ticket page opens on **Next step**: the workflow with the step the ticket stands at and what you can do there, then
+**Needs you** (waiting sessions, red builds, PR feedback, open questions, plan checks) and what the step works on. The plan
+is there while you plan; later it is under **Plan**. The panel on the right shows the ticket's status, repos, changed
+lines and links, and opens the other views, such as Repos, Changes, Test plan, Sessions and Timeline. **Panel** hides it, and
+HQ remembers that. In a narrow window **Panel** opens it over the page. **Start session** has
 task presets: implement, write and run the test plan, review, PR description, fix the build, address PR comments,
-release info, refresh from the tracker, clarify the requirements. Their texts are editable in **Settings → Task presets**, and a Markdown file
+post-completion task, refresh from the tracker, clarify the requirements. Their texts are editable in **Settings → Task presets**, and a Markdown file
 of your own there becomes an extra task. Choose Claude Code, Codex or Copilot. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
 
 Under **Settings → Agents**, choose the default for new tickets. Without one, HQ offers the first agent that is ready. HQ remembers the last successful start on each ticket. To use your ChatGPT subscription, sign in to Codex and click **Check again**. If another tool is named codex, set the server environment variable `HQ_CODEX` to the full path of OpenAI's `codex.exe` and restart HQ. The demo simulates all three agents.
@@ -493,10 +496,14 @@ line and a suggested fix. A line number opens the changes at that line. Reply, a
 
 ### 9. Standup and sprint review
 
-![Standup report](screenshots/standup.png)
+![Standup: what to say, ticket by ticket](screenshots/standup.png)
 
-**Standup** shows what changed since your last workday: status changes from the workspace's git history, commits on
-ticket branches, sessions and builds. **Copy as Markdown** and paste it into chat. **Sprint review** builds
+**Standup** gives you sentences to say, ticket by ticket: Status, Next and Waiting, with problems first. HQ makes them from
+what changed since your last workday: status changes from the workspace's git history, commits on ticket branches, PRs and CI.
+**Copy as Markdown** and paste them into chat. The full report is under **If someone asks**.
+**Regenerate with agent** has a background run reword the lines: say what should be different, for example "shorter". Claude Code
+uses Haiku unless you choose another model in Settings → Agents. The run counts toward the limits per run and per day, not toward a ticket. It
+only rewords what HQ knows, and a ticket that changes afterwards goes back to HQ's wording. **Sprint review** builds
 release notes and a per-ticket summary the same way.
 
 ![Flow: where each ticket spent its days](screenshots/flow.png)
@@ -540,7 +547,7 @@ tracker and Jenkins, then creates:
 ```
 workspace/
   CLAUDE.md, REPOS.md, templates/   working rules and plan / test plan / release info templates (from workspace-template/)
-  sprint-<N>/                       README.md board + <KEY>-<n>.md plan per ticket (+ -test-plan.md, -release.md, -pr.md, -pages.json)
+  sprint-<N>/                       README.md board + <KEY>-<n>.md plan per ticket (+ -test-plan.md, -post-task.md, -pr.md, -pages.json)
   notes/, reviews/
   wiki-cache/                       copies of linked wiki pages for agent sessions (git-ignored; safe to delete)
   runs/                             answers of background runs (git-ignored; safe to delete)
@@ -559,12 +566,12 @@ The workspace can be its own local git repository (the wizard offers it): plan h
 - **Board**: the latest `sprint-<N>/README.md`, as lanes by status or as a table. Per ticket: stage per repo from git (planned → branch → commits →
   pushed → merged), plan checks, linked agent sessions (working / waiting for you), last build, open questions.
   The Stuck filter: why a ticket waits, since when, and the tab that unblocks it.
-- **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Release
-  (Timeline, Decisions, Checks and History are under **More**). The header has the step the ticket stands at and its main action;
-  **Details** has the links, the plan's path and the tracker's description and comments.
+- **Ticket**: Plan · Timeline · Repos · Changes · Test plan · Sessions · Questions · Checks · History · Post-completion,
+  opened from the panel on the right. **Next step** comes first: where the ticket stands and what to do there. Once the ticket is
+  done, confirm the release there to draft replies and schedule the success check-in.
 - **Write actions**, each behind a dialog: set status, ask or answer a question, add and check a "Must exclude" line, add boundary cases to the test plan, create / clean up worktrees, fetch all,
   commit plans, start or resume an agent session with task presets (implement, test plan, review, PR description, fix
-  build, PR comments, release info, refresh from the tracker, clarify the requirements), plan the next sprint, add tickets to a sprint.
+  build, PR comments, post-completion task, refresh from the tracker, clarify the requirements), plan the next sprint, add tickets to a sprint.
 - **Triage** on a failed build (ticket → Changes) and **Suggest fix** on a review comment (Pull requests → a PR's changes):
   the agent you choose reads the branch's worktree in the background and says why the build failed, or suggests a change and a reply. The
   answer is on the ticket's Sessions tab. The run can only read files and stops after five minutes or at its cost limit.
@@ -593,7 +600,7 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).
 - **Wiki** (Settings → Services): Confluence Cloud. Search for a page or paste its address to link it to a ticket; linked
   pages are on the ticket's Plan tab and in Ctrl K, and the ticket's agent sessions get them as Markdown files to read.
-  The Release and Test plan tabs publish their text as a page, or update the page published before, after a preview.
+  The Test plan tab and old release notes publish their text as a page, or update the page published before, after a preview.
 - **Bitbucket**: PRs per ticket branch, review state, create a PR with description and reviewers,
   approve / request changes / decline, merge, PR list with reviews, the changes of a PR with its open comments, replies.
 - **Jenkins**: per repo (Settings → Builds) a CI job (multibranch or one job), an artifact job (or "CI

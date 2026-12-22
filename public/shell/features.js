@@ -98,7 +98,7 @@ export const FEATURES = [
   { id: 'codex', group: 'service', label: 'Codex', text: 'Start sessions, read transcripts and track usage with your ChatGPT account or an OpenAI API key.' },
   { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage with your Claude plan or an Anthropic API key.' },
   // The fields keep the claude.* paths that saved settings already use.
-  { id: 'runs', group: 'service', needs: agentIds, label: 'Background runs and budget', text: 'Triage a failed build, suggest a fix for a PR comment, review a branch or write its PR description, with any agent that is on.',
+  { id: 'runs', group: 'service', needs: agentIds, label: 'Background runs and budget', text: 'Triage a failed build, suggest a fix for a PR comment, review a branch, write its PR description or reword your standup, with any agent that is on.',
     fields: [
       { path: 'claude.runUsd', type: 'number', label: 'Limit per read-only run ($)', placeholder: '0.5', help: 'Claude Code stops there. Codex and Copilot report no cost and cannot stop at an amount: they end at the time limit, and each run counts with this whole limit. Amounts are API list prices, also with a subscription.' },
       { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '2', help: 'Only for tickets without a budget (below). Counts saved runs across all days. Deleting run history resets the total.' },
@@ -110,6 +110,7 @@ export const FEATURES = [
       { path: 'claude.suggestModel', type: 'select', label: 'Claude model for Suggest fix', options: RUN_MODELS },
       { path: 'claude.reviewModel', type: 'select', label: 'Claude model for Review', options: RUN_MODELS },
       { path: 'claude.describeModel', type: 'select', label: 'Claude model for PR description', options: RUN_MODELS },
+      { path: 'claude.standupModel', type: 'select', label: 'Claude model for Standup', options: [RUN_MODELS[1], RUN_MODELS[0], ...RUN_MODELS.slice(2)], help: 'Rewords a few sentences, so a small model is enough.' },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: 'none', help: 'For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start, a background run that could go over it does not. Estimated from tokens at API list prices.' },
     ] },
   // The first option is the default of lib/pipeline.mjs.

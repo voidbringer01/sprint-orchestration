@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { standupAnswer } from './fake-standup.mjs';
 
 const DIR = process.env.HQ_FAKE_CLAUDE_DIR, PROJECTS = process.env.CLAUDE_PROJECTS;
 if (!DIR) {
@@ -41,7 +42,7 @@ function headless(prompt) {
     appendFileSync('demo-change.md', 'Sprint HQ demo change. Review before committing.\n');
     say({ is_error: false, subtype: 'success', total_cost_usd: 0.24, result: 'Updated demo-change.md. Tests were not run.' });
   }
-  else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3, result: /^Answer with one JSON object/m.test(prompt) ? review(prompt, how) : /^Answer with the text alone/m.test(prompt) ? description(first) : `Fake Claude (Sprint HQ demo, as ${model}) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.${prompt.includes('Suggest how to address it.') ? '\nReply: Thanks for the feedback. I updated the example.\nNot checked: tests.' : ''}` });
+  else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3, result: standupAnswer(prompt, how) ?? (/^Answer with one JSON object/m.test(prompt) ? review(prompt, how) : /^Answer with the text alone/m.test(prompt) ? description(first) : `Fake Claude (Sprint HQ demo, as ${model}) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.${prompt.includes('Suggest how to address it.') ? '\nReply: Thanks for the feedback. I updated the example.\nNot checked: tests.' : ''}`) });
 }
 
 const slug = p => p.replace(/[^A-Za-z0-9]/g, '-');
