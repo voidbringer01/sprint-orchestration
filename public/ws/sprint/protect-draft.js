@@ -1,6 +1,7 @@
 export function protectDraft(card) {
   const resume = document.createElement('button');
   resume.type = 'button';
+  resume.className = 'k-btn';
   resume.hidden = true;
   resume.textContent = 'Allow live refresh and discard unsaved input';
   const clear = () => {

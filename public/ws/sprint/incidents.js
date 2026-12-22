@@ -26,12 +26,12 @@ export function incidentRows(text, mappedRepo) {
 export function mountIncidents(parent, ticket) {
   const key = 'hq.incidents.' + ticket.key;
   const details = document.createElement('details');
-  details.className = 'k-card';
+  details.className = 'k-card k-form';
   details.innerHTML = `<summary>Incidents linked to this ticket</summary>
     <p>Paste sanitized summaries only. Omit personal data and stack traces. Saving replaces this ticket’s local links.</p>
     <p>Also accepts an array of sanitized Sentry issue exports with firstRelease.version. Counts are issue totals. Check titles for personal data before importing.</p>
-    <label>Repository for Sentry issues (defaults to project slug)<input maxlength="200" name="sentry-repo"></label>
-    <textarea rows="4" maxlength="100000" placeholder='[{"id":"E1","version":"v2","repo":"api","symptom":"Missing rows","count":2,"firstSeen":"2026-01-02T12:00:00Z"}]'></textarea>
+    <label class="k-field">Repository for Sentry issues (defaults to project slug)<input maxlength="200" name="sentry-repo"></label>
+    <label class="k-field">Incidents (JSON)<textarea rows="4" maxlength="100000" placeholder='[{"id":"E1","version":"v2","repo":"api","symptom":"Missing rows","count":2,"firstSeen":"2026-01-02T12:00:00Z"}]'></textarea></label>
     <button type="button" class="k-btn" id="link-errors">Link to ticket</button>
     <button type="button" class="k-btn" id="forget-errors">Remove links</button>
     <button type="button" class="k-btn" id="trace">Compare with latest deploys</button>
@@ -94,10 +94,10 @@ export function withIncident(stored, row) {
 
 export function mountReleaseErrors(parent) {
   const section = document.createElement('section');
-  section.className = 'k-card';
+  section.className = 'k-card k-form';
   section.innerHTML = `<h2>New errors by release</h2>
     <p>Sentry issues first seen in this release with activity in the last 90 days. Counts cover each issue’s lifetime. Review titles for private data before saving a local link.</p>
-    <label>Release version <input type="text" maxlength="200" placeholder="api@1.2.3"></label>
+    <label class="k-field">Release version <input type="text" maxlength="200" placeholder="api@1.2.3"></label>
     <button type="button" class="k-btn">Look up errors</button>
     <p role="status"></p><div></div>`;
   parent.append(section);
@@ -116,6 +116,7 @@ export function mountReleaseErrors(parent) {
       for (const row of rows) {
         const line = document.createElement('p'), pick = document.createElement('select'), link = document.createElement('button');
         line.textContent = [row.repo, row.id, row.symptom, row.count + ' total', 'First seen ' + row.firstSeen].join(' · ') + ' ';
+        pick.className = 'k-select';
         pick.setAttribute('aria-label', 'Ticket for ' + row.id);
         pick.add(new Option('Choose ticket', ''));
         for (const key of tickets) pick.add(new Option(key, key));

@@ -21,10 +21,10 @@ export function playbook(a, b) {
 
 export function mountPlaybook(el, get) {
   const host = document.createElement('section');
-  host.className = 'k-card';
+  host.className = 'k-card k-form';
   host.innerHTML = '<h2>Reusable checklist</h2><p>Compare two similar completed deliveries. Only shared standard steps are included.</p>' +
-    '<label>First ticket number<input></label><label>Second ticket number<input></label>' +
-    '<button type="button">Compare</button><pre></pre><button type="button" disabled>Copy reviewed checklist</button>';
+    '<label class="k-field">First ticket number<input></label><label class="k-field">Second ticket number<input></label>' +
+    '<button type="button" class="k-btn">Compare</button><pre></pre><button type="button" class="k-btn" disabled>Copy reviewed checklist</button>';
   protectDraft(host);
   const [compare, copy] = host.querySelectorAll('button');
   const output = host.querySelector('pre');

@@ -41,10 +41,10 @@ export function selectionPanel(box, diff, receipts) {
   const paths = [...new Set([...(diff.committed?.files ?? []), ...(diff.working?.files ?? [])].map(f => f.file))];
   if (!paths.length) return;
   const panel = document.createElement('details');
-  panel.className = 'k-card';
+  panel.className = 'k-card k-form';
   panel.innerHTML = `<summary>Which tests should run first?</summary>
     <p>Paste file coverage for the displayed changes, or include a past change to replay. Full CI remains required.</p>
-    <label>Coverage and optional replay<textarea rows="5" placeholder='{"coverage":{"query.js":["filter","serialization"]},"changed":["query.js"],"failures":["filter"]}'></textarea></label>
+    <label class="k-field">Coverage and optional replay<textarea rows="5" placeholder='{"coverage":{"query.js":["filter","serialization"]},"changed":["query.js"],"failures":["filter"]}'></textarea></label>
     <p>For a historical comparison add a samples array, oldest first. Each entry needs changed, coverage and the full tests array with name and passed.</p>
     <button type="button" class="k-btn sm">Recommend tests</button><output></output>`;
   box.prepend(panel);

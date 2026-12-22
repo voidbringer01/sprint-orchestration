@@ -254,14 +254,14 @@ Additional notes: `;
       <div id="ss-conflict"></div>
       ${fld('Trusted app port on 127.0.0.1 (optional)', '<input name="appPort" type="number" min="1024" max="65535">')}
       <p class="hint" id="ss-server"></p>${previewPanel}
-      ${from ? '<label><input type="checkbox" name="reviewed" required> I reviewed the prompt and confirmed the previous writer stopped or is working elsewhere.</label>' : ''}
+      ${from ? '<label class="check"><input type="checkbox" name="reviewed" required> I reviewed the prompt and confirmed the previous writer stopped or is working elsewhere.</label>' : ''}
       ${fld('Optional paths to reserve for 30 minutes', '<input name="claim" maxlength="300" placeholder="src/query.js, test/export.js">')}
       ${budgetNote(t.key, s.usage)}${wipNote(s.wip)}${reviewNote(s.review)}${meetingNote(s.meeting)}
       ${fld('Prompt', `<textarea name="prompt" rows="8" required maxlength="8000">${esc(retry?.prompt ?? initial.prompt)}</textarea>`)}
       <details><summary id="allowance"></summary><pre class="cmd" id="omitted"></pre>
         <p>Review sensitive information first. Select expendable text in the prompt to replace it. The pinned note counts toward 8,000 characters.</p>
-        <textarea name="pin" maxlength="2000" placeholder="Decision to keep"></textarea>
-        <button type="button" id="apply-pin">Replace selection and append note</button></details>
+        ${fld('Pinned note', '<textarea name="pin" maxlength="2000" placeholder="Decision to keep"></textarea>')}
+        <button type="button" class="k-btn" id="apply-pin">Replace selection and append note</button></details>
       <div class="drow">${copyBtn('ss-copy')}${hint('Opens Windows Terminal. Review file access and permissions there.')}</div>
       ${pagesNote(s.pages)}${contextNote(s.context)}`,
     run: async f => {
@@ -882,7 +882,7 @@ export async function resumeDialog(t, s) {
     title: resumeLabel(s) + (t ? ' · ' + t.key : ''), confirm: 'Open in Windows Terminal',
     body: resumeBody(s, history ? 'Choose the conversation in Codex. HQ has no verified conversation ID.' : 'If this conversation is already open, continue there instead.')
       + (target ? '<p>' + esc(targetLabel(target)) + ' · ' + esc(destination) + '</p><label>Optional guidance for this conversation<textarea name="guidance" maxlength="4000"></textarea></label>' : '')
-      + (t ? '<details open><summary>Since launch</summary><pre class="cmd">' + esc(delta) + '</pre><button type="button" id="full-handover">Full handover</button></details>' : '')
+      + (t ? '<details open><summary>Since launch</summary><pre class="cmd">' + esc(delta) + '</pre><button type="button" class="k-btn" id="full-handover">Full handover</button></details>' : '')
       + (s.state === 'unknown' ? `<label class="check attn-text"><input type="checkbox" name="unknown" value="1" required> HQ cannot tell whether this session is still open. I checked its terminal; resume anyway.</label>` : ''),
     run: async f => {
       const confirmUnknown = f.get('unknown') === '1';

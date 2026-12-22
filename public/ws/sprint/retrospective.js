@@ -20,11 +20,11 @@ export function mountRetrospective(host, runs, storageKey) {
   const key = storageKey + ':reviewed-runs';
   const completed = runs.filter(r => r.finishedAt);
   const section = document.createElement('section');
-  section.className = 'k-card';
+  section.className = 'k-card k-form';
   section.innerHTML = '<h2>Reviewed runs</h2><p>Read the answers first. Alternate preset versions on the same case and record each result. Keep a clean control. No preset is edited.</p>' +
-    '<label>Run<select></select></label><label>Model<input></label><label>Difficulty<input></label><label>Check<input></label>' +
-    '<label>Replay case<input></label><label>Preset version<input></label><label>Result<select><option>miss</option><option>pass</option><option>clean</option></select></label>' +
-    '<button type="button">Record reviewed run</button><div></div>';
+    '<div class="dgrid two"><label class="k-field">Run<select></select></label><label class="k-field">Model<input></label><label class="k-field">Difficulty<input></label><label class="k-field">Check<input></label>' +
+    '<label class="k-field">Replay case<input></label><label class="k-field">Preset version<input></label><label class="k-field">Result<select><option>miss</option><option>pass</option><option>clean</option></select></label></div>' +
+    '<button type="button" class="k-btn">Record reviewed run</button><div></div>';
   const saved = protectDraft(section);
   const [picker, result] = section.querySelectorAll('select');
   for (const r of completed) picker.add(new Option(r.key + ' / ' + r.about + ' / ' + r.id, r.id));
@@ -34,7 +34,7 @@ export function mountRetrospective(host, runs, storageKey) {
     model.readOnly = !!model.value;
   };
   picker.onchange();
-  const output = section.querySelector('div');
+  const output = section.querySelector('div:not(.dgrid)');
   const render = () => {
     output.replaceChildren();
     const rows = JSON.parse(localStorage.getItem(key) ?? '[]');

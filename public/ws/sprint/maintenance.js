@@ -66,11 +66,11 @@ export function mountScout(box, receipts, diff, repo, key) {
   const button = document.createElement('button'), output = document.createElement('div');
   button.className = 'k-btn';
   const panel = document.createElement('details');
-  panel.className = 'k-card';
+  panel.className = 'k-card k-form';
   panel.innerHTML = `<summary>Maintenance scan</summary>
     <p>Compare saved timings and identical additions across files. Optionally enter at least three comparable measurements from the same revision and environment.</p>
-    <select><option>CI stage</option><option>Manual routine</option></select>
-    <input maxlength="80" placeholder="Step name"><input maxlength="300" placeholder="Seconds, e.g. 20, 100, 95">`;
+    <label class="k-field">Kind<select><option>CI stage</option><option>Manual routine</option></select></label>
+    <label class="k-field">Step name<input maxlength="80"></label><label class="k-field">Seconds per run<input maxlength="300" placeholder="20, 100, 95"></label>`;
   const [name, times] = panel.querySelectorAll('input');
   button.textContent = 'Scan locally';
   panel.append(button, output);
