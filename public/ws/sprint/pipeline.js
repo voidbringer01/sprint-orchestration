@@ -2,17 +2,17 @@
 import { esc, btn, chip } from './core.js';
 
 const CHIP = { done: ['done', 'ok', 'check'], running: ['running', 'olive', 'history'], waiting: ['waiting for you', 'attn'], next: ['starts next', 'olive'],
-  stopped: ['stopped', 'danger', 'warn'], todo: ['to do'], idle: ['no failed build'], off: ['off'] };
+  stopped: ['stopped', 'danger', 'warn'], todo: ['to do'], idle: ['idle'], off: ['off'] };
 const STATE = { paused: ['paused', 'attn'], stopped: ['stopped', 'danger', 'warn'] };
 
-const askLabel = x => (x.ask.session ? 'Start session' : x.state === 'stopped' ? 'Run it again' : 'Start run');
+const askLabel = x => (x.manual ? 'Start manually' : x.ask.session ? 'Start session' : x.state === 'stopped' ? 'Run it again' : 'Start run');
 const askButton = (step, label, run = '') => btn(label, { act: 'pl-ask', sm: true, tone: 'amber', attrs: `data-step="${esc(step)}" data-run="${esc(run)}"` });
 export const asks = p => (p?.steps ?? []).filter(x => x.ask && ['waiting', 'stopped'].includes(x.state));
 
 export function pipelineRow(p) {
   if (!p) return '';
   if (p.state === 'none') return `<div class="wf-panel wf-pipe"><div class="grow"><b>You start each step of this ticket yourself</b>
-    <p class="muted small">HQ can review the branch, write the PR description and triage failed builds for you, each once and within your limits.</p></div>
+    <p class="muted small">Choose automatic reviews, PR descriptions or build triage. You can also approve automatic edits in one worktree.</p></div>
     <div class="t-actions">${btn('Automate steps', { act: 'pipeline', ic: 'bot', sm: true })}</div></div>`;
   const on = p.state === 'on', paused = p.state === 'paused';
   const said = p.steps.filter(x => !paused && !['done', 'off', 'idle'].includes(x.state) && (x.why || x.ask));

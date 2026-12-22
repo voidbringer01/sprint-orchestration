@@ -11,7 +11,7 @@ import { parseCriteria, parsePlan, parseSprintReadme } from './lib/parse.mjs';
 import { listSessions, warmSessions, ROOTS } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
-import { AGENTS, agentIds, choices, workspaceFeatures, isOn } from './public/shell/features.js';
+import { AGENTS, budgetLimits, agentIds, choices, workspaceFeatures, isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
 import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
@@ -349,10 +349,10 @@ function assetFile(pathname) {
 
 // --- routes ----------------------------------------------------------------
 const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError, postTask: () => isOn(loadSettings(), 'posttask'), testWarnings: () => isOn(loadSettings(), 'testwarnings') });
-const writesOn = () => claudeOn() && agentOn('runs') && Number(loadSettings().workspaces.claude?.writeRunUsd) > 0;
+const writesOn = () => claudeOn() && agentOn('runs') && budgetLimits(loadSettings().workspaces).writeRunUsd > 0;
 const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
-  ticketBudget: () => Math.max(0, Number(loadSettings().workspaces.claude?.ticketUsd) || 0), workflow, pipelineView: (key, facts) => pipeline.view(key, facts) });
+  ticketBudget: key => budgetLimits(loadSettings().workspaces, key).ticketUsd, workflow, pipelineView: (key, facts) => pipeline.view(key, facts) });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
   launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd) });
 const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
@@ -380,9 +380,9 @@ const headless = createHeadless({ redact: services.redact, recoveryStatus: track
     return [preset.prompt, 'Plan:', t.md, context.error ? '' : read(join(HQ, context.file))].join('\n\n');
   },
   timeoutMs: Number(process.env.HQ_RUN_TIMEOUT_MS) || undefined,
-  limits: () => {
-    const c = loadSettings().workspaces.claude ?? {};
-    return { writeRunUsd: Number(c.writeRunUsd ?? 0), writeMinutes: Number(c.writeMinutes), runUsd: Number(c.runUsd ?? 0.5), dayUsd: Number(c.dayUsd ?? 5), runTicketUsd: Number(c.runTicketUsd ?? 2),
+  limits: key => {
+    const { workspaces } = loadSettings(), c = workspaces.claude ?? {};
+    return { ...budgetLimits(workspaces, key), writeMinutes: Number(c.writeMinutes),
       models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku' } };
   },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });

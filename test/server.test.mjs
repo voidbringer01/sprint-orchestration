@@ -1089,7 +1089,7 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
   const { budget } = u.tickets.find(t => t.key === 'DEMO-4123');
-  assert.ok(budget.usd > 0.25 && budget.budgetUsd === 0 && budget.level === null);
+  assert.ok(budget.usd > 0.25 && budget.budgetUsd === 100 && budget.level === null);
   assert.deepEqual([results.ci, results.codeHost], [null, null]);
   const { title, done, ...r } = results.tickets.find(t => t.key === 'DEMO-4123');
   assert.deepEqual(r, { key: 'DEMO-4123', sessions: 1, tokens: 100, models: ['claude-opus-5-5'], builds: null, fixRuns: { passed: 1, failed: 0, waiting: 0 }, changesRequested: null },
@@ -1389,10 +1389,11 @@ test('background runs: the ticket has a list; a run needs a failed build in a wo
   mkdirSync(join(dir, 'runs'), { recursive: true });
   const run = { id: '2026-12-01_DEMO-4122_ab', key: 'DEMO-4122', about: 'api Jenkins #1', kind: 'triage', branch: 'feature/DEMO-4122', startedAt: '2026-12-01T10:00:00.000Z', ok: true, result: 'x', costUsd: 0.1 };
   writeFileSync(join(dir, 'runs', `${run.id}.json`), JSON.stringify({ ...run, prompt: 'p' }));
-  assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [run] });
-  assert.equal((await post('/api/settings', { workspaces: { claude: { writeRunUsd: 0.3 } } })).status, 200);
-  assert.equal((await getJson('/api/runs?key=4122&sprint=57')).runs[0].canWrite, true);
+  assert.deepEqual(await getJson('/api/runs?key=4122&sprint=57'), { runs: [{ ...run, canWrite: true }] });
+  assert.equal((await post('/api/settings', { workspaces: { claude: { writeRunUsd: 0 } } })).status, 200);
+  assert.equal((await getJson('/api/runs?key=4122&sprint=57')).runs[0].canWrite, undefined);
   assert.equal((await post('/api/settings', { workspaces: { claude: { writeRunUsd: null } } })).status, 200);
+  assert.equal((await getJson('/api/runs?key=4122&sprint=57')).runs[0].canWrite, true);
   assert.equal((await post('/api/run/stop', { key: '4122', sprint: 57 })).status, 400);
   assert.equal((await post('/api/run/stop', { key: '4122', sprint: 57, id: run.id })).status, 409);
   assert.equal((await post('/api/run/stop', { key: '4122', sprint: null, id: run.id })).status, 409);
@@ -1722,6 +1723,12 @@ test('budget per ticket: the ticket, its board row and the session dialog say ho
     (await (await fetch(`${BASE}/api/session?key=4123&sprint=57`)).json()).usage.level];
   const { usd, total } = await usageOf();
   assert.ok(usd > 0 && total > 0);
+  const override = limits => post('/api/settings', { workspaces: { budgets: { 'DEMO-4123': limits } } });
+  assert.equal((await override({ review: -1 })).status, 400);
+  assert.equal((await override({ ticketUsd: usd / 2, review: 15 })).status, 200);
+  assert.deepEqual(await levels(), ['over', 'over', 'over']);
+  assert.equal((await override(null)).status, 200);
+  assert.equal((await usageOf()).budgetUsd, 100);
   assert.equal((await post('/api/settings', { workspaces: { claude: { ticketUsd: usd / 2 } } })).status, 200);
   assert.deepEqual(await levels(), ['over', 'over', 'over']);
   assert.equal((await post('/api/settings', { workspaces: { claude: { ticketUsd: usd / 0.9 } } })).status, 200);
@@ -1935,12 +1942,31 @@ test('the manager now wants all matching pages, the plan still says current page
   }
 });
 
+test('pipeline confirms the effective limits for each step and ticket', async () => {
+  const set = (reviewUsd, limits) => post('/api/settings', { workspaces: { claude: { reviewUsd }, budgets: { 'DEMO-4033': limits } } });
+  const draft = async () => (await fetch(BASE + '/api/pipeline?key=4033&sprint=57')).json();
+  try {
+    await set(15, { ticketUsd: 175, describe: 4 });
+    const d = await draft();
+    assert.deepEqual(d.stepUsd, { review: 15, describe: 4, triage: 10, implement: 25, fixbuild: 25, rework: 25 });
+    assert.deepEqual([d.ticketLimit, d.dayUsd], [175, 500]);
+    await set(15, { review: 18 });
+    assert.equal((await draft()).stepUsd.review, 18);
+    const agent = d.agents[0];
+    const stale = { key: '4033', agent: agent.id, runUsd: d.runUsd, stepUsd: d.stepUsd, modes: { ...d.modes, implement: 'off', fixbuild: 'off', rework: 'off' },
+      models: Object.fromEntries(Object.entries(agent.runs).map(([kind, r]) => [kind, r.model])) };
+    assert.equal((await post('/api/pipeline', stale)).status, 409);
+  } finally {
+    await set(null, null);
+  }
+});
+
 test('pipeline: off until turned on, kept in a git-ignored file, on Today when it stops, and gone with its switch', async () => {
   const pipeline = async () => (await (await fetch(`${BASE}/api/ticket?key=4033&sprint=57`)).json()).pipeline;
   assert.deepEqual(await pipeline(), { state: 'none', steps: [] });
   const d = await (await fetch(`${BASE}/api/pipeline?key=4033&sprint=57`)).json();
-  assert.deepEqual([d.configured, d.state, d.modes.review, d.modes.implement], [true, 'none', 'auto', 'off']);
-  const agent = d.agents[0], on = { key: '4033', agent: agent.id, runUsd: d.runUsd, modes: d.modes, models: Object.fromEntries(Object.entries(agent.runs).map(([kind, r]) => [kind, r.model])) };
+  assert.deepEqual([d.configured, d.state, d.modes.review, d.modes.implement, d.modes.fixbuild, d.modes.rework], [true, 'none', 'auto', 'auto', 'auto', 'auto']);
+  const agent = d.agents[0], on = { key: '4033', agent: agent.id, runUsd: d.runUsd, modes: { ...d.modes, implement: 'off', fixbuild: 'off', rework: 'off' }, models: Object.fromEntries(Object.entries(agent.runs).map(([kind, r]) => [kind, r.model])) };
   assert.equal((await post('/api/pipeline', { ...on, modes: { ...d.modes, fix: 'auto' } })).status, 400);
   assert.equal((await post('/api/pipeline', { ...on, runUsd: 100 })).status, 409);
   assert.equal((await post('/api/pipeline/pause', { key: '4033' })).status, 409);

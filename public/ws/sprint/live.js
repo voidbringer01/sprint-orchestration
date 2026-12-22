@@ -124,6 +124,7 @@ function onClick(e) {
       'implement-run': () => d.implementDialog(t),
       triage: () => d.runDialog(t, { kind: 'triage', repo: Number(a.repo) }),
       'run-branch': () => d.runDialog(t, { kind: a.kind, repo: Number(a.repo) }),
+      budgets: () => d.budgetDialog(t),
       pipeline: () => d.pipelineDialog(t),
       'pl-pause': () => d.pipelinePauseDialog(t),
       'pl-ask': () => d.pipelineStepDialog(t, a.step, a.run),
