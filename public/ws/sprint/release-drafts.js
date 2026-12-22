@@ -6,8 +6,8 @@ export function audienceNotes(rows, audience) {
 
 export function mountDrafts(host, get, post) {
   const box = document.createElement('section');
-  box.className = 'k-card';
-  box.innerHTML = '<h2>Release drafts</h2><button type="button">Collect release notes and timeline counts</button>';
+  box.className = 'k-card k-form';
+  box.innerHTML = '<h2>Release drafts</h2><button type="button" class="k-btn">Collect release notes and timeline counts</button>';
   host.append(box);
   box.querySelector('button').onclick = async e => {
     const load = e.target;
@@ -18,6 +18,7 @@ export function mountDrafts(host, get, post) {
       for (const [file, content] of Object.entries(drafts)) {
         const preview = document.createElement('pre'), save = document.createElement('button');
         preview.textContent = content;
+        save.className = 'k-btn';
         save.textContent = 'Create ' + file;
         save.onclick = async () => {
           if (!window.confirm('Create ' + file + ' in this sprint? Existing files will be preserved.')) return;
@@ -44,15 +45,18 @@ export function mountDrafts(host, get, post) {
       box.append(heading);
       for (const row of rows) {
         const label = document.createElement('label'), select = document.createElement('select');
+        label.className = 'k-row';
+        select.className = 'k-select';
         for (const to of ['internal', 'customer', 'operator', 'both']) select.add(new Option(to));
         select.onchange = () => { row.to = select.value; refresh(); };
         label.append(select, ' ' + row.line);
-        box.append(label, document.createElement('br'));
+        box.append(label);
       }
       box.append(output);
       refresh();
       for (const audience of ['customer', 'operator']) {
         const copy = document.createElement('button');
+        copy.className = 'k-btn';
         copy.textContent = 'Copy ' + audience + ' draft';
         copy.onclick = async () => {
           const notes = audienceNotes(rows, audience);

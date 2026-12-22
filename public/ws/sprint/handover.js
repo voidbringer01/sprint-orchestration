@@ -12,10 +12,10 @@ export function handover(data) {
 
 export function mountHandover(el, t, ctx) {
   const host = document.createElement('section');
-  host.className = 'k-card';
+  host.className = 'k-card k-form';
   host.innerHTML = '<h2>Portable handover</h2><p>Paste reviewed excerpts only. Omit customer evidence, credentials and transcripts. Check wiki freshness first.</p>' +
-    '<label>Plan excerpt<textarea></textarea></label><label>Decision<textarea></textarea></label><label>Revision reference<input></label>' +
-    '<button type="button">Review export</button><label>Preview incoming handover<input type="file" accept=".json"></label><pre></pre><button disabled>Keep as separate browser note</button>';
+    '<label class="k-field">Plan excerpt<textarea></textarea></label><label class="k-field">Decision<textarea></textarea></label><label class="k-field">Revision reference<input></label>' +
+    '<button type="button" class="k-btn">Review export</button><label class="k-field">Preview incoming handover<input type="file" accept=".json"></label><pre></pre><button type="button" class="k-btn" disabled>Keep as separate browser note</button>';
   protectDraft(host);
   const [plan, decision, revision, file] = host.querySelectorAll('textarea,input');
   const [save, keep] = host.querySelectorAll('button'), output = host.querySelector('pre');

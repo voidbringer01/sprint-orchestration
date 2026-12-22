@@ -2,7 +2,7 @@ import { esc, get, post, kn } from './core.js';
 
 export async function mountFlags(parent, ticket) {
   const box = document.createElement('details');
-  box.className = 'k-card';
+  box.className = 'k-card k-form';
   box.innerHTML = '<summary>Temporary flag reviews</summary><p>Records decisions in release notes. Only a person can remove a flag in the application.</p><div></div><p role="status"></p>';
   parent.append(box);
   const list = box.querySelector('div'), status = box.querySelector('[role=status]');
@@ -10,10 +10,10 @@ export async function mountFlags(parent, ticket) {
     const form = document.createElement('form');
     form.innerHTML = `<h4>${row ? esc(row.key + ' · Sprint ' + row.sprint + ' · ' + row.name + (row.due ? ' · Review due' : '')) : 'Register a flag'}</h4>
       <div class="dgrid two">
-      <label>Flag name<input name="flag" required maxlength="80" pattern="[a-zA-Z0-9_.\\-]+" value="${esc(row?.name ?? '')}" ${row ? 'readonly' : ''}></label>
-      <label>Owner<input name="owner" required maxlength="80" value="${esc(row?.owner ?? '')}"></label>
-      <label>Review date<input name="review" type="date" required value="${esc(row?.review ?? '')}"></label>
-      <label>Remove when<input name="condition" required maxlength="300" value="${esc(row?.condition ?? '')}" placeholder="All tenants have migrated"></label></div>
+      <label class="k-field">Flag name<input name="flag" required maxlength="80" pattern="[a-zA-Z0-9_.\\-]+" value="${esc(row?.name ?? '')}" ${row ? 'readonly' : ''}></label>
+      <label class="k-field">Owner<input name="owner" required maxlength="80" value="${esc(row?.owner ?? '')}"></label>
+      <label class="k-field">Review date<input name="review" type="date" required value="${esc(row?.review ?? '')}"></label>
+      <label class="k-field">Remove when<input name="condition" required maxlength="300" value="${esc(row?.condition ?? '')}" placeholder="All tenants have migrated"></label></div>
       <button class="k-btn" type="submit">${row ? 'Update review' : 'Add to release notes'}</button>
       ${row ? '<button class="k-btn" type="button">Record completed removal</button>' : ''}`;
     const submit = async removed => {

@@ -18,15 +18,15 @@ export function recovery(values) {
 
 export function mountRelease(root, ticket) {
   const parent = root.querySelector('#release-plan');
-  parent.innerHTML = `<details class="k-card"><summary>Local recovery draft</summary>
+  parent.innerHTML = `<details class="k-card k-form"><summary>Local recovery draft</summary>
     <p>Verify the prior version independently. Restoring a binary does not reverse a data migration.</p>
-    <form>${fields.map(([key, label]) => '<label style="display:block">' + label + '<input required maxlength="600" name="' + key + '"></label>').join('')}
+    <form>${fields.map(([key, label]) => '<label class="k-field">' + label + '<input required maxlength="600" name="' + key + '"></label>').join('')}
     <button type="submit" class="k-btn">Save local draft</button>
     <button type="button" class="k-btn" id="discard">Discard</button></form>
     <pre class="cmd"></pre><p role="status"></p></details>`;
-  parent.insertAdjacentHTML('beforeend', `<details class="k-card"><summary>Preview rollout order</summary>
+  parent.insertAdjacentHTML('beforeend', `<details class="k-card k-form"><summary>Preview rollout order</summary>
     <p>One job per line. After a colon list prerequisite jobs separated by commas. Check each pause against the compatibility grid and recovery draft.</p>
-    <textarea rows="4" maxlength="2000" placeholder="UI: API&#10;API"></textarea>
+    <label class="k-field">Jobs<textarea rows="4" maxlength="2000" placeholder="UI: API&#10;API"></textarea></label>
     <button type="button" class="k-btn" id="order">Preview only</button><output style="white-space:pre-wrap;display:block"></output></details>`);
   parent.querySelector('#order').onclick = () => {
     const output = parent.querySelector('output');

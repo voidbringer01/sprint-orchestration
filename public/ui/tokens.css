@@ -100,6 +100,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .k-field input, .k-field select, .k-field textarea { min-height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-strong);
   background: var(--input); color: var(--text); font-size: 13.5px; }
 .k-field textarea { padding: 8px 10px; resize: vertical; }
+.k-field input[type=file] { padding: 5px; }
+.k-field ::file-selector-button { min-height: 26px; margin-right: 10px; padding: 0 10px; border: 0; border-radius: var(--r-sm); background: var(--raised);
+  color: var(--text); font: inherit; cursor: pointer; }
+
+.k-form > h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.k-form .k-field { max-width: 720px; margin: 12px 0; }
+.k-form .k-btn { max-width: 100%; margin: 4px 8px 4px 0; white-space: normal; }
+.k-form .check { display: flex; }
+.k-form pre { margin: 12px 0; padding: 10px 12px; border-radius: var(--r); background: var(--sunken); font-size: 12.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.k-form pre:empty { display: none; }
+.k-form fieldset { min-width: 0; margin: 12px 0; padding: 4px 14px 10px; border: 1px solid var(--line-strong); border-radius: var(--r); }
 
 .k-seg { display: inline-flex; padding: 3px; border-radius: var(--r); background: var(--sunken); border: 1px solid var(--line); }
 .k-seg button { min-height: 32px; padding: 0 12px; border: 0; border-radius: var(--r-sm); background: transparent; color: var(--muted); font-size: 12.5px;

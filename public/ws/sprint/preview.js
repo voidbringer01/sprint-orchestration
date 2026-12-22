@@ -1,23 +1,23 @@
 import { localServer } from './session-tools.js';
 
-export const previewPanel = `<details><summary>Preview app and attach feedback</summary>
+export const previewPanel = `<details class="k-form"><summary>Preview app and attach feedback</summary>
   <p>Use a trusted local dev server with test data. The sandbox blocks storage and some apps may refuse embedding. Open the preview again after changing width.</p>
-  <select name="widthPx"><option>360</option><option>768</option><option>1280</option></select> px
-  <button type="button" id="preview-open">Open preview</button>
+  <label class="k-field">Width in px<select name="widthPx"><option>360</option><option>768</option><option>1280</option></select></label>
+  <button type="button" class="k-btn" id="preview-open">Open preview</button>
   <div id="preview-window" style="overflow:auto"></div>
   <p>Alt-click a control in an instrumented test app or enter a locator manually. Review before adding to the prompt.</p>
-  <input name="locator" maxlength="150" placeholder="#export">
-  <input name="observation" maxlength="300" placeholder="Button clipped on phone">
-  <button type="button" id="preview-note">Add to prompt</button>
+  <label class="k-field">Control<input name="locator" maxlength="150" placeholder="#export"></label>
+  <label class="k-field">What you saw<input name="observation" maxlength="300" placeholder="Button clipped on phone"></label>
+  <button type="button" class="k-btn" id="preview-note">Add to prompt</button>
   <fieldset><legend>Local walkthrough · no screenshots or values</legend>
     <p>Choose the app’s ticket worktree. Saving requires a clean commit and a test app that reports its build revision.</p>
-    <input name="buildSha" readonly placeholder="Waiting for build revision" maxlength="40">
-    <button type="button" id="step-add">Record selected control</button>
-    <button type="button" id="step-clear">Discard steps</button>
+    <label class="k-field">Build revision<input name="buildSha" readonly placeholder="Waiting for build revision" maxlength="40"></label>
+    <button type="button" class="k-btn" id="step-add">Record selected control</button>
+    <button type="button" class="k-btn" id="step-clear">Discard steps</button>
     <ol id="steps"></ol>
-    <button type="button" id="step-save">Save reviewed steps</button>
-    <button type="button" id="step-play">Show saved walkthrough</button>
-    <button type="button" id="step-delete">Delete saved walkthrough</button>
+    <button type="button" class="k-btn" id="step-save">Save reviewed steps</button>
+    <button type="button" class="k-btn" id="step-play">Show saved walkthrough</button>
+    <button type="button" class="k-btn" id="step-delete">Delete saved walkthrough</button>
     <pre id="playback" class="cmd"></pre>
   </fieldset>
   <p role="status" id="preview-status"></p>
@@ -71,6 +71,7 @@ export function bindPreview(form, key, inspect) {
       const li = document.createElement('li'), remove = document.createElement('button');
       li.textContent = locator + ' ';
       remove.type = 'button';
+      remove.className = 'k-btn sm';
       remove.textContent = 'Redact';
       remove.onclick = () => { steps.splice(i, 1); show(); };
       li.append(remove);

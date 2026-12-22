@@ -21,8 +21,8 @@ export function mountDefaults(el, ticket, ctx) {
   for (const repo of ticket.repos) {
     const key = JSON.stringify([ctx.storageKey, 'workflow', repo.path ?? repo.name]);
     const section = document.createElement('section');
-    section.className = 'k-card';
-    section.innerHTML = '<h2></h2><p>Choose repository workflow.json. Plan overrides use a ~~~workflow JSON block. Advisory only. No actions run.</p><input type="file" accept=".json"><pre></pre><button type="button" disabled>Keep defaults in this browser</button><p role="status"></p>';
+    section.className = 'k-card k-form';
+    section.innerHTML = '<h2></h2><p>Choose repository workflow.json. Plan overrides use a ~~~workflow JSON block. Advisory only. No actions run.</p><label class="k-field">Workflow file<input type="file" accept=".json"></label><pre></pre><button type="button" class="k-btn" disabled>Keep defaults in this browser</button><p role="status"></p>';
     section.querySelector('h2').textContent = 'Workflow - ' + repo.name;
     const saved = protectDraft(section);
     const save = section.querySelector('button'), status = section.querySelector('[role=status]');

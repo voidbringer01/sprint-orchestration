@@ -218,6 +218,7 @@ async function wikiCard(el, key) {
       !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings/services">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
   if (isOn(state.ctx.settings, 'sharingreview') && w.pages?.length) {
     const check = document.createElement('button'), report = document.createElement('p');
+    check.className = 'k-btn sm';
     check.textContent = 'Compare first recorded session copy';
     check.onclick = async () => {
       try {

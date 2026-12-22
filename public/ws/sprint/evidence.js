@@ -25,7 +25,7 @@ export async function mountEvidence(root, key) {
     const { evidence } = await get('/api/evidence?key=' + encodeURIComponent(key));
     if (!root.isConnected || !evidence) return;
     const runs = evidence.receipts.filter(r => r.freshness === 'current');
-    root.innerHTML = `<section class="k-card"><strong>Acceptance evidence</strong>
+    root.innerHTML = `<section class="k-card k-form"><strong>Acceptance evidence</strong>
       <p class="k-meta">A suite result alone cannot verify an individual assertion.</p>
       <p>Link a TAP case to a plan criterion, then review the cited assertion independently. Relinking clears the review. Missing, ambiguous or stale evidence stays unknown.</p>
       ${evidence.criteria.map((criterion, n) => {
@@ -37,7 +37,7 @@ export async function mountEvidence(root, key) {
             ${e.review ? '<p>Coverage review · ' + esc(e.review.reason) + '</p>' :
               e.result !== 'unknown' ? '<button class="k-btn sm" data-review="' + e.binding + '">Review coverage</button>' : ''}
             <details><summary>Manual comparison only · resets on refresh</summary>
-            ${e.freshness === 'current' ? '<label>Expected <input autocomplete="off"></label> <label>Observed <input autocomplete="off"></label>' : ''}
+            ${e.freshness === 'current' ? '<label class="k-field">Expected <input autocomplete="off"></label> <label class="k-field">Observed <input autocomplete="off"></label>' : ''}
             <output data-entry="${evidence.entries.indexOf(e)}">unknown</output></details></fieldset>`).join('') : '<p>Unknown · no linked assertion</p>'}</div>`;
       }).join('')}
       ${runs.length ? button('Link test result', { size: 'sm' }) : 'Run a local task on a clean ticket worktree to link evidence.'}</section>`;

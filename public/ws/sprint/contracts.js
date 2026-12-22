@@ -33,14 +33,14 @@ function matrix(schema, before, after) {
 export function mountContracts(box, changes) {
   if (changes?.length === 0) return;
   const card = document.createElement('section');
-  card.className = 'k-card';
+  card.className = 'k-card k-form';
   box.prepend(card);
   if (!changes) { card.textContent = 'Schema comparison unavailable. Review the diff manually.'; return; }
   card.innerHTML = `<strong>Schema changes</strong>
     <p class="k-meta">First 20 committed JSON schemas. Only top-level properties are checked. Dynamic consumers may be missing.</p>
     <p>Enter only supported clients for these schemas, one per line. This checks field presence only, without running application code.</p>
-    <label>Old clients<textarea placeholder="Importer: orderId, date"></textarea></label>
-    <label>New clients<textarea placeholder="Importer: id, date"></textarea></label><div></div>`;
+    <label class="k-field">Old clients<textarea placeholder="Importer: orderId, date"></textarea></label>
+    <label class="k-field">New clients<textarea placeholder="Importer: id, date"></textarea></label><div></div>`;
   const [input, next] = card.querySelectorAll('textarea');
   function render() {
     const consumers = consumerFields(input.value);

@@ -89,15 +89,15 @@ export async function archiveStatus(bytes, expected) {
 export function mountReleaseEvidence(parent) {
   for (const historical of [false, true]) {
     const box = document.createElement('details');
-    box.className = 'k-card';
+    box.className = 'k-card k-form';
     const title = historical ? 'Which versions were running?' : 'Compare pilot and control exports';
     const help = historical ? 'Use trusted runtime observations with continuous coverage until the stated end (exclusive). Mark untracked changes as gaps. HQ cannot authenticate the source or detect missing events.'
       : 'Use the same time window and segments. Enter [attempts, completed, timed out]. Differences over 5 percentage points in segment share, fewer than 100 attempts or fewer than 5 of either outcome trigger warnings. These are screening rules only.';
     box.innerHTML = '<summary>' + title + '</summary><p>' + help + '</p><p>Local JSON only. No uploads or automatic actions.</p>' +
-      '<button type="button" class="k-btn sm">Load example</button> <input type="file" accept=".json" aria-label="Import JSON">' +
-      '<textarea rows="7" maxlength="500000" aria-label="Evidence JSON"></textarea>' +
-      (historical ? '<label>Incident time (UTC)<input type="text" placeholder="2026-12-14T10:00:00Z"></label>' +
-        '<label>Expected SHA-256 from trusted archive (optional)<input name="checksum" maxlength="64"></label>' : '') +
+      '<button type="button" class="k-btn sm">Load example</button> <label class="k-field">Import JSON<input type="file" accept=".json"></label>' +
+      '<label class="k-field">Evidence JSON<textarea rows="7" maxlength="500000"></textarea></label>' +
+      (historical ? '<label class="k-field">Incident time (UTC)<input type="text" placeholder="2026-12-14T10:00:00Z"></label>' +
+        '<label class="k-field">Expected SHA-256 from trusted archive (optional)<input name="checksum" maxlength="64"></label>' : '') +
       '<button type="button" class="k-btn">Analyze</button><pre class="cmd" role="status"></pre>';
     const input = box.querySelector('textarea'), out = box.querySelector('pre'), file = box.querySelector('[type=file]');
     const time = box.querySelector('[type=text]'), [example, analyze] = box.querySelectorAll('button');

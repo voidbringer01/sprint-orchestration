@@ -111,7 +111,7 @@ function renderIdea(i, tracker, ctx) {
     (ctx.demandIdeas ? demandCard(i, ctx.demandIdeas, ctx) : '') +
     card({ title: 'Evidence', body: text(i.evidence) }) +
     card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
-    (isOn(ctx.settings, 'examples') ? '<section class="k-card idea-form" data-examples></section>' : '') +
+    (isOn(ctx.settings, 'examples') ? '<section class="k-card k-form" data-examples></section>' : '') +
     card({ title: 'Questions', action: act('Add question', 'question'), flush: true, body: answers || '<div class="k-list-row">No open questions</div>' }) +
     (ctx.assumptions ? card({ title: 'Assumptions', action: act('Add assumption', 'assumption', i.assumptions?.length ?? 0),
       body: (i.assumptions ?? []).map((a, n) => text(a.claim) + text(a.owner + ' · ' + a.expiry + ' · ' + a.check) +
@@ -223,7 +223,7 @@ async function actionFor(ctx, i, action, index) {
         input('Why did demand return? Consider discoverability or a new segment.', 'reason', d.reason)];
     },
     trial: () => ['Try the existing workflow', text('Use a consented example such as a saved report with filters from yesterday. Record no customer rows.') +
-      '<label><input type="checkbox" name="consent" value="yes" required> Consent confirmed</label>' +
+      '<label class="check"><input type="checkbox" name="consent" value="yes" required> Consent confirmed</label>' +
       input('Minutes spent', 'minutes') + field('Solved the request?', '<select name="success"><option>no</option><option>yes</option></select>')],
     assumption: () => {
       const a = i.assumptions?.[index] ?? {};

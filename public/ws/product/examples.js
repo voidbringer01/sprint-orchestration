@@ -9,10 +9,10 @@
 
 export function mountExamples(host) {
   host.innerHTML = '<h2>Contract examples</h2><p>Use synthetic rows only. These expectations illustrate the brief and do not test production.</p>' +
-    '<label>Input | action | expected output (one per line)<textarea rows="4" placeholder="Page size 2 | Export visible rows | IDs 1, 2"></textarea></label>' +
-    '<label>Try an input <select></select></label><output></output>' +
-    '<label><input type="checkbox"> Product reviewed the brief and all rows</label>' +
-    '<label><input type="checkbox"> Engineering reviewed all rows</label><button disabled>Export synthetic fixture</button>';
+    '<label class="k-field">Input | action | expected output (one per line)<textarea rows="4" placeholder="Page size 2 | Export visible rows | IDs 1, 2"></textarea></label>' +
+    '<label class="k-field">Try an input<select></select></label><output></output>' +
+    '<label class="check"><input type="checkbox"> Product reviewed the brief and all rows</label>' +
+    '<label class="check"><input type="checkbox"> Engineering reviewed all rows</label><button type="button" class="k-btn" disabled>Export synthetic fixture</button>';
   const editor = host.querySelector('textarea'), picker = host.querySelector('select');
   const output = host.querySelector('output'), save = host.querySelector('button');
   const reviewers = [...host.querySelectorAll('input')];
