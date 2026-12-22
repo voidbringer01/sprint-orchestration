@@ -1,6 +1,6 @@
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, post, page, tLink, searchBox, pageHead, emptyCard,
-  sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter, helpTip, withoutWho, STALE,
+  sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter, helpTip, withoutWho, answerButton, STALE,
 } from './core.js';
 import { PHASE, budgetBar, dayBars, flowBars, stage } from './charts.js';
 import { mountOverview } from './deployments.js';
@@ -9,7 +9,7 @@ import { mountReleaseErrors } from './incidents.js';
 import { mountFlags } from './release-flags.js';
 import { mountReleaseEvidence } from './release-evidence.js';
 import { isOn } from '../../shell/features.js';
-import { answerBox, answerButton, questionChip } from './ticket.js';
+import { answerBox, questionChip } from './ticket.js';
 import { holdFocus, pollTable } from '../../ui/kit.js';
 
 const copyBtn = (text, label, tone = '') => `<button type="button" class="k-btn sm ${tone}" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;

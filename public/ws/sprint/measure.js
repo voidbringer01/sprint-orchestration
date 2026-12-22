@@ -11,7 +11,7 @@ const localDay = (days = 0) => new Date(Date.now() + days * 864e5).toLocaleDateS
 const ANSWERED = { solved: ['Solved', 'ok'], 'not solved': ['Not solved', 'attn'], inconclusive: ['Inconclusive', 'info'] };
 const observed = (o, unit) => `${esc(String(o.value))} ${esc(unit)} on ${esc(o.at)}${o.note ? ` · ${esc(o.note)}` : ''}`;
 
-/** The success measure in the aside of the plan tab; nothing when the feature is off. */
+/** The success measure below the plan and at the Release info step; nothing when the feature is off. */
 export function measureCard(m) {
   if (m === undefined) return '';
   const head = '<div class="k-card-head"><h2>Success measure</h2></div>';

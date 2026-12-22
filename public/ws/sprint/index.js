@@ -68,7 +68,7 @@ export default {
         return t && !here ? [{ label: `${key} · ${t.title}`, recent: true, run: go(tHref(key)) }] : [];
       }),
       ...palette.tickets.flatMap(t => [
-        ...[['Timeline', 'timeline'], ['Changes', 'changes'], ['Repos', 'repos'], ['Sessions', 'sessions']].map(([v, tab]) =>
+        ...[['Plan', 'plan'], ['Timeline', 'timeline'], ['Changes', 'changes'], ['Repos', 'repos'], ['Sessions', 'sessions']].map(([v, tab]) =>
           ({ label: `${t.key} · ${v}`, hint: t.title, run: go(tHref(t.key, tab)) })),
         ...agentsOn(ctx.settings) ? [{ label: `Start session · ${t.key}`, hint: t.title, run: () => sessionDialog({ key: t.key }) }] : [],
       ]),

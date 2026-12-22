@@ -208,8 +208,11 @@ in Settings → Automation restores the check for failures alone.
 
 ![A ticket page](screenshots/ticket.png)
 
-The ticket page has the plan, each repo's stage, the ticket's sessions and its open questions. Its tabs show
-the timeline, the diff against the base branch, the test plan, checks and git history. **Start session** has
+The ticket page opens on **Next step**: the workflow with the step the ticket stands at and what you can do there, then
+**Needs you** (waiting sessions, red builds, PR feedback, open questions, plan checks) and what the step works on. The plan
+is there while you plan; later it is under **Plan**. The panel on the right shows the ticket's status, repos, changed
+lines and links, and opens the other views, such as Repos, Changes, Test plan, Sessions and Timeline. **Panel** hides it, and
+HQ remembers that. In a narrow window **Panel** opens it over the page. **Start session** has
 task presets: implement, write and run the test plan, review, PR description, fix the build, address PR comments,
 release info, refresh from the tracker, clarify the requirements. Their texts are editable in **Settings → Task presets**, and a Markdown file
 of your own there becomes an extra task. Choose Claude Code, Codex or Copilot. Changing agents keeps your prompt, task and folder. Confirm sharing if another session may be using the folder. Start opens Windows Terminal, where you review permission requests. **Copy prompt** works even when setup is incomplete.
