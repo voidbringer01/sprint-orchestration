@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { WORKFLOW_STEPS, evaluate, factsOf, workflowSteps } from '../lib/workflow.mjs';
 import { createWorkflow } from '../lib/services/workflow.mjs';
 import { loadAdapters } from '../lib/runtime/adapters.mjs';
-import { pickStep, workflowCard } from '../public/ws/sprint/workflow.js';
+import { pickStep, workflowCard, workflowLine } from '../public/ws/sprint/workflow.js';
 
 const facts = (over = {}) => ({ key: 'DEMO-1', status: 'in progress', done: false, hasPlan: true, openQuestions: 0, testPlan: null, release: false, localBuildFailed: false, repos: [], ...over });
 
@@ -72,23 +72,30 @@ test('a step passed by later ones still shows what is wrong with it, not a check
   assert.match(node, /needs a look/);
   assert.doesNotMatch(node, />passed</);
   pickStep('DEMO-1', 'testplan');
-  const panel = /<div class="wf-panel">[\s\S]*$/.exec(workflowCard({ key: 'DEMO-1', workflow: w }, '1'))[0];
+  const panel = /<div class="k-card wf-now">[\s\S]*$/.exec(workflowCard({ key: 'DEMO-1', workflow: w }, '1'))[0];
   assert.match(panel, /needs a look/);
   assert.match(panel, /1 failing case/);
 });
 
-test('the ticket header shows the step the ticket stands at and its main actions; the step that was picked shows under All steps', () => {
+test('Next step shows the current step and its actions, or the step that was picked; the other views have it in one line', () => {
   const w = evaluate(steps, facts({ testPlan: { passed: 3, failed: 0, pending: 0 }, repos: [repo('pushed', pr({ comments: 2 }), { ci: 'FAILED' })] }));
-  pickStep('DEMO-2', 'plan');
   const ask = { id: 'describe', label: 'PR description', state: 'waiting', ask: {} };
-  const [line, all] = workflowCard({ key: 'DEMO-2', workflow: w, pipeline: { state: 'on', steps: [ask] } }, '2').split('<details');
+  const t = { key: 'DEMO-2', workflow: w, pipeline: { state: 'on', steps: [ask] } };
+  const card = () => workflowCard(t, '2');
+  assert.match(card(), /<div class="k-card wf-now current">[\s\S]*<h2>Review &amp; CI<\/h2>[\s\S]*CI failed · 2 PR comments[\s\S]*data-act="session"/);
+  pickStep('DEMO-2', 'plan');
+  assert.match(card(), /<div class="k-card wf-now">[\s\S]*<h2>Plan<\/h2>/);
+  pickStep('DEMO-2', null);
+  assert.match(card(), /<h2>Review &amp; CI<\/h2>/);
+  const line = workflowLine(t, '2');
+  assert.match(line, /href="#\/sprint\/t\/2\/next"/);
   assert.match(line, /6\/8 Review &amp; CI/);
   assert.match(line, /CI failed · 2 PR comments/);
   assert.match(line, /data-act="session"/);
   assert.match(line, /data-act="pl-ask"[^>]*data-step="describe"/);
-  assert.match(all, /<div class="wf-panel">\s*<div class="grow"><b>Plan<\/b>/);
+
   const over = { ...w, current: null, steps: w.steps.map(s => ({ ...s, state: 'done', attention: null })) };
-  assert.match(workflowCard({ key: 'DEMO-3', workflow: over }, '3'), /Every step is done/);
+  for (const show of [workflowCard, workflowLine]) assert.match(show({ key: 'DEMO-3', workflow: over }, '3'), /Every step is done/);
 });
 
 test('a step that was finished since the last look is marked fresh once, never on the first look', () => {

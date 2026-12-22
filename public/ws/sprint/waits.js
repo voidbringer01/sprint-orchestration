@@ -9,7 +9,7 @@ const today = () => new Date().toLocaleDateString('sv-SE');
 const NO_NAMES = 'Say what it waits for, not who: no one is named with a wait.';
 const LOCAL = 'Adds one line to the event log in the workspace folder (<code>events/</code>). Nothing is sent to the tracker.';
 
-/** Where a ticket's time went, waits by reason and the open wait, in the aside of the plan tab; nothing when the feature is off. */
+/** Where a ticket's time went, waits by reason and the open wait, below the plan; nothing when the feature is off. */
 export function waitCard(w) {
   if (w === undefined) return '';
   const open = w.marked.find(x => !x.to), p = w.phases;

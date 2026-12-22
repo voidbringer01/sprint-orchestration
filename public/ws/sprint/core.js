@@ -21,7 +21,7 @@ export const H = (path = '') => `#/sprint${path}`;
 export const kn = key => String(key ?? '').replace(/^[A-Z][A-Z0-9_]*-/, '');
 export const kanban = () => state.ctx?.settings?.instance?.method === 'kanban';
 export const pkey = () => state.ctx?.settings?.instance?.projectKey ?? 'PROJ';
-export const tHref = (key, tab = 'plan') => H(`/t/${kn(key)}/${tab}`);
+export const tHref = (key, tab = 'next') => H(`/t/${kn(key)}/${tab}`);
 
 export const STAGES = ['planned', 'branch', 'commits', 'pushed', 'merged'];
 export const STAGE_HELP = {
@@ -169,6 +169,13 @@ export const withoutWho = q => {
   const who = q.who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return q.text.replace(new RegExp(`\\s*(?:\\*\\*)?who to ask:(?:\\*\\*)?\\s*${who}\\.?|\\s(?:[—–]\\s|@)${who}\\.?\\s*$`, 'i'), '').trim();
 };
+
+export function answerButton(q) {
+  if (!q.open) return '';
+  const id = `${q.key}#${q.index}`;
+  state.current.questions.set(id, q);
+  return btn(q.review ? 'Review answer' : 'Answer', { act: 'answer', ic: 'pencil', sm: true, attrs: `data-qid="${esc(id)}"` });
+}
 
 export const STALE = Symbol('stale');
 let routeSeq = 0;

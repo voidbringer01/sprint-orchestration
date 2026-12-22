@@ -157,7 +157,7 @@ test('aging: the 85th percentile of cycle times, from five done tickets on', () 
 
 test('a ticket in progress or in review longer than the aging limit, since it started', () => {
   const started = new Date('2026-12-07T09:00').toISOString();
-  assert.deepEqual(risksOf(facts({ status: 'pr' }), { now: MON, aging: { started, limit: 4 } }).map(r => [r.reason, r.since, r.next.tab]), [['aging', started, 'plan']]);
+  assert.deepEqual(risksOf(facts({ status: 'pr' }), { now: MON, aging: { started, limit: 4 } }).map(r => [r.reason, r.since, r.next.tab]), [['aging', started, 'next']]);
   assert.match(risksOf(facts({ status: 'pr' }), { now: MON, aging: { started, limit: 4 } })[0].text, /Started 5 workdays ago; 85% of done tickets took 4 or fewer/);
   assert.deepEqual(reasons(facts({ status: 'pr' }), { now: MON, aging: { started, limit: 5 } }), [], 'exactly the limit is still usual');
   assert.deepEqual(reasons(facts({ status: 'planned' }), { now: MON, aging: { started, limit: 1 } }), []);
