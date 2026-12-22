@@ -10,8 +10,8 @@ sprint-<N>/
   README.md                  sprint board: tickets, status, repos, branch
   {{PROJECT}}-<key>.md             one plan per ticket (template: templates/ticket-plan.md)
   {{PROJECT}}-<key>-test-plan.md   test plan, written + executed after implementation (template: templates/test-plan.md)
-  {{PROJECT}}-<key>-release.md     RELEASE INFO draft (template: templates/release-info.md)
-templates/                   plan, test plan and release info templates
+  {{PROJECT}}-<key>-post-task.md   saved post-completion task result
+templates/                   plan, test plan and task templates
 reviews/                     saved PR reviews
 notes/                       Sprint HQ notes data
 .config/                     Sprint HQ settings and encrypted tokens (git-ignored, never commit it)
@@ -46,6 +46,5 @@ with the same files, and Sprint HQ moves the rows of old done tickets to `board/
   deployed environment may stay ⏳ until deployed). Every plan ends with these two steps.
   The file can be there before, with *Boundary cases* from HQ: the user confirmed their expected results, so run them but do not change those.
 - Update `sprint-<N>/README.md` status when a ticket moves (planned → in progress → PR → done).
-- **Commits name the ticket** (`{{PROJECT}}-<key> …`). Before a ticket moves to Done it needs a `RELEASE INFO:`
-  comment in the tracker — rules and template in `templates/release-info.md`. Never a secret value.
+- **Commits name the ticket** (`{{PROJECT}}-<key> …`).
 - Commit plan changes in this folder (`git commit`) so the history shows how plans evolved.

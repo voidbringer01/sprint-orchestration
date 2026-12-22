@@ -106,7 +106,7 @@ function projectCards(s) {
   const boardFields = INSTANCE.filter(x => board.includes(x.key));
   const repoFields = INSTANCE.filter(x => x.key !== 'name' && !board.includes(x.key));
   return card({ title: 'Board', body: instanceFields(s, boardFields) }) +
-    card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) }) + card({ title: 'Plans', body: features(s, 'exclusions', 'boundary', 'decisionaudit', 'repodefaults', 'playbooks') });
+    card({ title: 'Repositories and branches', body: instanceFields(s, repoFields) }) + card({ title: 'Plans', body: features(s, 'exclusions', 'boundary', 'decisionaudit', 'repodefaults', 'playbooks', 'posttask') });
 }
 
 const usesActions = s => s.workspaces.ci?.type === 'actions';
@@ -447,6 +447,7 @@ function page(el, section, ctx) {
     if (act === 'preset-edit') ctx.confirm({
       title: `Edit task preset: ${preset.label}`, confirmLabel: 'Save',
       body: `<p class="k-meta">Writes <code>${esc(file)}</code>. Only sessions started after saving use it. The ticket key and title always come first.</p>
+        ${preset.id === 'posttask' ? '<p>Use this prompt after Done. HQ adds the instruction to save Markdown to <code>{{resultPath}}</code>. Running again replaces the previous result.</p>' : ''}
         ${field('Text', `<textarea name="text" class="mono" rows="16" maxlength="8000" required>${esc(preset.text.trimEnd())}</textarea>`)}
         <details><summary>Placeholders</summary><ul class="k-meta">${presets.vars.map(([name, help]) => `<li><code>{{${esc(name)}}}</code> ${esc(help)}</li>`).join('')}</ul></details>`,
       run: async form => { presets.presets = (await api('/api/settings/presets', { body: { id: preset.id, text: form.get('text') } })).presets; paint(); return `Saved ${file}`; },

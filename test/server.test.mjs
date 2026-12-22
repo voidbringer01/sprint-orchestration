@@ -735,7 +735,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
   assert.equal((await post('/api/session', { key: '4109', path: dir + '-stale', prompt: 'test' })).status, 400);
   assert.equal(s.folders[0].path, dir);
   assert.match(s.prompt, /^DEMO-4109: /);
-  assert.deepEqual(s.presets.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'clarify']);
+  assert.deepEqual(s.presets.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'posttask', 'refresh', 'clarify']);
   // Workflow: implementing ends with writing and running the test plan.
   assert.match(s.presets[0].prompt, /write the full test plan sprint-57\/DEMO-4109-test-plan\.md in .* from templates\/test-plan\.md.*Then execute it/);
   assert.match(s.presets.find(p => p.id === 'testplan').prompt, /^DEMO-4109: .*set ✅\/❌ per case/);
@@ -759,7 +759,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
 test('task presets: edit one in Settings, a session uses it; bad saves are refused; reset brings the built-in back', async () => {
   const presets = async () => (await (await fetch(BASE + '/api/settings/presets')).json());
   const first = await presets();
-  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'clarify'].map(id => [id, true, false]));
+  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'posttask', 'refresh', 'clarify'].map(id => [id, true, false]));
   assert.ok(first.vars.some(([name]) => name === 'branches'));
   const file = join('templates', 'presets', 'review.md');
 
@@ -1004,17 +1004,32 @@ test('sync status: fetch, scan, Bitbucket/Jenkins off in tests, watchers, last H
   assert.match(s.plans.lastCommit.subject, /\S/);
 });
 
-test('release info: preset reads the template and writes the ticket release file; the file shows up once written', async () => {
+test('post-completion result is separate from archived release notes', async () => {
   const s = await (await fetch(`${BASE}/api/session?key=4109&sprint=57`)).json();
-  const p = s.presets.find(x => x.id === 'release').prompt;
-  assert.match(p, /^DEMO-4109: /);
-  assert.match(p, /templates\/release-info\.md/);
-  assert.match(p, /Write sprint-57\/DEMO-4109-release\.md in /);
-  assert.match(p, /never a secret value/);
+  const p = s.presets.find(x => x.id === 'posttask').prompt;
+  assert.match(p, /Save the final result as Markdown in sprint-57\/DEMO-4109-post-task\.md/);
+  // Sprint reads are cached until the plans watcher observes each file change.
+  async function afterWrite(field, value) {
+    for (let i = 0; i < 30; i++) {
+      const view = await (await fetch(`${BASE}/api/ticket?key=4109&sprint=57`)).json();
+      if (view[field] === value) return view;
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    assert.fail(`Watcher did not refresh ${field}`);
+  }
+  const file = join(dir, 'sprint-57', 'DEMO-4109-post-task.md');
+  writeFileSync(file, '# Handoff');
+  try {
+    const result = await afterWrite('result', '# Handoff');
+    assert.equal(result.result, '# Handoff');
+    assert.equal(result.workflow.current, null);
+    const board = await (await fetch(`${BASE}/api/sprint?sprint=57`)).json();
+    assert.equal(board.tickets.find(t => t.key === 'DEMO-4109').workflow.current, null);
+  } finally { rmSync(file); }
   const before = (await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets.find(t => t.key === 'DEMO-4109');
   assert.deepEqual([before.done, before.release], [true, false]);
   writeFileSync(join(dir, 'sprint-57', 'DEMO-4109-release.md'), 'RELEASE INFO:\n- Config/ENV: none\n');
-  const t = await (await fetch(`${BASE}/api/ticket?key=4109&sprint=57`)).json();
+  const t = await afterWrite('release', 'RELEASE INFO:\n- Config/ENV: none\n');
   assert.deepEqual([t.done, t.releasePath, t.release], [true, 'sprint-57/DEMO-4109-release.md', 'RELEASE INFO:\n- Config/ENV: none\n']);
   const flag = { key: '4109', sprint: 57, name: 'legacy.csv', owner: 'Ana', condition: 'All tenants migrated', review: '2020-01-01', state: 'pending', revision: 0 };
   const save = patch => post('/api/release/flag', { ...flag, ...patch });

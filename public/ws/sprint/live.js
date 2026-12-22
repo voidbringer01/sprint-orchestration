@@ -73,7 +73,7 @@ async function refreshCommit() {
 }
 
 let livePending = null;
-const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', 'release'], sessions: ['sessions', 'plan'], git: ['repos', 'checks', 'plan'], remote: ['repos', 'checks', 'plan'] };
+const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', 'release', 'posttask'], sessions: ['sessions', 'plan'], git: ['repos', 'checks', 'plan'], remote: ['repos', 'checks', 'plan'] };
 const busy = () => $('[data-pending-draft]') || $('#k-dialog')?.open || $('#ws :popover-open') || $('#ws .dragging') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
@@ -141,7 +141,6 @@ function onClick(e) {
       'wiki-link': () => d.wikiLinkDialog(t),
       'wiki-unlink': () => d.wikiUnlinkDialog(t, a.id),
       'jenkins-run': () => d.jenkinsRunDialog(t, Number(a.repo), a.kind),
-      release: () => d.sessionDialog({ key: a.key }, 'release'),
       'start-next': () => d.sessionDialog({ key: a.key }),
       answer: () => { const q = state.current.questions.get(a.qid); d.answerDialog(q.key, q); },
       ask: () => d.askDialog(t),

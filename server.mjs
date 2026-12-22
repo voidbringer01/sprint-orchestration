@@ -123,8 +123,10 @@ function readSprint(n) {
     const plan = md ? parsePlan(md, { clarify }) : null;
     // Plan paths outside the root (e.g. from before the root moved) point at the same repo under the root.
     if (plan) plan.repos = plan.repos.map(r => ({ ...r, planPath: r.path, path: resolveRepoPath(r.path, ROOT) }));
+    const resultFile = join(dir, `${t.key}-post-task.md`);
     const releaseFile = join(dir, `${t.key}-release.md`), testFile = join(dir, `${t.key}-test-plan.md`);
     return { ...t, issueUrl: links[t.key], md, criteria: md && exclusions ? parseCriteria(md) : [], planPath: relative(HQ, file).replace(/\\/g, '/'), plan,
+      resultPath: relative(HQ, resultFile).replace(/\\/g, '/'), result: existsSync(resultFile) ? read(resultFile) : null,
       releasePath: relative(HQ, releaseFile).replace(/\\/g, '/'), release: existsSync(releaseFile) ? read(releaseFile) : null,
       prPath: relative(HQ, join(dir, `${t.key}-pr.md`)).replace(/\\/g, '/'),
       testPlanPath: relative(HQ, testFile).replace(/\\/g, '/'), testPlan: existsSync(testFile) ? read(testFile) : null };
@@ -345,7 +347,7 @@ function assetFile(pathname) {
 }
 
 // --- routes ----------------------------------------------------------------
-const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError, testWarnings: () => isOn(loadSettings(), 'testwarnings') });
+const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError, postTask: () => isOn(loadSettings(), 'posttask'), testWarnings: () => isOn(loadSettings(), 'testwarnings') });
 const writesOn = () => claudeOn() && agentOn('runs') && Number(loadSettings().workspaces.claude?.writeRunUsd) > 0;
 const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
@@ -521,7 +523,7 @@ const app = {
     const sprint = !product && isOn(loadSettings(), 'sprint') && (n || sprints()[0]);
     return finder.search(query, sprint ? loadSprint(sprint) : null);
   },
-  sessionPresets: (t, repos, build, failures, comments, pages, thread, findings) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list() }, thread, findings),
+  sessionPresets: (t, repos, build, failures, comments, pages, thread, findings) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list().filter(p => p.id !== 'posttask' || (isDone(t) && isOn(loadSettings(), 'posttask'))) }, thread, findings),
   sessionsByKey,
   settingsView,
   setup,

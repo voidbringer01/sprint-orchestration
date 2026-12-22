@@ -33,7 +33,7 @@ import { waitCard } from './waits.js';
 
 // Parts of the ticket's head that are filled after the page is painted.
 const LATE = ['product-origin', 'tracker-chip', 'tracker-btn', 'tracker-open', 'links', 'tracker-count', 'tracker-details', 'brief-changes'];
-const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', release: 'Release' };
+const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', posttask: 'Post-completion', release: 'Legacy release' };
 const MORE = ['timeline', 'decisions', 'checks', 'history'];
 
 export const linked = page('linked', async (el, [key]) => {
@@ -74,7 +74,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   const base = [...new Set(t.repos.map(r => r.state.baseRef).filter(Boolean))].join(', ');
   const type = t.plan?.fields['Type / SP / Priority'];
   const tabLink = k => `<a ${MORE.includes(k) && k !== tab ? '' : `role="tab" aria-selected="${k === tab}" `}href="${tHref(key, k)}">${TABS[k]}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`;
-  const shown = Object.keys(TABS).filter(k => !MORE.includes(k) && (k !== 'release' || done || t.release));
+  const shown = Object.keys(TABS).filter(k => !MORE.includes(k) && (k !== 'release' || t.release) && (k !== 'posttask' || t.result || (done && t.workflow?.steps.some(s => s.id === 'posttask'))));
   const head = `
     <div class="k-card t-card"><div class="t-head">
       <div><div class="k"><a class="back" href="#/sprint">${icon('back', 'sm')}Board</a><span id="product-origin"></span>${
@@ -101,6 +101,8 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
         <span class="muted small">${esc([type, t.plan?.branch].filter(Boolean).join(' · '))}</span>
       </div>
       ${workflowCard(t, key)}
+      ${done && !t.release && (isOn(state.ctx.settings, 'measure') || isOn(state.ctx.settings, 'replies'))
+        ? btn(t.workflow.releaseEvidence ? 'Undo release confirmation' : 'Confirm release', { act: 'wf-mark', sm: true, attrs: `data-step="release" data-state="${t.workflow.releaseEvidence ? '' : 'done'}"` }) : ''}
       <details id="t-more"><summary>Details<span id="tracker-count"></span></summary>
         <div class="meta">
           ${t.readmeStatus && t.readmeStatus !== t.plan?.status ? `<span title="${esc(t.readmeStatus)}">${chip(`README: ${shortStatus(t.readmeStatus)}`)}</span>` : ''}
@@ -115,6 +117,11 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   let body = '';
   if (tab === 'plan') body = planTab(t, key, qs);
   if (tab === 'repos') body = reposTable(t, key);
+  if (tab === 'posttask') body = `<div class="k-card toolbar-card">
+    <a href="#/settings/presets">Edit task prompt</a><span class="spacer"></span>
+    ${done && t.workflow?.steps.some(s => s.id === 'posttask') ? btn(t.result ? 'Run again' : 'Run task', { act: 'session', tone: 'primary', attrs: 'data-preset="posttask"' }) : ''}
+    </div><div class="k-card"><div class="muted small mono">${esc(t.resultPath)}</div>
+    ${t.result ? `<div class="md">${md(t.result)}</div>` : '<p>The agent will save the result here after the task runs.</p>'}</div>`;
   if (tab === 'release') body = '<div id="release-plan"></div>' + releaseTab(t);
   if (tab === 'tests') body = '<div id="acceptance-evidence"></div>' + testsTab(t);
   if (tab === 'questions') body = questions(qs, t);
@@ -313,9 +320,7 @@ function testsTab(t) {
 }
 
 function releaseTab(t) {
-  if (!t.release) return emptyCard(`No release info yet for ${esc(t.key)}.<br>
-    <div style="margin-top:12px">${btn('Generate release info', { act: 'session', ic: 'history', tone: 'amber', attrs: 'data-preset="release"' })}</div>
-    <div class="muted small" style="margin-top:8px">An agent drafts it into <code>${esc(t.releasePath)}</code> from the plan, the merged branches and the ticket in the tracker.</div>`);
+  if (!t.release) return emptyCard('No archived release notes.');
   const block = /RELEASE INFO:[^\n]*\n(?:[ \t]*-[^\n]*\n?)+/.exec(t.release)?.[0].trim();
   return `<div class="k-card toolbar-card"><span class="muted mono small">${esc(t.releasePath)}</span><span class="spacer"></span>
       <span id="rel-posted"></span>

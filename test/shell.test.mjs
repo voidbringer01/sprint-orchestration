@@ -82,7 +82,7 @@ test('Settings assigns each field and feature once and loads only section data',
   t.after(() => { delete globalThis.window; });
   globalThis.window = browser;
   const expected = {
-    general: ['notes', 'vault', 'sharingreview', 'demand', 'examples', 'assumptions', 'slices', 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits'], project: ['exclusions', 'boundary', 'decisionaudit', 'repodefaults', 'playbooks'], services: ['tracker', 'wiki', 'sentry', 'calendar', 'bitbucket'],
+    general: ['notes', 'vault', 'sharingreview', 'demand', 'examples', 'assumptions', 'slices', 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits'], project: ['exclusions', 'boundary', 'decisionaudit', 'repodefaults', 'playbooks', 'posttask'], services: ['tracker', 'wiki', 'sentry', 'calendar', 'bitbucket'],
     builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'runreviews', 'competition', 'delegation', 'workers', 'pipeline', 'mcp', 'findings', 'reminders'], presets: [],
     automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis', 'releasedrafts', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
   };

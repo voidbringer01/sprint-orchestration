@@ -514,7 +514,7 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   assert.doesNotMatch(withPlan('## Test cases\n'), /Boundary/);
   assert.match(presets.fixbuild.prompt, /Acme CI fails on this ticket's branches\. Acme CI api #3 failed\./);
   assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
-  assert.match(presets.release.prompt, /with the issue tracker MCP tools/);
+  assert.match(presets.posttask.prompt, /Save the final result as Markdown/);
   assert.doesNotMatch(Object.values(presets).map(p => p.prompt).join(' '), /Jenkins|Bitbucket|Jira|wiki/i);
   const pr = sessionPresets(t, [repo('feature/DEMO-1'), { ...repo(null), path: 'C:\\code\\web' }], null, [], [], [], ctx).find(p => p.id === 'pr').prompt;
   assert.match(pr, /to sprint-1\/DEMO-1-pr\.md in .*"# <repo folder>: <pull request title>" \(repo folders: api\)/);
@@ -528,7 +528,7 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   const withPages = Object.fromEntries(sessionPresets(t, [], null, [], [], pages, ctx).map(p => [p.id, p.prompt]));
   for (const id of ['implement', 'review', 'refresh']) assert.match(withPages[id], /in the same folder: wiki-cache\/98300\.md \(Export spec\), wiki-cache\/98301\.md \(Long title/);
   assert.match(withPages.refresh, /compare it and the linked wiki pages with the plan/);
-  for (const [id, prompt] of Object.entries(withPages)) assert.equal(prompt.includes('Also read context/DEMO-1.md in the same folder'), id !== 'release', id);
+  for (const [id, prompt] of Object.entries(withPages)) assert.equal(prompt.includes('Also read context/DEMO-1.md in the same folder'), true, id);
   for (const [id, prompt] of Object.entries(withPages)) assert.ok(prompt.length < 8000, `${id}: ${prompt.length} characters`);
 
   const full = Object.fromEntries(sessionPresets(t, [], null, Array(6).fill('f'.repeat(1500)), Array(4).fill('c'.repeat(2500)), pages, ctx).map(p => [p.id, p.prompt]));
@@ -547,7 +547,7 @@ test('presets: shipped files use known placeholders only; workspace files replac
     for (const [, name] of p.text.matchAll(/\{\{(\w+)\}\}/g)) assert.ok(known.includes(name), `${p.id}: {{${name}}}`);
     assert.ok(p.builtin && !p.edited && p.when, p.id);
   }
-  const tk = { key: 'DEMO-1', title: 'T', planPath: 'p.md', prPath: 'pr.md', releasePath: 'r.md', testPlanPath: 'tp.md', plan: null };
+  const tk = { key: 'DEMO-1', title: 'T', planPath: 'p.md', prPath: 'pr.md', releasePath: 'r.md', resultPath: 'result.md', testPlanPath: 'tp.md', plan: null };
   const base = { hq: 'C:\\hq', worktreeRoot: 'C:\\wt', tracker: 'Acme Tracker', ci: 'Acme CI', today: '2026-12-11' };
   const pages = [{ file: 'wiki-cache/1.md', title: 'Spec' }];
   for (const p of sessionPresets(tk, [repo('feature/DEMO-1')], { ok: false, command: 'npm test' }, [], ['c'], pages, { ...base, presets: builtinPresets() })) {
@@ -560,7 +560,7 @@ test('presets: shipped files use known placeholders only; workspace files replac
   writeFileSync(join(dir, 'README.txt'), 'x');
   writeFileSync(join(dir, 'Bad_Name.md'), 'x');
   const list = createPresets({ dir, builtinDir: BUILTIN_PRESETS, httpError }).list();
-  assert.deepEqual(list.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'release', 'refresh', 'clarify', 'zz-notes']);
+  assert.deepEqual(list.map(p => p.id), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'posttask', 'refresh', 'clarify', 'zz-notes']);
   assert.deepEqual(list.filter(p => p.edited).map(p => p.id), ['review', 'prcomments']);
   assert.deepEqual(list.at(-1), { id: 'zz-notes', label: 'zz-notes', when: '', body: 'Write notes to {{hq}}. {{unknown}} stays.', text: 'Write notes to {{hq}}. {{unknown}} stays.', edited: false, builtin: false });
 

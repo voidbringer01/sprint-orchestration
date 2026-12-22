@@ -195,6 +195,8 @@ function buildWorkspace(paths) {
   const { ws } = paths;
   const s = settings(paths);
   seedWorkspace(ws, s.instance, { gitInit: true });
+  mkdirSync(join(ws, 'templates', 'presets'), { recursive: true });
+  cpSync(new URL('posttask.md', import.meta.url), join(ws, 'templates', 'presets', 'posttask.md'));
   appendFileSync(join(ws, '.gitignore'), '.mcp.json\n'); // HQ adds it at its start, after the commits below
   cpSync(join(FIXTURE, 'product'), join(ws, 'product'), { recursive: true });
   cpSync(join(FIXTURE, 'sprint-57'), join(ws, 'sprint-57'), { recursive: true });
@@ -305,7 +307,7 @@ A customer finds the invoice of an order without asking support.
 ## Plan
 1. Add the invoice number to the order history.
 `);
-  const marks = Object.fromEntries(['plan', 'implement', 'review', 'testplan', 'pr', 'feedback', 'done', 'release'].map(id => [id, { state: 'done', at }]));
+  const marks = Object.fromEntries(['plan', 'implement', 'review', 'testplan', 'pr', 'feedback', 'done', 'release', 'posttask'].map(id => [id, { state: 'done', at }]));
   writeFileSync(join(ws, 'workflows', 'DEMO-4031.json'), `${JSON.stringify({ marks, history: [] }, null, 2)}\n`);
 }
 

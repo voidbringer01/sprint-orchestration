@@ -12,7 +12,11 @@ wrong there and the main action. **All steps** opens the row of steps; pick one 
 | 5 | Pull request | every repo with commits has an open or merged PR | Write the PR description, create the PRs |
 | 6 | Review & CI | every PR is merged, or approved with no changes requested, no conflicts and CI green | fix PR comments with subagents, fix the failing build with subagents |
 | 7 | Done | the ticket's status is done | Set status to done |
-| 8 | Release info | the release info file exists | Generate (or regenerate) release info |
+| 8 | Post-completion task | ticket is done and its result file contains text | Run task, run again or open result |
+
+The board defaults to Workflow. Tickets without a plan appear in Inbox. The remaining lanes follow the configured steps, including adapters. Completed holds tickets with no pending step. Dragging to the next lane asks for confirmation. Use Status for manual status changes.
+
+Enable or disable Post-completion task in Settings → Project. In Settings → Task presets, edit the posttask prompt. The app appends the output instruction even if the prompt omits `{{resultPath}}`. The agent writes Markdown to `<KEY>-post-task.md` beside the plan. Running again replaces that result. Skip the step to omit it for one ticket. The step ID is `posttask`. Existing release confirmations remain independent. Old release documents remain separate.
 
 Steps 1 to 4 are your own loop before anyone else sees the work. Step 6 is the loop with your colleagues and CI: a
 comment, a change request or a red build shows on it, with the fix for it as the step's main action, and the ticket stays
@@ -76,12 +80,12 @@ export default {
   same one keep the order their files load in.
 - `done(facts)` decides when the step is done; leave it out for a step only you can mark. `attention(facts)` answers a
   short text when the step needs you, or null. A step that throws counts as not done.
-- `facts`: `{ key, status, done, hasPlan, openQuestions, testPlan: { passed, failed, pending } | null, release, localBuildFailed,
+- `facts`: `{ key, status, done, hasPlan, openQuestions, testPlan: { passed, failed, pending } | null, release, postResult, localBuildFailed,
   repos: [{ name, stage, dirty, ci, pr: { state, approvals, changes, comments, conflicts } | null }] }`.
 - An action has a `label`, optional `primary` and `when(facts)`, and one of:
   - `session: '<preset id>'`: opens the Start session dialog with that task preset. Your own presets
     (`templates/presets/<id>.md`, Settings → Task presets) work too.
-  - `tab: '<tab>'`: a link to a tab of the ticket (`plan`, `repos`, `changes`, `tests`, `questions`, `release`, …).
+  - `tab: '<tab>'`: a link to a tab of the ticket (`plan`, `repos`, `changes`, `tests`, `questions`, `posttask`, …).
   - `act: '<page action>', data: { … }`: a page action, such as `act: 'status', data: { status: 'done' }`.
   - `run(ctx)` with `shows`: a script. HQ shows `shows` in a dialog before it runs; `ctx` is `{ key, hq, repos: [{ name,
     path, branch, worktree }], facts }`. It answers a text (or `{ text }`) shown when it is done, is stopped after two

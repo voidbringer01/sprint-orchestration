@@ -47,7 +47,7 @@ export async function moveDialog(key, status) {
 }
 
 export function workflowMarkDialog(t, id, mark) {
-  const s = t.workflow.steps.find(x => x.id === id);
+  const s = id === 'release' ? { label: 'Release confirmation' } : t.workflow.steps.find(x => x.id === id);
   dialog({
     title: `${mark ? (mark === 'done' ? 'Mark done' : 'Skip') : 'Undo'} · ${s.label} · ${t.key}`, confirm: mark === 'skipped' ? 'Skip step' : mark ? 'Mark done' : 'Undo',
     body: `<p>${mark === 'done' ? `The workflow of ${esc(t.key)} counts <b>${esc(s.label)}</b> as done.`

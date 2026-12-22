@@ -8,7 +8,7 @@ import { createWorkflow } from '../lib/services/workflow.mjs';
 import { loadAdapters } from '../lib/runtime/adapters.mjs';
 import { pickStep, workflowCard } from '../public/ws/sprint/workflow.js';
 
-const facts = (over = {}) => ({ key: 'DEMO-1', status: 'in progress', done: false, hasPlan: true, openQuestions: 0, testPlan: null, release: false, localBuildFailed: false, repos: [], ...over });
+const facts = (over = {}) => ({ key: 'DEMO-1', status: 'in progress', done: false, hasPlan: true, openQuestions: 0, testPlan: null, release: false, postResult: false, localBuildFailed: false, repos: [], ...over });
 
 test('written plans need positive results without pending or unreadable cases', () => {
   const plan = (text, testWarnings = true) => evaluate(workflowSteps(), {
@@ -35,8 +35,8 @@ test('implementation runs are opt-in', () => {
   }
 });
 
-test('the built-in steps run from plan to release info', () => {
-  assert.deepEqual(steps.map(s => s.id), ['plan', 'implement', 'review', 'testplan', 'pr', 'feedback', 'done', 'release']);
+test('the built-in steps run from plan to post-completion task', () => {
+  assert.deepEqual(steps.map(s => s.id), ['plan', 'implement', 'review', 'testplan', 'pr', 'feedback', 'done', 'posttask']);
 });
 
 test('a planned ticket stands at the plan, with its open questions to answer', () => {
@@ -101,7 +101,7 @@ test('a step that was finished since the last look is marked fresh once, never o
 
 test('an open PR with comments and a red build: the fix loop with a subagent fix for each, earlier steps passed', () => {
   const w = evaluate(steps, facts({ testPlan: { passed: 3, failed: 0, pending: 0 }, repos: [repo('pushed', pr({ comments: 2 }), { ci: 'FAILED' })] }));
-  assert.deepEqual(states(w), { plan: 'done', implement: 'done', review: 'passed', testplan: 'done', pr: 'done', feedback: 'current', done: 'todo', release: 'todo' });
+  assert.deepEqual(states(w), { plan: 'done', implement: 'done', review: 'passed', testplan: 'done', pr: 'done', feedback: 'current', done: 'todo', posttask: 'todo' });
   const fb = w.steps.find(s => s.id === 'feedback');
   assert.equal(fb.attention, 'CI failed · 2 PR comments');
   assert.equal(fb.loop, 'fix loop');
@@ -117,19 +117,19 @@ test('a failed local build: the implement step says so and offers the fix, also 
   assert.ok(fb.actions.some(a => a.session === 'fixbuild'));
 });
 
-test('release info: generate until it exists, then regenerate or open it', () => {
+test('post-completion task: generate until it exists, then regenerate or open it', () => {
   const rel = over => evaluate(steps, facts({ done: true, ...over })).steps.at(-1).actions.map(a => a.label);
-  assert.deepEqual(rel({}), ['Generate release info']);
-  assert.deepEqual(rel({ release: true }), ['Regenerate release info', 'Open the release info']);
+  assert.deepEqual(rel({}), ['Run task', 'Task settings']);
+  assert.deepEqual(rel({ postResult: true }), ['Run again', 'Open result']);
 });
 
-test('approved and green moves on to done; done leaves the release info; skipping it finishes the machine', () => {
+test('approved and green moves on to done; done leaves the post-completion task; skipping it finishes the machine', () => {
   const ok = facts({ repos: [repo('pushed', pr({ approvals: 1 }), { ci: 'SUCCESSFUL' })] });
   assert.equal(evaluate(steps, ok).current, 'done');
   assert.equal(evaluate(steps, { ...ok, repos: [repo('pushed', pr({ approvals: 1 }), { ci: 'INPROGRESS' })] }).current, 'feedback');
   const done = { ...ok, done: true, repos: [repo('merged', pr({ state: 'MERGED' }))] };
-  assert.equal(evaluate(steps, done).current, 'release');
-  const w = evaluate(steps, done, { release: { state: 'skipped' } });
+  assert.equal(evaluate(steps, done).current, 'posttask');
+  const w = evaluate(steps, done, { posttask: { state: 'skipped' } });
   assert.equal(w.current, null);
   assert.equal(w.steps.at(-1).state, 'skipped');
 });
@@ -138,7 +138,7 @@ test('facts from the ticket view: status word, test results, the first PR and CI
   const t = { key: 'DEMO-1', status: 'PR', plan: { status: 'PR — api #7', questions: [{ open: true }, { open: false }] }, testPlan: '| 1 | ✅ |\n| 2 | ❌ |', release: null };
   const f = factsOf(t, [{ name: 'api', state: { stage: 'pushed', dirty: 1, lastCommit: { date: '2026-12-02T09:00:00+01:00', subject: 'x' } } }],
     [{ status: { prs: [{ state: 'OPEN', approvals: ['a'], changesRequested: [], comments: 3, conflicts: false, created: '2026-12-01T10:00:00.000Z' }] } }], () => 'FAILED', { ok: false });
-  assert.deepEqual(f, { key: 'DEMO-1', status: 'pr', done: false, hasPlan: true, openQuestions: 1, testPlan: { passed: 1, failed: 1, pending: 0 }, release: false, localBuildFailed: true,
+  assert.deepEqual(f, { key: 'DEMO-1', status: 'pr', done: false, hasPlan: true, openQuestions: 1, testPlan: { passed: 1, failed: 1, pending: 0 }, release: false, postResult: false, localBuildFailed: true,
     repos: [{ name: 'api', stage: 'pushed', dirty: 1, ci: 'FAILED', lastCommit: '2026-12-02T09:00:00+01:00',
       pr: { state: 'OPEN', approvals: 1, changes: 0, comments: 3, conflicts: false, created: '2026-12-01T10:00:00.000Z' } }] });
   const fresh = factsOf(t, [{ name: 'api', state: { stage: 'branch', lastCommit: { date: '2026-11-01T09:00:00Z', subject: 'base' } } }], [{}], () => null);
@@ -154,8 +154,8 @@ test('a step from a script goes after the step it names, after others placed the
     last: { label: 'Last', create: () => ({ done: () => { throw new Error('bad facts'); } }) },
   };
   const list = workflowSteps(registry);
-  assert.deepEqual(list.map(s => s.id), ['plan', 'implement', 'review', 'testplan', 'e2e', 'perf', 'pr', 'feedback', 'done', 'release', 'last']);
-  const w = evaluate(list, facts({ done: true, release: true }));
+  assert.deepEqual(list.map(s => s.id), ['plan', 'implement', 'review', 'testplan', 'e2e', 'perf', 'pr', 'feedback', 'done', 'posttask', 'last']);
+  const w = evaluate(list, facts({ done: true, postResult: true }));
   assert.equal(w.current, 'last');
 });
 
@@ -208,5 +208,21 @@ test('service: keeps the current step and its moves, logs a move but not the fir
     assert.deepEqual(await wf.run(f, 'e2e', 0, { key: 'DEMO-1' }), { label: 'Run e2e', text: 'ran for DEMO-1' });
     await assert.rejects(wf.run(f, 'e2e', 1, {}), { status: 502, message: 'Fails: boom' });
     await assert.rejects(wf.run(f, 'review', 0, {}), { status: 400 });
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('post-completion can be disabled and its result never confirms a release', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-posttask-'));
+  try {
+    let enabled = true;
+    const wf = createWorkflow({ dir, postTask: () => enabled, events: { append: async () => {} } });
+    const done = facts({ done: true });
+    assert.equal(wf.view(done).current, 'posttask');
+    const saved = wf.view({ ...done, postResult: true });
+    assert.equal(saved.current, null);
+    assert.equal(saved.releaseEvidence, false);
+    enabled = false;
+    assert.equal(wf.view(done).current, null);
+    assert.ok(!wf.view(done).steps.some(s => s.id === 'posttask'));
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
