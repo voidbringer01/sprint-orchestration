@@ -260,8 +260,9 @@ test('Product escapes ticket metadata and highlights Unicode evidence across cas
   const idea = inspect(readIdea(root, original.id));
   assert.equal(idea.tickets[0].design, undefined);
   const el = { querySelector: () => null, querySelectorAll: () => [] };
-  await ideaPage(el, [idea.id], { settings: {}, stale: () => false, setTitle() {},
-    api: async () => ({ idea, slices: true, tracker: { supported: true } }) });
+  // As in the shell: the page gets an object that inherits everything but `stale`.
+  const shell = { settings: {}, setTitle() {}, api: async () => ({ idea, slices: true, tracker: { supported: true } }) };
+  await ideaPage(el, [idea.id], Object.assign(Object.create(shell), { stale: () => false }));
   assert.doesNotMatch(el.innerHTML, /<img>/);
   assert.match(el.innerHTML, /&lt;img&gt;/);
 });
