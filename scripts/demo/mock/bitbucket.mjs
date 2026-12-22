@@ -78,7 +78,19 @@ const SMALL_DIFF = `diff --git a/README.md b/README.md
  | TIMEOUT_MS | 2000 |
 +| RETRIES | 3 |
 `;
+const lines = (n, at) => Array.from({ length: n }, (_, i) => `+${at[i] ?? (i % 5 ? `  // retry setup, step ${i}` : '')}`).join('\n');
+const added = (path, n, at) => `diff --git a/${path} b/${path}
+new file mode 100644
+--- /dev/null
++++ b/${path}
+@@ -0,0 +1,${n} @@
+${lines(n, at)}
+`;
+const PAY = 'java/com/acme/orders/payment';
 const DIFFS = {
+  'orders-service/221': added(`src/main/${PAY}/PaymentClient.java`, 64, { 0: 'class PaymentClient {', 54: '  Receipt charge(Charge charge) {', 55: '    // slow answers count as failures', 56: '    return retry.call(() -> http.post("/charges", charge));', 57: '  }', 63: '}' })
+    + added(`src/main/${PAY}/RetryPolicy.java`, 32, { 0: 'class RetryPolicy {', 21: '  Duration delay(int attempt) {', 22: '    return base.multipliedBy(1L << attempt);', 23: '  }', 31: '}' })
+    + added(`src/test/${PAY}/PaymentClientTest.java`, 18, { 0: 'class PaymentClientTest {', 11: '  @Test', 12: '  void chargesAfterOneFailure() {', 13: '    assertThat(client.charge(charge)).isEqualTo(receipt);', 14: '  }', 17: '}' }),
   'billing-service/87': `diff --git a/pom.xml b/pom.xml
 --- a/pom.xml
 +++ b/pom.xml

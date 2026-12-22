@@ -1,6 +1,6 @@
 import { esc } from '../../ui/kit.js';
 import { isOn } from '../../shell/features.js';
-import { isOpen, planField, planBucket, todayStr, setLinkKey } from './model.js';
+import { folderNote, isOpen, planField, planBucket, todayStr, setLinkKey } from './model.js';
 import { S, load, mods, call, colls, collOf, itemsOf, titleOf, openItems, overdueCount, todayCount, defaultList, itemHref, collHref, copy, vaultPage, vaultCommands } from './data.js';
 import { listPage, newPage } from './list.js';
 import { learnPage, reviewPage, dueCount } from './learn.js';
@@ -66,7 +66,7 @@ export default {
   id: 'notes',
   title: 'Notes',
   icon: 'notes',
-  context: () => 'Personal · synced to OneDrive',
+  context: ctx => ['Personal', folderNote(S.data?.dataDir, ctx.settings.workspace)].filter(Boolean).join(' · '),
   primary: { label: 'Quick add', href: '#/notes/quick' },
   async init(ctx) {
     setLinkKey(ctx.settings.instance?.projectKey);

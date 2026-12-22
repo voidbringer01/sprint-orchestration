@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, readFileSync, writeFileSync, readdirSync } from 'n
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { linksIn, setLinkKey, itemLinks, planBucket, dayCounts, todayStr } from '../public/ws/notes/model.js';
+import { folderNote, linksIn, setLinkKey, itemLinks, planBucket, dayCounts, todayStr } from '../public/ws/notes/model.js';
 
 const dir = mkdtempSync(join(tmpdir(), 'hq-notes-'));
 process.env.HQ_NOTES_DATA = join(dir, 'data');
@@ -144,4 +144,11 @@ test('notesFor: entries that mention a ticket, in any list; none when Notes is o
   assert.deepEqual(found.map(n => [n.title, n.list]), [['Ask about DEMO-7777 retries', 'To-Do']]);
   assert.match(found[0].href, /^#\/notes\/list\/todo\//);
   assert.deepEqual(await notesFor('DEMO-7777', { features: { notes: false } }), []);
+});
+
+test('Notes says where its files are, and names OneDrive only when they are in it', () => {
+  assert.equal(folderNote(undefined, 'C:/hq/workspace'), '');
+  assert.equal(folderNote('C:\\hq\\workspace\\notes', 'c:/HQ/workspace'), 'in the workspace folder');
+  assert.equal(folderNote('C:/Users/ada/OneDrive - Acme/notes', 'C:/hq/workspace'), 'synced to OneDrive');
+  assert.equal(folderNote('D:/notes', 'C:/hq/workspace'), 'in your own folder');
 });

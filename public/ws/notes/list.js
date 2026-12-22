@@ -72,7 +72,7 @@ export async function listPage(el, [id, itemId], ctx) {
   const m = await mods();
   const u = m.util;
   const c0 = collOf(id) ?? defaultList();
-  if (!c0) { el.innerHTML = `<div class="k-page">${empty('No lists yet', 'The notes data folder has no lists.')}</div>`; return; }
+  if (!c0) { el.innerHTML = `<div class="k-page">${empty('No lists yet', 'The notes data folder has no lists.', button('New list', { href: '#/notes/new/list', tone: 'primary' }))}</div>`; return; }
   if (c0.kind === 'learning') { ctx.go(`#/notes/learn/${c0.id}`); return; }
   const render = () => {
     const c = collOf(c0.id);
@@ -88,7 +88,7 @@ export async function listPage(el, [id, itemId], ctx) {
       <section class="k-card flush nt-list" aria-label="${esc(c.name)}">
         <div class="nt-head">
           <label class="nt-add"><span class="sr-only">New entry</span><span aria-hidden="true">+</span>
-            <input type="text" data-add placeholder="${esc(c.placeholder || 'Add an entry')}, Enter to save · paste lines for several"></label>
+            <input type="text" data-add ${item ? '' : 'autofocus'} placeholder="${esc(c.placeholder || 'Add an entry')}, Enter to save · paste lines for several"></label>
           ${chips(c, v)}${toolbar(c, v, u)}
           ${deleted ? `<div class="nt-undo">Deleted “${esc(deleted.title)}” · <button type="button" class="nt-linkbtn" data-act="undo">Undo</button></div>` : ''}
         </div>

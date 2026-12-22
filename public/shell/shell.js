@@ -1,7 +1,8 @@
 import { home, navigation, projectStorage } from './workspaces.js';
 import product, { hasSource } from '../ws/product/index.js';
 import { parseHash } from './router.js';
-import { api, confirm, toast, icon, esc, skeleton } from '../ui/kit.js';
+import { scrollMemory } from './scroll.js';
+import { api, confirm, toast, icon, esc, skeleton, holdFocus, animate } from '../ui/kit.js';
 import today from '../ws/today/index.js';
 import notes from '../ws/notes/index.js';
 import settings from './settings.js';
@@ -64,9 +65,21 @@ function paintRail(active) {
   $('#rail').innerHTML = `<a class="logo" href="${home(nav.active)}" aria-label="Sprint HQ home">S</a>${live().map(link).join('')}<span class="grow"></span>${bottom().map(link).join('')}`;
 }
 
-let menuSeq = 0;
+const menus = new Map();
+function showGroups(html) {
+  const box = $('#m-groups'), refocus = holdFocus(box);
+  box.innerHTML = html;
+  markMenu();
+  refocus();
+}
+
+let menuSeq = 0, menuOf = null;
 async function paintMenu(w) {
   const seq = ++menuSeq;
+  if (menuOf !== w.id) {
+    menuOf = w.id;
+    showGroups(menus.get(w.id) ?? '');
+  }
   $('#m-title').textContent = w.title;
   $('#m-title').hidden = w.id === 'sprint';
   $('#m-context').textContent = typeof w.context === 'function' ? w.context(ctx) : (w.context ?? '');
@@ -79,8 +92,9 @@ async function paintMenu(w) {
   if (seq !== menuSeq) return;
   $('#m-context').textContent = typeof w.context === 'function' ? w.context(ctx) : (w.context ?? '');
   paintProgress(w);
-  $('#m-groups').innerHTML = groups.map(g => group(w, g)).join('');
-  markMenu();
+  const html = groups.map(g => group(w, g)).join('');
+  if (html !== menus.get(w.id)) showGroups(html);
+  menus.set(w.id, html);
 }
 
 function paintProgress(w) {
@@ -115,7 +129,9 @@ function toggleFold(e) {
 function markMenu() {
   const hash = location.hash;
   const items = [...document.querySelectorAll('#m-groups a.m-item')];
-  const best = items.filter(a => hash === a.dataset.href || hash.startsWith(a.dataset.href + '/'))
+  // Sync has its own button in the rail; the shorter #/sprint of the Board must not match it too.
+  const own = BOTTOM.find(b => (hash + '/').startsWith(b.href + '/'))?.href.length ?? 0;
+  const best = items.filter(a => a.dataset.href.length >= own && (hash === a.dataset.href || hash.startsWith(a.dataset.href + '/')))
     .sort((a, b) => b.dataset.href.length - a.dataset.href.length)[0] ?? (/^#\/[a-z]+$/.test(hash) ? items[0] : null);
   items.forEach(a => a.toggleAttribute('aria-current', a === best));
   if (best) best.setAttribute('aria-current', 'page');
@@ -162,7 +178,9 @@ async function activate(mode) {
   pollToday();
 }
 
-let pageSeq = 0;
+const places = scrollMemory({ history, storage: sessionStorage });
+const SKELETON_AFTER = 150;
+let pageSeq = 0, shownPage = null;
 async function route() {
   const { ws, page, params, redirect } = parseHash(location.hash);
   if (redirect) { location.replace(redirect); return; }
@@ -183,8 +201,6 @@ async function route() {
   paintRail(w.id);
   $('#tb-ws').textContent = w.title;
   if (switched) paintMenu(w); else markMenu();
-  const el = document.createElement('div');
-  $('#ws').replaceChildren(el);
   const pages = w.pages ?? {};
   if (page && !Object.hasOwn(pages, page)) {
     toast('Page unavailable. Opening the workspace home.', 'error');
@@ -193,13 +209,66 @@ async function route() {
   }
   const name = page || Object.keys(pages)[0];
   setTitle(w.pageTitles?.[name] ?? w.title);
+
+  // The new page is built hidden next to the old one, which stays until the new one has something to show.
+  const root = $('#ws'), entry = places.entry(), id = [w.id, name, params[0]].join('/');
+  const tabs = id === shownPage ? root.querySelector(':scope > :not([hidden]) .k-tabs') : null;
+  root.querySelector(':scope > [hidden]')?.remove();
+  const el = document.createElement('div');
+  el.hidden = true;
   el.innerHTML = `<div class="k-page">${skeleton(5)}</div>`;
+  root.prepend(el);
+  const wait = el.firstElementChild, painted = () => el.firstElementChild !== wait;
+  let timer, landed;
+  const arrive = () => {
+    const y = places.show(entry), bar = tabs && el.querySelector('.k-tabs');
+    scrollTo(0, 0);
+    // Room below a short tab, so the tabs stay at the same height on the screen from one tab to the next.
+    if (bar) el.style.minHeight = `${bar.getBoundingClientRect().top + innerHeight}px`;
+    if (y == null) bar?.scrollIntoView(); else scrollTo(0, y);
+    landed = scrollY;
+    if (document.activeElement === document.body) el.querySelector('[autofocus]')?.focus({ preventScroll: true });
+  };
+  // The underline starts at the tab that was left; a page that is ready midway continues it from there.
+  const left = tabs?.querySelector('[aria-selected="true"]');
+  const from = left && { x: left.offsetLeft, y: left.offsetTop, w: left.offsetWidth, at: performance.now() };
+  const slideLine = tab => {
+    if (!from || !tab || tab.offsetTop !== from.y) return;
+    const a = animate(tab, [{ transform: `translateX(${from.x - tab.offsetLeft}px) scaleX(${from.w / tab.offsetWidth})` }, { transform: 'none' }], 220, { pseudoElement: '::after' });
+    if (a) a.currentTime = performance.now() - from.at;
+  };
+  const show = () => {
+    clearInterval(timer);
+    if (seq !== pageSeq || !el.hidden) return;
+    const onTab = tabs?.contains(document.activeElement);
+    places.leave(scrollY);
+    el.hidden = false;
+    while (el.nextSibling) el.nextSibling.remove();
+    root.removeAttribute('aria-busy');
+    shownPage = id;
+    if (onTab) el.querySelector('.k-tabs [aria-selected="true"]')?.focus({ preventScroll: true });
+    arrive();
+    if (tabs) {
+      slideLine(el.querySelector('.k-tabs [aria-selected="true"]'));
+      for (const x of el.querySelectorAll('.k-tabs ~ *')) animate(x, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], 160);
+    }
+  };
+  if (!el.nextElementSibling) show();
+  else {
+    root.setAttribute('aria-busy', 'true');
+    const to = tabs && [...tabs.querySelectorAll('a')].find(a => `${location.hash}/`.startsWith(`${a.getAttribute('href')}/`));
+    if (to) for (const a of tabs.querySelectorAll('a')) a.setAttribute('aria-selected', a === to);
+    slideLine(to);
+    timer = setInterval(() => { if (seq !== pageSeq || !tabs || painted()) show(); }, SKELETON_AFTER);
+  }
   try {
     // Inherit rather than spread: a spread copies ctx.settings once, so a page would keep reading settings it just changed.
     await pages[name]?.(el, params, Object.assign(Object.create(ctx), { stale: () => seq !== pageSeq }));
   } catch (e) {
     if (seq === pageSeq) el.innerHTML = `<div class="k-page"><div class="k-card k-dialog-error" role="alert">${esc(e.message)}</div></div>`;
   }
+  if (seq !== pageSeq || !painted()) return;
+  if (el.hidden) show(); else if (scrollY === landed) arrive();
 }
 
 async function paletteItems() {
@@ -209,7 +278,7 @@ async function paletteItems() {
     try { groups = await (w.menu?.(ctx) ?? []); } catch { /* menu unavailable: skip its entries */ }
     out.push({ kind: w.title, label: w.title, run: () => ctx.go(`#/${w.id}`) });
     for (const g of groups) for (const it of g.items) out.push({ kind: w.title, label: `${w.title} · ${it.label}`, run: () => ctx.go(it.href) });
-    try { for (const c of await (w.commands?.(ctx) ?? [])) out.push({ kind: w.title, label: c.label, hint: c.hint, run: c.run }); } catch { /* skip */ }
+    try { for (const c of await (w.commands?.(ctx) ?? [])) out.push({ kind: c.recent ? 'Recent' : w.title, label: c.label, hint: c.hint, run: c.run, recent: c.recent }); } catch { /* skip */ }
   }
   if (nav.both) {
     const target = ctx.development ? 'product' : 'development';
@@ -233,6 +302,7 @@ async function pollToday() {
   let d;
   try { d = await api(ctx.todayPath); } catch { return; }
   if (seq !== todaySeq) return;
+  const before = state.today?.waiting.length;
   state.today = d;
   const n = state.today.waiting.length;
   const b = $('#waiting-all');
@@ -245,6 +315,7 @@ async function pollToday() {
   $('#jobs-icon').innerHTML = running ? `<span class="spin" style="display:inline-flex;color:var(--green)">${icon('spinner', 14)}</span>` : '';
   if (!$('#jobs').hidden) paintJobs();
   if (state.current) paintRail(state.current);
+  if (n !== before) ctx.refreshMenu();
   ctx.emit('today', state.today);
 }
 
@@ -276,7 +347,9 @@ async function init() {
   try { state.settings = await api('/api/settings'); } catch { /* defaults */ }
   $('#avatar').textContent = (state.settings.instance?.name ?? '').split(/\s+/).filter(Boolean).map(p => p[0]).join('').slice(0, 2).toUpperCase() || '·';
   nav = navigation(state.settings, localStorage);
-  if (!location.hash || location.hash === '#/') history.replaceState(null, '', nav.resume());
+  if (!location.hash || location.hash === '#/') history.replaceState(history.state, '', nav.resume());
+  history.scrollRestoration = 'manual';
+  addEventListener('pagehide', () => { places.leave(scrollY); places.save(); });
   setupPalette(paletteItems, () => nav.active);
   addEventListener('hashchange', route);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) ctx.emit('visible'); });

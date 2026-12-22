@@ -50,3 +50,11 @@ export function dayCounts(coll, items, today = todayStr()) {
   }
   return counts;
 }
+
+/** Where the notes really are; '' until they are loaded. */
+export function folderNote(dir, workspace) {
+  if (!dir) return '';
+  const path = p => p.replaceAll('\\', '/').toLowerCase();
+  if (/\/onedrive[^/]*\//.test(path(dir) + '/')) return 'synced to OneDrive';
+  return workspace && path(dir).startsWith(path(workspace) + '/') ? 'in the workspace folder' : 'in your own folder';
+}

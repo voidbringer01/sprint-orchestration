@@ -3,11 +3,17 @@ import { esc, toast } from '../ui/kit.js';
 const $ = s => document.querySelector(s);
 const pal = { items: [], shown: [], sel: 0 };
 
-function paint(results = [], status = '', keepSelection = false) {
-  const q = $('#pq').value.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
-  pal.shown = pal.items.filter(i => words.every(w => `${i.label} ${i.hint ?? ''} ${i.kind}`.toLowerCase().includes(w)))
+/** The entries a query matches; tickets opened lately lead the empty list, and with a query their normal entries are enough. */
+export function pick(items, query) {
+  const q = query.trim().toLowerCase(), words = q.split(/\s+/).filter(Boolean);
+  if (!words.length) return [...items.filter(i => i.recent), ...items.filter(i => !i.recent)].slice(0, 60);
+  return items.filter(i => !i.recent && words.every(w => `${i.label} ${i.hint ?? ''} ${i.kind}`.toLowerCase().includes(w)))
     .sort((a, b) => b.label.toLowerCase().startsWith(q) - a.label.toLowerCase().startsWith(q))
     .slice(0, 60);
+}
+
+function paint(results = [], status = '', keepSelection = false) {
+  pal.shown = pick(pal.items, $('#pq').value);
   const local = pal.shown.length;
   pal.shown.push(...results);
   if (!keepSelection || pal.sel >= pal.shown.length) pal.sel = 0;

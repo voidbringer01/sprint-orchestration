@@ -1,5 +1,5 @@
 import { agentShort } from '../../shell/features.js';
-import { esc, confirm, toast } from '../../ui/kit.js';
+import { esc, confirm, toast, holdFocus } from '../../ui/kit.js';
 
 export { esc, toast };
 
@@ -12,6 +12,7 @@ export const state = {
   pendingReviews: new Set(),
   sessions: [],
   launchDrafts: new Map(),
+  answers: new Map(),
   prs: null,
   polls: { rescan: null },
 };
@@ -84,12 +85,22 @@ export const ago = iso => {
   return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)}m ago` : m < 2880 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
 export const time = ms => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** The keys of the tickets opened last, newest first; with a key, that one is now the newest. */
+export function recentTickets(key) {
+  const at = `${state.ctx.storageKey}:recent`;
+  let keys = [];
+  try { keys = JSON.parse(localStorage.getItem(at)) ?? []; } catch { /* unreadable: start again */ }
+  if (key) localStorage.setItem(at, JSON.stringify(keys = [key, ...keys.filter(k => k !== key)].slice(0, 6)));
+  return keys;
+}
 export const tLink = key => `<a class="mono" href="${tHref(key)}">${esc(key)}</a>`;
 export const searchBox = (id, label, value) => `<label class="search">${icon('search')}<span class="sr-only">${label}</span>
   <input id="${id}" type="search" placeholder="${label}…  ( / )" value="${esc(value)}"></label>`;
 export const seg = (name, opts, cur) => `<div class="k-seg" role="group" aria-label="${esc(name)}">${Object.entries(opts).map(([k, v]) =>
   `<button type="button" data-seg="${esc(name)}" data-v="${esc(k)}" aria-pressed="${k === cur}">${esc(v)}</button>`).join('')}</div>`;
 export const pageHead = (title, sub = '', actions = '') => `<div class="k-page-head"><div><h1>${esc(title)}</h1>${sub ? `<p>${sub}</p>` : ''}</div>${actions ? `<div class="k-row">${actions}</div>` : ''}</div>`;
+/** A question mark that opens an explanation, for syntax and rules most readers do not need each time. */
+export const helpTip = (id, html, about) => `<button type="button" class="help" popovertarget="${id}" aria-label="Help: ${esc(about)}">${icon('help', 'sm')}</button><div class="k-menu tip" id="${id}" popover>${html}</div>`;
 export const emptyCard = html => `<div class="k-card"><div class="k-empty">${html}</div></div>`;
 export const skel = (n = 3) => `<div class="k-card">${Array.from({ length: n }, (_, i) => `<div class="k-skel" style="width:${90 - (i % 3) * 20}%"></div>`).join('')}</div>`;
 
@@ -109,7 +120,7 @@ export const sessionChip = s => ({
   closed: () => chip('closed', '', 'bot'),
   failed: () => chip('launch or CLI failed', 'danger', 'warn'),
   unknown: () => chip('check terminal', 'attn', 'bot'),
-  working: () => chip('working now', 'ok', 'bot'),
+  working: () => `<span class="live">${chip('working now', 'ok', 'bot')}</span>`,
   waiting: () => chip('waiting for you', 'attn', 'bot'),
   approval: () => chip(s.live ? `needs approval: ${s.pendingTool ?? 'a tool'}` : `${s.pendingTool ?? 'tool'} quiet 2+ min — approval?`, 'attn', 'bot'),
 })[s.state]?.() ?? chip(`idle ${ago(s.lastAt).replace(' ago', '')}`, '', 'bot');
@@ -150,6 +161,15 @@ export function linkedFilter(params, filter, fromLink) {
   }
 }
 
+// A question by its text: its place in the plan can change while an answer is typed.
+export const draftId = q => `${q.key} ${q.text}`;
+/** The question without the part that says who to ask, for places that show the name already. */
+export const withoutWho = q => {
+  if (!q.who) return q.text;
+  const who = q.who.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return q.text.replace(new RegExp(`\\s*(?:\\*\\*)?who to ask:(?:\\*\\*)?\\s*${who}\\.?|\\s(?:[—–]\\s|@)${who}\\.?\\s*$`, 'i'), '').trim();
+};
+
 export const STALE = Symbol('stale');
 let routeSeq = 0;
 let view = null;
@@ -180,6 +200,7 @@ async function run(soft) {
   const { el, fn, params } = view;
   const seq = ++routeSeq;
   const y = scrollY, open = [...el.querySelectorAll('details')].map(d => d.open);
+  const refocus = holdFocus(el);
   try {
     await fn(el, params);
     if (soft) {
@@ -189,7 +210,7 @@ async function run(soft) {
   } catch (e) {
     if (e === STALE || seq !== routeSeq) return;
     el.innerHTML = `<div class="k-page"><div class="k-card err" role="alert">${icon('warn')}${esc(e.message)}</div></div>`;
-  }
+  } finally { refocus(); }
 }
 
 export const currentPage = () => (inSprint() ? view : null);

@@ -15,7 +15,7 @@ import { mountReplay } from './replay.js';
 import { reportsButton, bindReports } from './insights.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
-  buildCmd, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE,
+  buildCmd, draftId, withoutWho, buildChip, tokChip, usageChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE, recentTickets,
 } from './core.js';
 import { mountScout } from './maintenance.js';
 import { agentIds, isOn } from '../../shell/features.js';
@@ -31,7 +31,10 @@ import { measureCard } from './measure.js';
 import { replyCard } from './reply.js';
 import { waitCard } from './waits.js';
 
+// Parts of the ticket's head that are filled after the page is painted.
+const LATE = ['product-origin', 'tracker-chip', 'tracker-btn', 'tracker-open', 'links', 'tracker-count', 'tracker-details', 'brief-changes'];
 const TABS = { plan: 'Plan', timeline: 'Timeline', repos: 'Repos', changes: 'Changes', tests: 'Test plan', sessions: 'Sessions', questions: 'Questions', decisions: 'Decisions', checks: 'Checks', history: 'History', release: 'Release' };
+const MORE = ['timeline', 'decisions', 'checks', 'history'];
 
 export const linked = page('linked', async (el, [key]) => {
   if (!state.ctx.both) throw new Error('The Product handoff is unavailable in this workspace.');
@@ -53,8 +56,10 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   const tab = TABS[tabArg] ? tabArg : 'plan';
   const repoIdx = idxArg != null ? Number(idxArg) : undefined;
   const t = await get(`/api/ticket?key=${key}`);
+  if (state.current.ticket?.key !== t.key) state.current.tracker = null;
   state.current.ticket = t;
   state.ctx.setTitle?.(t.key);
+  recentTickets(t.key);
   const qs = (t.plan?.questions ?? []).map((q, index) => ({ ...q, index, key: t.key }));
   const serious = t.checks.filter(c => c.level !== 'info').length;
   const counts = {
@@ -67,40 +72,45 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   const waiting = done ? 0 : t.sessions.filter(needsYou).length;
   const build = t.sessions.map(s => s.lastBuild).filter(Boolean).sort((a, b) => String(b.at).localeCompare(String(a.at)))[0];
   const base = [...new Set(t.repos.map(r => r.state.baseRef).filter(Boolean))].join(', ');
+  const type = t.plan?.fields['Type / SP / Priority'];
+  const tabLink = k => `<a ${MORE.includes(k) && k !== tab ? '' : `role="tab" aria-selected="${k === tab}" `}href="${tHref(key, k)}">${TABS[k]}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`;
+  const shown = Object.keys(TABS).filter(k => !MORE.includes(k) && (k !== 'release' || done || t.release));
   const head = `
-    <a class="back" href="#/sprint">${icon('back', 'sm')}Board</a>
-    <span id="product-origin"></span>
-    ${state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}
-    <div class="k-card"><div class="t-head">
-      <div><div class="k">${esc(t.key)}</div><h1>${esc(t.title)}</h1>
-        <div class="meta">
-          <span title="${esc(t.plan?.status ?? '')}">${chip(`plan: ${shortStatus(t.plan?.status) || '—'}`, statusTone(t.plan?.status))}</span>
-          ${t.readmeStatus && t.readmeStatus !== t.plan?.status ? `<span title="${esc(t.readmeStatus)}">${chip(`README: ${shortStatus(t.readmeStatus)}`)}</span>` : ''}
-          ${t.plan?.fields['Type / SP / Priority'] ? chip(t.plan.fields['Type / SP / Priority']) : ''}
-          ${t.plan?.branch ? chip(t.plan.branch, '', 'branch') : ''}
-          ${base ? chip(`base ${base}`) : ''}
-          ${serious ? `<a href="${tHref(key, 'checks')}">${chip(`${serious} plan check${serious > 1 ? 's' : ''}`, 'attn', 'warn')}</a>` : ''}
-          ${active ? `<a href="${tHref(key, 'sessions')}">${chip(`${active} session active`, 'ok', 'bot')}</a>` : ''}
-          ${waiting ? `<a href="${tHref(key, 'sessions')}">${chip(`${waiting} waiting for you`, 'attn', 'bot')}</a>` : ''}
-          ${build ? buildChip(build) : ''}
-          ${(c => (c ? `<a href="${tHref(key, 'sessions')}">${c}</a>` : ''))(usageChip(t.usage))}
-          <span id="tracker-chip"></span>
-        </div>
-        <div class="muted mono small" style="margin-top:8px">${esc(t.planPath)}</div>
-        <div id="links" class="chips" style="margin-top:8px" aria-label="Linked to this ticket"></div></div>
+    <div class="k-card t-card"><div class="t-head">
+      <div><div class="k"><a class="back" href="#/sprint">${icon('back', 'sm')}Board</a><span id="product-origin"></span>${
+        state.ctx.productSource(t.key) ? '<a class="back" href="#/product/draft">Back to Product draft</a>' : ''}<span>${esc(t.key)}</span></div>
+        <h1>${esc(t.title)}</h1></div>
       <div class="t-actions">
         ${btn('Start session', { act: 'session', ic: 'bot', tone: 'primary' })}
-        <span id="tracker-btn" style="display:contents"></span>
-        ${btn('Set status', { act: 'status', ic: 'pencil' })}
-        ${btn('Handover', { act: 'handover', ic: 'copy' })}
-        <span id="tracker-open" style="display:contents">${t.issueUrl || t.plan?.link ? `<a class="k-btn" href="${esc(t.issueUrl || t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
+        ${btn('More', { attrs: 'popovertarget="t-menu" aria-label="More actions"' })}
+        <div class="k-menu" id="t-menu" popover>
+          <span id="tracker-btn"></span>
+          ${btn('Set status', { act: 'status', ic: 'pencil' })}
+          ${btn('Handover', { act: 'handover', ic: 'copy' })}
+          <span id="tracker-open">${t.issueUrl || t.plan?.link ? `<a class="k-btn" href="${esc(t.issueUrl || t.plan.link)}" target="_blank" rel="noopener">Open ticket ${icon('ext', 'sm')}</a>` : ''}</span>
+        </div>
+      </div></div>
+      <div class="meta">
+        <span title="${esc(t.plan?.status ?? '')}">${chip(`plan: ${shortStatus(t.plan?.status) || '—'}`, statusTone(t.plan?.status))}</span>
+        <span id="tracker-chip"></span>
+        ${serious ? `<a href="${tHref(key, 'checks')}">${chip(`${serious} plan check${serious > 1 ? 's' : ''}`, 'attn', 'warn')}</a>` : ''}
+        ${active ? `<a href="${tHref(key, 'sessions')}">${chip(`${active} session active`, 'ok', 'bot')}</a>` : ''}
+        ${waiting ? `<a href="${tHref(key, 'sessions')}">${chip(`${waiting} waiting for you`, 'attn', 'bot')}</a>` : ''}
+        ${build ? buildChip(build) : ''}
+        ${(c => (c ? `<a href="${tHref(key, 'sessions')}">${c}</a>` : ''))(usageChip(t.usage))}
+        <span class="muted small">${esc([type, t.plan?.branch].filter(Boolean).join(' · '))}</span>
       </div>
-    </div></div>
-    <div id="tracker-details"></div>
+      ${workflowCard(t, key)}
+      <details id="t-more"><summary>Details<span id="tracker-count"></span></summary>
+        <div class="meta">
+          ${t.readmeStatus && t.readmeStatus !== t.plan?.status ? `<span title="${esc(t.readmeStatus)}">${chip(`README: ${shortStatus(t.readmeStatus)}`)}</span>` : ''}
+          ${base ? chip(`base ${base}`) : ''}<span class="muted mono small">${esc(t.planPath)}</span></div>
+        <div id="links" class="chips" aria-label="Linked to this ticket"></div>
+        <div id="tracker-details"></div></details>
+    </div>
     <div id="brief-changes" style="display:contents"></div>
-    ${workflowCard(t, key)}
-    <nav class="k-tabs" role="tablist">${Object.entries(TABS).filter(([k]) => k !== 'release' || done || t.release).map(([k, v]) =>
-      `<a role="tab" href="${tHref(key, k)}" aria-selected="${k === tab}">${v}${counts[k] ? ` <span class="n">${counts[k]}</span>` : ''}</a>`).join('')}</nav>`;
+    <nav class="k-tabs" role="tablist">${[...shown, ...MORE.includes(tab) ? [tab] : []].map(tabLink).join('')}<button type="button" popovertarget="t-tabs" aria-label="More tabs">More</button></nav>
+    <div class="k-menu" id="t-tabs" popover>${MORE.map(k => k === tab ? '' : tabLink(k)).join('')}</div>`;
 
   let body = '';
   if (tab === 'plan') body = planTab(t, key, qs);
@@ -114,7 +124,10 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   if (tab === 'history') body = '<div id="hist"></div>';
   if (tab === 'decisions') body = '<div id="dec"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
-  el.innerHTML = `<div class="k-page wide ticket">${head}${body}</div>`;
+  const before = document.querySelector(`#ws > :not([hidden]) > .ticket[data-key="${t.key}"]`);
+  el.innerHTML = `<div class="k-page wide ticket" data-key="${esc(t.key)}">${head}${body}</div>`;
+  for (const id of before ? LATE : []) el.querySelector('#' + id).innerHTML = before.querySelector('#' + id).innerHTML;
+  for (const id of ['wf-all', 't-more']) if (before?.querySelector('#' + id)?.open) el.querySelector('#' + id).open = true;
   if (tab === 'plan' && isOn(state.ctx.settings, 'sharingreview')) mountHandover(el, t, state.ctx);
   if (tab === 'plan' && isOn(state.ctx.settings, 'playbooks')) mountPlaybook(el, get);
   if (tab === 'plan' && isOn(state.ctx.settings, 'repodefaults')) mountDefaults(el, t, state.ctx);
@@ -150,7 +163,7 @@ export const ticket = page('t', async (el, [key, tabArg, idxArg]) => {
   }
   // Today links here to open what the pipeline waits for; the address goes back to the ticket, so a repaint does not open it again.
   if (location.hash === tHref(key, 'plan/next')) {
-    window.history.replaceState(null, '', tHref(key));
+    window.history.replaceState(window.history.state, '', tHref(key));
     const [step] = asks(t.pipeline);
     if (step) pipelineStepDialog(t, step.id);
   }
@@ -198,6 +211,11 @@ async function wikiCard(el, key) {
   const w = await get(`/api/wiki/ticket?key=${key}`).catch(e => { if (e === STALE) throw e; return { error: e.message }; });
   const box = el.querySelector('#wiki');
   if (!box) return;
+  state.current.wiki = w;
+  box.innerHTML = `<div class="k-card-head"><h2>Wiki pages</h2>${w.configured ? btn('Link a page', { act: 'wiki-link', sm: true }) : ''}</div>${
+    w.error ? `<p class="attn-text small" role="alert">${esc(w.error)}</p>` : `${w.pages.map(p => `<div class="aside-row"><div class="grow">${ext(p.url, esc(p.title))}${p.kind ? `<div class="muted small">${PUBLISHED[p.kind]} published from HQ</div>` : ''}</div>
+      ${btn('Unlink', { act: 'wiki-unlink', sm: true, attrs: `data-id="${esc(p.id)}" aria-label="Unlink ${esc(p.title)}"` })}</div>`).join('')}${
+      !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings/services">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
   if (isOn(state.ctx.settings, 'sharingreview') && w.pages?.length) {
     const check = document.createElement('button'), report = document.createElement('p');
     check.textContent = 'Compare first recorded session copy';
@@ -207,31 +225,24 @@ async function wikiCard(el, key) {
         report.textContent = rows.map(r => [r.title, r.state, r.version, r.latest, r.diff].filter(Boolean).join(' · ')).join(' | ');
       } catch { report.textContent = 'Unverified'; }
     };
-    box.after(check, report);
+    box.append(check, report);
   }
-  state.current.wiki = w;
-  box.innerHTML = `<div class="k-card-head"><h2>Wiki pages</h2>${w.configured ? btn('Link a page', { act: 'wiki-link', sm: true }) : ''}</div>${
-    w.error ? `<p class="attn-text small" role="alert">${esc(w.error)}</p>` : `${w.pages.map(p => `<div class="aside-row"><div class="grow">${ext(p.url, esc(p.title))}${p.kind ? `<div class="muted small">${PUBLISHED[p.kind]} published from HQ</div>` : ''}</div>
-      ${btn('Unlink', { act: 'wiki-unlink', sm: true, attrs: `data-id="${esc(p.id)}" aria-label="Unlink ${esc(p.title)}"` })}</div>`).join('')}${
-      !w.configured ? '<p class="muted small">No wiki connected: set it up in <a href="#/settings/services">Settings → Services → Wiki</a>.</p>' : w.pages.length ? '' : '<p class="muted small">None linked.</p>'}`}`;
 }
 
 async function trackerInfo(el, key, t) {
-  state.current.tracker = null;
   const g = await get(`/api/tracker/ticket?key=${key}`);
   state.current.tracker = g;
   if (g.local) { el.querySelector('#tracker-chip').innerHTML = chip('Local'); return; }
   if (!g.configured || !el.isConnected) return;
   const c = el.querySelector('#tracker-chip');
-  if (c) c.outerHTML = g.error ? `<span title="${esc(g.error)}">${chip(`${g.name} unavailable`, 'attn', 'warn')}</span>`
+  c.innerHTML = g.error ? `<span title="${esc(g.error)}">${chip(`${g.name} unavailable`, 'attn', 'warn')}</span>`
     : `<a href="${esc(g.url)}" target="_blank" rel="noopener" title="Status in ${esc(g.name)}">${chip(`${g.name}: ${g.status}${g.closureReason ? ' (' + g.closureReason.replaceAll('_', ' ') + ')' : ''}`, g.category === 'done' ? 'ok' : 'info')}</a>`;
-  if (g.error) return;
+  if (g.error) { el.querySelector('#tracker-btn').innerHTML = ''; return; }
   if (g.comments) {
-    el.querySelector('#tracker-details').innerHTML = `<details class="k-card" style="padding:16px;max-height:50vh;overflow:auto" open>
-      <summary><strong>${esc(g.name)} · ${esc(g.summary)}</strong> · ${g.comments.length} comment${g.comments.length === 1 ? '' : 's'}</summary>
+    el.querySelector('#tracker-count').textContent = ` · ${g.comments.length} ${g.name} comment${g.comments.length === 1 ? '' : 's'}`;
+    el.querySelector('#tracker-details').innerHTML = `<strong>${esc(g.name)} · ${esc(g.summary)}</strong>
       <div class="md">${md(g.description)}</div>
-      ${g.comments.map(x => `<hr><strong>${esc(x.by)}</strong> <span class="muted">${ago(x.createdAt)}</span><div class="md">${md(x.text)}</div>`).join('')}
-    </details>`;
+      ${g.comments.map(x => `<hr><strong>${esc(x.by)}</strong> <span class="muted">${ago(x.createdAt)}</span><div class="md">${md(x.text)}</div>`).join('')}`;
   }
   if (!t.issueUrl && !t.plan?.link) el.querySelector('#tracker-open').innerHTML = `<a class="k-btn" href="${esc(g.url)}" target="_blank" rel="noopener">Open in ${esc(g.name)} ${icon('ext', 'sm')}</a>`;
   if (g.writable === false) return;
@@ -268,19 +279,22 @@ function planTab(t, key, qs) {
     <section class="k-card"><div class="k-card-head"><h2>Repos</h2><a class="k-meta" href="${tHref(key, 'repos')}">Details</a></div>
       ${t.repos.map(r => `<div class="aside-row"><div><b>${esc(r.name)}</b><div class="muted small">${esc(r.state.branch ?? 'no branch yet')}</div></div>
         <div>${stageLabel(r.state.stage)}${stepper(r.state.stage)}</div></div>`).join('') || '<p class="muted small">No repos in the plan.</p>'}</section>
-    <section class="k-card"><div class="k-card-head"><h2>Sessions</h2><a class="k-meta" href="${tHref(key, 'sessions')}">All</a></div>
-      ${t.sessions.slice(0, 4).map(s => `<div class="aside-row"><div class="grow"><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted small">${ago(s.lastAt)}</div></div>${sessionChip(s)}</div>`).join('')
-        || `<p class="muted small">None yet.</p>`}</section>
     <section class="k-card"><div class="k-card-head"><h2>Open questions</h2><span class="k-meta">${open.length}</span></div>
-      ${open.map(q => `<div class="aside-q">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}<div class="small">${inlineMd(q.text)}</div>${answerButton(q)}</div>`).join('')
+      ${open.map(q => `<div class="aside-q">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}<div class="small">${inlineMd(withoutWho(q))}</div>${answerButton(q)}</div>`).join('')
         || '<p class="muted small">None open.</p>'}</section>
+    <button type="button" class="k-btn sm" data-jump="t-below">More below the plan</button>
+  </aside>`;
+  const below = `<div class="t-below" id="t-below">
     ${criteriaCard(t.criteria, t.done, isOn(state.ctx.settings, 'boundary'))}
     ${measureCard(t.measure)}
     ${replyCard(t.replies)}
     ${waitCard(t.waits)}
     ${isOn(state.ctx.settings, 'wiki') ? '<section class="k-card" id="wiki"><div class="k-card-head"><h2>Wiki pages</h2></div></section>' : ''}
-  </aside>`;
-  return `<div class="t-plan"><div class="k-card">${t.md ? `<div class="md">${md(t.md)}</div>` : '<div class="k-empty">No plan file for this ticket.</div>'}</div>${aside}</div>`;
+    <section class="k-card"><div class="k-card-head"><h2>Sessions</h2><a class="k-meta" href="${tHref(key, 'sessions')}">All</a></div>
+      ${t.sessions.slice(0, 4).map(s => `<div class="aside-row"><div class="grow"><b>${agentName(s)} · ${esc(sessionTitle(s))}</b><div class="muted small">${ago(s.lastAt)}</div></div>${sessionChip(s)}</div>`).join('')
+        || `<p class="muted small">None yet.</p>`}</section>
+  </div>`;
+  return `<div class="t-plan"><div class="k-card">${t.md ? `<div class="md">${md(t.md)}</div>` : '<div class="k-empty">No plan file for this ticket.</div>'}</div>${aside}</div>${below}`;
 }
 
 function testsTab(t) {
@@ -356,6 +370,10 @@ export function answerButton(q) {
   return btn(q.review ? 'Review answer' : 'Answer', { act: 'answer', ic: 'pencil', sm: true, attrs: `data-qid="${esc(id)}"` });
 }
 
+/** Where an answer is typed next to its question; Enter opens the save dialog with it (live.js). What is typed stays through repaints. */
+export const answerBox = q => (q.open ? `<label class="answer"><span class="sr-only">Answer: ${esc(q.text)}</span>
+  <textarea class="k-input" rows="1" maxlength="4000" data-typed="${esc(draftId(q))}" placeholder="${q.review ? 'Type a new answer' : 'Type the answer'}, Enter to review and save">${esc(state.answers.get(draftId(q)) ?? '')}</textarea></label>` : '');
+
 export const questionChip = q => (q.review ? chip('review answer', 'attn', 'warn') : q.open ? chip('open', 'attn', 'help') : chip('answered', '', 'check'));
 
 function questions(qs, t) {
@@ -363,7 +381,7 @@ function questions(qs, t) {
   if (!qs.length) return emptyCard(`No questions in the plan.${ask && `<div style="margin-top:12px">${ask}</div>`}`);
   const item = q => `<div class="q ${q.open ? '' : 'done'}">
     <span class="st">${questionChip(q)}</span>
-    <div class="txt">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}${inlineMd(q.text)}</div>
+    <div class="txt">${q.who ? `<div class="muted small">Ask: <b>${esc(q.who)}</b></div>` : ''}${inlineMd(withoutWho(q))}${answerBox(q)}</div>
     ${answerButton(q)}</div>`;
   const open = qs.filter(q => q.open), done = qs.filter(q => !q.open);
   return `<div class="k-card">${ask && `<div class="k-card-head"><h2>Questions</h2>${ask}</div>`}

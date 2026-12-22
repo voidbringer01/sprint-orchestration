@@ -109,7 +109,7 @@ function render(el, ctx, opts) {
   };
   input?.addEventListener('input', filter);
   if (input?.value) filter();
-  el.querySelector('.is-current')?.scrollIntoView({ block: 'center' });
+  setTimeout(() => el.querySelector('.is-current')?.scrollIntoView({ block: 'center' }));
 
   el.onclick = async ev => {
     const b = ev.target.closest('[data-act]');

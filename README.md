@@ -15,7 +15,7 @@
 </p>
 
 <p align="center">
-  <img src="./docs/screenshots/board.png" width="100%" alt="The Sprint HQ board: one row per ticket with its status in the plan and in Jira, each repo's stage from git, pull requests, Jenkins builds, the agent sessions working on it with their cost against the ticket's budget, and its open questions." />
+  <img src="./docs/screenshots/board.png" width="100%" alt="The Sprint HQ board: the tickets in lanes by status, each with its status in Jira, each repo's stage from git, pull requests, Jenkins builds, the agent sessions working on it, and its open questions." />
 </p>
 
 Sprint HQ is a local web app for running a sprint with Claude Code, OpenAI Codex and GitHub Copilot CLI sessions side by side. Every ticket gets a
@@ -132,7 +132,7 @@ linked assertion. The demo leaves the coverage decision to you. To try quota rec
   </tr>
   <tr>
     <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/prs.png" alt="Pull requests waiting on your review" /></a><br /><b>Pull requests</b>: what waits on your review</td>
-    <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/pr-review.png" alt="An agent's review of a pull request, sorted by severity" /></a><br /><b>PR review</b>: findings by severity, with a fix each</td>
+    <td width="50%"><a href="./docs/guide.md#8-review-other-peoples-prs"><img src="./docs/screenshots/pr-review.png" alt="An agent's review of a pull request, per file" /></a><br /><b>PR review</b>: findings per file, worst first, with a fix each</td>
   </tr>
   <tr>
     <td width="50%"><a href="./docs/screenshots/planning.png"><img src="./docs/screenshots/planning.png" alt="Sprint planning" /></a><br /><b>Sprint planning</b> · See the WIP limit, prerequisite dates and review slots together.</td>

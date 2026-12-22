@@ -12,6 +12,7 @@
   --green-bg: color-mix(in srgb, var(--green) 14%, transparent);
   --blue-bg: color-mix(in srgb, var(--blue) 14%, transparent); --blue-line: color-mix(in srgb, var(--blue) 40%, transparent);
   --red-bg: color-mix(in srgb, var(--red) 14%, transparent); --red-line: color-mix(in srgb, var(--red) 40%, transparent);
+  --viz-1: #338CED; --viz-2: #E76624; --viz-3: #00A888; --viz-4: #D28E05; --viz-other: #6B7484;
   --r-sm: 6px; --r: 10px; --r-lg: 14px;
   --sans: Inter, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   --mono: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
@@ -24,6 +25,7 @@
   --text: #1A1F29; --text-2: #353C49; --muted: #586174; --disabled: #7F8899;
   --accent: #56600F; --accent-hover: #434B0B; --primary: #C3CF72; --primary-hover: #B3C05C;
   --amber: #875600; --green: #0E7A4D; --green-text: #0E7A4D; --blue: #0A699F; --blue-text: #0A699F; --red: #B4261C; --red-text: #B4261C;
+  --viz-1: #257DE0; --viz-2: #F47230; --viz-3: #00B894; --viz-4: #F2A600; --viz-other: #8D95A5;
   --shadow: 0 16px 40px rgb(20 25 35 / .14); --backdrop: rgb(20 25 35 / .3);
 }
 * { box-sizing: border-box; scrollbar-width: thin; }
@@ -36,7 +38,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 [hidden] { display: none !important; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .mono { font-family: var(--mono); }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; } }
 
 .k-page { padding: 28px 32px; max-width: 1240px; width: 100%; display: flex; flex-direction: column; gap: 20px; }
 .k-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
@@ -54,6 +56,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .k-list-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
 .k-list-row:last-child { border-bottom: 0; }
 .k-list-row .k-grow { flex: 1 1 280px; min-width: 0; }
+.k-list-row .k-kind { flex: 0 0 140px; }
 .k-list-row .k-title { font-size: 14px; font-weight: 500; }
 .k-row-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-left: auto; }
 
@@ -87,6 +90,12 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; }
 .k-table td { padding: 12px 16px; border-top: 1px solid var(--line); vertical-align: middle; }
 
+/* The header stays under the top bar; that needs a table without its own sideways scroll, so only where there is room. */
+@media (min-width: 1101px) {
+  .k-card.flush:has(> .k-table-box.stick) { overflow: clip; }
+  .k-table-box.stick { overflow-x: clip; } .k-table-box.stick th { top: 60px; } .k-table-box.stick td { overflow-wrap: anywhere; }
+}
+
 .k-field { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); }
 .k-field input, .k-field select, .k-field textarea { min-height: 38px; padding: 0 10px; border-radius: 9px; border: 1px solid var(--line-strong);
   background: var(--input); color: var(--text); font-size: 13.5px; }
@@ -98,9 +107,17 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .k-seg button[aria-pressed="true"] { background: var(--raised); color: var(--text); box-shadow: inset 0 0 0 1px var(--line-strong); }
 
 .k-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--line); }
-.k-tabs a, .k-tabs button { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent;
+.k-tabs a, .k-tabs button { display: flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 14px; border: 0; position: relative;
   background: none; color: var(--muted); font-size: 13.5px; cursor: pointer; text-decoration: none; }
-.k-tabs [aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+.k-tabs [aria-selected="true"] { color: var(--text); font-weight: 600; }
+.k-tabs [aria-selected="true"]::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); transform-origin: left; }
+
+@supports (position-area: bottom) { .k-menu { inset: auto; margin: 4px 0 0; position-area: bottom span-left; position-try-fallbacks: flip-block, bottom span-right; } }
+.k-menu { padding: 6px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--card); color: var(--text); box-shadow: var(--shadow); }
+.k-menu:popover-open { display: flex; flex-direction: column; min-width: 180px; }
+.k-menu > span { display: contents; }
+.k-menu :is(a, button) { display: flex; justify-content: flex-start; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border: 0; border-radius: var(--r-sm); color: var(--text); font-size: 13.5px; }
+.k-menu :is(a, button):hover { background: var(--raised); }
 
 .k-empty { padding: 32px 20px; text-align: center; color: var(--muted); }
 .k-empty h2 { margin: 0 0 6px; color: var(--text); font-size: 16px; }
@@ -108,6 +125,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
   animation: k-shimmer 1.2s infinite; }
 @keyframes k-shimmer { to { background-position: -200% 0; } }
 .k-unavailable { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; }
+
+@keyframes k-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes k-fade { from { opacity: 0; } }
+dialog[open], .k-toast, .k-menu:popover-open { animation: k-in .16s ease-out; }
+dialog[open]::backdrop { animation: k-fade .16s ease-out; }
 
 dialog.k-dialog { width: min(560px, calc(100vw - 24px)); padding: 0; border: 1px solid var(--line-strong); border-radius: var(--r-lg); background: var(--card);
   color: var(--text); box-shadow: var(--shadow); }
@@ -120,4 +142,7 @@ dialog.k-dialog pre { margin: 0; padding: 10px 12px; border-radius: var(--r); ba
 
 .k-toasts { position: fixed; right: 16px; bottom: 16px; z-index: var(--z-toast); display: flex; flex-direction: column; gap: 8px; max-width: min(440px, calc(100vw - 32px)); }
 .k-toast { padding: 10px 14px; border-radius: var(--r); border: 1px solid var(--line-strong); background: var(--raised); color: var(--text); font-size: 13.5px; }
+.k-toast.undo { display: flex; align-items: center; justify-content: space-between; gap: 12px; position: relative; overflow: hidden; }
+.k-toast.undo::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); transform-origin: left; animation: k-countdown 8s linear forwards; }
+@keyframes k-countdown { to { transform: scaleX(0); } }
 .k-toast.error { border-color: var(--red-line); background: var(--red-bg); color: var(--red-text); }

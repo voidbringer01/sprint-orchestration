@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { workdays } from '../lib/risk.mjs';
 import { brief as handoff } from '../public/ws/product/brief.js';
 import { briefCard } from '../public/ws/sprint/brief.js';
-import { capacityCard, deadlineCard, nextCard } from '../public/ws/sprint/board.js';
+import { capacityCard, deadlineCard, kpis, lanes, nextCard, planning } from '../public/ws/sprint/board.js';
 import { reviewNote, wipNote } from '../public/ws/sprint/dialogs.js';
 import sessionRoutes from '../lib/routes/sessions.mjs';
 import { boundaryCases, readLimit } from '../public/ws/sprint/boundary.js';
@@ -186,6 +186,16 @@ test('clarify: export which? → ask the owner → a changed goal asks for a rev
   }
 });
 
+test('board lanes: by status, a note after the status is ignored, an unknown status gets a lane and no ticket is lost', () => {
+  const t = (key, status, done = false) => ({ key, status, done });
+  const show = tickets => lanes(tickets).map(l => [l.title, l.tickets.map(x => x.key).join(' ')]);
+  assert.deepEqual(show([]), [['Planned', ''], ['In progress', ''], ['PR', ''], ['Done', '']]);
+  assert.deepEqual(show([t('DEMO-1', 'in progress — waits for the API'), t('DEMO-2', 'PR'), t('DEMO-3', 'done — released', true), t('DEMO-4', 'On hold'),
+    t('DEMO-5', 'Blocked'), t('DEMO-6', undefined), t('DEMO-7', 'planned'), t('DEMO-8', 'In progress (backend)')]),
+  [['Planned', 'DEMO-6 DEMO-7'], ['In progress', 'DEMO-1 DEMO-8'], ['PR', 'DEMO-2'], ['Blocked', 'DEMO-5'], ['on hold', 'DEMO-4'], ['Done', 'DEMO-3']]);
+  assert.deepEqual(lanes([], true).map(l => l.id), ['planned', 'in progress', 'pr', 'blocked', 'done'], 'every status is there to drop a card on');
+});
+
 test('one export answer unblocks both API work and QA: on, its questions free both tickets; off, the questions are as before', async () => {
   const plans = ['sprint-57/DEMO-4061.md', 'sprint-57/DEMO-4122.md'], before = plans.map(read);
   const questions = async () => (await (await fetch(`${BASE}/api/questions?sprint=57`)).json()).flatMap(g => g.questions);
@@ -238,10 +248,20 @@ test('start next: on, the board offers the one ready ticket and says why the oth
     assert.match(card, /cycle<\/span>/);
     assert.doesNotMatch(nextCard({ ...on.next, next: null, full: true, wip: 3, wipLimit: 3 }), /data-act/, 'at the limit nothing can be started from here');
     assert.equal(nextCard(off.next), '');
+    assert.deepEqual(planning(off, null), [], 'no Planning row when nothing is turned on');
+    assert.deepEqual(planning({ next: { ...on.next, next: null, full: true, wip: 3, wipLimit: 3 } }, { name: 'Jira', drift: { missing: [{ key: 'DEMO-9' }], extra: [], status: [] } }).map(x => [x.id, x.says, x.attn]),
+      [['next', 'at limit 3/3', true], ['drift', '1 to look at', true]]);
   } finally {
     await post('/api/settings', { features: { unblock: false } });
     plans.forEach((p, i) => writeFileSync(join(dir, p), before[i]));
   }
+});
+
+test('board numbers: every one filters the list or opens a page, and a zero that needs nothing is left out', () => {
+  const t = (key, extra) => ({ key, status: 'planned', done: false, openQuestions: 0, risks: [], checks: [], repos: [], sessions: { active: 0, waiting: 0 }, ...extra });
+  const html = kpis({ method: 'scrum', tickets: [t('DEMO-1', { repos: [{ stage: 'commits', dirty: 2 }] }), t('DEMO-2', { sessions: { active: 1, waiting: 0, build: { ok: false } } })] });
+  assert.deepEqual([...html.matchAll(/data-kpi="(\w+)"/g)].map(m => m[1]), ['all', 'working', 'build', 'dirty']);
+  assert.equal(html.match(/class="kpi /g).length, html.match(/<(a|button) /g).length);
 });
 
 test('waiting reasons: off, no waits and marking is refused; on, a wait is marked once, ended, logged without a name and counted in workdays', async () => {
@@ -300,7 +320,7 @@ test('prerequisite deadlines: on, the board dates each open blocker back from th
 
     const card = deadlineCard(on.deadlines);
     assert.match(card, /done by 2026-12-07 to 2026-12-08/);
-    assert.match(card, /DEMO-4123 has no <code>- \*\*Estimate:\*\*<\/code> line/);
+    assert.match(card, /no estimate<\/span> <span class="muted">DEMO-4123 has none/);
     assert.doesNotMatch(card, /data-act/, 'read only: no button');
     assert.equal(deadlineCard(off.deadlines), '');
   } finally {
@@ -1047,6 +1067,8 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.deepEqual(tokens, { input: 10, output: 20, cacheWrite: 30, cacheRead: 40 });
   assert.ok(Math.abs(usd - (10 * 4 + 30 * 5 + 20 * 20 + 40 * 0.2) / 1e6) < 1e-12);
   assert.equal(u.sessions.find(s => s.id === 's3').usage[day].output, 20);
+  const { budget } = u.tickets.find(t => t.key === 'DEMO-4123');
+  assert.ok(budget.usd > 0.25 && budget.budgetUsd === 0 && budget.level === null);
   assert.deepEqual([results.ci, results.codeHost], [null, null]);
   const { title, done, ...r } = results.tickets.find(t => t.key === 'DEMO-4123');
   assert.deepEqual(r, { key: 'DEMO-4123', sessions: 1, tokens: 100, models: ['claude-opus-5-5'], builds: null, fixRuns: { passed: 1, failed: 0, waiting: 0 }, changesRequested: null },
@@ -1230,6 +1252,7 @@ test('GitHub settings require a new token and keep sprint planning local', async
   const settings = await (await post('/api/settings', { features: { tracker: true }, workspaces: { tracker } })).json();
   assert.equal(settings.workspaces.tracker.needsToken, true);
   const saved = await (await post('/api/settings/secret', { name: 'GITHUB_ISSUES_TOKEN', value: 'gh-test-token' })).json();
+  assert.ok(!(await (await fetch(BASE + '/api/today')).json()).recent.some(e => /token/i.test(e.text)), 'a saved token is no news for Today');
   assert.equal(saved.workspaces.tracker.needsToken, undefined);
   assert.ok(!JSON.stringify(saved).includes('gh-test-token'));
   const plan = await (await fetch(BASE + '/api/newsprint')).json();

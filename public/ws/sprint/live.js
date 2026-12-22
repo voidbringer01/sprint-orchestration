@@ -74,7 +74,7 @@ async function refreshCommit() {
 
 let livePending = null;
 const LIVE_TABS = { plans: ['plan', 'questions', 'checks', 'history', 'tests', 'release'], sessions: ['sessions', 'plan'], git: ['repos', 'checks', 'plan'], remote: ['repos', 'checks', 'plan'] };
-const busy = () => !!$('[data-pending-draft]') || $('#k-dialog')?.open || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+const busy = () => $('[data-pending-draft]') || $('#k-dialog')?.open || $('#ws :popover-open') || $('#ws .dragging') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
   if (!state.ctx.development) return;
@@ -107,11 +107,13 @@ export function fillSprints(ns) {
 
 function onClick(e) {
   if (!inSprint()) return;
+  e.target.closest('[popover] :is(a, button)')?.closest('[popover]').hidePopover();
   const act = e.target.closest('[data-act]');
   if (act) {
     const a = act.dataset, t = state.current.ticket;
     const run = {
       status: () => d.statusDialog(t, a.status),
+      move: () => d.moveDialog(a.key),
       handover: () => d.handoverDialog(t),
       decision: () => d.decisionDialog(t, state.current.decisions, !!a.learned),
       learned: () => d.learnedDialog(),
@@ -186,7 +188,7 @@ function onClick(e) {
       'sync-fetch': async () => { act.disabled = true; await fetchNow(); rerender(); },
       'sync-rescan': async () => { act.disabled = true; await rescanNow(); },
       'sync-commit': () => d.commitDialog(),
-      'wf-pick': () => { pickStep(t.key, a.step); document.querySelector('#wf').outerHTML = workflowCard(t, kn(t.key)); },
+      'wf-pick': () => { pickStep(t.key, a.step); document.querySelector('#wf').outerHTML = workflowCard(t, kn(t.key)); document.querySelector('#wf-all').open = true; },
       'wf-mark': () => d.workflowMarkDialog(t, a.step, a.state || null),
       'wf-run': () => d.workflowRunDialog(t, a.step, Number(a.action)),
     }[a.act];
@@ -204,7 +206,7 @@ function onClick(e) {
   }
   const jump = e.target.closest('[data-jump]');
   if (jump) { document.getElementById(jump.dataset.jump)?.scrollIntoView(); return; }
-  const row = e.target.closest('tr.row');
+  const row = e.target.closest('tr.row, .lane-card');
   if (row?.dataset.href && !e.target.closest('a, button')) location.hash = row.dataset.href;
 }
 
@@ -233,6 +235,12 @@ export async function init(ctx) {
   };
   $('#commit').onclick = () => d.commitDialog();
   $('#ws').addEventListener('click', onClick);
+  $('#ws').addEventListener('input', e => { if (e.target.dataset.typed) state.answers.set(e.target.dataset.typed, e.target.value); });
+  $('#ws').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !e.target.dataset?.typed) return;
+    e.preventDefault();
+    if (e.target.value.trim()) e.target.closest('.q').querySelector('[data-act=answer]').click();
+  });
   addEventListener('keydown', e => {
     const box = inSprint() && ($('#ws #filter') ?? $('#ws #rfilter') ?? $('#ws #sfilter') ?? $('#ws #prfilter'));
     if (e.key === '/' && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '') && box) { e.preventDefault(); box.focus(); }
@@ -243,8 +251,10 @@ export async function init(ctx) {
   addEventListener('pagehide', () => { if (ctx.development) localStorage.setItem(SEEN, new Date().toISOString()); });
   ctx.on('sprint-changed', () => { refreshCommit(); ctx.refreshMenu?.(); });
   document.addEventListener('close', catchUp, true);
+  document.addEventListener('toggle', catchUp, true);
   addEventListener('focusout', catchUp);
   document.addEventListener('draft-released', catchUp);
+  document.addEventListener('dragend', catchUp);
   setInterval(() => { if (ctx.development && !document.hidden) { state.polls.rescan = Date.now(); liveUpdate('git'); } }, 120_000);
   ctx.on('development', () => {
     const selected = Number(localStorage.getItem(ctx.storageKey + ':sprint'));

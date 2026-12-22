@@ -6,14 +6,18 @@ import { join } from 'node:path';
 import { legacyRedirect, parseHash } from '../public/shell/router.js';
 import product, { hasSource } from '../public/ws/product/index.js';
 import { FEATURE_IDS, agentIds, isOn, codeHostChoice, codeHostPatch, workspaceFeatures } from '../public/shell/features.js';
-import settingsWorkspace, { INSTANCE, agentsCard, codeHostHtml } from '../public/shell/settings.js';
+import settingsWorkspace, { INSTANCE, agentsCard, codeHostHtml, sectionStatus } from '../public/shell/settings.js';
 import { modeOf, navigation } from '../public/shell/workspaces.js';
 import { notification, awaySummary, NOTIFY_KINDS } from '../public/ws/sprint/events.js';
-import { pollLine, pollTable } from '../public/ui/kit.js';
+import { holdFocus, pollLine, pollTable } from '../public/ui/kit.js';
 import { historyFilter } from '../public/ws/sprint/sessions.js';
 import { agentCards, backgroundRuns, todayChip } from '../public/ws/sprint/agents.js';
-import { boardChipState, inlineMd, linkedFilter, md, menuTickets } from '../public/ws/sprint/core.js';
+import { boardChipState, inlineMd, linkedFilter, md, menuTickets, withoutWho } from '../public/ws/sprint/core.js';
+import { pick } from '../public/shell/palette.js';
+import { repoRows, syncState } from '../public/ws/sprint/pages.js';
+import { byFile } from '../public/ws/sprint/prs.js';
 import { aggregate, updateInbox } from '../lib/ws/today/routes.mjs';
+import { scrollMemory } from '../public/shell/scroll.js';
 import { summary as sprintSummary } from '../lib/ws/sprint/routes.mjs';
 import { match, dispatch } from '../lib/ws/index.mjs';
 import { loadSettings, saveSettings, mergeSettings } from '../lib/settings.mjs';
@@ -35,6 +39,7 @@ function settingsView(id, features = {}, overrides = {}) {
   const requests = [], handlers = {}, updates = [];
   const el = {
     addEventListener(event, fn) { handlers[event] = fn; },
+    querySelectorAll: () => [],
     querySelector(selector) { return { set innerHTML(html) { updates.push([selector, html]); } }; },
   };
   const settings = {
@@ -50,7 +55,9 @@ function settingsView(id, features = {}, overrides = {}) {
   return { el, requests, handlers, updates };
 }
 
-test('Settings index and sidebar link to the same sections in route order', () => {
+test('Settings index and sidebar link to the same sections in route order', t => {
+  t.after(() => { delete globalThis.localStorage; });
+  globalThis.localStorage = { getItem: () => null };
   const { el, requests } = settingsView('index');
   const links = sectionIds.map(id => '#/settings/' + id);
   assert.deepEqual(Object.keys(settingsWorkspace.pages), ['index', ...sectionIds]);
@@ -59,7 +66,7 @@ test('Settings index and sidebar link to the same sections in route order', () =
     ...sectionIds.map((id, i) => ({ label: settingsWorkspace.pageTitles[id], href: links[i] }))]);
   assert.match(el.innerHTML, /Tokens available to import/);
   assert.doesNotMatch(el.innerHTML, /JENKINS_TOKEN|<input|<select/);
-  assert.deepEqual(requests, []);
+  assert.deepEqual(requests, ['/api/polls']);
   for (const mode of ['development', 'product', 'both']) {
     const nav = navigation({ features: workspaceFeatures(mode) }, { getItem: () => 'product' });
     const active = nav.active;
@@ -343,6 +350,8 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
     },
   });
   const kinds = out.waiting.map(x => x.kind);
+  assert.equal(out.waiting.find(x => x.id === 'review|repo-a|8').link, '#/sprint/prs/repo-a/8/changes');
+  assert.equal(out.waiting.find(x => x.id === 'build|repo-a|9').link, '#/sprint/prs/repo-a/9/changes');
   assert.deepEqual(out.waiting.filter(x => x.kind === 'flag').map(x => x.title), ['DEMO-2 · legacy.csv']);
   assert.ok(kinds.includes('session'));
   assert.ok(kinds.includes('question'));
@@ -362,6 +371,68 @@ test('sprint summary: sessions with the same title, and their states, have diffe
   })).waiting.map(x => x.id);
   const all = [...await ids([session('s1', 'waiting'), session('s2', 'waiting')]), ...await ids([session('s1', 'approval')])];
   assert.equal(new Set(all).size, 3);
+});
+
+test('a question loses the part that says who to ask, and nothing else', () => {
+  const cut = (text, who) => withoutWho({ text, who });
+  assert.equal(cut('Which fields? Who to ask: Ada Lovelace.', 'Ada Lovelace'), 'Which fields?');
+  assert.equal(cut('Which fields? **Who to ask:** Ada (Ops). Needed soon.', 'Ada (Ops)'), 'Which fields? Needed soon.');
+  assert.equal(cut('Which fields — all of them? — Ada', 'Ada'), 'Which fields — all of them?');
+  assert.equal(cut('Which fields? @Ada', 'Ada'), 'Which fields?');
+  assert.equal(cut('Can @Ada check?', 'Ada'), 'Can @Ada check?');
+  assert.equal(cut('Which fields?', null), 'Which fields?');
+});
+
+test('sprint summary: a session title that starts with its ticket key does not get it twice', async () => {
+  const titles = async title => (await sprintSummary({
+    api: async path => (path === '/api/attention' ? [{ id: 's1', key: 'DEMO-1', title, state: 'waiting', lastBuild: { ok: false } }] : path === '/api/palette' ? { questions: [], tickets: [] } : path === '/api/sprints' ? [57] : {}),
+  })).waiting.map(x => x.title);
+  assert.deepEqual(await titles('DEMO-1 Export button'), ['DEMO-1 Export button', 'DEMO-1 Export button']);
+  assert.deepEqual(await titles('DEMO-12 is related'), ['DEMO-1: DEMO-12 is related', 'DEMO-1: DEMO-12 is related']);
+});
+
+test('scroll: each history entry keeps its place, also after a reload', () => {
+  const kept = new Map(), storage = { getItem: k => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v) };
+  const history = { state: { other: 1 }, replaceState(state) { this.state = state; } };
+  let n = 0;
+  const open = () => scrollMemory({ history, storage, newId: () => `e${++n}` });
+  const places = open(), visit = (from, y) => { places.leave(y); return places.show(from); };
+  const board = places.entry(), boardState = history.state;
+  assert.deepEqual(boardState, { other: 1, entry: 'e1' });
+  assert.equal(places.show(board), null);
+  history.state = null;
+  const ticket = places.entry();
+  assert.equal(visit(ticket, 700), null, 'a new entry has no place yet');
+  history.state = boardState;
+  assert.equal(places.entry(), board);
+  assert.equal(visit(board, 40), 700);
+  places.save();
+  assert.equal(open().show(ticket), 40);
+  kept.set('hq-scroll', '{');
+  assert.equal(open().show(ticket), null);
+});
+
+test('a repaint keeps the focus on the same control, or on the one that took its place', () => {
+  const button = (act, id) => ({ tagName: 'BUTTON', id: '', dataset: { act, id }, getAttribute: () => null, isConnected: true, focus() { document.activeElement = this; } });
+  const root = { rows: [], contains(x) { return this.rows.includes(x); }, querySelectorAll() { return this.rows; } };
+  const body = {};
+  const repaint = (from, to) => {
+    root.rows = from;
+    document.activeElement = from[2];
+    const refocus = holdFocus(root);
+    for (const x of from) x.isConnected = false;
+    root.rows = to;
+    document.activeElement = body;
+    refocus();
+    return document.activeElement.dataset;
+  };
+  const row = id => [button('snooze', id), button('done', id)];
+  globalThis.document = { body, activeElement: body };
+  try {
+    assert.deepEqual(repaint([...row('a'), ...row('b')], [...row('new'), ...row('a'), ...row('b')]), { act: 'snooze', id: 'b' });
+    assert.deepEqual(repaint([...row('a'), ...row('b'), ...row('c')], [...row('a'), ...row('c')]), { act: 'snooze', id: 'c' });
+    assert.deepEqual(repaint([...row('a'), ...row('b')], row('a')), { act: 'snooze', id: 'a' });
+  } finally { delete globalThis.document; }
 });
 
 test('today: a done item comes back when it happens again', async () => {
@@ -617,4 +688,55 @@ test('sprint menu: tickets in progress first, then PR, blocked, planned; done ke
     ['4200 Parked idea', '', 'parked'],
   ]);
   assert.deepEqual(done.map(i => [i.href, i.dot]), [['#/sprint/t/4109', 'ok']]);
+});
+
+test('Review findings are grouped by file, the file with the worst finding first', () => {
+  const [a, b, c, d] = [{ file: 'A.java' }, { file: null }, { file: 'B.java' }, { file: 'A.java', line: 9 }];
+  assert.deepEqual(byFile([a, b, c, d]), [['A.java', [a, d]], ['', [b]], ['B.java', [c]]]);
+});
+
+test('Repositories that are not cloned here fold away, unless a ticket, a filter or Show all needs them', () => {
+  const row = (name, more) => ({ name, path: `C:/code/${name}`, tickets: [], worktrees: [], ...more });
+  const rows = [row('orders', { tickets: ['DEMO-1'] }), row('gone', { error: 'path not found' }), row('needed', { error: 'path not found', tickets: ['DEMO-2'] }), row('broken', { error: 'not a git repo' }), row('idle')];
+  const names = (...args) => { const { shown, missing } = repoRows(rows, ...args); return [shown.map(r => r.name), missing.map(r => r.name)]; };
+  assert.deepEqual(names('', false), [['orders', 'needed', 'broken'], ['gone']]);
+  assert.deepEqual(names('GONE', false), [['gone'], []]);
+  assert.deepEqual(names('', true), [rows.map(r => r.name), []]);
+});
+
+test('Sync says in one line what needs a look, or that everything works', () => {
+  const at = Date.now() - 120_000;
+  const s = { polls: [{ label: 'Builds', enabled: true, lastAt: new Date(at).toISOString() }, { label: 'Tracker', enabled: false, failing: true }],
+    fetch: { failed: [] }, scan: { at: at - 60_000 }, bitbucket: { configured: true, lastAt: 1 }, jenkins: { configured: false, lastErrorAt: 5 },
+    live: { watchers: { plans: { active: true }, sessions: { active: true } } } };
+  assert.deepEqual(syncState(s), { bad: [], text: 'All working, last checked 2m ago' });
+  s.polls[0].failing = true;
+  assert.equal(syncState(s).text, '1 needs a look: Builds');
+  Object.assign(s.bitbucket, { lastErrorAt: 2, name: 'GitHub' });
+  s.fetch.failed = [{ repo: 'orders' }];
+  s.live.watchers.plans.active = false;
+  assert.deepEqual(syncState(s).bad, ['Builds', 'git fetch of orders', 'GitHub', 'live updates']);
+});
+
+test('The settings overview calls a service connected only after a check got an answer', () => {
+  const s = {
+    features: { sprint: true, tracker: true, bitbucket: true, jenkins: true, wiki: true, claude: true, codex: false, gitfetch: true }, instance: { projectKey: 'DEMO', baseBranch: 'develop' },
+    trackers: [{ id: 'jira', label: 'Jira', secret: { name: 'TRACKER_TOKEN' } }], secrets: { TRACKER_TOKEN: 'file', BITBUCKET_TOKEN: 'file', JENKINS_TOKEN: 'environment' }, workspaces: { gitfetch: { minutes: 30 } },
+  };
+  const polls = [{ id: 'tracker', enabled: true, lastAt: '2026-12-14T09:00:00Z' }, { id: 'prs', enabled: true, lastAt: null }, { id: 'builds', enabled: true, lastAt: '2026-12-14T09:00:00Z', failing: true }];
+  const status = sectionStatus(s, polls, true);
+  assert.deepEqual(status.services, [['Jira · connected', 'green'], ['Bitbucket · token saved'], ['Wiki · token missing', 'amber']]);
+  assert.deepEqual(status.builds, [['Jenkins · failing', 'red']]);
+  assert.deepEqual(status.project, [['Scrum'], ['DEMO'], ['develop']]);
+  assert.deepEqual(status.agents, [['Claude Code']]);
+  assert.deepEqual(status.automation, [['Git fetch every 30 min'], ['1 check failing', 'red']]);
+  assert.deepEqual(sectionStatus(s, [{ id: 'git', enabled: false }]).automation, [['Git fetch off']], 'the server may have it off');
+  assert.deepEqual(status.notifications, [['On in this browser', 'green']]);
+  assert.deepEqual(sectionStatus({ ...s, features: { ...s.features, tracker: false, bitbucket: false, wiki: false, jenkins: false } }).services, [['Nothing turned on']]);
+});
+
+test('Ctrl+K lists tickets opened lately first, and once only when something is typed', () => {
+  const items = [{ kind: 'Sprint', label: 'Sprint · 4033 Export' }, { kind: 'Notes', label: 'Notes' }, { kind: 'Recent', label: 'DEMO-4033 · Export', recent: true }];
+  assert.deepEqual(pick(items, ' ').map(i => i.label), ['DEMO-4033 · Export', 'Sprint · 4033 Export', 'Notes']);
+  assert.deepEqual(pick(items, 'export').map(i => i.label), ['Sprint · 4033 Export']);
 });

@@ -1,7 +1,7 @@
 # The ticket workflow
 
-Every ticket goes through the same steps, shown as a row at the top of its page under the ticket header. The row shows
-which steps are done, where the ticket stands now and what comes next. Pick a step to see what you can do there.
+Every ticket goes through the same steps. The header of its page shows in one line where the ticket stands now, what is
+wrong there and the main action. **All steps** opens the row of steps; pick one to see what you can do there.
 
 | # | Step | Done when | Actions |
 |---|---|---|---|

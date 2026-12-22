@@ -10,7 +10,7 @@ import { boundaryCases, readLimit } from './boundary.js';
 import { briefChange } from './brief.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { issuePicker } from './issue-picker.js';
-import { state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
+import { draftId, state, esc, icon, chip, btn, ext, md, inlineMd, get, post, dialog, toast, copyButton, sessionTitle, agentName, resumeCommand, resumeLabel, STATUSES, STALE, rerender, kn, tHref, pkey } from './core.js';
 
 const fld = (label, control) => `<label class="k-field"><span>${label}</span>${control}</label>`;
 const hint = html => `<p class="hint muted">${html}</p>`;
@@ -33,12 +33,17 @@ export function statusDialog(t, preset) {
     title: `Set status · ${t.key}`, confirm: 'Save status',
     body: `${fld('Status', `<select name="status">${STATUSES.map(s => `<option ${s === (preset ?? current) ? 'selected' : ''}>${s}</option>`).join('')}</select>`)}
       ${fld('Note in the sprint README <span class="muted">(optional, after “—”)</span>', `<input name="note" value="${esc(statusNote(t.readmeStatus))}" maxlength="200">`)}
-      ${hint(`Writes the <code>Status:</code> line of <code>${esc(t.planPath)}</code> and the ticket's row in the sprint README.`)}`,
+      ${hint(`Writes the <code>Status:</code> line of <code>${esc(t.planPath)}</code> and the ticket's row in the sprint README.${isOn(state.ctx.settings, 'tracker') ? ' The status in the issue tracker stays as it is.' : ''}`)}`,
     run: async f => {
       await post('/api/ticket/status', { key: kn(t.key), status: f.get('status'), note: f.get('note'), expect: t.plan ? current : null });
       return `${t.key} → ${f.get('status')}`;
     },
   });
+}
+
+/** From the board, which knows only a ticket's key; without a status the dialog starts at the current one. */
+export async function moveDialog(key, status) {
+  try { statusDialog(await get(`/api/ticket?key=${kn(key)}`), status); } catch (e) { fail(e); }
 }
 
 export function workflowMarkDialog(t, id, mark) {
@@ -67,11 +72,12 @@ export function answerDialog(key, q) {
   dialog({
     title: `${q.review ? 'Review answer' : 'Answer'} · ${key}`, confirm: 'Save answer',
     body: `<div class="quote" style="max-height:180px">${inlineMd(q.text)}</div>
-      ${fld('Answer', `<textarea name="answer" rows="5" required maxlength="4000">${esc(q.review?.answer ?? '')}</textarea>`)}
+      ${fld('Answer', `<textarea name="answer" rows="5" required maxlength="4000">${esc(state.answers.get(draftId(q)) || (q.review?.answer ?? ''))}</textarea>`)}
       ${q.review ? hint('The Goal or the Acceptance criteria changed since this answer; the History tab of the ticket shows how. Save it again if it still holds, or write the new one. Until then the question stays open.') : ''}
       ${hint(`${q.review ? 'Adds' : 'Ticks the question and adds'} <code>ANSWERED (${q.scope ? `scope ${esc(q.scope)}, ` : ''}${new Date().toLocaleDateString('sv-SE')}): …</code> under it in the plan.`)}`,
     run: async f => {
       await post('/api/ticket/answer', { key: kn(key), index: q.index, expect: q.text, scope: q.scope, answer: f.get('answer') });
+      state.answers.delete(draftId(q));
       return 'Answer saved to the plan';
     },
   });
