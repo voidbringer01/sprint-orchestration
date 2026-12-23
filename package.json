@@ -11,6 +11,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "doctor": "node scripts/doctor.mjs",
     "start": "node server.mjs",
     "demo": "node scripts/demo/run.mjs",
     "demo:screenshots": "node scripts/demo/run.mjs --screenshots",

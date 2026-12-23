@@ -9,6 +9,7 @@ that change the app itself. The per-project working rules that the app writes fo
 ```
 npm install        # one dependency: marked; oxlint is a dev dependency
 npm start          # http://127.0.0.1:4777
+npm run doctor     # are the tools the tests need here (Git, PowerShell 7, npm packages)
 npm run lint       # oxlint + anti-slop rules (.oxlintrc.json), a few seconds
 npm test           # lint, then node --test, ~2 minutes; must stay green
 ```
@@ -33,6 +34,9 @@ lib/                       server-side modules, plain functions; one concern per
   runtime/adapters.mjs     loads trackers and wikis kept outside the app (workspace/adapters/<kind>/<id>.mjs) into the
                            registries at start; for vendors that cannot be published (docs/adding-an-adapter.md)
   runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE
+  runtime/usage.mjs        usage events for dogfooding: workspace/events/usage/YYYY-MM.jsonl, { at, kind, workflow, attempt } per
+                           task, workflow script, agent run and standup: started, retry, completed, failed, cancelled. Never add a
+                           key, path, text or error; HQ_USAGE=0 turns it off. An attempt with no outcome: HQ closed first
   observe.mjs              pure diff of two snapshots → events; services/observer.mjs takes the snapshots (events/state.json)
   scheduler.mjs            runs the jobs that poll while a page is open: interval, jitter, backoff, one per service. The jobs:
                            git fetch (server.mjs), tracker, PRs, builds (services/polls.mjs); no setInterval for a new poll

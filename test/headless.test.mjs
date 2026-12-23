@@ -258,7 +258,8 @@ test('the time limit ends the run even when taskkill fails', { timeout: 10000 },
 
 test('stop ends only the requested ticket run, saves the failure and charges its full limit', async () => {
   const settings = { runUsd: 0.5, dayUsd: 5, runTicketUsd: 0.5 };
-  const { dir, runs, log, start } = setup({ timeoutMs: 10000, limits: () => settings });
+  const used = [], usage = (workflow, retry) => { used.push([workflow, retry]); return outcome => used.push(outcome); };
+  const { dir, runs, log, start } = setup({ usage, timeoutMs: 10000, limits: () => settings });
   const prompt = '[demo:hang] stop me';
   const { id } = await start(prompt);
   const deadline = Date.now() + 5000;
@@ -279,6 +280,14 @@ test('stop ends only the requested ticket run, saves the failure and charges its
   assert.deepEqual([draft.spentToday, draft.spentTicket], [0.5, 0.5]);
   assert.match(draft.blocked, /for DEMO-1/);
   await refused(runs.stop(t.key, id), 409, /no longer running/);
+  assert.deepEqual(used, [['agent', false], 'cancelled']);
+});
+
+test('usage counts a finished run as completed even when the event log cannot be written', async () => {
+  const outcome = Promise.withResolvers();
+  const { start } = setup({ usage: () => outcome.resolve, events: { append: async () => { throw new Error('disk full'); } } });
+  await start('why?');
+  assert.equal(await outcome.promise, 'completed');
 });
 
 test('an answer that cannot be saved is still announced, listed and counted', async () => {
