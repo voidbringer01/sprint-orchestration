@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review screen prototype</title>
+<style>
+  /* Theme variables come from the viewer; the fallbacks are Sprint HQ's own tokens. */
+  :root {
+    --p-text: var(--foreground, #E3E7EE); --p-muted: var(--muted-foreground, #98A1B1);
+    --p-card: var(--card, #161A23); --p-line: var(--border, #252B37); --p-code: var(--code-background, #12161D);
+    --p-main: var(--primary, #C3CF72); --p-on-main: var(--primary-foreground, #171A0B);
+    --p-good: var(--success, #6CD3A0); --p-bad: var(--destructive, #F09090); --p-warn: color-mix(in srgb, var(--warning, #EDC26E) 62%, var(--p-text)); --p-info: var(--info, #7FC1EE);
+    --p-raised: color-mix(in srgb, var(--p-text) 8%, transparent);
+    --p-r: var(--radius, 10px);
+    --p-sans: var(--font-sans, Inter, "Segoe UI", system-ui, sans-serif); --p-mono: var(--font-mono, "JetBrains Mono", "Cascadia Code", Consolas, monospace);
+  }
+  html.standalone { background: #0E1117; color-scheme: dark; }
+  html.standalone body { max-width: 1240px; margin: 0 auto; padding: 24px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--p-text); font: 14px/1.5 var(--p-sans); }
+  button, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; opacity: .5; }
+  :focus-visible { outline: 2px solid var(--p-main); outline-offset: 1px; border-radius: 4px; }
+  .muted { color: var(--p-muted); }
+  .mono { font-family: var(--p-mono); font-size: 12.5px; }
+  .plus { color: var(--p-good); } .minus { color: var(--p-bad); }
+
+  .head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: flex-end; justify-content: space-between; }
+  .head h1 { margin: 0; font-size: 20px; line-height: 1.3; font-weight: 600; text-wrap: balance; }
+  .head p { margin: 2px 0 0; }
+  .progress { display: grid; gap: 6px; min-width: 190px; font-size: 13px; }
+  .bar { height: 6px; border-radius: 3px; background: var(--p-raised); overflow: hidden; }
+  .bar i { display: block; height: 100%; background: var(--p-main); transition: width .25s ease-out; }
+
+  .tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 12px; align-items: center; }
+  .seg { display: inline-flex; padding: 2px; border: 1px solid var(--p-line); border-radius: 8px; }
+  .seg button { min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--p-muted); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+  .seg button:hover { color: var(--p-text); }
+  .seg [aria-pressed=true] { background: var(--p-raised); color: var(--p-text); }
+  .btn { min-height: 32px; padding: 0 12px; border: 1px solid var(--p-line); border-radius: 8px; background: none; font-size: 13px; font-weight: 500; white-space: nowrap; }
+  .btn:hover:not(:disabled) { background: var(--p-raised); }
+  .btn.main { background: var(--p-main); border-color: var(--p-main); color: var(--p-on-main); }
+  .btn.main:hover:not(:disabled) { background: color-mix(in srgb, var(--p-main) 88%, var(--p-text)); }
+  .end { margin-left: auto; }
+
+  .say { margin: 0 0 12px; padding: 10px 14px; border-radius: 8px; background: color-mix(in srgb, var(--p-info) 13%, transparent); }
+  .say:empty { display: none; }
+  .send { margin-bottom: 12px; padding: 16px; border: 1px solid var(--p-line); border-radius: var(--p-r); background: var(--p-card); }
+  .send h2 { margin: 0 0 8px; font-size: 15px; }
+  .send pre { margin: 0 0 12px; padding: 12px; border-radius: 8px; background: var(--p-code); font: 12.5px/1.6 var(--p-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  .body { display: grid; grid-template-columns: 208px minmax(0, 1fr); gap: 16px; align-items: start; }
+  .body.split { grid-template-columns: minmax(0, 1fr); }
+  .body.split .rail { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); align-items: start; }
+  .rail { display: grid; gap: 14px; }
+  .rail h2 { margin: 0 0 2px; padding: 0 8px; font-size: 12.5px; font-weight: 600; color: var(--p-muted); }
+  .file { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 8px; width: 100%; padding: 7px 8px; border: 0; border-radius: 8px; background: none; text-align: left; }
+  .file:hover { background: color-mix(in srgb, var(--p-text) 4%, transparent); }
+  .file[aria-current=true] { background: var(--p-raised); }
+  .file b { font-weight: 500; font-size: 13px; overflow-wrap: anywhere; }
+  .file.read b { color: var(--p-muted); }
+  .file small { grid-column: 2; font-size: 12px; color: var(--p-muted); display: flex; flex-wrap: wrap; gap: 0 8px; }
+  .tick { width: 16px; height: 16px; margin-top: 2px; border: 1.5px solid var(--p-muted); border-radius: 50%; }
+  .read .tick { border-color: var(--p-main); background: var(--p-main); }
+  .read .tick::after { content: ''; display: block; width: 4px; height: 7px; margin: 1px 0 0 4.5px; border: solid var(--p-on-main); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+
+  .pane { border: 1px solid var(--p-line); border-radius: var(--p-r); background: var(--p-card); overflow: hidden; }
+  .pane > header { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; padding: 12px 14px; }
+  .pane h2 { margin: 0; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  .name { flex: 1 1 220px; min-width: 0; }
+  .name .mono { font-size: 11.5px; overflow-wrap: anywhere; }
+  .tag { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--p-raised); font-size: 11.5px; font-weight: 500; vertical-align: 2px; }
+  .facts { margin: 0; padding: 0 14px 12px; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; font-size: 13px; }
+  .facts dt { color: var(--p-muted); } .facts dd { margin: 0; }
+  .ok { color: var(--p-good); } .gap-warn { color: var(--p-warn); }
+
+  .code { border-top: 1px solid var(--p-line); background: var(--p-code); font: 12.5px/1.65 var(--p-mono); }
+  .row { display: grid; grid-template-columns: 64px 16px minmax(0, 1fr); }
+  .row > span { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 10px; }
+  .row .sign { padding: 0; text-align: center; color: var(--p-muted); }
+  .row.add, .half.add { background: color-mix(in srgb, var(--p-good) 11%, transparent); }
+  .row.del, .half.del { background: color-mix(in srgb, var(--p-bad) 11%, transparent); }
+  .add mark { background: color-mix(in srgb, var(--p-good) 32%, transparent); } .del mark { background: color-mix(in srgb, var(--p-bad) 32%, transparent); }
+  mark { color: inherit; border-radius: 3px; }
+  .num { display: flex; justify-content: flex-end; align-items: flex-start; gap: 6px; padding: 0 8px 0 0; border: 0; background: none; color: var(--p-muted); font: inherit; font-size: 11.5px; line-height: 20.6px; }
+  .num i { font-style: normal; width: 22px; text-align: right; }
+  .num:hover, .num:focus-visible { background: var(--p-main); color: var(--p-on-main); border-radius: 4px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; }
+  .half { display: grid; grid-template-columns: 36px 14px minmax(0, 1fr); min-width: 0; }
+  .half > span { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 6px; }
+  .half + .half { border-left: 1px solid var(--p-line); }
+  .half.none { background: color-mix(in srgb, var(--p-text) 3%, transparent); }
+  .fold { display: block; width: 100%; min-height: 28px; border: 0; background: color-mix(in srgb, var(--p-info) 9%, transparent); color: var(--p-muted); font: 12.5px var(--p-sans); }
+  .fold:hover { color: var(--p-text); }
+  .k { color: var(--p-info); } .s { color: var(--p-warn); } .c { color: var(--p-muted); font-style: italic; }
+
+  .box { margin: 8px 12px 10px; padding: 12px 14px; border: 1px solid var(--p-line); border-radius: 10px; background: var(--p-card); font: 13.5px/1.5 var(--p-sans); }
+  .box p { margin: 2px 0 10px; max-width: 68ch; overflow-wrap: anywhere; }
+  .box .acts { display: flex; flex-wrap: wrap; gap: 8px; }
+  .box textarea { display: block; width: 100%; min-height: 68px; margin: 4px 0 10px; padding: 8px 10px; border: 1px solid var(--p-line); border-radius: 8px; background: var(--p-code); resize: vertical; }
+  .sev { font-weight: 600; } .sev.blocker { color: var(--p-bad); } .sev.major { color: var(--p-warn); }
+  .empty { padding: 40px 20px; text-align: center; color: var(--p-muted); border-top: 1px solid var(--p-line); }
+  .empty p { margin: 0 auto 12px; max-width: 46ch; }
+  .keys { margin: 12px 0 0; font-size: 12.5px; color: var(--p-muted); }
+  kbd { padding: 1px 6px; border: 1px solid var(--p-line); border-radius: 5px; font: 11.5px var(--p-mono); color: var(--p-text); }
+
+  @media (max-width: 620px) {
+    .body { grid-template-columns: minmax(0, 1fr); }
+    .end { margin-left: 0; }
+    .row { grid-template-columns: 34px 14px minmax(0, 1fr); } .row .num i:first-child { display: none; }
+    .facts { grid-template-columns: 1fr; gap: 0; } .facts dd { margin-bottom: 6px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+if (!getComputedStyle(document.documentElement).getPropertyValue('--background').trim()) document.documentElement.classList.add('standalone');
+
+const PAY = 'src/main/java/com/acme/orders/payment/';
+const client = String.raw`package com.acme.orders.payment;
+
+import com.acme.orders.http.HttpClient;
+import java.util.List;
+
+/** Talks to the payment provider. */
+class PaymentClient {
+  private final HttpClient http;
+
+  PaymentClient(HttpClient http) {
+    this.http = http;
+  }
+
+  Receipt find(String chargeId) {
+    return http.get("/charges/" + chargeId);
+  }
+
+  List<Receipt> findByOrder(String orderId) {
+    return http.list("/charges?order=" + orderId);
+  }
+
+  Receipt charge(Charge charge) {
+    return http.post("/charges", charge);
+  }
+
+  Receipt refund(String chargeId) {
+    return http.post("/charges/" + chargeId + "/refund");
+  }
+}`;
+const client1 = client
+  .replace('HttpClient http;\n\n', 'HttpClient http;\n  private final RetryPolicy retry;\n\n')
+  .replace('PaymentClient(HttpClient http) {\n    this.http = http;', 'PaymentClient(HttpClient http, RetryPolicy retry) {\n    this.http = http;\n    this.retry = retry;')
+  .replace('return http.post("/charges", charge);', 'return retry.call(() -> http.post("/charges", charge));');
+const client2 = client1
+  .replace('import java.util.List;', 'import java.util.List;\nimport java.util.Map;')
+  .replace('    return retry.call(() -> http.post("/charges", charge));', '    var headers = Map.of("Idempotency-Key", charge.id());\n    return retry.call(() -> http.post("/charges", charge, headers));');
+const policy1 = String.raw`package com.acme.orders.payment;
+
+import java.time.Duration;
+import java.util.function.Supplier;
+
+class RetryPolicy {
+  private final Duration base = Duration.ofMillis(200);
+  private final int attempts = 8;
+
+  Duration delay(int attempt) {
+    return base.multipliedBy(1L << attempt);
+  }
+
+  <T> T call(Supplier<T> action) {
+    for (int attempt = 0; ; attempt++) {
+      try {
+        return action.get();
+      } catch (ReadTimeoutException e) {
+        if (attempt == attempts - 1) throw e;
+        sleep(delay(attempt));
+      }
+    }
+  }
+}`;
+const policy2 = policy1
+  .replace('ofMillis(200);', 'ofMillis(200);\n  private final Duration longest = Duration.ofSeconds(2);')
+  .replace('    return base.multipliedBy(1L << attempt);', '    var wait = base.multipliedBy(1L << attempt);\n    return wait.compareTo(longest) > 0 ? longest : wait;');
+const test0 = String.raw`class PaymentClientTest {
+  private final FakeHttp http = new FakeHttp();
+
+  @Test
+  void returnsTheReceipt() {
+    assertThat(client.charge(charge)).isEqualTo(receipt);
+  }
+}`;
+const test1 = test0.replace(/\n}$/, String.raw`
+
+  @Test
+  void chargesAfterOneTimeout() {
+    http.timeOutOnce();
+    assertThat(client.charge(charge)).isEqualTo(receipt);
+  }
+}`);
+const test2 = test1.replace(/\n}$/, String.raw`
+
+  @Test
+  void sendsTheSameKeyOnEveryRetry() {
+    http.timeOutOnce();
+    client.charge(charge);
+    assertThat(http.keys()).hasSize(2).containsOnly(charge.id());
+  }
+}`);
+const mapper = n => ['class OrderMapper {', 'OrderDto toDto(Order order) {', 'return new OrderDto(', 'order.id(),', 'order.total());', '}', '}']
+  .map((l, i) => ' '.repeat([0, 1, 2, 4, 4, 1, 0][i] * n) + l).join('\n');
+
+const files = [
+  { id: 'client', dir: PAY, name: 'PaymentClient.java', group: 0, text: [client, client1, client2], local: false,
+    why: 'Plan step 2. Every charge now goes through the retry policy.',
+    proof: v => ['A charge is never taken twice', v === 2 ? ['gap-warn', 'Test added, not run yet'] : ['gap-warn', 'No test covers this']],
+    finding: { at: 'return retry.call(() -> http.post("/charges", charge));', sev: 'blocker', text: 'A slow charge can be taken twice. The POST is sent again after a read timeout, even when the first payment went through.', fix: 'Send an Idempotency-Key with every charge, so a repeat is recognised.' } },
+  { id: 'policy', dir: PAY, name: 'RetryPolicy.java', group: 0, text: ['', policy1, policy2], local: true, created: true,
+    why: 'Plan step 1. Waits longer after each timeout and gives up after 8 tries.',
+    proof: () => ['A timed-out charge is tried again', ['ok', 'chargesAfterOneTimeout passed']],
+    finding: { at: 'return base.multipliedBy(1L << attempt);', sev: 'major', text: 'One request can wait more than 25 seconds. The pause doubles after each try and has no upper limit.', fix: 'Stop the pause from growing past 2 seconds.' } },
+  { id: 'test', dir: PAY.replace('main', 'test'), name: 'PaymentClientTest.java', group: 1, text: [test0, test1, test2], local: true,
+    why: 'Plan step 3. Covers one timeout followed by a success.',
+    proof: () => ['A timed-out charge is tried again', ['ok', 'chargesAfterOneTimeout passed']] },
+  { id: 'yml', dir: 'src/main/resources/', name: 'application.yml', group: 1, local: false,
+    text: ['payment:\n  url: https://payments.example.com\n  read-timeout: 2s', 'payment:\n  url: https://payments.example.com\n  read-timeout: 5s'],
+    why: 'Not in the plan. The agent raised the timeout while testing.' },
+  { id: 'mapper', dir: 'src/main/java/com/acme/orders/', name: 'OrderMapper.java', group: 2, text: [mapper(4), mapper(2)], local: false, skim: 'Only the indentation changed.' },
+  { id: 'dto', dir: 'src/generated/java/com/acme/orders/', name: 'ChargeDto.java', group: 2, local: false, skim: 'This file is generated from openapi.yml.',
+    text: ['record ChargeDto(String id, long amount) {}', 'record ChargeDto(String id, long amount, String currency) {}'] },
+];
+const GROUPS = ['Read closely', 'Then check', 'Skim'];
+const S = { scope: 'all', order: 'guided', split: false, cur: 'client', open: new Set(), notes: [], draft: null, confirm: false, working: false, say: '' };
+for (const f of files) Object.assign(f, { ver: 1, read: false, again: false });
+
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+
+function diff(from, to) {
+  const a = from ? from.split('\n') : [], b = to.split('\n');
+  const lcs = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--)
+    lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  const out = [];
+  for (let i = 0, j = 0; i < a.length || j < b.length;) {
+    if (i < a.length && j < b.length && a[i] === b[j]) out.push({ kind: 'ctx', text: a[i], old: ++i, now: ++j });
+    else if (i < a.length && (j === b.length || lcs[i + 1][j] >= lcs[i][j + 1])) out.push({ kind: 'del', text: a[i], old: ++i });
+    else out.push({ kind: 'add', text: b[j], now: ++j });
+  }
+  // Changed words: only where as many lines were removed as added.
+  for (let i = 0; i < out.length; i++) {
+    if (out[i].kind !== 'del') continue;
+    let d = i; while (out[d]?.kind === 'del') d++;
+    let e = d; while (out[e]?.kind === 'add') e++;
+    if (e - d === d - i) for (let k = 0; k < d - i; k++) {
+      const x = out[i + k], y = out[d + k], min = Math.min(x.text.length, y.text.length);
+      let p = 0, q = 0;
+      while (p < min && x.text[p] === y.text[p]) p++;
+      while (q < min - p && x.text.at(-1 - q) === y.text.at(-1 - q)) q++;
+      if (p + q > min * .3) { x.mark = [p, x.text.length - q]; y.mark = [p, y.text.length - q]; }
+    }
+    i = e - 1;
+  }
+  return out;
+}
+
+const TOKEN = /(\/\*.*?\*\/|\/\/.*)|("[^"]*")|\b(package|import|class|record|private|final|return|new|for|try|catch|if|throw|var|int|long|void)\b|(@\w+)/g;
+function paint({ text, mark }) {
+  const parts = []; let at = 0;
+  for (const m of text.matchAll(TOKEN)) { parts.push([text.slice(at, m.index), '']); parts.push([m[0], m[1] ? 'c' : m[2] ? 's' : 'k']); at = m.index + m[0].length; }
+  parts.push([text.slice(at), '']);
+  let pos = 0;
+  return parts.map(([t, cls]) => {
+    const [s, e] = (mark ?? [0, 0]).map(n => Math.min(Math.max(n - pos, 0), t.length)); pos += t.length;
+    const html = esc(t.slice(0, s)) + (e > s ? `<mark>${esc(t.slice(s, e))}</mark>` : '') + esc(t.slice(e));
+    return cls ? `<span class="${cls}">${html}</span>` : html;
+  }).join('');
+}
+
+const fileOf = id => files.find(f => f.id === id);
+const rowsOf = f => S.scope === 'new' ? diff(f.text[1], f.text[2]) : diff(f.text[0], f.text[f.ver]);
+const count = f => { const r = rowsOf(f); return [r.filter(x => x.kind === 'add').length, r.filter(x => x.kind === 'del').length]; };
+const inScope = f => S.scope === 'all' || (S.scope === 'local' ? f.local || f.ver === 2 : f.ver === 2);
+const listed = () => files.filter(inScope).sort((a, b) => S.order === 'guided' ? a.group - b.group : (a.dir + a.name).localeCompare(b.dir + b.name));
+const drafts = () => S.notes.filter(n => !n.sent);
+const has = (f, text) => f.text[f.ver].split('\n').some(l => l.trim() === text.trim());
+const findingOf = f => f.finding && !f.finding.gone && has(f, f.finding.at) ? f.finding : null;
+
+/** The row a note or finding sits under: its own line, else the first line that replaced it. */
+function placeOf(rows, n) {
+  const same = r => r.text.trim() === n.text.trim() && (n.side === 'old' ? r.kind === 'del' : r.kind !== 'del');
+  const hits = rows.filter(same), hit = hits.find(r => (r.now ?? r.old) === n.line) ?? hits[0];
+  if (hit) return rows.indexOf(hit);
+  const gone = rows.findIndex(r => r.kind === 'del' && r.text.trim() === n.text.trim());
+  if (gone >= 0) { let i = gone; while (rows[i + 1] && rows[i + 1].kind !== 'ctx') i++; return i; }
+  const near = rows.findIndex(r => r.kind === 'add' && r.now >= n.line);
+  return near >= 0 ? near : rows.length - 1;
+}
+
+function noteBox(f, n, i) {
+  const changed = n.sent && n.side === 'new' && !has(f, n.text);
+  const where = !n.sent ? `Your note on line ${n.line}` : changed ? '<span class="ok">The agent changed this code after your note</span>' : '<span class="gap-warn">The agent did not change this line</span>';
+  return `<div class="box"><b>${where}</b><p>${esc(n.body)}</p><div class="acts">${n.sent
+    ? `<button class="btn" data-a="resolve" data-v="${i}">Resolve</button><button class="btn" data-a="resend" data-v="${i}">Ask again</button>`
+    : `<button class="btn" data-a="resolve" data-v="${i}">Remove</button>`}</div></div>`;
+}
+const findingBox = x => `<div class="box"><b><span class="sev ${x.sev}">${x.sev === 'blocker' ? 'Blocker' : 'Major'}</span> from the agent review</b>
+  <p>${esc(x.text)} <span class="muted">Suggested fix: ${esc(x.fix)}</span></p>
+  <div class="acts"><button class="btn" data-a="take">Add to my notes</button><button class="btn" data-a="dismiss">Dismiss</button></div></div>`;
+const draftBox = d => `<form class="box" data-form><label>Note on line ${d.line}<textarea name="body" required maxlength="1000" placeholder="What should the agent change?"></textarea></label>
+  <div class="acts"><button class="btn main">Save note</button><button type="button" class="btn" data-a="cancel">Cancel</button></div></form>`;
+
+function codeView(f) {
+  const rows = rowsOf(f), under = new Map(), put = (i, html) => under.set(i, (under.get(i) ?? '') + html);
+  const x = findingOf(f);
+  if (x) put(placeOf(rows, { text: x.at, side: 'new' }), findingBox(x));
+  S.notes.forEach((n, i) => { if (n.file === f.id) put(placeOf(rows, n), noteBox(f, n, i)); });
+  if (S.draft?.file === f.id) put(placeOf(rows, S.draft), draftBox(S.draft));
+  const near = i => rows.slice(Math.max(0, i - 3), i + 4).some(r => r.kind !== 'ctx') || under.has(i);
+  const num = (r, i, both, left) => `<button class="num" data-a="note" data-v="${i}" aria-label="Add a note on line ${r.now ?? r.old}" title="Add a note">${both ? `<i>${r.old ?? ''}</i><i>${r.now ?? ''}</i>` : `<i>${left ? r.old : r.now ?? r.old}</i>`}</button>`;
+  const sign = { add: '+', del: '−', ctx: '' };
+  const half = (r, i, left) => r ? `<div class="half ${r.kind}">${num(r, i, false, left)}<span class="sign">${sign[r.kind]}</span><span>${paint(r)}</span></div>` : '<div class="half none"></div>';
+  let html = '';
+  for (let i = 0; i < rows.length; i++) {
+    const r = rows[i];
+    if (!near(i)) {
+      let j = i; while (j < rows.length && !near(j)) j++;
+      const key = `${f.id}:${r.now}`;
+      if (!S.open.has(key) && j - i > 1) { html += `<button class="fold" data-a="unfold" data-v="${key}">Show ${j - i} unchanged lines</button>`; i = j - 1; continue; }
+    }
+    if (!S.split) { html += `<div class="row ${r.kind}">${num(r, i, true)}<span class="sign">${sign[r.kind]}</span><span>${paint(r)}</span></div>${under.get(i) ?? ''}`; continue; }
+    if (r.kind === 'ctx') { html += `<div class="two">${half(r, i, true)}${half(r, i)}</div>${under.get(i) ?? ''}`; continue; }
+    let d = i; while (rows[d]?.kind === 'del') d++;
+    let e = d; while (rows[e]?.kind === 'add') e++;
+    for (let k = 0; k < Math.max(d - i, e - d); k++) {
+      const [l, m] = [i + k < d ? i + k : -1, d + k < e ? d + k : -1];
+      html += `<div class="two">${half(rows[l], l)}${half(rows[m], m)}</div>${under.get(l) ?? ''}${under.get(m) ?? ''}`;
+    }
+    i = e - 1;
+  }
+  return `<div class="code">${html}</div>`;
+}
+
+function railItem(f) {
+  const [add, del] = count(f), n = S.notes.filter(x => x.file === f.id).length;
+  return `<button class="file ${f.read ? 'read' : ''}" data-a="go" data-v="${f.id}" aria-current="${f.id === S.cur}"><span class="tick" role="img" aria-label="${f.read ? 'Read' : 'Not read'}"></span><b>${f.name}</b>
+    <small><span>${add ? `<span class="plus">+${add}</span> ` : ''}${del ? `<span class="minus">−${del}</span>` : ''}</span>${f.again && !f.read ? '<span class="gap-warn">changed again</span>' : ''}${findingOf(f) ? `<span class="sev ${f.finding.sev}">${f.finding.sev}</span>` : ''}${n ? `<span>${plural(n, 'note')}</span>` : ''}</small></button>`;
+}
+
+function pane(f) {
+  const proof = f.proof?.(f.ver), skimmed = f.skim && !S.open.has(f.id);
+  const tag = f.created ? '<span class="tag">New file</span>' : '';
+  return `<section class="pane" aria-label="${f.name}"><header><div class="name"><h2>${f.name}${tag}${f.local || f.ver === 2 ? '<span class="tag">Not committed</span>' : ''}</h2><div class="mono muted">${f.dir}</div></div>
+      ${f.read ? '<button class="btn" data-a="read">Mark unread</button>' : '<button class="btn main" data-a="read">Mark read and go on</button>'}</header>
+    ${f.why ? `<dl class="facts"><dt>Agent's reason</dt><dd>${esc(f.why)}</dd>${proof ? `<dt>Must be true</dt><dd>${proof[0]}. <span class="${proof[1][0]}">${proof[1][1]}</span></dd>` : ''}</dl>` : ''}
+    ${skimmed ? `<div class="empty"><p>${f.skim} You can mark it read without opening it.</p><button class="btn" data-a="unfold" data-v="${f.id}">Show the change</button></div>` : codeView(f)}</section>`;
+}
+
+function sendPanel() {
+  const text = `Address these review notes for DEMO-4140 in orders-service.\nCheck the current lines before editing. Do not commit.\n\n${drafts().map((n, i) => `${i + 1}. ${fileOf(n.file).name}:${n.line}\n   ${n.body}`).join('\n')}`;
+  return `<section class="send"><h2>Send ${plural(drafts().length, 'note')} to the agent</h2><pre>${esc(text)}</pre>
+    <button class="btn main" data-a="send">Send to agent</button> <button class="btn" data-a="cancel">Cancel</button></section>`;
+}
+
+function render() {
+  const list = listed();
+  if (!list.some(f => f.id === S.cur) && list.length) S.cur = list[0].id;
+  const read = files.filter(f => f.read).length, seg = (name, label, opts) => `<div class="seg" role="group" aria-label="${label}">${opts.map(([v, t]) =>
+    `<button data-a="${name}" data-v="${v}" aria-pressed="${String(S[name]) === v}">${t}</button>`).join('')}</div>`;
+  const focus = document.activeElement?.dataset?.a && [document.activeElement.dataset.a, document.activeElement.dataset.v];
+  const rail = S.order === 'guided' ? GROUPS.map((g, i) => [g, list.filter(f => f.group === i)]).filter(([, l]) => l.length)
+    .map(([g, l]) => `<div><h2>${g}</h2>${l.map(railItem).join('')}</div>`).join('') : `<div><h2>By path</h2>${list.map(railItem).join('')}</div>`;
+  document.getElementById('app').innerHTML = `
+    <div class="head"><div><h1>DEMO-4140 Retry policy for the payment client</h1><p class="muted">orders-service on <span class="mono">feature/DEMO-4140</span></p></div>
+      <div class="progress"><span>${read} of ${files.length} files read</span><div class="bar"><i style="width:${read / files.length * 100}%"></i></div></div></div>
+    <div class="tools">${seg('scope', 'Which changes', [['all', 'All changes'], ['local', 'Not committed'], ['new', 'New since my review']])}
+      ${seg('order', 'File order', [['guided', 'Guided'], ['path', 'By path']])}${seg('split', 'Layout', [['false', 'One column'], ['true', 'Side by side']])}
+      <button class="btn end ${drafts().length ? 'main' : ''}" data-a="confirm" ${drafts().length && !S.working ? '' : 'disabled'}>${S.working ? 'Agent is working…' : drafts().length ? `Send ${plural(drafts().length, 'note')}…` : 'No notes to send'}</button></div>
+    <p class="say" role="status">${esc(S.say)}</p>${S.confirm ? sendPanel() : ''}
+    ${list.length ? `<div class="body ${S.split ? 'split' : ''}"><nav class="rail" aria-label="Changed files">${rail}</nav>${pane(fileOf(S.cur))}</div>`
+      : '<section class="pane"><div class="empty" style="border:0"><p>Nothing new yet. Send your notes to the agent, and only what it changes afterwards appears here.</p><button class="btn" data-a="scope" data-v="all">Show all changes</button></div></section>'}
+    <p class="keys"><kbd>j</kbd> next file, <kbd>k</kbd> previous, <kbd>v</kbd> mark read, <kbd>s</kbd> side by side. Select a line number to add a note.</p>`;
+  if (S.draft) document.querySelector('textarea')?.focus();
+  else if (focus) [...document.querySelectorAll(`[data-a="${focus[0]}"]`)].find(b => b.dataset.v === focus[1])?.focus({ preventScroll: true });
+}
+
+function step(by) { const l = listed(), i = l.findIndex(f => f.id === S.cur); S.cur = l[Math.min(Math.max(i + by, 0), l.length - 1)]?.id ?? S.cur; S.draft = null; }
+
+/** Stand-in for the agent: it rewrites the files that have notes, where the prototype has a second version. */
+function agentRound() {
+  const noted = new Set(drafts().map(n => n.file));
+  if (noted.has('client')) noted.add('test');
+  S.notes.forEach(n => { n.sent = true; });
+  Object.assign(S, { confirm: false, working: true, say: 'The agent is working on your notes. You can keep reading.' });
+  setTimeout(() => {
+    const done = files.filter(f => noted.has(f.id) && f.text[2] && f.ver === 1);
+    for (const f of done) Object.assign(f, { ver: 2, read: false, again: true });
+    S.working = false;
+    if (done.length) { S.scope = 'new'; S.draft = null; S.cur = done[0].id; }
+    S.say = done.length ? `The agent changed ${plural(done.length, 'file')}. They are unread again, and you now see only what changed since your review.`
+      : 'The agent finished without changing these files. Your notes are still open.';
+    render();
+  }, 1600);
+}
+
+const act = {
+  go: v => { S.cur = v; S.draft = null; },
+  scope: v => { S.scope = v; S.draft = null; S.say = ''; },
+  order: v => { S.order = v; },
+  split: v => { S.split = v === 'true'; },
+  unfold: v => { S.open.add(v); },
+  note: v => { const f = fileOf(S.cur), r = rowsOf(f)[v]; S.draft = { file: f.id, text: r.text, line: r.now ?? r.old, side: r.kind === 'del' ? 'old' : 'new' }; },
+  cancel: () => { S.draft = null; S.confirm = false; },
+  take: () => { const f = fileOf(S.cur), x = f.finding, r = diff(f.text[0], f.text[f.ver]).find(l => l.kind !== 'del' && l.text.trim() === x.at);
+    S.notes.push({ file: f.id, text: r.text, line: r.now, side: 'new', body: x.fix }); x.gone = true; },
+  dismiss: () => { fileOf(S.cur).finding.gone = true; },
+  resolve: v => { S.notes.splice(v, 1); },
+  resend: v => { S.notes[v].sent = false; },
+  confirm: () => { S.confirm = true; },
+  send: agentRound,
+  read: () => {
+    const f = fileOf(S.cur); f.read = !f.read; S.draft = null;
+    if (!f.read) return;
+    const l = listed(), i = l.indexOf(f), next = [...l.slice(i + 1), ...l.slice(0, i)].find(x => !x.read);
+    if (next) S.cur = next.id;
+    const left = [[S.notes.length, 'open note'], [files.filter(findingOf).length, 'undecided finding']].filter(([n]) => n).map(([n, w]) => plural(n, w));
+    S.say = !files.every(x => x.read) ? '' : left.length ? `Every file is read. Still to settle: ${left.join(' and ')}.` : 'Every file is read, and no notes or findings are left.';
+  },
+};
+const app = document.getElementById('app');
+app.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) { act[b.dataset.a](b.dataset.v); render(); } });
+app.addEventListener('submit', e => { e.preventDefault(); const body = new FormData(e.target).get('body').trim(); if (!body) return; S.notes.push({ ...S.draft, body }); S.draft = null; render(); });
+addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'Escape' && (S.draft || S.confirm)) { act.cancel(); render(); return; }
+  if (/^(TEXTAREA|INPUT)$/.test(e.target.tagName)) return;
+  const run = { j: () => step(1), k: () => step(-1), v: () => act.read(), s: () => { S.split = !S.split; } }[e.key];
+  if (run && listed().length) { e.preventDefault(); run(); render(); }
+});
+render();
+</script>
+</body>
+</html>
