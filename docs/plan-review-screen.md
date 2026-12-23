@@ -1,6 +1,6 @@
 # Plan: the review screen
 
-Status: approved 2026-12-23. Step 1 is in the code. The look and the flow are in
+Status: approved 2026-12-23. All six steps are in the code. The look and the flow are in
 [review-screen-prototype.html](review-screen-prototype.html): open it in a browser and click through it once. This plan
 says how it becomes the ticket's **Changes** tab, and later the pull request page. Each step ends with `npm test` green
 and is useful without the next one.
@@ -196,16 +196,23 @@ dialog. Starting the session keeps its dialog.
 - Tests: a finding on a moved line, on a changed line and without a line; a dismissed one stays away after a reload and
   comes back with a new run.
 
-### Step 6: pull requests (L, after 5)
+### Step 6: pull requests (L, after 5) ✅
 
 - `#/sprint/prs/<repo>/<id>/changes` uses the same view. The diff and the threads still come from the code host
   ([plan-pr-diff-comments.md](plan-pr-diff-comments.md), decision 1); **Reply**, **Suggest fix**, **Start session** and
-  reminders stay as they are.
-- Folded lines can be opened only when both commits are local. The checkpoint moves from the browser to
-  `local-reviews/`, and **Save reviewed commit** becomes the end of a round.
-- The findings of the PR review sit under their lines. `review-decisions.js` keeps its notes until they have a place here.
-- Check first on real repositories: whether both hosts send usable blob ids in their diffs. If not, the read mark uses a
-  hash of the file's part of the patch.
+  reminders stay as they are. The list has no lines: `/api/prs/changes/file` sends one file, as for a ticket.
+- `fillLines` in `lib/patch.mjs` puts the unchanged lines between the hunks of the host's diff, from the file in the PR's
+  commit. So folded lines need only that one commit in the clone. When the text does not fit the diff, the hunks show.
+- A read mark is a hash of the file's part of the diff, without line numbers. The blob ids of the hosts are shortened: 12
+  characters on GitHub, 9 on Bitbucket, each checked on one public PR on 2026-12-23.
+- The checkpoint is a round in `local-reviews/<repo>-PR<id>.json`: `{ commit, at }`, set when the last file is marked read. It
+  replaces **Save reviewed commit**. A checkpoint saved in a browser before is not taken over.
+- **New since my review** is the Git diff between the two commits, without files that only came in with a merge of the
+  target branch.
+- The findings of the PR review sit under their lines while the PR is at the commit the agent read. They have no **Add to my notes**
+  or **Dismiss**: a PR has no notes. `review-decisions.js` keeps its notes until they have a place here.
+- Tests: `test/pr-review.test.mjs`, on a real clone: marks after a merge that moves the lines, a finished round, a rewritten
+  branch, a commit that is not in the clone, findings, broken marks and the switch.
 
 ## Checked before writing this
 

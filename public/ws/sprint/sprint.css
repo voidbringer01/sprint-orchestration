@@ -244,8 +244,6 @@ h3.sec { font-size: 15px; margin: 4px 0 0; display: flex; gap: 8px; align-items:
 .patch .l { display: block; width: max-content; min-width: 100%; padding: 0 12px; white-space: pre; font: 12.5px/1.6 var(--mono); }
 .patch .la { background: var(--add-bg); color: var(--add-ink); } .patch .ld { background: var(--del-bg); color: var(--del-ink); }
 .patch .lh { background: var(--hunk-bg); color: var(--muted); }
-.patch.numbered .l { padding-left: 0; } .patch .l i { display: inline-block; width: 5ch; padding-right: 1ch; text-align: right; font-style: normal; color: var(--muted); user-select: none; }
-.patch .nolines { padding: 8px 12px; }
 #jfail:empty { display: none; }
 .rv { container-type: inline-size; display: flex; flex-direction: column; gap: 14px; }
 .rv-head { display: flex; flex-direction: column; gap: 10px; }
@@ -298,7 +296,7 @@ button.rv-n { cursor: pointer; } button.rv-n:is(:hover, :focus-visible) { backgr
 @media (min-width: 768px) { @container (min-width: 620px) { .rv-body:not([data-split]) .rv-list { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow: auto; } } }
 .reminder-note { padding: 6px 12px; background: var(--attn-bg); border-radius: var(--r-sm); font-size: 13px; }
 .thread { max-width: 760px; margin: 8px 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--raised); }
-.patch .thread { position: sticky; left: 12px; width: calc(100% - 24px); margin: 8px 12px; }
+.rv-pane .thread { margin: 8px 12px; font: 13.5px/1.5 var(--sans); } .rv-pane .reminder-note { margin: 8px 12px; }
 .thread .cm + .cm { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
 .thread > .chips { margin-top: 10px; }
 .thread .text { white-space: pre-wrap; overflow-wrap: anywhere; }

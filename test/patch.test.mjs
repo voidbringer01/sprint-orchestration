@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitLines, groupOf, indentOnly, parsePatch, parseRaw, placeThreads } from '../lib/patch.mjs';
+import { fillLines, fitLines, groupOf, indentOnly, parsePatch, parseRaw, placeThreads } from '../lib/patch.mjs';
 
 const PATCH = String.raw`diff --git a/db/clean.sql b/db/clean.sql
 index 111..222 100644
@@ -83,18 +83,28 @@ test('parsePatch: line numbers of both files; changed lines that look like file 
     ['note', 'No newline at end of file', null, null]]);
 });
 
-test('placeThreads: on the line of the right file, under the file, or in the general list', () => {
+test('placeThreads: under the right file, or in the general list', () => {
   const on = (id, path, line, side, more = {}) => ({ id, thread: id, author: 'Ana', text: `c${id}`, path, line, side, reply: false, at: null, ...more });
   const { files, general } = placeThreads(parsePatch(PATCH), [
     on(1, 'db/clean.sql', 5, 'old'), on(2, 'db/clean.sql', 5, 'new'), on(3, 'db/clean.sql', 400, 'new'), on(4, 'lib/a.js', null, null),
     on(5, 'not/changed.js', 3, 'new'), on(6, null, null, null), on(7, 'db/clean.sql', 5, 'old', { thread: 1, reply: true }),
     on(9, 'old.js', 1, 'old', { thread: 8, reply: true }), on(10, 'src/new file.js', 1, 'new', { outdated: true })]);
-  const sql = files[0];
-  assert.deepEqual(sql.threads.map(t => [t.id, sql.lines[t.at]?.text, t.comments.map(c => c.id)]), [[1, 'drop index a;', [1, 7]], [2, 'drop index b;', [2]], [3, undefined, [3]]]);
-  assert.deepEqual(files[3].threads.map(t => [t.id, t.at]), [[4, null]], 'found under its old name');
-  assert.deepEqual(files[2].threads.map(t => [t.id, t.at]), [[9, 1]], 'the first comment is gone: the next one is answered');
-  assert.deepEqual(files[1].threads.map(t => [t.id, t.line, t.at]), [[10, 1, null]], 'its line number is one of an older version');
+  assert.deepEqual(files[0].threads.map(t => [t.id, t.side, t.line, t.comments.map(c => c.id)]), [[1, 'old', 5, [1, 7]], [2, 'new', 5, [2]], [3, 'new', 400, [3]]]);
+  assert.deepEqual(files[3].threads.map(t => t.id), [4], 'found under its old name');
+  assert.deepEqual(files[2].threads.map(t => t.id), [9], 'the first comment is gone: the next one is answered');
+  assert.deepEqual(files[1].threads.map(t => [t.id, t.outdated]), [[10, true]], 'its line number is one of an older version');
   assert.deepEqual(general.map(t => t.id), [5, 6]);
+});
+
+test('fillLines: puts the unchanged lines back, with their numbers on both sides', () => {
+  const diff = body => parsePatch(`diff --git a/a b/a\n--- a/a\n+++ b/a\n${body}`)[0].lines;
+  const now = 'one\ntwo\nthree\r\nnew\nfour\nsix\nseven\n', show = lines => lines.map(l => [l.old, l.new, l.text]);
+  const lines = diff('@@ -3 +3,2 @@ head\n three\n+new\n@@ -5 +5,0 @@\n-five\n');
+  assert.deepEqual(show(fillLines(lines, now)), [[1, 1, 'one'], [2, 2, 'two'], [3, 3, 'three'], [null, 4, 'new'], [4, 5, 'four'], [5, null, 'five'], [6, 6, 'six'], [7, 7, 'seven']]);
+  assert.equal(fillLines(lines, now.replace('new', 'other')), null, 'the text is of another version');
+  assert.equal(fillLines(lines, 'one\n'), null);
+  assert.equal(fillLines(diff('@@ -9 +3,2 @@\n three\n+new\n'), now), null, 'the numbers do not fit');
+  assert.deepEqual(show(fillLines(diff('@@ -0,0 +1,2 @@\n+a\n+b\n\\ No newline at end of file\n'), 'a\nb')), [[null, 1, 'a'], [null, 2, 'b'], [null, null, 'No newline at end of file']]);
 });
 
 test('fitLines: long files and what does not fit are left out; files with threads go first', () => {

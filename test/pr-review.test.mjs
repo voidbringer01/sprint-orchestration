@@ -1,0 +1,128 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createPrs } from '../lib/services/prs.mjs';
+import { createReviews } from '../lib/services/review.mjs';
+
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+const text = (n, change = {}) => Array.from({ length: n }, (_, i) => change[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
+
+/** A clone with an open PR from `topic` into `main`; the code host sends its diff. */
+function world(t) {
+  const root = mkdtempSync(join(tmpdir(), 'hq-pr-review-')), api = join(root, 'api'), kept = join(root, 'local-reviews', 'api-PR5.json');
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(api);
+  mkdirSync(join(root, 'reviews'));
+  const git = (...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=HQ', '-c', 'user.email=hq@example.com', ...args], { cwd: api, windowsHide: true }).toString();
+  const pr = { id: 5, title: 'x', url: 'u', author: { name: 'Ana' }, source: 'topic', destination: 'main' };
+  const commit = files => {
+    for (const [name, body] of Object.entries(files)) writeFileSync(join(api, name), body);
+    git('add', '-A');
+    git('commit', '-qm', 'x');
+    pr.commit = git('rev-parse', 'HEAD').trim();
+  };
+  git('init', '-q', '-b', 'main');
+  commit({ 'app.js': text(40), 'util.js': text(10), 'other.js': text(5) });
+  git('switch', '-qc', 'topic');
+  let on = true, comments = [];
+  const host = { name: 'Acme Git', configured: () => true, repoOf: () => ({ owner: 'acme', name: 'api' }), openPrs: async () => [pr], prComments: async () => comments,
+    prDiff: async () => git('diff', 'main...topic') };
+  const reviews = createReviews({ dir: join(root, 'local-reviews'), on: () => on, ticketRepos: async () => [], httpError });
+  const prs = createPrs({ hq: root, root: () => root, gitWorkspace: () => '', codeHost: () => host, httpError, reviews,
+    scans: async () => ({ known: [{ path: api }], map: { get: () => ({ scan: { origin: 'https://git.example.com/acme/api.git' } }) } }) });
+  const list = scope => prs.prChanges({ tickets: [] }, 'api', 5, { scope });
+  const read = async (path, more = {}) => { const d = await list('all'); return prs.prRead('api', 5, { path, blob: d.files.find(f => f.path === path).blob, read: true, last: d.tree, ...more }); };
+  return { root, git, commit, pr, prs, list, read, kept, host, file: (path, scope) => prs.prFile('api', 5, { scope, path }), off: () => { on = false; }, say: c => { comments = c; } };
+}
+const files = d => d.files.map(f => [f.path, f.read]);
+
+test('a PR round: read marks follow the content, and after the last file only what is new shows', async t => {
+  const x = world(t);
+  x.commit({ 'app.js': text(40, { 20: 'twenty' }), 'util.js': text(10, { 2: 'two' }) });
+  let d = await x.list();
+  assert.deepEqual([d.scope, d.round, files(d)], ['all', null, [['app.js', 'no'], ['util.js', 'no']]]);
+  assert.deepEqual(await x.read('app.js'), { round: null }, 'one file is left');
+
+  // Lines above the change move it, the change itself is the same.
+  x.git('switch', '-q', 'main');
+  x.commit({ 'app.js': `new first line\n${text(40)}`, 'other.js': text(5, { 1: 'one' }) });
+  x.git('switch', '-q', 'topic');
+  x.git('merge', '-q', '--no-edit', 'main');
+  x.pr.commit = x.git('rev-parse', 'HEAD').trim();
+  assert.deepEqual(files(await x.list()), [['app.js', 'yes'], ['util.js', 'no']]);
+
+  assert.deepEqual(await x.read('util.js', { last: 'a'.repeat(40) }), { round: null }, 'the page showed another commit');
+  assert.equal((await x.read('util.js')).round.commit, x.pr.commit);
+  d = await x.list();
+  assert.deepEqual([d.scope, d.round.gone, d.round.files, files(d)], ['all', false, 0, [['app.js', 'yes'], ['util.js', 'yes']]]);
+
+  x.git('switch', '-q', 'main');
+  x.commit({ 'other.js': text(5, { 2: 'two' }) });
+  x.git('switch', '-q', 'topic');
+  x.git('merge', '-q', '--no-edit', 'main');
+  x.pr.commit = x.git('rev-parse', 'HEAD').trim();
+  assert.deepEqual((await x.list('new')).files, [], 'what a merge of the target branch brings is not part of the PR');
+  x.commit({ 'util.js': text(10, { 2: 'two', 9: 'nine' }) });
+  x.say([{ id: 1, thread: 1, author: 'Ana', text: 'Why?', path: 'util.js', line: 2, side: 'old' }, { id: 2, thread: 2, author: 'Ana', text: 'Hm', path: 'app.js', line: 3, side: 'new' }]);
+  d = await x.list();
+  assert.deepEqual([d.scope, d.round.files, files(d)], ['new', 1, [['util.js', 'again']]]);
+  assert.deepEqual([d.files[0].threads.map(c => [c.id, c.outdated]), d.general.map(c => c.id)], [[[1, true]], [2]], 'the old side is another one here');
+  assert.deepEqual((await x.file('util.js', 'new')).file.lines.filter(l => l.kind !== 'ctx').map(l => l.text), ['line 9', 'nine']);
+  assert.deepEqual(files(await x.list('all')), [['app.js', 'yes'], ['util.js', 'again']]);
+
+  x.git('commit', '-q', '--amend', '-m', 'y');
+  x.git('checkout', '-q', '--orphan', 'fresh');
+  x.git('commit', '-qm', 'rewritten');
+  x.pr.commit = x.git('rev-parse', 'HEAD').trim();
+  d = await x.list();
+  assert.deepEqual([d.scope, d.round.gone], ['all', true]);
+  await assert.rejects(x.list('new'), e => e.status === 409);
+});
+
+test('a PR file: all its lines when the commit is in the clone, else what the diff has', async t => {
+  const x = world(t);
+  x.commit({ 'app.js': text(40, { 20: 'twenty' }) });
+  const here = await x.file('app.js');
+  assert.deepEqual([here.whole, here.tree, here.file.lines.length, here.file.lines[0].text], [true, x.pr.commit, 41, 'line 1']);
+  x.pr.commit = 'b'.repeat(40);
+  const away = await x.file('app.js');
+  assert.deepEqual([away.whole, away.file.lines.length], [false, 9]);
+  assert.equal(away.file.blob, here.file.blob);
+});
+
+test('PR findings are on the lines of the commit the agent read; a new commit has none', async t => {
+  const x = world(t);
+  x.commit({ 'app.js': text(40, { 20: 'twenty' }) });
+  writeFileSync(join(x.root, 'reviews', 'api-PR5.meta.json'), JSON.stringify({ commit: x.pr.commit }));
+  x.pr.commit = x.pr.commit.slice(0, 12); // as Bitbucket sends it
+  writeFileSync(join(x.root, 'reviews', 'api-PR5.code-review.json'), JSON.stringify({ summary: 'Fine', findings: [{ file: 'app.js', line: 20, severity: 'minor', issue: 'Magic word' }] }));
+  const { review } = await x.list();
+  assert.deepEqual([review.exact, review.total, review.findings[0].line, review.findings[0].id], [true, 1, 20, '0']);
+  x.commit({ 'util.js': text(3) });
+  const d = await x.list();
+  assert.deepEqual([d.review, d.reviewed], [null, true]);
+});
+
+test('PR marks: checked input, kept in the workspace, off with the switch; a broken file leaves the diff readable', async t => {
+  const x = world(t), refused = (path, more) => assert.rejects(x.prs.prRead('api', 5, { path, blob: 'c'.repeat(40), read: true, ...more }), e => e.status === 400);
+  x.commit({ 'app.js': text(40, { 20: 'twenty' }) });
+  await refused('');
+  await refused('app.js', { blob: 'x' });
+  await assert.rejects(x.prs.prRead('..\\evil', 5, { path: 'app.js', blob: 'c'.repeat(40), read: true }), e => e.status === 400);
+  await x.read('app.js');
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(x.kept, 'utf8')).repos.api.read), ['app.js']);
+  x.host.prDiff = async () => { throw new Error('503'); };
+  assert.deepEqual(await x.prs.prRead('api', 5, { path: 'app.js', blob: 'c'.repeat(40), read: true, last: x.pr.commit }), { round: null }, 'without a diff nothing is complete');
+  assert.equal((await x.list()).hasDiff, false);
+  x.host.prDiff = async () => x.git('diff', 'main...topic');
+  writeFileSync(x.kept, '{');
+  const broken = await x.list();
+  assert.match(broken.broken, /local-reviews\/api-PR5\.json/);
+  assert.deepEqual(files(broken), [['app.js', undefined]]);
+  x.off();
+  assert.deepEqual([(await x.list()).broken, 'round' in await x.list()], [undefined, false]);
+  await assert.rejects(x.read('app.js'), e => e.status === 409);
+});

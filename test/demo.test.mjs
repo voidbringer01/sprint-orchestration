@@ -174,7 +174,7 @@ test('the demo mock answers Bitbucket, Jenkins, Jira and Confluence without the 
   assert.ok((await (await fetch(repo)).json()).values.some(p => p.source.branch.name === 'feature/DEMO-4033'), 'a created PR is in the list');
   const host = createCodeHost({ token: 'demo' }), billing = { owner: 'acme', name: 'billing-service' };
   const { files } = placeThreads(parsePatch(await host.prDiff(billing, 87)), await host.prComments(billing, 87));
-  assert.deepEqual(files.flatMap(f => f.threads.map(t => [f.path, f.lines[t.at]?.text.trim()])), [['pom.xml', '<artifactId>jackson-databind</artifactId>'], ['src/test/java/ReconnectIT.java', 'Thread.sleep(5_000);']],
+  assert.deepEqual(files.flatMap(f => f.threads.map(t => [f.path, f.lines.find(l => l[t.side] === t.line)?.text.trim()])), [['pom.xml', '<artifactId>jackson-databind</artifactId>'], ['src/test/java/ReconnectIT.java', 'Thread.sleep(5_000);']],
     'the demo comments sit on the lines they talk about');
   assert.deepEqual((await host.prComments(billing, 87, { resolved: true })).map(c => [c.id, c.thread, c.path]),
     [[6, 6, null], [7, 7, 'pom.xml'], [8, 7, 'pom.xml']], 'resolved threads, to keep as review reminders');

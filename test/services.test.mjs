@@ -905,14 +905,20 @@ test('prChanges: an open PR with its files, threads and ticket; what cannot be r
   const asked = [], heads = [];
   const gitHost = { ...host, openPrs: async (ref, o) => { asked.push(o.fresh); return [open]; }, prComments: async (ref, id, o) => { asked.push(o.fresh); heads.push(o.commit); return comments; },
     prDiff: async (ref, id, o) => { asked.push(o.fresh); return 'diff --git a/src/a.js b/src/a.js\n--- a/src/a.js\n+++ b/src/a.js\n@@ -3 +3 @@\n-old\n+new\n'; } };
-  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError,
+  const prs = createPrs({ hq: tmpdir(), root: () => 'C:\\code', gitWorkspace: () => '', codeHost: () => gitHost, httpError, reviews: { marks: () => null },
     scans: async () => ({ known: [{ path: 'C:\\code\\api' }], map: new Map([['c:/code/api', { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
   const sprint = { tickets: [{ key: 'DEMO-12' }, { key: 'DEMO-1' }] }, status = n => e => e.status === n;
 
   const d = await prs.prChanges(sprint, 'api', '5');
   assert.deepEqual([d.name, d.pr, d.ticket, d.reviewed, d.problems], ['Acme Git', open, 'DEMO-1', false, []]);
   assert.deepEqual(asked.splice(0), [false, true, true, true], 'the first time: all of it now');
-  assert.deepEqual(d.files.map(f => [f.path, f.threads.map(t => f.lines[t.at].text)]), [['src/a.js', ['new']]]);
+  assert.deepEqual(d.files.map(f => [f.path, f.group, f.lines, f.read, f.threads.map(t => t.line)]), [['src/a.js', 0, undefined, undefined, [3]]], 'no lines in the list, no marks when they are off');
+  assert.deepEqual([d.scope, d.tree, 'round' in d, d.review], ['all', 'abc', false, null]);
+  const one = await prs.prFile('api', 5, { path: 'src/a.js' });
+  assert.deepEqual([one.tree, one.whole, one.file.lines.map(l => l.text)], ['abc', false, ['@@ -3 +3 @@', 'old', 'new']]);
+  await assert.rejects(prs.prFile('api', 5, { path: 'src/b.js' }), status(404));
+  await assert.rejects(prs.prChanges(sprint, 'api', 5, { scope: 'local' }), status(400));
+  asked.length = 0;
   assert.deepEqual(d.general.map(t => t.id), [2]);
   await prs.prChanges(sprint, 'api', 5);
   assert.deepEqual(asked.splice(0), [false, false, false], 'the same commit: from the cache');
@@ -930,6 +936,7 @@ test('prChanges: an open PR with its files, threads and ticket; what cannot be r
   gitHost.prDiff = async () => { throw new Error('The diff is too large'); };
   const noDiff = await prs.prChanges(sprint, 'api', 5);
   assert.deepEqual([noDiff.hasDiff, noDiff.files, noDiff.general.map(t => t.id), noDiff.problems], [false, [], [1, 2], ['Could not read the diff: The diff is too large']]);
+  await assert.rejects(prs.prFile('api', 5, { path: 'src/a.js' }), status(502));
   asked.length = 0;
   await prs.prChanges(sprint, 'api', 5);
   assert.ok(asked.includes(true), 'after a failure the cache is not shown as if it were new');

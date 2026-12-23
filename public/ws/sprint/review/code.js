@@ -63,7 +63,10 @@ export function rows(lines, { whole = false, split = false, keep = new Set() } =
       for (let k = 0; k < Math.max(run.del.length, run.add.length); k++) out.push({ at: [run.del[k] ?? null, run.add[k] ?? null] });
       for (let k = run.from; k <= run.to; k++) if (lines[k].kind === 'note') out.push({ text: lines[k].text });
       i = run.to;
-    } else if (l.kind === 'hunk') { if (!whole) out.push({ text: l.text.replace(/^@@.*?@@ ?/, '') || '…' }); }
+    } else if (l.kind === 'hunk') {
+      const text = l.text.replace(/^@@.*?@@ ?/, ''), next = lines[i + 1];
+      if (!whole && (text || (next?.old ?? next?.new) !== 1)) out.push({ text: text || '…' });
+    }
     else if (l.kind === 'note') out.push({ text: l.text });
     else if (whole && !near.has(i)) {
       let to = i;
@@ -129,7 +132,7 @@ export function fileHtml({ path, lines, whole, split, open = new Set(), under = 
     const cells = numbers.map(n => `<i>${n ?? ''}</i>`).join('');
     return notes ? `<button type="button" class="rv-n" tabindex="-1" data-line="${i}" title="Add a note" aria-label="Add a note on line ${lines[i].new ?? lines[i].old}">${cells}</button>` : `<span class="rv-n">${cells}</span>`;
   };
-  const line = (i, numbers) => `<div class="rv-l is-${lines[i].kind}">${number(i, numbers)}<span class="rv-s">${SIGN[lines[i].kind]}</span><code>${codeHtml(lines[i].text, path, words.get(i))}</code></div>`;
+  const line = (i, numbers) => `<div class="rv-l is-${lines[i].kind}" data-at="${i}">${number(i, numbers)}<span class="rv-s">${SIGN[lines[i].kind]}</span><code>${codeHtml(lines[i].text, path, words.get(i))}</code></div>`;
   const half = (i, side) => (i == null ? '<div class="rv-l is-none"></div>' : line(i, [lines[i][side]]));
   return rows(lines, { whole, split, keep: new Set([...open, ...under.keys()]) }).map(({ at, fold, text }) => {
     if (fold) return `<button type="button" class="rv-fold" data-fold="${fold.join('-')}">Show ${plural(fold[1] - fold[0] + 1, 'unchanged line')}</button>`;

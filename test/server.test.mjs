@@ -1128,6 +1128,12 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   assert.deepEqual(await (await fetch(`${BASE}/api/prs/create?sprint=57&key=4109&repo=0`)).json(), { configured: false, name: 'Bitbucket' });
   assert.deepEqual(await (await fetch(`${BASE}/api/prs/changes?sprint=57&repo=repo-a&id=1`)).json(), { configured: false, name: 'Bitbucket' });
   assert.equal((await fetch(`${BASE}/api/prs/changes?sprint=57&repo=x;rm&id=1`)).status, 400);
+  assert.equal((await fetch(`${BASE}/api/prs/changes/file?sprint=57&repo=x;rm&id=1&path=a`)).status, 400);
+  const mark = { repo: 'repo-a', id: 1, path: 'a.js', blob: 'a'.repeat(40), read: true };
+  assert.equal((await post('/api/prs/changes/read', { ...mark, repo: '..\\evil' })).status, 400);
+  assert.equal((await post('/api/prs/changes/read', { ...mark, blob: 'x' })).status, 400);
+  assert.deepEqual(await (await post('/api/prs/changes/read', mark)).json(), { round: null });
+  assert.deepEqual(JSON.parse(readFileSync(join(dir, 'local-reviews', 'repo-a-PR1.json'), 'utf8')).repos['repo-a'].read, { 'a.js': mark.blob });
   assert.equal((await post('/api/prs/reply', { repo: 'repo-a', id: 1, comment: 1, text: ' ' })).status, 400);
   assert.equal((await post('/api/prs/reply', { repo: 'repo-a', id: 1, comment: 1, text: 'x' })).status, 409);
   assert.equal((await fetch(`${BASE}/api/prs/merge?sprint=57&repo=repo-a&id=1`)).status, 409);
