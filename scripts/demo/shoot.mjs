@@ -3,11 +3,11 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-const BROWSERS = [process.env.HQ_DEMO_BROWSER, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'];
+export const browser = [process.env.HQ_DEMO_BROWSER, 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe', 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'].find(b => b && existsSync(b));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const until = (test, what) => `(async () => {
+export const until = (test, what) => `(async () => {
   for (let i = 0; i < 100; i++) { const r = (${test})(); if (r) return r; await new Promise(r => setTimeout(r, 200)); }
   throw new Error(${JSON.stringify(`timed out waiting for ${what}`)} + ' at ' + location.hash + ' (' + document.querySelectorAll('main .k-skel').length + ' skeleton rows left, ' + (document.querySelector('main')?.innerText.trim().length ?? 'no') + ' characters in main: ' + JSON.stringify(document.querySelector('main')?.innerText.trim().slice(0, 120)) + ')');
 })()`;
@@ -77,7 +77,9 @@ export const SHOTS = [
   { name: 'plan-sprint', hash: '#/sprint', steps: [click('[data-act=newsprint]'), pick('select[name=pickSprint]', 'Sprint 58')] },
 ];
 
-async function devtools(browser, port, profile) {
+export async function devtools(port) {
+  if (!browser) throw new Error('No Edge or Chrome found; set HQ_DEMO_BROWSER to a Chromium browser.');
+  const profile = mkdtempSync(join(tmpdir(), 'hq-demo-browser-'));
   const proc = spawn(browser, ['--headless=new', '--disable-back-forward-cache', '--disable-background-timer-throttling', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--hide-scrollbars', 'about:blank'], { stdio: 'ignore' });
   let target;
   for (let i = 0; i < 100 && !target; i++) {
@@ -89,9 +91,11 @@ async function devtools(browser, port, profile) {
   await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
   const pending = new Map();
   let seq = 0;
-  const waiting = new Map();
+  const waiting = new Map(), errors = [];
   ws.onmessage = e => {
     const m = JSON.parse(e.data);
+    if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
+    if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') errors.push(m.params.args.map(a => a.description ?? a.value).join(' '));
     if (m.id) { pending.get(m.id)?.(m); pending.delete(m.id); } else { waiting.get(m.method)?.(); waiting.delete(m.method); }
   };
   const next = event => new Promise(resolve => waiting.set(event, resolve));
@@ -103,19 +107,24 @@ async function devtools(browser, port, profile) {
   const run = async expression => {
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true });
     if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    return r.result.value;
   };
   await send('Page.enable');
+  await send('Runtime.enable');
   const open = async url => { const load = next('Page.loadEventFired'); await send('Page.navigate', { url }); await load; };
   // Edge's first process hands over to others and exits, so killing it leaves them holding the profile: ask the browser to close.
-  const close = async () => { await Promise.race([send('Browser.close').catch(() => {}), sleep(5000)]); ws.close(); proc.kill(); };
-  return { send, run, open, close };
+  const close = async () => {
+    await Promise.race([send('Browser.close').catch(() => {}), sleep(5000)]);
+    ws.close();
+    proc.kill();
+    await sleep(500);
+    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+  };
+  return { send, run, open, close, errors };
 }
 
 export async function shoot(base, outDir, only = []) {
-  const browser = BROWSERS.find(b => b && existsSync(b));
-  if (!browser) throw new Error('No Edge or Chrome found; set HQ_DEMO_BROWSER to a Chromium browser.');
-  const profile = mkdtempSync(join(tmpdir(), 'hq-demo-browser-'));
-  const page = await devtools(browser, 9333, profile);
+  const page = await devtools(9333);
   try {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     mkdirSync(outDir, { recursive: true });
@@ -141,7 +150,5 @@ export async function shoot(base, outDir, only = []) {
     }
   } finally {
     await page.close();
-    await sleep(500);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
   }
 }

@@ -21,6 +21,16 @@ export function demoPaths(root = process.env.HQ_DEMO_ROOT ?? 'C:\\code') {
   return { root, ws: join(root, 'hq'), repos, worktrees: join(repos, '_worktrees'), claude: join(root, 'claude'), codex: join(root, 'codex-sessions'), copilot: join(root, 'copilot-sessions'), remotes: join(repos, '_remote') };
 }
 
+export const serverEnv = (paths, port) => {
+  const config = join(paths.ws, '.config');
+  return {
+    ...process.env, PORT: String(port), HQ_WORKSPACE: paths.ws, HQ_REPOS_ROOT: paths.repos, HQ_WORKTREES: paths.worktrees, CLAUDE_PROJECTS: paths.claude,
+    HQ_SETTINGS: join(config, 'settings.json'), HQ_SECRETS: join(config, 'secrets.bin'), HQ_VAULT: join(config, 'vault.bin'), HQ_NOTES_DATA: join(paths.ws, 'notes'),
+    HQ_LEGACY_ENV: 'off', HQ_FETCH_MINUTES: '0',
+    HQ_DEMO_AGENTS: '1', CODEX_SESSIONS: paths.codex, COPILOT_SESSIONS: paths.copilot, HQ_CLAUDE: join(paths.root, 'fake-claude.cmd'), HQ_RUN_TIMEOUT_MS: '60000',
+  };
+};
+
 export const day = (offset, hhmm = '09:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
 const hoursAgo = h => new Date(Date.now() - h * 36e5).toISOString();
 
