@@ -186,6 +186,7 @@ test('a step file in the workspace loads into the workflow registry like an adap
 test('service: keeps the current step and its moves, logs a move but not the first look; marks; runs a script action', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-wf-'));
   const logged = [];
+  const used = [], usage = workflow => { used.push(workflow); return outcome => used.push(outcome); };
   const httpError = (status, msg) => Object.assign(new Error(msg), { status });
   const registry = {
     ...WORKFLOW_STEPS,
@@ -195,7 +196,7 @@ test('service: keeps the current step and its moves, logs a move but not the fir
     ] }) },
   };
   try {
-    const wf = createWorkflow({ dir, httpError, registry, events: { append: async e => logged.push(e) } });
+    const wf = createWorkflow({ usage, dir, httpError, registry, events: { append: async e => logged.push(e) } });
     const f = facts({ repos: [repo('commits')] });
     assert.equal(wf.view(f).current, 'review');
     assert.equal(logged.length, 0);
@@ -218,6 +219,7 @@ test('service: keeps the current step and its moves, logs a move but not the fir
     assert.deepEqual(await wf.run(f, 'e2e', 0, { key: 'DEMO-1' }), { label: 'Run e2e', text: 'ran for DEMO-1' });
     await assert.rejects(wf.run(f, 'e2e', 1, {}), { status: 502, message: 'Fails: boom' });
     await assert.rejects(wf.run(f, 'review', 0, {}), { status: 400 });
+    assert.deepEqual(used, ['workflow', 'completed', 'workflow', 'failed']);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 

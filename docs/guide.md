@@ -563,6 +563,9 @@ workspace/
   sprint-<N>/                       README.md board + <KEY>-<n>.md plan per ticket (+ -test-plan.md, -post-task.md, -pr.md, -pages.json)
   notes/, reviews/
   wiki-cache/                       copies of linked wiki pages for agent sessions (git-ignored; safe to delete)
+  events/                           what HQ saw and did, per month (git-ignored)
+  events/usage/                     starts, retries and outcomes of tasks, workflow scripts and background runs: no ticket, text or path;
+                                    never sent anywhere; HQ_USAGE=0 turns it off
   runs/                             answers of background runs (git-ignored; safe to delete)
   pipelines/                        the tickets whose pipeline you turned on, and what it started (git-ignored)
   findings/                         problems noticed outside the active ticket, one file each (git-ignored)

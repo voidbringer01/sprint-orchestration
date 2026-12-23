@@ -178,7 +178,8 @@ test('task lock, stale preview, cursor recovery, cancellation and ticket ownersh
   await assert.rejects(checkout({ ...r, state: { ...r.state, branch: 'other' } }));
   const child = fake();
   let calls = 0;
-  const tasks = createTasks({ ...options, tail: 8, start: () => { calls++; return child; }, kill: async pid => {
+  const used = [], usage = (workflow, retry) => { used.push([workflow, retry]); return outcome => used.push(outcome); };
+  const tasks = createTasks({ ...options, usage, tail: 8, start: () => { calls++; return child; }, kill: async pid => {
     assert.equal(pid, child.pid);
     child.emit('close', 1);
     return true;
@@ -210,6 +211,7 @@ test('task lock, stale preview, cursor recovery, cancellation and ticket ownersh
   await tasks.cleanup(path, async () => assert.rejects(tasks.run(ticket, b), { status: 409 }));
   await delay(140);
   assert.equal(events.at(-1).state, 'stopped');
+  assert.deepEqual(used, [['task', false], 'cancelled']);
   assert.ok(events.every(e => !('text' in e)));
 });
 
@@ -260,8 +262,9 @@ test('repair repeats only the failed command once on the reviewed branch', async
   for (const exit of [0, 1]) {
     const { path, r, options } = fixture(t);
     let child;
+    const used = [], usage = (workflow, retry) => { used.push([workflow, retry]); return outcome => used.push(outcome); };
     const repair = { id: 'fix', repairOf: 'analysis', ok: true, repo: r.name };
-    const service = createTasks({ ...options, repairs: () => [repair], receiptFile: join(path, 'history.json'), start: () => (child = fake()) });
+    const service = createTasks({ ...options, usage, repairs: () => [repair], receiptFile: join(path, 'history.json'), start: () => (child = fake()) });
     const row = async () => (await service.list(ticket)).repos[0];
     const first = await row();
     const input = { task: first.choices[0].id, repo: 0, fingerprint: first.choices[0].fingerprint };
@@ -274,6 +277,7 @@ test('repair repeats only the failed command once on the reviewed branch', async
     await service.run(ticket, retry);
     child.emit('close', exit);
     assert.equal((await row()).receipts[0].state, exit ? 'failed' : 'passed');
+    assert.deepEqual(used, [['task', false], 'failed', ['task', true], exit ? 'failed' : 'completed']);
     await assert.rejects(service.run(ticket, retry), { status: 409 });
   }
 });
