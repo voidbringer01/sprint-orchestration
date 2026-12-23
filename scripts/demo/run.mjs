@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDemo, demoPaths, liveRoot, writeSessions } from './build.mjs';
+import { buildDemo, demoPaths, liveRoot, serverEnv, writeSessions } from './build.mjs';
 import { shoot } from './shoot.mjs';
 
 const APP = fileURLToPath(new URL('../../', import.meta.url));
@@ -18,16 +18,10 @@ const needPort = async () => {
 await needPort();
 // Screenshots keep C:\code, the paths the fixture plans show; a live demo gets a folder per port, so two runs never wipe each other.
 const paths = buildDemo(screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? liveRoot(PORT)), { kanban: kanban && !screenshots, quota: screenshots || process.argv.includes('--quota') });
-const config = join(paths.ws, '.config');
 await needPort();
 const server = spawn(process.execPath, ['--import', new URL('control.mjs', import.meta.url).href, join(APP, 'server.mjs')], {
   cwd: APP, stdio: 'inherit',
-  env: {
-    ...process.env, PORT: String(PORT), HQ_WORKSPACE: paths.ws, HQ_REPOS_ROOT: paths.repos, HQ_WORKTREES: paths.worktrees, CLAUDE_PROJECTS: paths.claude,
-    HQ_SETTINGS: join(config, 'settings.json'), HQ_SECRETS: join(config, 'secrets.bin'), HQ_VAULT: join(config, 'vault.bin'), HQ_NOTES_DATA: join(paths.ws, 'notes'),
-    HQ_LEGACY_ENV: 'off', HQ_FETCH_MINUTES: '0', HQ_MOCK_PORT: String(MOCK_PORT),
-    HQ_DEMO_AGENTS: '1', CODEX_SESSIONS: paths.codex, COPILOT_SESSIONS: paths.copilot, HQ_CLAUDE: join(paths.root, 'fake-claude.cmd'), HQ_RUN_TIMEOUT_MS: '60000',
-  },
+  env: { ...serverEnv(paths, PORT), HQ_MOCK_PORT: String(MOCK_PORT) },
 });
 const stop = code => { server.kill(); process.exit(code); };
 server.on('exit', code => process.exit(code ?? 1));

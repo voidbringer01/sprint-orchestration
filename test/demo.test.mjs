@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, existsSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDemo, demoPaths, liveRoot, settings, writeSessions } from '../scripts/demo/build.mjs';
+import { buildDemo, demoPaths, liveRoot, serverEnv, settings, writeSessions } from '../scripts/demo/build.mjs';
+import { browser, devtools, until } from '../scripts/demo/shoot.mjs';
 import { unanswered, writes, addFault, reset, finishBuild, state } from '../scripts/demo/mock.mjs';
 import { control } from '../scripts/demo/control.mjs';
 import { createWiki } from '../lib/wiki/index.mjs';
@@ -115,6 +116,30 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   const again = writeSessions(p);
   assert.equal(statSync(p.claude, { bigint: true }).ino, folder, 'the folder HQ watches is never replaced');
   assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, Object.keys(again).length, 'the old transcripts are gone');
+
+  await t.test('a Product idea opens in the browser without a page error', { skip: !browser && 'no Edge or Chrome' }, async t => {
+    const port = 5100 + Math.floor(Math.random() * 100), base = `http://127.0.0.1:${port}/`;
+    const server = spawn(process.execPath, ['--import', new URL('../scripts/demo/control.mjs', import.meta.url).href, fileURLToPath(new URL('../server.mjs', import.meta.url))],
+      { env: serverEnv(p, port), stdio: ['ignore', 'ignore', 'inherit'] });
+    const exited = once(server, 'exit');
+    t.after(() => { server.kill(); return exited; });
+    for (let i = 0; !await fetch(`${base}api/sprints`).then(r => r.ok, () => false); i++) {
+      assert.ok(i < 150 && server.exitCode === null, 'the demo server did not start');
+      await new Promise(r => setTimeout(r, 100));
+    }
+    const page = await devtools(port + 100);
+    t.after(() => page.close());
+    await page.open(`${base}#/product/idea/export-orders`);
+    // The shell catches what a page throws and shows it as an alert, so the browser never reports it.
+    const shown = await page.run(until(`() => { const m = document.querySelector('main');
+      return m?.querySelector('[role=alert]')?.textContent || (m?.innerText.includes('Exports ignore filters.') && 'the idea'); }`, 'the idea'));
+    assert.equal(shown, 'the idea');
+    // Rendering uses little of the shell's context; a button uses the rest.
+    await page.run(`document.querySelector('main [data-act=drop]').click()`);
+    await new Promise(r => setTimeout(r, 1000)); // the browser reports a rejected promise after the page has painted
+    assert.deepEqual(page.errors, []);
+    assert.match(await page.run(`document.querySelector('#k-dialog[open]')?.innerText`) ?? 'no dialog', /Drop idea/);
+  });
 });
 
 test('the Kanban demo keeps the tickets on one board, with an old done row to archive', () => {
