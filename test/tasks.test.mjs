@@ -116,6 +116,7 @@ function fake() {
 test('task receipts survive restart without logs, locks or cross-ticket access', async t => {
   const { options, path, cwd } = fixture(t);
   writeFileSync(join(cwd, 'pom.xml'), '<project/>');
+  writeFileSync(join(cwd, 'mvnw.cmd'), '@echo off'); // a wrapper, so the build choice does not depend on an installed Maven
   const file = join(path, 'receipts.json');
   const child = fake();
   const restart = () => createTasks({ ...options, receiptFile: file, start: () => child });
