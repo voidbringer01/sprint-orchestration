@@ -6,6 +6,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFile
 import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { needsPwsh } from './pwsh.mjs';
 
 const root = mkdtempSync(join(tmpdir(), 'hq-agents-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -103,7 +104,7 @@ test('what HQ started and its transcript are one row; without a hook the prompt 
   assert.ok(!views.allSessions(sprint).some(s => ids.includes(s.native)), 'the transcripts of an agent that is off are not read');
 });
 
-test('the launcher starts planning read-only and hands HQ\'s tools to Codex and Copilot', { skip: process.platform !== 'win32' }, () => {
+test('the launcher starts planning read-only and hands HQ\'s tools to Codex and Copilot', { skip: needsPwsh }, () => {
   mkdirSync(join(root, '.config'), { recursive: true });
   const mcp = mcpFile(root, 4777), id = randomUUID(), prompt = join(root, 'p.prompt');
   const fake = (name, help) => { const file = join(root, `${name}.ps1`); writeFileSync(file, `if ($args -contains '--help') { '${help}' } else { ConvertTo-Json -InputObject $args -Compress }`); return file; };
