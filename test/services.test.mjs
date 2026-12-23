@@ -933,6 +933,10 @@ test('prChanges: an open PR with its files, threads and ticket; what cannot be r
   await assert.rejects(prs.prChanges(sprint, 'other', 5), status(400));
   await assert.rejects(prs.prChanges(sprint, 'api', 'x'), status(400));
 
+  await assert.rejects(prs.prInsights('api', 5), status(409), 'a code host without reports');
+  gitHost.insights = async (ref, commit) => [{ title: `Gate of ${commit}` }];
+  assert.deepEqual(await prs.prInsights('api', 5), { commit: 'def', reports: [{ title: 'Gate of def' }] });
+
   gitHost.prDiff = async () => { throw new Error('The diff is too large'); };
   const noDiff = await prs.prChanges(sprint, 'api', 5);
   assert.deepEqual([noDiff.hasDiff, noDiff.files, noDiff.general.map(t => t.id), noDiff.problems], [false, [], [1, 2], ['Could not read the diff: The diff is too large']]);
