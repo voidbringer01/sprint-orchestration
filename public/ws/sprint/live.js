@@ -9,6 +9,7 @@ import { notification, awaySummary, NOTIFY_KINDS } from './events.js';
 import { pickStep } from './workflow.js';
 import { nextView } from './next.js';
 import { sideKey } from './side.js';
+import { checkReview } from './review/view.js';
 
 const $ = s => document.querySelector(s);
 let lastJobEnd, jobTimer = null;
@@ -89,6 +90,7 @@ function liveUpdate(kind) {
   const v = currentPage();
   if (!v) return;
   const tab = v.params?.[1] || 'next';
+  if (v.name === 't' && tab === 'changes' && ['git', 'sessions'].includes(kind)) checkReview();
   const fits = v.name === 't' ? (LIVE_TABS[kind] ?? []).includes(tab)
     : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews'
     : v.name === 'findings' ? kind === 'findings'

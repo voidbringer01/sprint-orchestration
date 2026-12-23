@@ -7,17 +7,13 @@ import { mountCompetition } from './competition.js';
 import { mountDeployments } from './deployments.js';
 import { mountTasks } from './tasks.js';
 import { mountEvidence } from './evidence.js';
-import { mountDiffNotes } from './diff-notes.js';
-import { groupFiles, mountBundle } from './review-bundle.js';
-import { mountContracts } from './contracts.js';
-import { selectionPanel } from './test-selection.js';
+import { mountReview } from './review/view.js';
 import { mountReplay } from './replay.js';
 import { reportsButton, bindReports } from './insights.js';
 import {
   state, esc, chip, icon, btn, md, inlineMd, ago, time, get, page, pkey, tHref, ext, levelChip, needsYou, sessionChip, sessionTitle, agentName, resumeLabel, canResume, copyResume,
   buildCmd, draftId, withoutWho, answerButton, buildChip, tokChip, fmtTok, seg, emptyCard, skel, JENKINS_RED, STALE, recentTickets,
 } from './core.js';
-import { mountScout } from './maintenance.js';
 import { agentIds, isOn } from '../../shell/features.js';
 import { stageLabel, stepper, remoteCell, remoteInline, renderPatch, DOT, WORD } from './render.js';
 import { pickStep, workflowLine } from './workflow.js';
@@ -52,8 +48,9 @@ export const linked = page('linked', async (el, [key]) => {
 });
 
 let shownParams;
+const decodePath = text => { try { return text && decodeURIComponent(text); } catch { return undefined; } };
 export const ticket = page('t', async (el, params) => {
-  const [key, tabArg, idxArg] = params;
+  const [key, tabArg, idxArg, fileArg] = params;
   if (!/^L?\d+$/.test(key ?? '')) { location.replace('#/sprint'); return; }
   const tab = TABS[tabArg] ? tabArg : 'next';
   const repoIdx = idxArg != null ? Number(idxArg) : undefined;
@@ -103,7 +100,7 @@ export const ticket = page('t', async (el, params) => {
   if (tab === 'questions') body = questions(qs, t);
   if (tab === 'checks') body = checksList(t.checks);
   if (tab === 'sessions') body = '<div id="runs"></div>' + sessionsList(t.sessions);
-  if (tab === 'changes') body = '<div id="review-bundle"></div>' + changesPicker(t, repoIdx) + '<div id="jfail"></div><div id="diff"></div>';
+  if (tab === 'changes') body = changesPicker(t, repoIdx) + '<div id="jfail"></div><div id="diff"></div>';
   if (tab === 'history') body = '<div id="hist"></div>';
   if (tab === 'decisions') body = '<div id="dec"></div>';
   if (tab === 'timeline') body = '<div id="tl"></div>';
@@ -135,10 +132,14 @@ export const ticket = page('t', async (el, params) => {
   el.querySelector('#repoPick')?.addEventListener('change', e => { location.hash = tHref(key, `changes/${e.target.value}`); });
 
   if (tab === 'changes') {
-    if (isOn(state.ctx.settings, 'diffnotes')) mountBundle(el.querySelector('#review-bundle'), t, state.ctx.settings?.profile);
     const idx = repoIdx ?? t.repos.findIndex(r => r.state.branch);
     if (JENKINS_RED.includes(t.repos[idx]?.remote?.jenkins?.last?.state)) jenkinsFailure(el, key, idx).catch(() => { el.querySelector('#jfail').innerHTML = ''; });
-    if (idx >= 0 && t.repos[idx]?.state.branch) await diff(el, key, idx, t);
+    // The address follows the file on the screen, also for a repaint of this page; the history gets no entry per file.
+    const onPath = path => {
+      params.splice(2, 2, String(idx), ...(path ? [encodeURIComponent(path)] : []));
+      window.history.replaceState(window.history.state, '', tHref(key, ['changes', ...params.slice(2)].join('/')));
+    };
+    if (idx >= 0 && t.repos[idx]?.state.branch) await mountReview(el.querySelector('#diff'), { t, repo: idx, path: decodePath(fileArg), onPath });
     else el.querySelector('#diff').innerHTML = emptyCard('No repo has a branch for this ticket yet — nothing to review.');
   }
   if (state.newWork?.key === t.key) {
@@ -418,41 +419,6 @@ async function jenkinsFailure(el, key, idx) {
       ${btn('Fix in session', { act: 'session', ic: 'bot', sm: true, tone: 'amber', attrs: 'data-preset="fixbuild"' })}
       ${btn('Triage · Agent', { act: 'triage', ic: 'search', sm: true, attrs: `data-repo="${idx}" title="An agent reads the code in the background and says why the build failed"` })}</div>
   </div>`;
-}
-
-async function diff(el, key, idx, ticket) {
-  const box = el.querySelector('#diff');
-  box.innerHTML = skel(2);
-  const review = isOn(state.ctx.settings, 'diffnotes');
-  const d = await get(`/api/diff?key=${key}&repo=${idx}${review ? '&contracts=1' : ''}`);
-  const annotate = !!d.anchor && review;
-  const part = (label, p) => {
-    if (!p) return '';
-    if (!p.files.length && !p.untracked?.length)
-      return `<h3 class="sec">${icon('branch')} Committed vs ${esc(d.state.baseRef)}</h3>${emptyCard('No commits on this branch yet.')}`;
-    const files = p.files.map((f, i) => `<button type="button" data-jump="f-${label}-${i}">
-      <span class="add">+${esc(f.add)}</span> <span class="del">−${esc(f.del)}</span> ${esc(f.file)}</button>`).join('');
-    const untracked = p.untracked?.length ? `<div class="chips" style="margin-bottom:10px">${p.untracked.map(u => chip(`untracked: ${u}`, 'attn')).join('')}</div>` : '';
-    const log = p.log?.length ? `<details class="k-card"><summary>${p.log.length} commit(s)</summary><pre class="mono">${esc(p.log.join('\n'))}</pre></details>` : '';
-    return `<h3 class="sec">${label === 'c' ? `${icon('branch')} Committed vs ${esc(d.state.baseRef)}` : `${icon('pencil')} Uncommitted in worktree`}</h3>${log}${untracked}
-      <div class="diffwrap"><nav class="k-card files" aria-label="Changed files">${files || '<div class="muted" style="padding:6px">no tracked changes</div>'}</nav>
-      <div class="k-card flush patch">${renderPatch(p.patch, label, p.files, annotate)}</div></div>`;
-  };
-  box.innerHTML = (part('w', d.working) + part('c', d.committed)) || emptyCard('No changes against the base branch.');
-  if (annotate) {
-    for (const [label, part] of [['w', d.working], ['c', d.committed]]) {
-      const nav = box.querySelector(`[data-jump="f-${label}-0"]`)?.closest('nav');
-      if (nav) groupFiles(nav, part.files);
-    }
-    mountDiffNotes(box, d, (prompt, diffAnchor) => sessionDialog(ticket, 'implement', '', null, { prompt, diffAnchor }), idx);
-    mountContracts(box, d.contracts);
-    if (isOn(state.ctx.settings, 'taskhistory')) {
-      const { repos } = await get('/api/tasks?key=' + key);
-      if (box.isConnected) selectionPanel(box, d, repos[idx]?.receipts ?? []);
-      if (box.isConnected && isOn(state.ctx.settings, 'findings'))
-        mountScout(box, repos[idx]?.receipts ?? [], d, ticket.repos[idx].name, ticket.key);
-    }
-  }
 }
 
 async function decisionsTab(el, key) {

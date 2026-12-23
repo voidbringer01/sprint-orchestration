@@ -1320,7 +1320,7 @@ test('setup: saves the instance, seeds the workspace without overwriting, keeps 
   assert.ok(!JSON.stringify(s).includes('123456'), 'the token never comes back');
 });
 
-test('diff: a token in the repo origin URL never reaches the page', async () => {
+test('review: a token in the repo origin URL never reaches the page', async () => {
   const repo = join(dir, 'leaky-service');
   mkdirSync(repo);
   const rgit = (...args) => execFileSync('git', ['-C', repo, ...args], { env: { ...process.env, ...gitEnv } });
@@ -1335,11 +1335,23 @@ test('diff: a token in the repo origin URL never reaches the page', async () => 
     const t = await (await fetch(`${BASE}/api/ticket?key=4033&sprint=57`)).json();
     const i = t.repos.findIndex(r => r.name === 'leaky-service');
     assert.ok(i >= 0, 'the plan lists the repo');
-    const res = await fetch(`${BASE}/api/diff?key=4033&sprint=57&repo=${i}`);
+    const res = await fetch(`${BASE}/api/changes?key=4033&sprint=57&repo=${i}`);
     assert.equal(res.status, 200);
     const text = await res.text();
     assert.equal(JSON.parse(text).repo, 'leaky-service');
     assert.ok(!text.includes('secret-token'), 'the origin URL is not sent');
+    writeFileSync(join(repo, 'New.java'), 'class New {}\n');
+    rgit('add', '-A');
+    rgit('commit', '-q', '-m', 'New');
+    rgit('update-ref', 'refs/remotes/origin/develop', 'HEAD~1');
+    rgit('branch', '-f', 'feature/DEMO-4033');
+    rgit('reset', '-q', '--hard', 'HEAD~1');
+    await post('/api/refresh', {});
+    const about = `key=4033&sprint=57&repo=${i}`;
+    assert.deepEqual((await (await fetch(`${BASE}/api/changes?${about}`)).json()).files.map(f => [f.path, f.status]), [['New.java', 'added']]);
+    assert.equal((await (await fetch(`${BASE}/api/changes/file?${about}&path=New.java`)).json()).file.lines.at(-1).text, 'class New {}');
+    assert.match((await (await fetch(`${BASE}/api/changes/more?${about}`)).json()).patch, /^\+class New \{\}$/m);
+    assert.equal((await fetch(`${BASE}/api/changes/file?${about}&path=../DEMO-4033.md`)).status, 404, 'only files of the change');
   } finally {
     writeFileSync(plan, original);
     rmSync(repo, { recursive: true, force: true });

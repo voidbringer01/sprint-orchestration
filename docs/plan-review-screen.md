@@ -113,10 +113,10 @@ folder is not under `reviews/`, because the watcher there reports every `.json` 
 
 | Route (scope `ticket`) | Answer |
 |---|---|
-| `GET /api/review?repo&scope` | `{ tree, round, files: [{ path, oldPath, status, add, del, blob, group, skim, local, read, notes }], left }` |
-| `GET /api/review/file?repo&scope&path` | `{ tree, file, notes, findings }`: one parsed file, with everything already placed on its lines |
-| `POST /api/review/read` | `{ repo, path, blob, read }`, the blob the page showed |
-| `POST /api/review/note` | add, change, resolve or remove a note |
+| `GET /api/changes?repo&scope` | `{ tree, round, files: [{ path, oldPath, status, add, del, blob, group, skim, local, read, notes }], left }` |
+| `GET /api/changes/file?repo&scope&path` | `{ tree, file, notes, findings }`: one parsed file, with everything already placed on its lines |
+| `POST /api/changes/read` | `{ repo, path, blob, read }`, the blob the page showed |
+| `POST /api/changes/note` | add, change, resolve or remove a note |
 | `POST /api/session` with `review: { repo, tree }` | today's route; `review` replaces `diffAnchor` |
 
 A `path` is accepted only when it is in the list of changed files, and goes to Git as `:(literal)<path>` after `--`.
