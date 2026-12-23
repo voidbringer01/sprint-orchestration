@@ -127,8 +127,13 @@ lib/                       server-side modules, plain functions; one concern per
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
                            "linked to this ticket" view instead of gathering the parts again
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
+  services/review.mjs      a ticket's change in one repo for the review screen: the worktree as a Git tree in a temporary folder, so new
+                           files are in it and the user's index and objects stay as they are (docs/plan-review-screen.md).
+                           Read marks (path → blob), notes on lines and the round, the version last reviewed, are in
+                           workspace/local-reviews/<KEY>.json, the round's Git objects in local-reviews/<KEY>/<repo>/
+                           (`diffnotes` switch). Notes reach a session only through context/<KEY>.md, sent from the dialog
   codeowners.mjs           CODEOWNERS files: which owners the changed files have
-  patch.mjs                unified diffs: files and lines, the review threads next to them, how much a page shows
+  patch.mjs                unified diffs: files and lines, how closely a file needs reading (groupOf), the review threads, how much a page shows
   git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
                            parse.mjs: the plan. With the `clarify` switch plan.scope is a hash of its Goal and Acceptance criteria;
                            `ANSWERED (scope <hash>, <date>): …` with another hash is an open question again (question.review)
@@ -146,6 +151,8 @@ public/                    the page: no framework, no bundler; ES modules served
                            scroll (use the autofocus attribute); scroll.js keeps the scroll position of each history entry
   ui/kit.js, ui/tokens.css shared components and design tokens
   ws/<id>/                 one folder per workspace: index.js (menu, pages, commands, init) + its pages
+  ws/sprint/review/        the review screen on Changes: view.js (page), code.js (rows, folds, changed words, colours; pure), notes.js
+                           (where a note belongs after an edit; pure, the server uses it too)
 scripts/mcp.mjs            HQ as an MCP server (stdio) for sessions started in the workspace; imports only node: built-ins
                            and talks to HQ only over HTTP on 127.0.0.1, so it never holds a token
 workspace-template/        files a new workspace starts with ({{PROJECT}}, {{BASE}}, … are filled by setup.mjs); except

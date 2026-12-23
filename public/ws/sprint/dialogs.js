@@ -208,6 +208,9 @@ export function boundaryDialog(t, index) {
   paint();
 }
 
+/** The review notes that are in the context file. */
+const notesList = notes => (notes?.length ? `<details open><summary>Your ${notes.length === 1 ? 'note' : `${notes.length} notes`}</summary><ul class="flist ss-notes">${notes.map(n =>
+  `<li><code>${esc(n.path)}:${n.line}</code><p>${esc(n.body)}</p></li>`).join('')}</ul></details>` : '');
 const pagesNote = ({ files, failed }) => [
   files.length && hint(`The linked wiki page${files.length > 1 ? 's are' : ' is'} saved as Markdown for the session: ${files.map(p => `<code title="${esc(p.title)}">${esc(p.file)}</code>`).join(', ')}.`),
   ...failed.map(p => `<p class="hint attn-text">${esc(p.title)}: ${esc(p.error.replace(/\.?$/, '.'))} ${p.copy ? 'The prompt names the copy saved earlier.' : 'It is not in the prompt.'}</p>`),
@@ -250,6 +253,7 @@ Additional notes: `;
         ${fld('Task', `<select name="preset">${s.presets.map(p => `<option value="${esc(p.id)}" ${p === initial ? 'selected' : ''}>${esc(p.label)}</option>`).join('')}</select>`)}
         ${fld('Start in', `<select name="folder">${s.folders.map((f, i) => `<option value="${i}" ${f.path === (retry?.path ?? from?.cwd) ? 'selected' : ''}>${esc(f.label)}</option>`).join('')}</select>`)}</div>
       <p class="hint muted" id="ss-when">${esc(initial.when)}</p>
+      ${notesList(s.context.notes)}
       <p id="ss-target" class="hint"></p>
       <div id="ss-conflict"></div>
       ${fld('Trusted app port on 127.0.0.1 (optional)', '<input name="appPort" type="number" min="1024" max="65535">')}
@@ -272,7 +276,7 @@ Additional notes: `;
         if (!destination || destination.path !== folder.path) throw new Error('Check the destination branch first.');
         payload.target = destination;
       }
-      if (retry?.diffAnchor) payload.diffAnchor = retry.diffAnchor;
+      if (retry?.review && payload.task === 'reviewnotes') payload.review = retry.review;
       if (f.get('claim')?.trim()) payload.claim = f.get('claim').trim();
       if (f.get('incident')) payload.incident = true;
       try {
@@ -866,6 +870,7 @@ export async function cleanupDialog(t, idx) {
     title: `Clean up merged worktrees · ${t.key}`, confirm: ok.length ? `Remove ${ok.length} worktree${ok.length > 1 ? 's' : ''}` : 'Close',
     body: `${ok.length ? `<p>Runs, per repo (local only; origin and its branches stay):</p>
       <pre class="cmd mono" style="max-height:240px;overflow:auto">${esc(ok.flatMap(i => i.commands).join('\n'))}</pre>
+      ${ok.some(i => i.reviewed) ? hint(`Also deletes your read marks, notes and the kept version in Changes: ${ok.filter(i => i.reviewed).map(i => esc(i.repo)).join(', ')}.`) : ''}
       ${ok.some(i => i.keepBranch) ? hint(ok.filter(i => i.keepBranch).map(i => `${esc(i.repo)}: ${esc(i.keepBranch)}`).join('<br>')) : ''}
       ${hint('A local branch is deleted only when it is identical to its origin copy, so it can always be checked out again. <code>git worktree remove</code> itself refuses a worktree with uncommitted files.')}` : ''}
       ${skipped.length ? `<p><b>Not cleaned up</b></p><ul class="flist">${skipped.map(i => `<li>${esc(i.repo)} — ${esc(i.reason)}</li>`).join('')}</ul>` : ''}`,

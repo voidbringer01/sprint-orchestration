@@ -25,6 +25,7 @@ import { createUsage } from './lib/runtime/usage.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
 import { createTasks } from './lib/services/tasks.mjs';
+import { createReviews } from './lib/services/review.mjs';
 import { createEvidence } from './lib/services/evidence.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
 import { createDeployments } from './lib/services/deployments.mjs';
@@ -369,7 +370,8 @@ const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadS
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, trackVersions: () => isOn(loadSettings(), 'sharingreview'), wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
-const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci });
+const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => isOn(loadSettings(), 'diffnotes'), ticketRepos, httpError });
+const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci, reviewNotes: reviews.notes });
 const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => isOn(loadSettings(), 'waits'), httpError });
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today, audit: () => isOn(loadSettings(), 'decisionaudit') });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
@@ -437,6 +439,7 @@ const app = {
   competition, delegation,
   tasks,
   evidence: createEvidence({ dir: join(HQ, '.config', 'evidence'), tasks, enabled: () => isOn(loadSettings(), 'taskhistory'), httpError }),
+  reviews,
   CACHE_MS,
   HQ,
   REVIEWS: prs.REVIEWS,

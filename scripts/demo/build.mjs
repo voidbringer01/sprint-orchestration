@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { seedWorkspace } from '../../lib/setup.mjs';
 import { decisionEntry } from '../../lib/decisions.mjs';
 import { DEMO_FEATURES, seedFeatures } from './features.mjs';
+import * as simulator from './simulator-code.mjs';
 
 const FIXTURE = fileURLToPath(new URL('../../test/fixtures/hq/', import.meta.url));
 const FAKE_CLAUDE = fileURLToPath(new URL('fake-claude.mjs', import.meta.url));
@@ -125,11 +126,17 @@ console.log('1..1');
 
   git(at('billing-service'), ['worktree', 'add', '-q', join(worktrees, 'DEMO-4094-billing-service'), 'feature/DEMO-4094']);
 
+  const put = (dir, files) => { for (const [file, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, file)), { recursive: true }); writeFileSync(join(dir, file), text); } };
+  p = at('simulator-common');
+  put(p, simulator.before);
+  commit(p, 'core/README.md', '# core\n\nRuns the scenarios.\n', 'Scenario runner', day(-20));
+  push(p, 'develop');
   for (const name of ['simulator-common', 'payment-simulator'])
     git(at(name), ['worktree', 'add', '-q', '-b', 'feature/DEMO-4122', join(worktrees, `DEMO-4122-${name}`), 'develop']);
   const sc = join(worktrees, 'DEMO-4122-simulator-common');
-  commit(sc, 'core/src/CustomerFactory.java', 'class CustomerFactory {}\n', 'DEMO-4122 CustomerFactory: one customer per scenario', hoursAgo(3));
-  writeFileSync(join(sc, 'core/src/ScenarioRunner.java'), 'class ScenarioRunner {}\n');
+  for (const [file, text] of Object.entries(simulator.committed))
+    commit(sc, file, text, `DEMO-4122 ${file.endsWith('Test.java') ? 'Test CustomerFactory' : 'CustomerFactory: one customer per scenario'}`, hoursAgo(3));
+  put(sc, simulator.uncommitted);
 
   // Teammates' PRs waiting for my review: Review with agent fetches their branches.
   p = at('orders-service');
@@ -384,7 +391,7 @@ export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
     [57, 'result', { id: 't2', text: '[INFO] BUILD SUCCESS' }],
     [50, 'user', 'Use it in the scenario runner too.'],
     ...[44, 37, 30, 23, 16, 9].map(m => [m, 'a', note('Looking at how ScenarioRunner picks its customers.')]),
-    [0, 'a', tool('t3', 'Edit', { file_path: join(sc, 'core', 'src', 'ScenarioRunner.java'), old_string: 'customerId(1)', new_string: 'customers.create()' },
+    [0, 'a', tool('t3', 'Edit', { file_path: join(sc, 'core/src/main/java/com/acme/simulator/ScenarioRunner.java'), old_string: 'customerId(1)', new_string: 'customers.create()' },
       'Replacing the hard-coded ids in ScenarioRunner with CustomerFactory.')],
   ] });
   session('demo-4033', { cwd: web, branch: 'feature/DEMO-4033', title: 'DEMO-4033 Export button', lines: [

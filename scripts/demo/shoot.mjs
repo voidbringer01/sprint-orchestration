@@ -44,6 +44,12 @@ export const SHOTS = [
   { name: 'coverage', hash: '#/sprint/t/4033/tests', steps: [
     click('[data-review]'), fill('textarea[name=reason]', 'The assertion checks that the customer export path appears in the route table.'),
   ] },
+  { name: 'changes', hash: '#/sprint/t/4122/changes', w: 1680, h: 1050, steps: [
+    click('[data-rv=read]'), until(`() => document.querySelector('.rv-pane h2')?.textContent === 'ScenarioRunner.java' && document.querySelector('.rv-code')`, 'the second file'),
+    click('.rv-l.is-add .rv-n', '29'), fill('.rv-note textarea', 'Send the second order for the same customer, or this scenario no longer tests a repeated order.'),
+    click('.rv-note [type=submit]'), until(`() => document.querySelector('.rv-note [data-rv=edit]')`, 'the saved note'),
+    "document.querySelector('.rv-head').scrollIntoView(); scrollBy(0, -80)",
+  ] },
   { name: 'agent-budget', hash: '#/sprint/t/4094/changes/1', h: 1250, steps: [
     click('[data-act=triage]'), click('input[name=agent][value=claude]'),
     until(`() => document.querySelector('#run-range')?.innerText.includes('3 runs') && document.querySelector('[name=checkedQuota]:enabled') && !document.querySelector('#run-blocked').textContent`, 'cost range and quota retry'),

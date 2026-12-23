@@ -4,12 +4,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
-import sessions from '../lib/routes/sessions.mjs';
-import { repoDiff } from '../lib/git.mjs';
 import { reviewDelta } from '../lib/services/prs.mjs';
-import { noteText } from '../public/ws/sprint/diff-notes.js';
 import { renderPatch } from '../public/ws/sprint/render.js';
-import { readingOrder, reviewOrder } from '../public/ws/sprint/review-bundle.js';
+import { reviewOrder } from '../public/ws/sprint/review-bundle.js';
 import { recommend } from '../public/ws/sprint/test-selection.js';
 import { overlaps } from '../public/ws/sprint/review-decisions.js';
 
@@ -26,12 +23,6 @@ test('replay ranks mapped failures first and reports misses without changing CI'
   assert.deepEqual(proposal, { first: ['serialization', 'filter'], uncovered: ['new'], missed: ['auth'] });
 });
 
-test('reading order retains every original jump target including generated files', () => {
-  const files = ['generated/client.ts', 'query.test.ts', 'settings.json', 'query.ts'].map(file => ({ file }));
-  assert.deepEqual(readingOrder(files).map(f => f.index), [3, 1, 2, 0]);
-  assert.deepEqual(readingOrder(files, 'settings.json').map(f => f.index), [2, 3, 1, 0]);
-});
-
 test('review order keeps repository indices stable and includes new consumers', () => {
   const repos = ['download', 'api', 'worker'].map(name => ({ name, state: { branch: 'feature' } }));
   const order = reviewOrder(repos, ['retired', 'api', 'download']);
@@ -39,38 +30,10 @@ test('review order keeps repository indices stable and includes new consumers', 
   assert.equal(repos[0].name, 'download');
 });
 
-test('line notes preserve coordinates, sides and range and are optional', () => {
-  const patch = 'diff --git a/a b/a\n@@ -40,2 +40,2 @@\n context\n-before\n+after';
-  const render = enabled => renderPatch(patch, 'w', [{ file: 'a' }], enabled);
-  assert.doesNotMatch(render(false), /data-note-file/);
-  assert.match(render(true), /data-side="old" data-line="41"/);
-  assert.match(render(true), /data-side="new" data-line="41"/);
-  const data = { noteFile: 'a', part: 'w', side: 'new', line: '41' };
-  assert.match(noteText(data, 44, 'Check IDs'), /a:41–44 .*Check IDs/);
-  assert.throws(() => noteText(data, 39, 'Check'));
-});
-
-test('a moved local diff prevents session dispatch', async t => {
-  const path = mkdtempSync(join(tmpdir(), 'hq-notes-'));
-  t.after(() => rmSync(path, { recursive: true, force: true }));
-  const git = (...args) => execFileSync('git', args, { cwd: path, windowsHide: true });
-  git('init', '-q', '-b', 'main');
-  writeFileSync(join(path, 'a'), 'old');
-  git('add', 'a');
-  git('-c', 'user.name=HQ', '-c', 'user.email=hq@example.com', 'commit', '-qm', 'first');
-  const r = { scan: { path, baseRef: 'main' }, state: { ref: 'main', worktree: path } };
-  writeFileSync(join(path, 'a'), 'before');
-  const { anchor } = await repoDiff(r.scan, r.state);
-  let starts = 0;
-  const route = sessions({
-    sessionFolders: () => [{ path }], sessionPresets: () => [{ id: 'implement' }], ticketRepos: () => [r],
-    httpError: (status, msg) => Object.assign(new Error(msg), { status }), agents: { start: () => ++starts },
-  }).find(x => x.method === 'POST' && x.path === '/api/session');
-  const request = { t: { key: 'DEMO-1' }, b: { path, diffAnchor: { repo: 0, hash: anchor } } };
-  await route.handler(request);
-  writeFileSync(join(path, 'a'), 'after');
-  await assert.rejects(route.handler(request), { status: 409 });
-  assert.equal(starts, 1);
+test('the plan history keeps removed lines that look like a file header', () => {
+  const html = renderPatch('diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,2 +1,1 @@\n context\n--- old', 'h', [{ file: 'a' }]);
+  assert.match(html, /<span class="l ld">--- old<\/span>/);
+  assert.doesNotMatch(html, /b\/a/);
 });
 
 test('PR checkpoint includes only later files and falls back after a rewrite', async t => {

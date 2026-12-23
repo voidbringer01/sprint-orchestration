@@ -1,46 +1,5 @@
 import { esc, tHref, toast } from './core.js';
 
-const categories = ['Behavior', 'Tests', 'Configuration', 'Generated'];
-function category(path) {
-  if (/(^|\/)(generated|dist|vendor)\/|\.generated\.|\.min\.|-lock\.json$|\.lock$/i.test(path)) return 3;
-  if (/(^|\/)(__tests__|tests?|specs?)\/|\.(test|spec)\.|Test\.java$/i.test(path)) return 1;
-  if (/\.(json|ya?ml|toml|ini|properties|xml)$|(^|\/)(Dockerfile|\.env)|\.config\./i.test(path)) return 2;
-  return 0;
-}
-
-export function readingOrder(files, entry) {
-  return files.map(({ file }, index) => {
-    const rank = file === entry ? -1 : category(file);
-    return { file, index, rank, group: categories[rank] ?? 'Start here' };
-  }).sort((a, b) => a.rank - b.rank);
-}
-
-export function groupFiles(nav, files) {
-  const buttons = [...nav.querySelectorAll('[data-jump]')];
-  if (!buttons.length) return;
-  const choice = document.createElement('select');
-  choice.className = 'k-select';
-  choice.setAttribute('aria-label', 'First file to review');
-  choice.innerHTML = '<option value="">Suggested order</option>' +
-    files.map(({ file }, i) => `<option value="${i}">Start at ${esc(file)}</option>`).join('');
-  function reorder() {
-    const entry = files[choice.value]?.file;
-    nav.replaceChildren(choice);
-    let previous;
-    for (const { index, group } of readingOrder(files, entry)) {
-      if (previous !== group) {
-        const header = document.createElement('strong');
-        header.textContent = group;
-        nav.append(header);
-        previous = group;
-      }
-      nav.append(buttons[index]);
-    }
-  }
-  choice.onchange = reorder;
-  reorder();
-}
-
 export function reviewOrder(repos, order) {
   const rank = r => order.includes(r.name) ? order.indexOf(r.name) : order.length;
   return repos.filter(r => r.state.branch).sort((a, b) => rank(a) - rank(b));

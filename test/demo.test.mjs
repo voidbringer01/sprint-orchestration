@@ -83,7 +83,7 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   assert.equal(/@\{(\d+)\}/.exec(git(cs, 'log', '-g', '-1', '--date=unix', '--format=%gd', 'refs/remotes/origin/feature/DEMO-4033'))[1],
     git(cs, 'log', '-1', '--format=%ct', 'feature/DEMO-4033'), 'the push is dated with the commit it pushed');
   assert.ok(existsSync(join(p.worktrees, 'DEMO-4033-web-app')));
-  assert.match(git(join(p.worktrees, 'DEMO-4122-simulator-common'), 'status', '--porcelain'), /ScenarioRunner/);
+  assert.match(git(join(p.worktrees, 'DEMO-4122-simulator-common'), 'status', '--porcelain'), /M .*ScenarioRunner[^]*\?\? .*http\//, 'an uncommitted change and a new file to review');
   const ids = JSON.parse(readFileSync(join(p.ws, '.config', 'demo-sessions.json'), 'utf8'));
   assert.deepEqual(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).map(f => String(f).split(/[\\/]/).at(-1)).sort(),
     Object.values(ids).map(id => `${id}.jsonl`).sort(), 'one transcript per demo session, named by an id Resume accepts');
@@ -139,6 +139,14 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
     await new Promise(r => setTimeout(r, 1000)); // the browser reports a rejected promise after the page has painted
     assert.deepEqual(page.errors, []);
     assert.match(await page.run(`document.querySelector('#k-dialog[open]')?.innerText`) ?? 'no dialog', /Drop idea/);
+
+    await page.open('about:blank');
+    await page.open(`${base}#/sprint/t/4122/changes`);
+    const file = () => page.run(until(`() => document.querySelector('.rv-code') && document.querySelector('.rv-pane h2').textContent`, 'a file of the change'));
+    assert.equal(await file(), 'CustomerFactory.java', 'Changes opens on the first file to read closely');
+    await page.run(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }))`);
+    await page.run(until(`() => document.querySelector('.rv-code .is-del') && location.hash.endsWith('ScenarioRunner.java')`, 'the next file and its address'));
+    assert.deepEqual(page.errors, []);
   });
 });
 

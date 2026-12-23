@@ -37,8 +37,7 @@ export function backtest(samples) {
   return { caught, failures, results };
 }
 
-export function selectionPanel(box, diff, receipts) {
-  const paths = [...new Set([...(diff.committed?.files ?? []), ...(diff.working?.files ?? [])].map(f => f.file))];
+export function selectionPanel(box, paths, receipts) {
   if (!paths.length) return;
   const panel = document.createElement('details');
   panel.className = 'k-card k-form';

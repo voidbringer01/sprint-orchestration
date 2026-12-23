@@ -62,7 +62,7 @@ export function measuredRoutine(repo, kind, name, times) {
     dirty: false, state: 'passed', started: 0, ended: n * 1000 })));
 }
 
-export function mountScout(box, receipts, diff, repo, key) {
+export function mountScout(box, receipts, patch, repo, key) {
   const button = document.createElement('button'), output = document.createElement('div');
   button.className = 'k-btn';
   const panel = document.createElement('details');
@@ -77,7 +77,7 @@ export function mountScout(box, receipts, diff, repo, key) {
   box.prepend(panel);
   button.onclick = () => {
     const drafts = [...scanTimings(receipts),
-      ...repeatedBlocks(diff.committed?.patch ?? '', repo), ...repeatedBlocks(diff.working?.patch ?? '', repo),
+      ...repeatedBlocks(patch, repo),
       ...measuredRoutine(repo, panel.querySelector('select').value, name.value, times.value)];
     output.textContent = drafts.length ? '' : 'No strong signal. Check sample count and positive durations.';
     for (const draft of drafts) {
