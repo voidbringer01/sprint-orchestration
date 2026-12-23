@@ -114,6 +114,10 @@ failed run.
 
 ## To check on a real ticket
 
+First trial, 2026-12-23: a test-only ticket on a clone of this repository, started by the pipeline with Sonnet and a $3 limit.
+It took 51 seconds and $0.20, changed 4 files, and its diff passed `npm test` without edits. The pipeline waited for the
+commit and then went on to the test plan. One small ticket does not answer the questions below for larger ones.
+
 - Whether $2–3 and 20 minutes get a small ticket's plan done with Sonnet. If they don't, a run should only implement the
   plan's first milestone, which needs a change to the prompt and not to the code.
 - Whether the diff is good enough to commit after a read. If you rewrite most of it, the interactive session stays the
