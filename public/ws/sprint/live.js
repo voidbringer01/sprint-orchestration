@@ -169,7 +169,7 @@ function onClick(e) {
       handoff: () => d.sessionDialog(t, 'handoff', '', t.sessions.find(s => s.id === a.id)),
       'retry-session': () => {
         const draft = state.launchDrafts.get(a.id);
-        if (draft) return d.sessionDialog(t, draft.task, '', null, draft);
+        if (draft) return d.sessionDialog(t, draft.task, draft.review ? `&review=${draft.review.repo}` : '', null, draft);
         toast('Draft expired. Start a new session.', 'error');
       },
       resume: () => d.resumeDialog(t, t.sessions.find(s => s.id === a.id)),

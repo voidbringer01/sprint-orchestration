@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parsePatch } from '../lib/patch.mjs';
+import { carryLines, parsePatch } from '../lib/patch.mjs';
+import { placeNote } from '../public/ws/sprint/review/notes.js';
 import { changedPart, changedWords, codeHtml, fileHtml, rows, tokens } from '../public/ws/sprint/review/code.js';
 
 const ctx = n => Array.from({ length: n }, (_, i) => ({ kind: 'ctx', text: `line ${i + 1}`, old: i + 1, new: i + 1 }));
@@ -54,4 +55,31 @@ test('names and code from a change are escaped everywhere on the page', () => {
   const evil = '<img src=x onerror=alert(1)>';
   const [{ lines }] = parsePatch(`diff --git a/a b/a\n--- a/a\n+++ b/a\n@@ -1,1 +1,2 @@ ${evil}\n ${evil}\n+${evil}`);
   for (const split of [true, false]) assert.doesNotMatch(fileHtml({ path: evil, lines, split, notes: true }), /<img/);
+});
+
+test('a note follows its code: its own line first, then the nearest same text, else nowhere', () => {
+  const lines = ['a', 'x', 'b', '', 'x', 'y', 'c'].map((text, i) => ({ kind: 'ctx', text, old: i + 1, new: i + 1 }));
+  const at = (line, code, end = line) => placeNote(lines, { side: 'new', line, end, code });
+  assert.deepEqual(at(2, 'x'), { from: 1, to: 1 });
+  assert.deepEqual(at(6, 'x'), { from: 4, to: 4 }, 'the nearest one');
+  assert.deepEqual(at(1, 'x\ny', 2), { from: 4, to: 5 }, 'all lines of the note count, not only the first');
+  assert.equal(at(2, 'gone'), null);
+  assert.equal(at(1, ''), null, 'an empty line is no place to go to');
+  assert.deepEqual(at(4, ''), { from: 3, to: 3 });
+  assert.equal(placeNote([], { side: 'new', line: 1, end: 1, code: 'x' }), null);
+  assert.equal(placeNote([del('x', 1)], { side: 'new', line: 1, end: 1, code: 'x' }), null, 'a removed line is not on the new side');
+});
+
+test('lines are carried through a change: hit, close by, untouched and moved', () => {
+  const hunks = (...texts) => texts.map(text => ({ kind: 'hunk', text }));
+  const change = hunks('@@ -10,2 +10,4 @@', '@@ -30,0 +33,1 @@', '@@ -50,3 +53,0 @@');
+  const carry = (line, end = line) => { const r = carryLines(change, line, end); return [r.state, r.line, r.end]; };
+  assert.deepEqual(carry(11), ['here', 10, 13]);
+  assert.deepEqual(carry(1), ['none', 1, 1]);
+  assert.deepEqual(carry(6), ['near', 6, 6]);
+  assert.deepEqual(carry(17), ['none', 19, 19]);
+  assert.deepEqual(carry(30), ['near', 32, 32], 'a line added after it');
+  assert.deepEqual(carry(30, 31), ['here', 33, 33], 'a line added inside the range');
+  assert.deepEqual(carry(51), ['here', 53, 53], 'its lines were deleted');
+  assert.deepEqual(carryLines(hunks('@@ -1 +0,0 @@'), 1, 1), { state: 'here', line: 1, end: 1 });
 });

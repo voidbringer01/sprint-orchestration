@@ -430,9 +430,32 @@ such as `test, lint` or `build`. With Local task history enabled, Repos shows th
 each required task and its revision. Missing results and unavailable commands stay visible.
 These checks are advisory. They never launch commands or merge changes.
 
-With **Review tools** enabled in Settings → Automation, select a line number in **Changes** to add a
-local note. Choose the end line and collect notes for one repository. Review the batch in the session
-prompt before starting the agent. HQ checks the diff again at launch. Refreshing or leaving clears notes.
+#### Read a change and send notes to the agent
+
+![A ticket's change with a note on a line](screenshots/changes.png)
+
+**Changes** on a ticket shows one repo's branch against its base branch, one file at a time, with new and uncommitted files.
+**Guided** order puts the code to read closely first, then tests, configuration and documentation. Generated files,
+renames and changes of indentation come last. These groups come from file names and the diff itself, not from an agent.
+Press `j` and `k` for the next and previous file and `s` for side by side.
+
+With **Review tools** enabled in Settings → Automation:
+
+- **Mark read** (`v`) opens the next unread file. The mark belongs to the content: a commit or a rebase keeps it, an edit
+  turns it into *changed again*.
+- Select a line number to write a note. Shift and a second line number make it a range. Notes stay after a restart.
+- **Send notes** opens the session dialog with the notes, the worktree and the task *Address my review notes*. The agent
+  finds them with their code in `context/<KEY>.md`, or through the `review_notes` MCP tool. If the files changed while
+  you were writing, HQ asks you to look at the new version first.
+- **New since my review** then shows only what changed after you sent the notes, or after you marked the last file read. Each
+  note says whether its lines changed, something nearby changed, or nothing did. **Resolve** removes the note, **Ask again**
+  puts it in the next batch. A changed line does not prove that the note was followed, so read it.
+
+HQ never refreshes the code while you read: a message offers the new version. Marks, notes and a copy of the version
+you read are in `local-reviews/` in the workspace, which Git ignores. **Clean up** on a merged ticket deletes them with the worktree.
+
+#### More review tools
+
 On an open PR use **Save reviewed commit** to remember a checkpoint in this browser. The next review
 shows the cumulative diff since then if both commits are local and the checkpoint is an ancestor.
 Use **Show full diff** at any time. Missing commits or rewritten history restore the full view.
@@ -442,8 +465,6 @@ security boundary. Uncheck the hold option to use the previous single-result beh
 For tickets with multiple branches, **Changes → Review together** links each PR to its repository
 and the shared test plan. Use **Move earlier** to keep the reading order in this browser. Each PR
 retains its own approval.
-The file list groups behavior, tests, configuration and generated files by path. Choose a file in
-**Suggested order** to make it the starting point without changing the diff or hiding files.
 For up to 20 committed `*.schema.json` changes, enter supported old and new consumers as
 `Importer: orderId, date`. The browser compares top-level field names against the merge base
 and branch head without executing either version. Names alone cannot verify types, nested objects,

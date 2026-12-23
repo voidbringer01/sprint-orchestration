@@ -763,7 +763,7 @@ test('start session: preview offers HQ folder + prompt with the ticket key; laun
 test('task presets: edit one in Settings, a session uses it; bad saves are refused; reset brings the built-in back', async () => {
   const presets = async () => (await (await fetch(BASE + '/api/settings/presets')).json());
   const first = await presets();
-  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'posttask', 'refresh', 'clarify'].map(id => [id, true, false]));
+  assert.deepEqual(first.presets.map(p => [p.id, p.builtin, p.edited]), ['implement', 'testplan', 'review', 'pr', 'fixbuild', 'prcomments', 'reviewnotes', 'posttask', 'refresh', 'clarify'].map(id => [id, true, false]));
   assert.ok(first.vars.some(([name]) => name === 'branches'));
   const file = join('templates', 'presets', 'review.md');
 
@@ -796,7 +796,7 @@ test('task presets: edit one in Settings, a session uses it; bad saves are refus
   assert.equal((await post('/api/settings/presets/reset', { id: 'notes' })).status, 200, 'a missing file is fine');
   assert.equal((await post('/api/settings/presets/reset', { id: '../x' })).status, 400);
   const back = await presets();
-  assert.deepEqual([back.presets.length, back.presets.find(p => p.id === 'review').label, back.presets.some(p => p.edited)], [9, 'Review the branch', false]);
+  assert.deepEqual([back.presets.length, back.presets.find(p => p.id === 'review').label, back.presets.some(p => p.edited)], [10, 'Review the branch', false]);
   const texts = readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l).text);
   for (const t of ['Saved task preset review', 'Reset task preset review to built-in', 'Deleted task preset notes']) assert.ok(texts.includes(t), t);
 });
@@ -1359,6 +1359,59 @@ test('review: a token in the repo origin URL never reaches the page', async () =
   }
 });
 
+test('review notes: written on the change, in the context file and the MCP tool as typed, and not sent when the session does not start', async () => {
+  const repo = join(dir, 'notes-service'), worktree = join(dir, 'notes-worktree');
+  mkdirSync(repo);
+  const rgit = (...args) => execFileSync('git', ['-C', repo, ...args], { env: { ...process.env, ...gitEnv }, stdio: 'pipe' });
+  rgit('init', '-q', '-b', 'develop');
+  rgit('commit', '-q', '--allow-empty', '-m', 'init');
+  rgit('update-ref', 'refs/remotes/origin/develop', 'HEAD');
+  rgit('worktree', 'add', '-q', '-b', 'feature/DEMO-4033', worktree);
+  writeFileSync(join(worktree, 'New.java'), 'class New {}\n');
+  const plan = join(dir, 'sprint-57', 'DEMO-4033.md'), original = read('sprint-57/DEMO-4033.md');
+  writeFileSync(plan, original.replace(/(\| config-repo .*\n)/, `$1| notes-service | \`${repo}\` | develop | Nothing |\n`));
+  const c = mcp();
+  try {
+    await post('/api/refresh', {});
+    const json = async path => (await fetch(BASE + path)).json();
+    const i = (await json('/api/ticket?key=4033&sprint=57')).repos.findIndex(r => r.name === 'notes-service');
+    const changes = () => json(`/api/changes?key=4033&sprint=57&repo=${i}`);
+    const { tree, files: [file] } = await changes();
+    const body = 'Use "Fresh" & %PATH%\n$(not run) `ok` …';
+    const note = { key: '4033', repo: i, action: 'add', path: 'New.java', side: 'new', line: 1, end: 1, code: 'class New {}', body };
+    assert.equal((await post('/api/changes/note', note, { 'content-type': 'application/json' })).status, 403, 'not from another site');
+    assert.equal((await post('/api/changes/note', { ...note, body: '' })).status, 400);
+    assert.equal((await post('/api/changes/note', note)).status, 200);
+    assert.equal((await post('/api/changes/read', { key: '4033', repo: i, path: 'New.java', blob: file.blob, read: true })).status, 200);
+    const now = await changes();
+    assert.deepEqual([now.files[0].read, now.notes.map(n => [n.body, n.state])], ['yes', [[body, 'draft']]]);
+
+    assert.ok(!(await json('/api/session?key=4033&sprint=57')).presets.some(p => p.id === 'reviewnotes'), 'only offered from the review screen');
+    const session = await json('/api/session?key=4033&sprint=57&review=' + i);
+    assert.match(session.presets.find(p => p.id === 'reviewnotes').prompt, /Review notes/);
+    assert.ok(read(session.context.file).includes(`\`New.java:1\`\n\n\`\`\`\nclass New {}\n\`\`\`\n\n${body}\n`));
+    await c.call('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } });
+    assert.deepEqual(session.context.notes.map(n => n.body), [body], 'the dialog shows them');
+    assert.match((await c.tool('review_notes', { key: '4033' })).content[0].text, /None\./);
+
+    const folder = session.folders.find(f => /notes-service/.test(f.label ?? f.name));
+    const start = review => post('/api/session', { key: '4033', agent: 'claude', path: folder.path, task: 'reviewnotes', prompt: 'DEMO-4033: go', review: { repo: i, tree: review } });
+    const refused = await start('0'.repeat(40));
+    assert.equal(refused.status, 409);
+    assert.match((await refused.json()).error, /files changed/);
+    assert.match((await (await start(tree)).json()).error, /CLI not found/);
+    const after = await changes();
+    assert.deepEqual([after.notes[0].state, after.round], ['draft', null], 'a start that failed sends nothing');
+    assert.deepEqual(readdirSync(join(dir, 'local-reviews')).filter(f => /tmp|new/.test(f)), []);
+  } finally {
+    c.close();
+    writeFileSync(plan, original);
+    rmSync(worktree, { recursive: true, force: true });
+    rmSync(repo, { recursive: true, force: true });
+    await post('/api/refresh', {});
+  }
+});
+
 test('delegation routes enforce opt-in and separate research from worker access', async () => {
   const endpoint = '/api/delegation';
   const ticket = { key: 'DEMO-4122', sprint: 57 };
@@ -1536,7 +1589,7 @@ test('MCP: initialize, tools/list and the read tools over stdio; protocol errors
     c.send({ method: 'notifications/initialized' });
     assert.deepEqual((await c.call('ping')).result, {});
     assert.deepEqual((await c.call('ping', { note: 'a\u2028b\u2029c' })).result, {}, 'U+2028/U+2029 inside a string do not end the line');
-    assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log', 'ask_question', 'save_finding']);
+    assert.deepEqual((await c.call('tools/list')).result.tools.map(t => t.name), ['ticket', 'plan', 'questions', 'pr_comments', 'build_log', 'review_notes', 'ask_question', 'save_finding']);
 
     const plan = await c.tool('plan', { key: '4109' });
     assert.equal(plan.isError, undefined, plan.content[0].text);
@@ -1567,7 +1620,7 @@ test('MCP: tools/list answers without HQ; a tool call says HQ is not running', a
   await new Promise(r => free.close(r));
   const c = mcp(port);
   try {
-    assert.equal((await c.call('tools/list')).result.tools.length, 7);
+    assert.equal((await c.call('tools/list')).result.tools.length, 8);
     const r = await c.tool('plan', { key: '4109' });
     assert.equal(r.isError, true);
     assert.match(r.content[0].text, new RegExp(`not running at http://127\\.0\\.0\\.1:${port}`));

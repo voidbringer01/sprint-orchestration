@@ -94,9 +94,14 @@ function interactive() {
         content: allowed ? '[INFO] BUILD SUCCESS' : 'The user doesn\'t want to proceed with this tool use. The tool use was rejected.' }] } });
       if (!allowed) return line({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '[Request interrupted by user for tool use]' }] } });
     }
+    // Review notes: changes the lines of the first one, so that one note has changed code and another has not.
+    const [, ticket] = /^([A-Z]+-\d+): .*Review notes/.exec(text) ?? [];
+    const notes = ticket && readFileSync(join(DIR, 'hq', 'context', `${ticket}.md`), 'utf8').split('## Review notes')[1];
+    const [, noted, at] = /^### 1\. \S+ `(.+):(\d+)/m.exec(notes ?? '') ?? [];
+    if (noted) writeFileSync(noted, readFileSync(noted, 'utf8').split('\n').map((l, i) => (i === at - 1 ? `${l} // changed by the demo agent` : l)).join('\n'));
     const output = /Save the final result as Markdown in (sprint-57\/DEMO-\d+-post-task\.md) relative to /.exec(text)?.[1];
     if (output) writeFileSync(join(DIR, 'hq', output), `# Demo release notes\n\nSimulated output for ${output.split('/')[1].split('-post')[0]}.\n\n- Verify the deployed changes on test.\n- Confirm rollback instructions with the owning team.\n`);
-    const reply = output ? `Saved simulated output in ${output}` : `Fake Claude (Sprint HQ demo) did nothing real with: "${text.slice(0, 120)}"`;
+    const reply = noted ? `Changed line ${at} of ${noted} for note 1 and left the other notes` : output ? `Saved simulated output in ${output}` : `Fake Claude (Sprint HQ demo) did nothing real with: "${text.slice(0, 120)}"`;
     assistant([{ type: 'text', text: reply }]);
     console.log(`${reply}\n\nType a message and Enter to go on; Ctrl+Z then Enter (or Ctrl+C) ends the session.`);
     await hook('Stop');

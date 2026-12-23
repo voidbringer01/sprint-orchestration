@@ -104,7 +104,8 @@ Everything below is a proposal. These four differ from the prototype and deserve
   round: { tree: '<sha>', at: '2026-12-23T10:00:00Z' } | null,   // objects in local-reviews/<KEY>/<repo>/
   read: { 'src/main/…/PaymentClient.java': '<blob>' },
   dismissed: ['<run id>:<index>'],                               // step 5
-  notes: [{ id, path, side: 'new' | 'old', line, end, code, body, state: 'draft' | 'sent' | 'resolved', at, sentAt, from }],
+  // near: for a removed line, the line of the new version after it. A resolved note is deleted.
+  notes: [{ id, path, side: 'new' | 'old', line, end, code, body, state: 'draft' | 'sent', at, sentAt, near, change }],
 } } }
 ```
 
@@ -137,7 +138,7 @@ dialog. Starting the session keeps its dialog.
   is not in the list. The user's index, status and object count are the same before and after. `patch.test.mjs`: every
   group, and indentation in Java against YAML.
 
-### Step 2: the screen, read only (L, after 1)
+### Step 2: the screen, read only (L, after 1) ✅
 
 - `public/ws/sprint/review/` (new): `view.js` (header, file list, one file), `code.js` (rows, folds, side by side, changed
   words, colours; pure and tested). Styles go to `sprint.css` with the existing tokens. The prototype is the reference;
@@ -148,15 +149,16 @@ dialog. Starting the session keeps its dialog.
   top. Review together, schema changes, test selection and the maintenance scout move into one fold below the code.
 - **Start at …** in the file list goes away: every file is one click away in the list.
 - `/api/diff` goes away once nothing calls it. The triage, review and description runs keep `repoDiff`.
-- Demo: `DEMO-4033` gets an uncommitted change, a new file and a file with only new indentation.
+- Demo: `DEMO-4122` gets an uncommitted change, a new file and a file with only new indentation. (Planned for `DEMO-4033`,
+  but its task receipts and write runs need a clean worktree.)
 - Tests: pairing of changed lines, changed words, folds, colours that never drop or change a character, every text
   escaped. `demo.test.mjs`: the page opens on the first file. Retake the screenshots that show Changes.
 
-### Step 3: read marks and notes (M, after 2)
+### Step 3: read marks and notes (M, after 2) ✅
 
 - `lib/services/review.mjs`: loading, saving, marks and notes. A file that does not parse answers 409 with its path, as in
   `measures.mjs`, and is not overwritten.
-- The page: **Mark read and go on**, the progress line, `v`, "changed again", and a note under its line. A second line
+- The page: **Mark read**, which goes on to the next unread file, the progress line, `v`, "changed again", and a note under its line. A second line
   number with Shift selects a range, which replaces today's "Through line" field.
 - The notes of a draft follow their code by text when the file changes. When the code is gone, the note goes to the top
   of the file with "was on line 42". No note is dropped.
@@ -164,7 +166,7 @@ dialog. Starting the session keeps its dialog.
 - Tests: a mark after a commit, after an edit and after an edit that is undone; notes after a reload; a broken JSON file;
   two repos of one ticket.
 
-### Step 4: the review loop (M, after 3)
+### Step 4: the review loop (M, after 3) ✅
 
 - `lib/context.mjs`: the **Review notes** section with its limits (50 notes, 1,000 characters each), and `review_notes` as
   a part of the MCP read tool. `workspace-template/templates/presets/reviewnotes.md`: the preset, editable like the others.
@@ -174,6 +176,8 @@ dialog. Starting the session keeps its dialog.
 - **New since my review**, the states of decision 13, **Resolve** and **Ask again**.
 - When the snapshot of a round is gone, the page says so and shows all changes. The Cleanup dialog removes the folder
   together with the worktree and lists it.
+- The preset is offered only when the dialog opens from Changes. The context file gets the notes of that repo and that batch;
+  a session opened for something else gets none. `review_notes` answers with the notes last sent.
 - Tests: the round trip on a real repo with every note state; 409 when the files changed before sending; a start that
   fails; quotes, `%` and line breaks in a note arrive unchanged in the context file. The demo's fake agent changes one of
   two noted files, so both outcomes show.

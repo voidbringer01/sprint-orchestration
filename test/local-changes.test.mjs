@@ -11,7 +11,7 @@ const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const numbered = (n, change = {}) => Array.from({ length: n }, (_, i) => change[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
 
 /** A repo with origin/main, and the ticket's branch in a linked worktree whose folder has a space in its name. */
-function setup(t) {
+function setup(t, on = true) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'hq review ')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const main = join(root, 'repo'), work = join(root, 'work tree');
@@ -30,9 +30,9 @@ function setup(t) {
   run(main, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
   run(main, 'worktree', 'add', '-q', '-b', 'feature/DEMO-1', work);
   const repo = { name: 'api', path: main, scan: { path: main }, state: { branch: 'feature/DEMO-1', ref: 'feature/DEMO-1', baseRef: 'origin/main', worktree: work } };
-  const reviews = createReviews({ ticketRepos: async () => [repo], httpError });
+  const reviews = createReviews({ dir: join(root, 'local-reviews'), on: () => on, ticketRepos: async () => [repo], httpError });
   const ticket = { key: 'DEMO-1' };
-  return { root, main, work, git, put, commit, repo, reviews,
+  return { ticket, kept: join(root, 'local-reviews'), root, main, work, git, put, commit, repo, reviews,
     list: (scope = 'all') => reviews.list(ticket, { repo: 0, scope }), file: (path, scope = 'all') => reviews.file(ticket, { repo: 0, scope, path }) };
 }
 const names = r => r.files.map(f => `${f.status} ${f.path}`).sort();
@@ -144,4 +144,105 @@ test('files that need no close look are sorted out by rule', async t => {
   assert.deepEqual(files.map(f => [f.group, f.skim, f.path]), [
     [0, null, 'app.js'], [0, null, 'words.java'], [1, null, 'config.yml'], [1, null, 'src/app.test.js'],
     [2, 'indent', 'Mapper.java'], [2, 'renamed', 'moved.txt'], [2, 'generated', 'package-lock.json']]);
+});
+
+const line = (n, code, more = {}) => ({ repo: 0, action: 'add', path: 'app.js', side: 'new', line: n, end: n, code, body: 'Rename this', ...more });
+const notesOf = async x => Object.fromEntries((await x.list()).notes.map(n => [n.body, n]));
+
+test('a read mark belongs to the content: it survives a commit and an edit that is undone', async t => {
+  const x = setup(t), state = async () => (await x.list()).files.find(f => f.path === 'app.js').read;
+  x.put('app.js', numbered(40, { 3: 'three' }));
+  x.put('b.js', 'b\n');
+  const { blob } = (await x.list()).files.find(f => f.path === 'app.js');
+  assert.equal(await state(), 'no');
+  assert.deepEqual(await x.reviews.read(x.ticket, { repo: 0, path: 'app.js', blob, read: true }), { round: null });
+  assert.equal(await state(), 'yes');
+  x.commit('Three');
+  assert.equal(await state(), 'yes', 'a commit changes no line');
+  x.put('app.js', numbered(40, { 3: 'drei' }));
+  assert.equal(await state(), 'again');
+  x.put('app.js', numbered(40, { 3: 'three' }));
+  assert.equal(await state(), 'yes');
+  await x.reviews.read(x.ticket, { repo: 0, path: 'app.js', blob, read: false });
+  assert.equal(await state(), 'no');
+});
+
+test('reading the last file ends the review, and later only what changed since then is new', async t => {
+  const x = setup(t), read = (f, last) => x.reviews.read(x.ticket, { repo: 0, path: f.path, blob: f.blob, read: true, last });
+  x.put('app.js', numbered(40, { 3: 'three' }));
+  x.put('b.js', 'b\n');
+  const { files: [a, b], tree } = await x.list('auto');
+  await assert.rejects(x.list('new'), { status: 409 });
+  assert.deepEqual(await read(a, tree), { round: null }, 'one file is not read');
+  assert.ok((await read(b, tree)).round.at);
+  assert.equal((await x.list('auto')).scope, 'all', 'nothing new yet');
+  x.put('b.js', 'b\nc\n');
+  const now = await x.list('auto');
+  assert.deepEqual([now.scope, names(now), now.round.files], ['new', ['modified b.js'], 1]);
+  assert.deepEqual((await x.file('b.js', 'new')).file.lines.filter(l => l.kind === 'add').map(l => l.text), ['c'], 'compared with a file Git never had');
+  x.git('gc', '-q', '--prune=now');
+  assert.deepEqual(names(await x.list('new')), ['modified b.js'], 'the kept version is not in the user\'s repo');
+  rmSync(join(x.kept, 'DEMO-1'), { recursive: true });
+  const gone = await x.list('auto');
+  assert.deepEqual([gone.scope, gone.round.gone], ['all', true]);
+});
+
+test('notes: checked, kept per repo, changed and removed; a file that does not read is not overwritten', async t => {
+  const x = setup(t), send = b => x.reviews.note(x.ticket, { repo: 0, ...b });
+  x.put('app.js', numbered(40, { 3: 'three' }));
+  const { note } = await send(line(3, 'three', { body: '  "quoted" 100%\nsecond line ' }));
+  assert.equal(note.body, '"quoted" 100%\nsecond line');
+  for (const bad of [{ body: ' ' }, { body: 'x'.repeat(1001) }, { side: 'left' }, { line: 0 }, { line: '3' }, { path: '' }]) await assert.rejects(send(line(3, 'three', bad)), { status: 400 });
+  assert.equal((await send({ action: 'edit', id: note.id, body: 'Shorter' })).note.body, 'Shorter');
+  assert.deepEqual(x.reviews.notes('DEMO-1', 'api').map(n => [n.repo, n.path, n.line, n.body]), [['api', 'app.js', 3, 'Shorter']]);
+  await send({ action: 'remove', id: note.id });
+  await assert.rejects(send({ action: 'edit', id: note.id, body: 'x' }), { status: 409 });
+  writeFileSync(join(x.kept, 'DEMO-1.json'), '{ broken');
+  await assert.rejects(send(line(3, 'three')), { status: 409 });
+  assert.match((await x.list()).broken, /local-reviews\/DEMO-1\.json/, 'the change itself still shows');
+  assert.equal(readFileSync(join(x.kept, 'DEMO-1.json'), 'utf8'), '{ broken');
+});
+
+test('a sent note says whether its lines changed since, and only a version that was on the screen is sent', async t => {
+  const x = setup(t);
+  x.put('app.js', numbered(40, { 3: 'three', 20: 'twenty' }));
+  x.put('gone soon.js', 'soon\n');
+  for (const [n, body, more] of [[3, 'here'], [12, 'moved'], [20, 'near'], [1, 'deleted', { path: 'gone soon.js', code: 'soon' }], [3, 'old side', { side: 'old', code: 'line 3' }]])
+    await x.reviews.note(x.ticket, line(n, numbered(40, { 3: 'three', 20: 'twenty' }).split('\n')[n - 1], { body, ...more }));
+  const { tree } = await x.list();
+  const dropped = await x.reviews.hold(x.ticket, { repo: 0, tree });
+  dropped.drop();
+  assert.ok((await x.list()).notes.every(n => n.state === 'draft'), 'a start that failed sends nothing');
+  assert.equal((await x.list()).round, null);
+  (await x.reviews.hold(x.ticket, { repo: 0, tree })).use();
+  assert.ok((await x.list()).notes.every(n => n.state === 'sent' && n.change === 'none'));
+
+  x.put('app.js', numbered(40, { 3: 'drei\nvier', 20: 'twenty', 23: 'near it' }));
+  rmSync(join(x.work, 'gone soon.js'));
+  let now = await notesOf(x);
+  assert.deepEqual(Object.values(now).map(n => [n.body, n.change, n.line]), [['here', 'here', 3], ['moved', 'none', 13], ['near', 'near', 21], ['deleted', 'here', 1], ['old side', 'here', 3]]);
+  (await x.reviews.hold(x.ticket, { repo: 0, tree })).use(); // a start tried again sends nothing twice
+
+  await x.reviews.note(x.ticket, { repo: 0, action: 'again', id: now.here.id, ...line(3, 'drei\nvier', { action: 'again', end: 4 }) });
+  await assert.rejects(x.reviews.hold(x.ticket, { repo: 0, tree }), { status: 409 }, 'the files changed after the notes');
+  (await x.reviews.hold(x.ticket, { repo: 0, tree: (await x.list()).tree })).use();
+  now = await notesOf(x);
+  assert.deepEqual([now.here.change, now.moved.line, now.near.change], ['none', 13, 'near'], 'a second round starts from now and keeps what the first one found');
+  const { near } = now['old side'];
+  x.put('app.js', `top\n${readFileSync(join(x.work, 'app.js'), 'utf8')}`);
+  now = await notesOf(x);
+  assert.deepEqual([now['old side'].line, now['old side'].near, now.moved.line], [3, near + 1, 14], 'a note on a removed line keeps its old number');
+  assert.deepEqual(x.reviews.notes('DEMO-1').map(n => n.body), ['here'], 'an agent asking later gets the notes sent last');
+  await x.reviews.note(x.ticket, line(5, 'line 5', { body: 'later' }));
+  assert.deepEqual([x.reviews.notes('DEMO-1'), x.reviews.notes('DEMO-1', 'api'), x.reviews.notes('DEMO-1', 'web')].map(l => l.map(n => n.body)), [['here'], ['later'], []]);
+  x.reviews.forget('DEMO-1', 'api');
+  assert.deepEqual([(await x.list()).notes, x.reviews.kept('DEMO-1', 'api')], [[], false]);
+});
+
+test('without the switch the screen only reads', async t => {
+  const x = setup(t, false);
+  x.put('app.js', numbered(40, { 3: 'three' }));
+  const now = await x.list('auto');
+  assert.deepEqual([now.scope, 'notes' in now, 'read' in now.files[0], x.reviews.notes('DEMO-1')], ['all', false, false, null]);
+  await assert.rejects(x.reviews.note(x.ticket, line(3, 'three')), { status: 409 });
 });

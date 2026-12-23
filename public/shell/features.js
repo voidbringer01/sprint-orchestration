@@ -36,7 +36,7 @@ export const FEATURES = [
   { id: 'competition', group: 'service', needs: 'runs', label: 'Competitive implementation', text: 'Compare two isolated Claude Code implementations on a ticket’s Repos tab. Each uses one write run and both budgets must fit. Testing and applying a patch require separate confirmation.' },
   { id: 'flagreviews', group: 'workspace', needs: 'sprint', label: 'Temporary flag reviews', text: 'Record owners and removal conditions in release notes. Surface due reviews in Today.' },
   { id: 'releaseanalysis', group: 'workspace', needs: 'sprint', label: 'Release analysis', text: 'Compare export cohorts and replay runtime inventories in Sprint review using local JSON.' },
-  { id: 'diffnotes', group: 'workspace', needs: 'sprint', label: 'Review tools', text: 'Collect line notes in Changes and compare review revisions.' },
+  { id: 'diffnotes', group: 'workspace', needs: 'sprint', label: 'Review tools', text: 'Changes keeps which files you read and your notes on lines, sends the notes to an agent session and then shows only what changed since. Pull requests can be compared with the revision you reviewed last. Everything stays on this computer.' },
   { id: 'taskhistory', group: 'workspace', needs: 'sprint', label: 'Local task history', text: 'Keep the last 200 task results across restarts without console output.' },
   { id: 'testwarnings', group: 'workspace', needs: 'sprint', label: 'Test plan warnings', text: 'Keep pending and unreadable results visible until verified or skipped.' },
   { id: 'sharingreview', group: 'workspace', needs: ['product', 'sprint'], label: 'Sharing review', text: 'Review literal evidence before tracker searches, compare cached wiki pages and prepare a minimal handover.' },

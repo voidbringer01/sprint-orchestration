@@ -27,6 +27,7 @@ const TOOLS = [
   reader('questions', 'The open questions in the ticket\'s plan, with who to ask.'),
   reader('pr_comments', 'Open comments on the ticket\'s pull requests.'),
   reader('build_log', 'The last failing CI build of each of the ticket\'s repos: stages, failed tests, error lines, end of the log.'),
+  reader('review_notes', 'The user\'s notes on the code of the ticket\'s change, from the review screen in HQ: what the user wants changed.'),
   { name: 'ask_question', call: askQuestion,
     description: 'Add an open question to the ticket\'s plan; it shows in the HQ inbox for the user to ask. One question, one line; end it with "Who to ask: <name>."',
     inputSchema: { type: 'object', properties: { key: KEY, text: { type: 'string', description: 'The question, at most 1000 characters' }, sprint: SPRINT }, required: ['key', 'text'] } },
