@@ -167,8 +167,9 @@ They have no shell. Review the changes, run tests, commit and push yourself. Rev
 For a build fix, Sessions shows the next branch result when Jenkins reports a later commit that Git can verify.
 
 A background run starts by itself only for a ticket whose **pipeline** you turned on, in a dialog that shows the commands and
-limits: a review of the branch, a PR description, the triage of a failed build. Each runs once, and nothing it answers goes
-into a file of yours, a commit or a comment until you do it.
+limits: a review of the branch, a PR description, the triage of a failed build, and the write runs above in the worktree you
+approved there. Each runs once. Write runs leave uncommitted edits in that worktree; nothing is committed, pushed or posted
+until you do it.
 
 ## Documentation
 

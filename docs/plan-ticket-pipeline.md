@@ -32,12 +32,17 @@ in that dialog.
 
 | Step | Modes | Default | Done when |
 |---|---|---|---|
-| Implement | off (you start it), ask | off | the workflow's Implement step is done: commits, nothing uncommitted |
+| Implement | off (you start it), ask, auto | auto | the workflow's Implement step is done: commits, nothing uncommitted |
 | Test plan | off, ask | ask | the workflow's Test plan step is done: a test plan without failing cases |
 | Review | off, ask, auto | auto | every branch with commits has an answered review, or you marked Review done |
 | Fix findings | off, ask | ask | the reviews found nothing, or you marked Review done |
 | PR description | off, ask, auto | auto | every branch with commits has an answer or a pull request |
 | Failed builds | off, ask, auto | auto | next to the others: one triage per failed build |
+| Repair after triage | off, auto | auto | next to the others: one repair per successful triage |
+| Apply PR suggestions | off, auto | auto | next to the others: one rework per successful suggestion |
+
+The automatic modes of Implement, Repair after triage and Apply PR suggestions came with #258. They need Claude Code, a write
+limit above zero and a worktree approved in the dialog. A pipeline saved before that keeps them off.
 
 Rules, none of them a setting:
 
@@ -66,5 +71,5 @@ Rules, none of them a setting:
 
 ## Not in this plan
 
-Automatic steps that change code, push or post (#108, #109), more than one review round, your own steps or another order,
+Automatic steps that push or post, more than one review round, your own steps or another order,
 and automatic Suggest fix.

@@ -1,10 +1,12 @@
 # Plan: background runs that change code, and a review before you commit
 
 Status: Implement, Fix build and Rework implemented. The optional shell step remains deferred until #22
-and a command confinement check. The demo enables writes at $0.30 per run. Real workspaces default to zero.
+and a command confinement check. The demo enables writes at $0.30 per run. Real workspaces default to
+$25 per run since #258, which also lets a ticket's pipeline start these runs in a worktree you approved.
 The build poll checks the last 30 Jenkins builds for Git revisions and leaves a verdict pending without evidence.
 The worktree policy was checked with Claude Code 2.1.337 and a local mock API. An in-folder write succeeded,
-an outside write was refused, and an outside edit left the file unchanged. The CLI also needs explicit
+an outside write was refused, and an outside edit left the file unchanged. Checked again with 2.1.353 and the real API
+(2026-12-23): writes by absolute and relative path and a read outside the folder were refused. The CLI also needs explicit
 `--allowedTools Edit,Write` in dontAsk mode. Plan and context text are embedded because outside reads are blocked.
 
 Original proposal (2026-12-18). Issues [#108](https://github.com/voidbringer01/sprint-orchestration/issues/108) (step 1 and 2),
@@ -106,7 +108,7 @@ worktree was on before it.
 
 ### Later: start "Implement" by itself (in #43)
 
-Not a step of this plan. Starting Implement by itself is noted as a possible v2 of #43, the ticket pipeline, once
+Done in #258, on by default for new pipelines. The original note: not a step of this plan. Starting Implement by itself is noted as a possible v2 of #43, the ticket pipeline, once
 write runs have shown what they cost. If it comes: off by default, once per ticket, and it turns itself off after a
 failed run.
 
@@ -119,8 +121,8 @@ failed run.
 
 ## Risks
 
-- **Edits outside the worktree.** `--restricted` refused reads outside the folder in the 2.1.337 check. It hasn't been
-  checked for `Edit` and `Write`. Check it before step 1 is called done. If it doesn't hold, don't ship.
+- **Edits outside the worktree.** `--restricted` refuses them (checked with 2.1.337 and 2.1.353, see the status above).
+  Check it again when the CLI changes how it confines file tools.
 - **Secrets.** A run can read an uncommitted `.env` and repeat it in its summary or in a file. The worktree must be clean
   before the run, which shrinks this, but git-ignored files are still there.
 - **HQ stops during a run.** As with read runs: the CLI still stops at its cost limit, but not at the time limit, and
