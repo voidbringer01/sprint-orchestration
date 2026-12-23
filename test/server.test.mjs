@@ -1381,6 +1381,7 @@ test('review notes: written on the change, in the context file and the MCP tool 
     const note = { key: '4033', repo: i, action: 'add', path: 'New.java', side: 'new', line: 1, end: 1, code: 'class New {}', body };
     assert.equal((await post('/api/changes/note', note, { 'content-type': 'application/json' })).status, 403, 'not from another site');
     assert.equal((await post('/api/changes/note', { ...note, body: '' })).status, 400);
+    assert.deepEqual(await (await post('/api/changes/dismiss', { key: '4033', repo: i, finding: 'run:0' })).json(), { dismissed: 'run:0' });
     assert.equal((await post('/api/changes/note', note)).status, 200);
     assert.equal((await post('/api/changes/read', { key: '4033', repo: i, path: 'New.java', blob: file.blob, read: true })).status, 200);
     const now = await changes();

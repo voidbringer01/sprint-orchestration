@@ -11,7 +11,7 @@ const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const numbered = (n, change = {}) => Array.from({ length: n }, (_, i) => change[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
 
 /** A repo with origin/main, and the ticket's branch in a linked worktree whose folder has a space in its name. */
-function setup(t, on = true) {
+function setup(t, on = true, runs = []) {
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'hq review ')));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const main = join(root, 'repo'), work = join(root, 'work tree');
@@ -30,7 +30,7 @@ function setup(t, on = true) {
   run(main, 'update-ref', 'refs/remotes/origin/main', 'HEAD');
   run(main, 'worktree', 'add', '-q', '-b', 'feature/DEMO-1', work);
   const repo = { name: 'api', path: main, scan: { path: main }, state: { branch: 'feature/DEMO-1', ref: 'feature/DEMO-1', baseRef: 'origin/main', worktree: work } };
-  const reviews = createReviews({ dir: join(root, 'local-reviews'), on: () => on, ticketRepos: async () => [repo], httpError });
+  const reviews = createReviews({ dir: join(root, 'local-reviews'), on: () => on, ticketRepos: async () => [repo], runsOf: () => runs, httpError });
   const ticket = { key: 'DEMO-1' };
   return { ticket, kept: join(root, 'local-reviews'), root, main, work, git, put, commit, repo, reviews,
     list: (scope = 'all') => reviews.list(ticket, { repo: 0, scope }), file: (path, scope = 'all') => reviews.file(ticket, { repo: 0, scope, path }) };
@@ -50,7 +50,7 @@ test('the list has committed, uncommitted and new files, each with its counts', 
   const app = all.files.find(f => f.path === 'app.js');
   assert.deepEqual([app.add, app.del, app.local], [2, 2, true]);
   assert.equal(all.files.find(f => f.path === 'new name.txt').oldPath, 'old name.txt');
-  assert.deepEqual(all.log.map(l => l.split('\t')[2]), ['DEMO-1 Change line 3']);
+  assert.deepEqual(all.log.map(c => c.subject), ['DEMO-1 Change line 3']);
   const added = await file('src/größe [x].js');
   assert.deepEqual(added.file.lines.filter(l => l.kind === 'add').map(l => l.text), ['export {};'], 'a new file shows its content');
 
@@ -245,4 +245,41 @@ test('without the switch the screen only reads', async t => {
   const now = await x.list('auto');
   assert.deepEqual([now.scope, 'notes' in now, 'read' in now.files[0], x.reviews.notes('DEMO-1')], ['all', false, false, null]);
   await assert.rejects(x.reviews.note(x.ticket, line(3, 'three')), { status: 409 });
+});
+
+const finding = (line, issue, more = {}) => ({ file: 'app.js', line, code: `line ${line}`, severity: 'minor', category: 'bug', issue, suggested_fix: '', ...more });
+const reviewRun = (id, findings, more = {}) => ({ id, kind: 'review', ok: true, repo: 'api', branch: 'feature/DEMO-1', finishedAt: '2026-01-05T10:00:00Z', review: { summary: 'Two', findings }, ...more });
+
+test('the findings of the newest agent review of the branch: a dismissed one stays away until the next review, a note takes its place', async t => {
+  const runs = [reviewRun('r2', [finding(5, 'a'), finding(9, 'b'), finding(null, 'c')]), reviewRun('r1', [finding(1, 'old')])];
+  const x = setup(t, true, runs), open = async () => (await x.list()).review.findings.map(f => f.issue);
+  x.put('app.js', numbered(40, { 3: 'three' }));
+  runs.unshift(reviewRun('web', [], { repo: 'web' }), reviewRun('other', [], { branch: 'feature/DEMO-2' }), reviewRun('failed', [], { ok: false }), reviewRun('prose', [], { review: null }), reviewRun('t', [], { kind: 'triage' }));
+  assert.deepEqual(await open(), ['a', 'b', 'c']);
+  await x.reviews.dismiss(x.ticket, { repo: 0, finding: 'r2:0' });
+  assert.deepEqual([await open(), (await x.list()).review.total], [['b', 'c'], 3]);
+  const take = async () => (await x.reviews.note(x.ticket, line(9, 'line 9', { finding: 'r2:1', body: 'b' }))).note;
+  const drop = id => x.reviews.note(x.ticket, { repo: 0, action: 'remove', id });
+  const draft = await take();
+  assert.deepEqual(await open(), ['c']);
+  await drop(draft.id);
+  assert.deepEqual(await open(), ['b', 'c'], 'a note that was never sent settles nothing');
+  const { id } = await take();
+  (await x.reviews.hold(x.ticket, { repo: 0, tree: (await x.list()).tree })).use();
+  await drop(id);
+  assert.deepEqual(await open(), ['c'], 'resolving the note settles the finding');
+  runs.unshift(reviewRun('r3', [finding(5, 'a')]));
+  assert.deepEqual(await open(), ['a'], 'a new review counts again');
+  await x.reviews.dismiss(x.ticket, { repo: 0, finding: 'r3:0' });
+  assert.deepEqual(JSON.parse(readFileSync(join(x.kept, 'DEMO-1.json'), 'utf8')).repos.api.dismissed, ['r3:0'], 'ids of older reviews are not kept');
+  await assert.rejects(x.reviews.dismiss(x.ticket, { repo: 0 }), { status: 400 });
+});
+
+test('each commit has the files it changed', async t => {
+  const x = setup(t);
+  x.put('app.js', numbered(40, { 3: 'three' }));
+  x.put('größe [x].js', 'x\n');
+  x.commit('DEMO-1 Two\tfiles');
+  x.git('commit', '-q', '--allow-empty', '-m', 'Nothing');
+  assert.deepEqual((await x.list()).log.map(c => [c.subject, c.files]), [['Nothing', []], ['DEMO-1 Two\tfiles', ['app.js', 'größe [x].js']]]);
 });

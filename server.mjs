@@ -370,7 +370,7 @@ const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadS
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, trackVersions: () => isOn(loadSettings(), 'sharingreview'), wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
-const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => isOn(loadSettings(), 'diffnotes'), ticketRepos, httpError });
+const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => isOn(loadSettings(), 'diffnotes'), ticketRepos, runsOf: key => headless.list(key), httpError });
 const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci, reviewNotes: reviews.notes });
 const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => isOn(loadSettings(), 'waits'), httpError });
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today, audit: () => isOn(loadSettings(), 'decisionaudit') });

@@ -131,7 +131,8 @@ lib/                       server-side modules, plain functions; one concern per
                            files are in it and the user's index and objects stay as they are (docs/plan-review-screen.md).
                            Read marks (path → blob), notes on lines and the round, the version last reviewed, are in
                            workspace/local-reviews/<KEY>.json, the round's Git objects in local-reviews/<KEY>/<repo>/
-                           (`diffnotes` switch). Notes reach a session only through context/<KEY>.md, sent from the dialog
+                           (`diffnotes` switch). It adds the findings of the newest `review` run of the branch, minus those dismissed
+                           or made into a note; the run keeps the text of each finding's line (`code`) to find it again. Notes reach a session only through context/<KEY>.md, sent from the dialog
   codeowners.mjs           CODEOWNERS files: which owners the changed files have
   patch.mjs                unified diffs: files and lines, how closely a file needs reading (groupOf), the review threads, how much a page shows
   git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs

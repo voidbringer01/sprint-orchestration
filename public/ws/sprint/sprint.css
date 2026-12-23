@@ -280,6 +280,10 @@ h3.sec { font-size: 15px; margin: 4px 0 0; display: flex; gap: 8px; align-items:
 button.rv-n { cursor: pointer; } button.rv-n:is(:hover, :focus-visible) { background: var(--primary); color: var(--on-primary); }
 .rv-note { margin: 8px 12px 10px; padding: 12px 14px; border: 1px solid var(--line-strong); border-radius: var(--r); background: var(--card); font: 13.5px/1.5 var(--sans); }
 .rv-note p { max-width: 68ch; margin: 4px 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; } .rv-note pre { margin: 6px 0; padding: 8px 10px; border-radius: var(--r-sm); background: var(--sunken); white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-note.is-finding { border-left: 3px solid var(--amber); }
+.rv-facts { flex-basis: 100%; display: flex; gap: 10px; font-size: 12.5px; } .rv-facts b { min-width: 56px; font-weight: 600; color: var(--muted); }
+.rv-facts ul { flex: 1; min-width: 0; margin: 0; padding: 0; list-style: none; } .rv-facts li { overflow-wrap: anywhere; }
+.rv-review { flex-basis: 100%; } .rv-title details p { max-width: 68ch; margin: 6px 0; } .rv-title details .rv-note { margin: 8px 0; }
 .rv-note label { font-weight: 600; } .rv-note textarea { display: block; width: 100%; margin: 6px 0 10px; padding: 8px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--input); font: 13.5px/1.5 var(--sans); resize: vertical; }
 .rv-fold, .rv-across { display: block; width: 100%; min-height: 28px; padding: 4px 14px; border: 0; background: var(--blue-bg); color: var(--muted); font: 12.5px var(--sans); }
 .rv-fold { cursor: pointer; } .rv-fold:hover { color: var(--text); } .rv-across { overflow-wrap: anywhere; }

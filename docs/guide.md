@@ -451,6 +451,13 @@ With **Review tools** enabled in Settings → Automation:
   note says whether its lines changed, something nearby changed, or nothing did. **Resolve** removes the note, **Ask again**
   puts it in the next batch. A changed line does not prove that the note was followed, so read it.
 
+When an agent has reviewed the branch (**Review · Agent** above the code), its findings are on their lines. **Add to my notes** turns
+one into a note that you can edit and send, **Dismiss** hides it until the next review. A finding whose line has changed since is at the
+top of its file, with the line it was about. The full review stays under **Sessions**.
+
+Above the code are the commits that changed the file. With **Local task history** enabled, it also names the acceptance criteria that
+have a linked test in the file, with *met*, *unmet* or *unknown*. Link tests under **Test plan → Acceptance evidence**.
+
 HQ never refreshes the code while you read: a message offers the new version. Marks, notes and a copy of the version
 you read are in `local-reviews/` in the workspace, which Git ignores. **Clean up** on a merged ticket deletes them with the worktree.
 

@@ -84,9 +84,9 @@ test('setPrText: replaces or adds one repo\'s part and keeps the rest', () => {
 
 test('parseFindings: the JSON a review run answers with, worst first; anything else is not "no findings"', () => {
   const f = (severity, issue) => ({ file: 'src/a.js', line: 3, severity, category: 'bug', issue, suggested_fix: 'Fix it' });
-  const r = parseFindings('Here it is:\n```json\n' + JSON.stringify({ summary: 'Two', findings: [f('minor', 'b'), f('blocker', 'a'), { severity: 'huge', issue: 'c', line: 'x' }] }) + '\n```');
+  const r = parseFindings('Here it is:\n```json\n' + JSON.stringify({ summary: 'Two', findings: [f('minor', 'b'), f('blocker', 'a'), { severity: 'huge', issue: 'c', line: 'x', file: '.\\src\\c.js' }] }) + '\n```');
   assert.deepEqual([r.summary, r.findings.map(x => x.issue)], ['Two', ['a', 'b', 'c']]);
-  assert.deepEqual(r.findings[2], { file: '', line: null, severity: 'minor', category: '', issue: 'c', suggested_fix: '' });
+  assert.deepEqual(r.findings[2], { file: 'src/c.js', line: null, severity: 'minor', category: '', issue: 'c', suggested_fix: '' });
   assert.deepEqual(parseFindings('{"summary":"Fine","findings":[]}'), { summary: 'Fine', findings: [] });
   for (const bad of ['Looks fine', '{"summary":"x"}', '{"findings":["text"]}', '{"findings":[{"file":"a"}]}', '{"findings":[']) assert.equal(parseFindings(bad), null, bad);
 });

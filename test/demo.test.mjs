@@ -61,7 +61,7 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   assert.match(execFileSync(process.execPath, ['export.test.cjs'], { cwd: web, encoding: 'utf8' }), /ok 1 - Customer export route is registered/);
   assert.deepEqual(history.map(r => [r.state, r.casesIncomplete]), [['passed', false], ['failed', false], ['failed', true]]);
   const runs = readdirSync(join(p.ws, 'runs')).filter(f => f.endsWith('.json')).map(f => JSON.parse(readFileSync(join(p.ws, 'runs', f), 'utf8')));
-  assert.equal(runs.filter(r => r.ok).length, 3);
+  assert.deepEqual(runs.filter(r => r.ok).map(r => r.kind).sort(), ['review', 'triage', 'triage', 'triage']);
   assert.ok(!runs.some(r => r.quota), 'ordinary demo launches are not paused');
   const active = JSON.parse(readFileSync(join(p.ws, '.config', 'settings.json'), 'utf8')).profiles.default;
   assert.deepEqual(FEATURES.filter(f => !isOn(active, f.id)).map(f => f.id), ['github', 'codexapp'], 'a new feature that is off by default needs its demo data and a line in features.mjs');

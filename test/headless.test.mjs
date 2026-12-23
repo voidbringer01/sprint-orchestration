@@ -384,9 +384,13 @@ test('a review answers with findings, a description with the text of the pull re
   };
   const d = await runs.draft(t, { kind: 'review', repo: 0 });
   assert.deepEqual([d.about, d.url, d.outdated], ['Review of api at abc123', null, false]);
+  mkdirSync(join(root, 'worktree', 'src'));
+  writeFileSync(join(root, 'worktree', 'src', 'a.js'), 'const a = 1;\r\nconst b = 2;\r\n');
   const review = await run('review', d.prompt);
+  assert.deepEqual(review.review.findings.map(f => f.code), ['const a = 1;', null], 'the text of the line is kept, to find it again after an edit');
   assert.deepEqual([review.ok, review.automatic, review.review.findings.map(f => [f.severity, f.file])], [true, undefined, [['major', 'src/a.js'], ['minor', 'src/a.js']]]);
   assert.equal((await run('review', `${d.prompt}[demo:prose]`)).review, null, 'an answer in another form is kept, not read as no findings');
+  assert.deepEqual((await run('review', 'Answer with one JSON object and nothing else:\n+1 -0 ../calls.jsonl')).review.findings.map(f => f.code), [null, null], 'no line of a file outside the worktree');
   const pr = await run('describe', (await runs.draft(t, { kind: 'describe', repo: 0 })).prompt);
   assert.deepEqual([pr.about, pr.pr.title, pr.pr.description.split('\n')[0]], ['PR description for api at abc123', 'DEMO-1: Export', 'Fake description from the demo.']);
 

@@ -118,6 +118,7 @@ folder is not under `reviews/`, because the watcher there reports every `.json` 
 | `GET /api/changes/file?repo&scope&path` | `{ tree, file, notes, findings }`: one parsed file, with everything already placed on its lines |
 | `POST /api/changes/read` | `{ repo, path, blob, read }`, the blob the page showed |
 | `POST /api/changes/note` | add, change, resolve or remove a note |
+| `POST /api/changes/dismiss` | `{ repo, finding }`, hides a finding of the agent review |
 | `POST /api/session` with `review: { repo, tree }` | today's route; `review` replaces `diffAnchor` |
 
 A `path` is accepted only when it is in the list of changed files, and goes to Git as `:(literal)<path>` after `--`.
@@ -182,7 +183,7 @@ dialog. Starting the session keeps its dialog.
   fails; quotes, `%` and line breaks in a note arrive unchanged in the context file. The demo's fake agent changes one of
   two noted files, so both outcomes show.
 
-### Step 5: evidence (M, after 2)
+### Step 5: evidence (M, after 2) ✅
 
 - Findings of the newest `review` run of this branch sit under their line, with **Add to my notes** and **Dismiss**. The
   run stores the text of each line when it ends, so a finding follows its code. One whose line changed is shown at the
@@ -190,6 +191,8 @@ dialog. Starting the session keeps its dialog.
 - The header shows the commits that touched the file, and the criteria whose linked test is in it, with `met`, `unmet`
   or `unknown` from `lib/services/evidence.mjs`.
 - "Every file is read" also counts open notes and undecided findings.
+- **Add to my notes** settles a finding when its note is sent and resolved. Removing the note before that brings the finding back.
+- A review that ends while the page is open is offered like a new version, because its findings move the code.
 - Tests: a finding on a moved line, on a changed line and without a line; a dismissed one stays away after a reload and
   comes back with a new run.
 
