@@ -11,6 +11,7 @@ import { probeCopilot } from '../lib/agents/copilot.mjs';
 import { probeCodex } from '../lib/agents/codex.mjs';
 import { createSessionViews } from '../lib/services/sessions.mjs';
 import { resumeLabel, canResume } from '../public/ws/sprint/core.js';
+import { needsPwsh } from './pwsh.mjs';
 
 function setup(t, overrides = {}) {
   const hq = mkdtempSync(join(tmpdir(), 'hq agents '));
@@ -36,7 +37,7 @@ function setup(t, overrides = {}) {
   return { hq, init, agents, start, calls, path, status };
 }
 
-test('configured hook command runs in PowerShell and records a real-format resume event', { skip: process.platform !== 'win32' }, t => {
+test('configured hook command runs in PowerShell and records a real-format resume event', { skip: needsPwsh }, t => {
   const { hq } = setup(t);
   const file = join(hq, randomUUID() + '.event');
   const { hooks } = hookConfig(resolve('scripts/codex-hook.mjs'));
@@ -58,7 +59,7 @@ test('unrelated tickets can share HQ, while a shared worktree always needs confi
   assert.equal(agents.conflict([s], s.cwd, 'DEMO-123'), s);
 });
 
-test('PowerShell keeps Claude hook settings, plan mode, session ID and exact resume', { skip: process.platform !== 'win32' }, t => {
+test('PowerShell keeps Claude hook settings, plan mode, session ID and exact resume', { skip: needsPwsh }, t => {
   const { hq } = setup(t);
   const cli = join(hq, 'claude.ps1'), prompt = join(hq, 'draft.prompt'), id = randomUUID();
   writeFileSync(cli, 'ConvertTo-Json -InputObject $args -Compress');
@@ -193,7 +194,7 @@ test('failed terminal launch removes temporary prompt and does not change prefer
   assert.equal(readdirSync(join(hq, '.config', 'sessions')).some(f => f.endsWith('.prompt')), false);
 });
 
-test('PowerShell launches fake Codex with exact text and records exit', { skip: process.platform !== 'win32' }, t => {
+test('PowerShell launches fake Codex with exact text and records exit', { skip: needsPwsh }, t => {
   const { hq } = setup(t);
   const prompt = join(hq, 'draft.prompt'), status = join(hq, 'draft.status');
   writeFileSync(prompt, 'DEMO-123: "test" 100% ; $HOME\nsecond line');
@@ -230,7 +231,7 @@ test('Copilot uses shared launch records, retries and worktree conflicts and res
   await assert.rejects(restored.resume(old), /no verified conversation/);
 });
 
-test('PowerShell passes the Copilot prompt as one interactive argument and records exit', { skip: process.platform !== 'win32' }, t => {
+test('PowerShell passes the Copilot prompt as one interactive argument and records exit', { skip: needsPwsh }, t => {
   const { hq } = setup(t);
   const prompt = join(hq, 'copilot.prompt'), status = join(hq, 'copilot.status'), cli = join(hq, 'fake.ps1');
   const text = 'DEMO-1: "quoted" 100% ; $HOME\nsecond line';

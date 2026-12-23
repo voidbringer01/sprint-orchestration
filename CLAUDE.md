@@ -62,8 +62,9 @@ lib/                       server-side modules, plain functions; one concern per
   sessions.mjs             reads the transcripts of all three into one session shape
   standup.mjs              the standup: lines to say per ticket and the full report (pure); services/standup.mjs gathers the facts and has a
                            background run reword the lines (run key `standup`, no ticket; only fields HQ has facts for)
-  services/headless.mjs    background runs with any of the agents, only reading in a ticket worktree, time and cost limits,
-                           results in workspace/runs/<id>.json; never give it a tool that writes, runs or posts
+  services/headless.mjs    background runs with any of the agents in a ticket worktree, time and cost limits, results in
+                           workspace/runs/<id>.json. They only read, except `implement`, `fixbuild` and `rework`: Claude Code
+                           only, with Edit and Write in one clean worktree. Never give a run a shell or a tool that posts
   prompts.mjs              the prompt texts for agent sessions (pure); task presets are filled here from their .md texts
   context.mjs              the context file per ticket for sessions, context/<KEY>.md: limits, clipping, Markdown (pure);
                            services/context.mjs: its readers (plain data, one per section) and writing it
@@ -73,8 +74,8 @@ lib/                       server-side modules, plain functions; one concern per
                            outside the app load from workspace/adapters/workflow/<id>.mjs (docs/workflow.md)
   pipeline.mjs             the ticket pipeline: what the user chose + facts → the state of each step and the background runs that may
                            start (pure); services/pipeline.mjs starts them after each look of the observer and keeps
-                           workspace/pipelines/<KEY>.json; only read-only background runs may be automatic, each once
-                           (docs/plan-ticket-pipeline.md)
+                           workspace/pipelines/<KEY>.json; each automatic run starts once. Write steps may be automatic only in
+                           the worktree approved in the dialog; test plan and fix findings never are (docs/plan-ticket-pipeline.md)
   findings.mjs             problems noticed outside the active ticket: one report, which reports are the same problem, merging
                            (pure); services/findings.mjs keeps them in workspace/findings/<id>.json. They come from the page,
                            the save_finding MCP tool, review runs and open PR threads (by: 'review', id = host/owner/repo/pr/thread, saved once);
@@ -164,8 +165,9 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   and server helpers use `app.services.bitbucket()`, `.jenkins()`, `.tracker()`, `.wiki()`, never a module-level client or
   `process.env`. A token never goes back to the page, into a log, a prompt or an error message.
 - **Every write is behind a dialog** that shows what it writes or runs. Never push, merge or post anything without one.
-  The dialog that turns on a ticket's pipeline covers the read-only runs it starts later: it shows their commands, models and
-  limits, and the pipeline stops when the model or the limit per run changes. Two exceptions, both in the workspace and both behind the `mcp` switch: an MCP tool call (`/api/mcp/*`; the agent asks
+  The dialog that turns on a ticket's pipeline covers the runs it starts later: it shows their commands, models and
+  limits, and the pipeline stops when the model or the limit per run changes. Automatic write runs also need `confirmWrites` and a chosen
+  worktree there, and stop when that worktree changes; their edits stay uncommitted. Two exceptions, both in the workspace and both behind the `mcp` switch: an MCP tool call (`/api/mcp/*`; the agent asks
   before it runs one, the route is audited, `ask_question` only adds one line to a git-tracked plan, and `save_finding` only writes `workspace/findings/`), and HQ keeping
   its own `sprint-hq` entry in `.mcp.json`. Nothing that reaches an outside system goes without a dialog.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or

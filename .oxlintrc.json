@@ -19,7 +19,13 @@
   "jsPlugins": [
     { "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" }
   ],
+  "env": { "builtin": true, "node": true },
+  "overrides": [
+    { "files": ["public/**"], "env": { "node": false, "browser": true }, "globals": { "marked": "readonly" } },
+    { "files": ["test/**"], "globals": { "document": "readonly" } }
+  ],
   "rules": {
+    "no-undef": "error",
     "oxc/no-accumulating-spread": "error",
     "anti-slop/no-array-filter-map": "error",
     "anti-slop/no-reduce-accumulator-copy": "error",
