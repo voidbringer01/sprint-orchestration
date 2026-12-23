@@ -1,6 +1,6 @@
 # Plan: the review screen
 
-Status: proposed (2026-12-23), not started. The look and the flow are in
+Status: approved 2026-12-23. Step 1 is in the code. The look and the flow are in
 [review-screen-prototype.html](review-screen-prototype.html): open it in a browser and click through it once. This plan
 says how it becomes the ticket's **Changes** tab, and later the pull request page. Each step ends with `npm test` green
 and is useful without the next one.
@@ -125,13 +125,12 @@ dialog. Starting the session keeps its dialog.
 
 ## Steps
 
-### Step 1: snapshots (M)
+### Step 1: snapshots (M) ✅
 
-- `lib/services/review.mjs` (new): `snapshot(worktree, dir)`, the three comparisons, the file list and one file. The part
-  it shares with `repairTree` moves to `lib/git.mjs`, and `repairTree` uses it. Copying the index also makes
-  `repairTree` faster.
-- `lib/patch.mjs`: `parsePatch` keeps the blob ids of the `index` line. New and pure: `groupOf(file)` for decision 5,
-  taking over `category()` of `review-bundle.js`.
+- `lib/services/review.mjs` (new): `snapshot(worktree, dir)`, the comparisons, the file list and one file. `repairTree` stays
+  as it is: it starts from `HEAD` on purpose, because a copied index hides files marked "assume unchanged".
+- `lib/patch.mjs`, pure: `parseRaw` for the list with its blob ids, and `groupOf(file)` for decision 5, taking over
+  `category()` of `review-bundle.js`.
 - `lib/routes/repos.mjs`: the two GET routes. `/api/diff` stays until step 2.
 - Tests on a real temporary repo: a new file with its content, a rename, a deleted file, a binary file, names with
   spaces and umlauts, a linked worktree, an ignored file, a 2 MB untracked file, a branch without a worktree, a path that

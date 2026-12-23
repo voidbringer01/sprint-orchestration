@@ -25,6 +25,7 @@ import { createUsage } from './lib/runtime/usage.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
 import { createTasks } from './lib/services/tasks.mjs';
+import { createReviews } from './lib/services/review.mjs';
 import { createEvidence } from './lib/services/evidence.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
 import { createDeployments } from './lib/services/deployments.mjs';
@@ -437,6 +438,7 @@ const app = {
   competition, delegation,
   tasks,
   evidence: createEvidence({ dir: join(HQ, '.config', 'evidence'), tasks, enabled: () => isOn(loadSettings(), 'taskhistory'), httpError }),
+  reviews: createReviews({ ticketRepos, httpError }),
   CACHE_MS,
   HQ,
   REVIEWS: prs.REVIEWS,

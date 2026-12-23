@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitLines, parsePatch, placeThreads } from '../lib/patch.mjs';
+import { fitLines, groupOf, indentOnly, parsePatch, parseRaw, placeThreads } from '../lib/patch.mjs';
 
 const PATCH = String.raw`diff --git a/db/clean.sql b/db/clean.sql
 index 111..222 100644
@@ -104,4 +104,35 @@ test('fitLines: long files and what does not fit are left out; files with thread
     [['lock', 0, 11], ['a', 10, 0], ['b', 0, 8], ['c', 9, 0], ['d', 1, 0]]);
   const long = chars => ({ path: 'app.min.js', threads: [], lines: [{ text: 'x'.repeat(chars) }] });
   assert.deepEqual(fit([long(2000), long(2001)]), [['app.min.js', 1, 0], ['app.min.js', 0, 1]], 'a very long line counts as several');
+});
+
+test('parseRaw: names of every kind of change, with and without a second name', () => {
+  const raw = [':100644 100644 aaa bbb M', 'a b.js', ':000000 100644 000 ccc A', 'new.js', ':100644 000000 ddd 000 D', 'gone.js', ':100644 100644 eee fff R090', 'old.js', 'dir/new\tname.js', ''].join('\0');
+  const stat = ['3\t1\ta b.js', '-\t-\tnew.js', '0\t2\tgone.js', '1\t1\t', 'old.js', 'dir/new\tname.js', ''].join('\0');
+  assert.deepEqual(parseRaw(raw, stat), [
+    { path: 'a b.js', oldPath: 'a b.js', status: 'modified', blob: 'bbb', add: 3, del: 1, binary: false },
+    { path: 'new.js', oldPath: 'new.js', status: 'added', blob: 'ccc', add: 0, del: 0, binary: true },
+    { path: 'gone.js', oldPath: 'gone.js', status: 'removed', blob: '000', add: 0, del: 2, binary: false },
+    { path: 'dir/new\tname.js', oldPath: 'old.js', status: 'renamed', blob: 'fff', add: 1, del: 1, binary: false }]);
+  assert.deepEqual(parseRaw('', ''), []);
+});
+
+test('groupOf: what to read closely, what to check, what to skim', () => {
+  const group = (path, more) => { const { group: g, skim } = groupOf({ path, status: 'modified', add: 1, del: 1, ...more }); return [g, skim]; };
+  for (const path of ['src/app.js', 'src/contest.js', 'src/Latest.java', 'docs/lockers.md']) assert.deepEqual(group(path), [0, null], path);
+  for (const path of ['src/app.test.ts', 'src/test/java/A.java', 'AppTest.java', 'tests/run.py', 'settings.json', 'Dockerfile', '.env.example', 'vite.config.js', 'pom.xml']) assert.deepEqual(group(path), [1, null], path);
+  assert.deepEqual(group('logo.png', { binary: true }), [1, null]);
+  for (const path of ['yarn.lock', 'pnpm-lock.yaml', 'package-lock.json', 'dist/app.js', 'vendor/x.go', 'src/generated/A.java', 'a.min.js', 'go.sum']) assert.deepEqual(group(path), [2, 'generated'], path);
+  assert.deepEqual(group('b.js', { status: 'renamed', add: 0, del: 0 }), [2, 'renamed']);
+  assert.deepEqual(group('b.js', { status: 'renamed' }), [0, null], 'renamed and changed');
+  assert.deepEqual(group('A.java', { indent: true }), [2, 'indent']);
+  for (const path of ['a.py', 'b.yaml', 'Makefile', 'c.pug']) assert.notEqual(group(path, { indent: true })[1], 'indent', `${path}: indentation has a meaning there`);
+});
+
+test('indentOnly: the same lines in the same order, only moved sideways', () => {
+  const lines = pairs => ({ lines: pairs.map(([kind, text]) => ({ kind, text })) });
+  assert.equal(indentOnly(lines([['del', '    a();'], ['del', '    b();'], ['add', '\ta();'], ['add', '\tb();  ']])), true);
+  assert.equal(indentOnly(lines([['del', 'x = "a b"'], ['add', 'x = "ab"']])), false);
+  assert.equal(indentOnly(lines([['del', ' a'], ['del', ' b'], ['add', 'b'], ['add', 'a']])), false, 'another order');
+  assert.equal(indentOnly(lines([])), false);
 });

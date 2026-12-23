@@ -127,8 +127,10 @@ lib/                       server-side modules, plain functions; one concern per
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
                            "linked to this ticket" view instead of gathering the parts again
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
+  services/review.mjs      a ticket's change in one repo for the review screen: the worktree as a Git tree in a temporary folder, so new
+                           files are in it and the user's index and objects stay as they are (docs/plan-review-screen.md)
   codeowners.mjs           CODEOWNERS files: which owners the changed files have
-  patch.mjs                unified diffs: files and lines, the review threads next to them, how much a page shows
+  patch.mjs                unified diffs: files and lines, how closely a file needs reading (groupOf), the review threads, how much a page shows
   git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
                            parse.mjs: the plan. With the `clarify` switch plan.scope is a hash of its Goal and Acceptance criteria;
                            `ANSWERED (scope <hash>, <date>): …` with another hash is an open question again (question.review)
