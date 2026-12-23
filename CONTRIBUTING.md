@@ -19,7 +19,9 @@ Thanks for helping. Bug reports, fixes, new tracker adapters and docs are all we
 6. Or click through a filled-in sprint: `npm run demo` (http://127.0.0.1:4790). The demo in `scripts/demo/` builds a
    workspace, repos and session transcripts from `test/fixtures/hq` and fakes Bitbucket, Jenkins, Jira, Confluence and
    the agents ([docs/guide.md](docs/guide.md#try-it-on-the-demo)). When a change shows on the screenshots in the README
-   or the guide, run `npm run demo:screenshots` and commit the new pictures.
+   or the guide, retake only those, for example `npm run demo:screenshots -- board planning` (the names are the file
+   names in `docs/screenshots/`), and commit them. Retake all of them only when the change shows on every page, such as
+   the header. With several UI pull requests open, retake once, after the last one is merged.
 
 ## Making a change
 
