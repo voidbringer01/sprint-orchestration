@@ -190,4 +190,4 @@ pull request to one topic, and keep `npm test` green.
 
 ## License
 
-[MIT](./LICENSE)
+[MIT](./LICENSE). Made by [Dzemil Sejdija](https://dzemilsejdija.com).
