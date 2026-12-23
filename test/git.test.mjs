@@ -83,6 +83,17 @@ test('cleanup on a real repo: merged branch → worktree removed, branch deleted
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('the worktree of a branch is found in a repo with the reftable format', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-reftable-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const g = (cwd, ...args) => execFileSync('git', ['-C', cwd, '-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], { stdio: 'pipe' });
+  try { g(dir, 'init', '-q', '--ref-format=reftable', '-b', 'develop', 'repo'); } catch { return t.skip('this git has no reftable'); }
+  g(join(dir, 'repo'), 'commit', '-q', '--allow-empty', '-m', 'base');
+  g(join(dir, 'repo'), 'worktree', 'add', '-q', '-b', 'feature/DEMO-1', join(dir, 'wt'));
+  const state = await repoState(await scanRepo(join(dir, 'repo'), 'develop'), '1', 'feature/DEMO-1');
+  assert.equal(normPath(state.worktree), normPath(join(realpathSync.native(dir), 'wt')));
+});
+
 test('worktreeNow: what is checked out at this moment, against origin as last fetched', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'hq-now-'));
   const env = { ...process.env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@localhost', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@localhost' };
