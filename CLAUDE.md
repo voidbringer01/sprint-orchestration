@@ -179,6 +179,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   `lib/runtime/container.mjs` creates one, and nothing else may know which vendor is in use.
 - **The demo answers everything.** A feature that calls an outside system or starts a process brings its mock answer (and
   seed data for a new state) in `scripts/demo/mock/<vendor>.mjs` in the same PR; `[mock] unanswered` in the demo is a bug.
+- **Screenshots:** retake only the ones your change shows on: `npm run demo:screenshots -- <name> …` (`CONTRIBUTING.md`).
 - **Routes** live in `lib/routes/<group>.mjs`: `export default app => [{ method, path, scope, handler }]`. `scope` is
   `none`, `sprint` (handler gets `{ q | b, n, sprint }`) or `ticket` (also `t`, and for POST `readmePath`, `planPath`).
   Without `sprint` in the query or body it is the newest sprint; a ticket route with `anySprint: true` takes the newest
