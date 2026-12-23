@@ -21,6 +21,7 @@ import { WIKIS } from './lib/wiki/index.mjs';
 import { workspaceDir, keyNum, fullKey, isKanban, sprintDir } from './lib/project.mjs';
 import { ensureBoard, ensureIgnored, mcpFile, seedWorkspace, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
+import { createUsage } from './lib/runtime/usage.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
 import { createTasks } from './lib/services/tasks.mjs';
@@ -68,6 +69,7 @@ const services = createContainer(process.env.HQ_LEGACY_ENV === 'off' ? { legacyE
 const { secrets, codeHost, ci, tracker, trackerName, trackerConfigured } = services;
 
 const HQ = workspaceDir();
+const usage = createUsage(join(HQ, 'events', 'usage'));
 const events = createEventLog({ dir: join(HQ, 'events') });
 let ROOT = HQ, WORKTREE_ROOT = HQ;
 const PORT = Number(process.env.PORT ?? 4777);
@@ -348,7 +350,7 @@ function assetFile(pathname) {
 }
 
 // --- routes ----------------------------------------------------------------
-const workflow = createWorkflow({ dir: join(HQ, 'workflows'), events, httpError, postTask: () => isOn(loadSettings(), 'posttask'), testWarnings: () => isOn(loadSettings(), 'testwarnings') });
+const workflow = createWorkflow({ usage, dir: join(HQ, 'workflows'), events, httpError, postTask: () => isOn(loadSettings(), 'posttask'), testWarnings: () => isOn(loadSettings(), 'testwarnings') });
 const writesOn = () => claudeOn() && agentOn('runs') && budgetLimits(loadSettings().workspaces).writeRunUsd > 0;
 const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
@@ -372,7 +374,7 @@ const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => isOn(loadS
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today, audit: () => isOn(loadSettings(), 'decisionaudit') });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
-const headless = createHeadless({ redact: services.redact, recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
+const headless = createHeadless({ usage, redact: services.redact, recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
   conflict: (sprint, cwd, key) => agents.conflict(allSessions(sprint), cwd, key),
   implementPreset: async (t, r) => {
     const context = await contextPack.write(t, [r], { files: [] });
@@ -416,7 +418,7 @@ const finder = createSearch({ sessionsSince: (since, options) => listSessions(si
 
 const findings = createFindings({ dir: join(HQ, 'findings'), on: () => isOn(loadSettings(), 'findings'), remindersOn: () => isOn(loadSettings(), 'reminders'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
 
-const tasks = createTasks({ ticketRepos, repoList, repairs: headless.list, redact: services.redact,
+const tasks = createTasks({ usage, ticketRepos, repoList, repairs: headless.list, redact: services.redact,
   receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => isOn(loadSettings(), 'taskhistory'), notify(message) {
   const packet = 'data: ' + JSON.stringify(message) + '\n\n';
   for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);

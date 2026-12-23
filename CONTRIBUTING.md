@@ -6,8 +6,9 @@ Thanks for helping. Bug reports, fixes, new tracker adapters and docs are all we
 
 1. Fork the repo and clone your fork.
 2. `npm install` (Node 22 or newer; Windows is the supported platform for now).
-3. `npm test` — everything should pass before you change anything.
-4. Run the app against a throwaway workspace so your own data stays out of it:
+3. `npm run doctor` — checks the tools the full test suite needs: Node, Git, PowerShell 7 and the npm packages.
+4. `npm test` — everything should pass before you change anything.
+5. Run the app against a throwaway workspace so your own data stays out of it:
 
    ```powershell
    $env:HQ_WORKSPACE = "$env:TEMP\sprint-hq-dev"; $env:HQ_FETCH_MINUTES = '0'; npm start
@@ -15,10 +16,12 @@ Thanks for helping. Bug reports, fixes, new tracker adapters and docs are all we
 
    Open http://127.0.0.1:4777 — the setup wizard runs on the empty workspace.
 
-5. Or click through a filled-in sprint: `npm run demo` (http://127.0.0.1:4790). The demo in `scripts/demo/` builds a
+6. Or click through a filled-in sprint: `npm run demo` (http://127.0.0.1:4790). The demo in `scripts/demo/` builds a
    workspace, repos and session transcripts from `test/fixtures/hq` and fakes Bitbucket, Jenkins, Jira, Confluence and
    the agents ([docs/guide.md](docs/guide.md#try-it-on-the-demo)). When a change shows on the screenshots in the README
-   or the guide, run `npm run demo:screenshots` and commit the new pictures.
+   or the guide, retake only those, for example `npm run demo:screenshots -- board planning` (the names are the file
+   names in `docs/screenshots/`), and commit them. Retake all of them only when the change shows on every page, such as
+   the header. With several UI pull requests open, retake once, after the last one is merged.
 
 ## Making a change
 
