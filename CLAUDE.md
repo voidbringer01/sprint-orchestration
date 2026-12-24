@@ -131,7 +131,10 @@ lib/                       server-side modules, plain functions; one concern per
                            files are in it and the user's index and objects stay as they are (docs/plan-review-screen.md).
                            Read marks (path → blob), notes on lines and the round, the version last reviewed, are in
                            workspace/local-reviews/<KEY>.json, the round's Git objects in local-reviews/<KEY>/<repo>/
-                           (`diffnotes` switch). Notes reach a session only through context/<KEY>.md, sent from the dialog
+                           (`diffnotes` switch). It adds the findings of the newest `review` run of the branch, minus those dismissed
+                           or made into a note; the run keeps the text of each finding's line (`code`) to find it again. Notes reach a session only through context/<KEY>.md, sent from the dialog.
+                           A pull request has the same screen: services/prs.mjs makes its list and files from the code host's diff, a read mark is a
+                           hash of the file's part of it, and local-reviews/<repo>-PR<id>.json keeps marks and the commit last reviewed
   codeowners.mjs           CODEOWNERS files: which owners the changed files have
   patch.mjs                unified diffs: files and lines, how closely a file needs reading (groupOf), the review threads, how much a page shows
   git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
@@ -151,7 +154,7 @@ public/                    the page: no framework, no bundler; ES modules served
                            scroll (use the autofocus attribute); scroll.js keeps the scroll position of each history entry
   ui/kit.js, ui/tokens.css shared components and design tokens
   ws/<id>/                 one folder per workspace: index.js (menu, pages, commands, init) + its pages
-  ws/sprint/review/        the review screen on Changes: view.js (page), code.js (rows, folds, changed words, colours; pure), notes.js
+  ws/sprint/review/        the review screen on Changes and on a pull request: view.js (page), code.js (rows, folds, changed words, colours; pure), notes.js
                            (where a note belongs after an edit; pure, the server uses it too)
 scripts/mcp.mjs            HQ as an MCP server (stdio) for sessions started in the workspace; imports only node: built-ins
                            and talks to HQ only over HTTP on 127.0.0.1, so it never holds a token

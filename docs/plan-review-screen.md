@@ -1,6 +1,6 @@
 # Plan: the review screen
 
-Status: approved 2026-12-23. Step 1 is in the code. The look and the flow are in
+Status: approved 2026-12-23. All six steps are in the code. The look and the flow are in
 [review-screen-prototype.html](review-screen-prototype.html): open it in a browser and click through it once. This plan
 says how it becomes the ticket's **Changes** tab, and later the pull request page. Each step ends with `npm test` green
 and is useful without the next one.
@@ -118,6 +118,7 @@ folder is not under `reviews/`, because the watcher there reports every `.json` 
 | `GET /api/changes/file?repo&scope&path` | `{ tree, file, notes, findings }`: one parsed file, with everything already placed on its lines |
 | `POST /api/changes/read` | `{ repo, path, blob, read }`, the blob the page showed |
 | `POST /api/changes/note` | add, change, resolve or remove a note |
+| `POST /api/changes/dismiss` | `{ repo, finding }`, hides a finding of the agent review |
 | `POST /api/session` with `review: { repo, tree }` | today's route; `review` replaces `diffAnchor` |
 
 A `path` is accepted only when it is in the list of changed files, and goes to Git as `:(literal)<path>` after `--`.
@@ -182,7 +183,7 @@ dialog. Starting the session keeps its dialog.
   fails; quotes, `%` and line breaks in a note arrive unchanged in the context file. The demo's fake agent changes one of
   two noted files, so both outcomes show.
 
-### Step 5: evidence (M, after 2)
+### Step 5: evidence (M, after 2) ✅
 
 - Findings of the newest `review` run of this branch sit under their line, with **Add to my notes** and **Dismiss**. The
   run stores the text of each line when it ends, so a finding follows its code. One whose line changed is shown at the
@@ -190,19 +191,28 @@ dialog. Starting the session keeps its dialog.
 - The header shows the commits that touched the file, and the criteria whose linked test is in it, with `met`, `unmet`
   or `unknown` from `lib/services/evidence.mjs`.
 - "Every file is read" also counts open notes and undecided findings.
+- **Add to my notes** settles a finding when its note is sent and resolved. Removing the note before that brings the finding back.
+- A review that ends while the page is open is offered like a new version, because its findings move the code.
 - Tests: a finding on a moved line, on a changed line and without a line; a dismissed one stays away after a reload and
   comes back with a new run.
 
-### Step 6: pull requests (L, after 5)
+### Step 6: pull requests (L, after 5) ✅
 
 - `#/sprint/prs/<repo>/<id>/changes` uses the same view. The diff and the threads still come from the code host
   ([plan-pr-diff-comments.md](plan-pr-diff-comments.md), decision 1); **Reply**, **Suggest fix**, **Start session** and
-  reminders stay as they are.
-- Folded lines can be opened only when both commits are local. The checkpoint moves from the browser to
-  `local-reviews/`, and **Save reviewed commit** becomes the end of a round.
-- The findings of the PR review sit under their lines. `review-decisions.js` keeps its notes until they have a place here.
-- Check first on real repositories: whether both hosts send usable blob ids in their diffs. If not, the read mark uses a
-  hash of the file's part of the patch.
+  reminders stay as they are. The list has no lines: `/api/prs/changes/file` sends one file, as for a ticket.
+- `fillLines` in `lib/patch.mjs` puts the unchanged lines between the hunks of the host's diff, from the file in the PR's
+  commit. So folded lines need only that one commit in the clone. When the text does not fit the diff, the hunks show.
+- A read mark is a hash of the file's part of the diff, without line numbers. The blob ids of the hosts are shortened: 12
+  characters on GitHub, 9 on Bitbucket, each checked on one public PR on 2026-12-23.
+- The checkpoint is a round in `local-reviews/<repo>-PR<id>.json`: `{ commit, at }`, set when the last file is marked read. It
+  replaces **Save reviewed commit**. A checkpoint saved in a browser before is not taken over.
+- **New since my review** is the Git diff between the two commits, without files that only came in with a merge of the
+  target branch.
+- The findings of the PR review sit under their lines while the PR is at the commit the agent read. They have no **Add to my notes**
+  or **Dismiss**: a PR has no notes. `review-decisions.js` keeps its notes until they have a place here.
+- Tests: `test/pr-review.test.mjs`, on a real clone: marks after a merge that moves the lines, a finished round, a rewritten
+  branch, a commit that is not in the clone, findings, broken marks and the switch.
 
 ## Checked before writing this
 

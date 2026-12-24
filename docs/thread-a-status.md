@@ -5,7 +5,7 @@
 ## What to verify first
 
 1. Start with a clean ticket worktree. Run a required task, link a test receipt to an acceptance criterion and advance HEAD. Verify the receipt becomes stale. Repeat with local edits and confirm uncertainty remains visible.
-2. Prepare local diff comments, edit the file and try launching. The old diff should be rejected. On a PR save the reviewed commit, then change a guide and recheck the new revision.
+2. Prepare local diff comments, edit the file and try launching. The old diff should be rejected. On a PR mark every file read, then change a guide and recheck the new revision.
 3. In a disposable workspace try a failed background repair, interruption and a second launch. Check the original process and ticket manually. Do not enable automatic dispatch.
 4. In a test profile with dedicated Jenkins jobs verify receipt mapping, a newer failed deployment and smoke confirmation. Do not point a test at a shared environment.
 

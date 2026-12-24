@@ -46,7 +46,7 @@ export const SHOTS = [
   ] },
   { name: 'changes', hash: '#/sprint/t/4122/changes', w: 1680, h: 1050, steps: [
     click('[data-rv=read]'), until(`() => document.querySelector('.rv-pane h2')?.textContent === 'ScenarioRunner.java' && document.querySelector('.rv-code')`, 'the second file'),
-    click('.rv-l.is-add .rv-n', '29'), fill('.rv-note textarea', 'Send the second order for the same customer, or this scenario no longer tests a repeated order.'),
+    click('.rv-l.is-add .rv-n', '29'), fill('.rv-note textarea', 'Put the run into the customer name too. Two runs of this scenario create customers with the same name.'),
     click('.rv-note [type=submit]'), until(`() => document.querySelector('.rv-note [data-rv=edit]')`, 'the saved note'),
     "document.querySelector('.rv-head').scrollIntoView(); scrollBy(0, -80)",
   ] },

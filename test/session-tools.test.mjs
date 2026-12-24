@@ -61,6 +61,7 @@ test('guide warning follows API changes and expires prior review after docs comm
   const { documentation } = await import('../public/ws/sprint/documentation.js');
   assert.match(documentation([{ path: 'src/api/export.js' }], 'a', 'a'), /Check the guide/);
   assert.match(documentation([{ path: 'guide.md' }], 'a', 'b'), /stale/);
+  assert.equal(documentation([], 'abc123', 'abc'), '', 'a code host may send only the start of a commit');
   assert.equal(documentation([], 'a', 'a'), '');
   assert.match(documentation([], 'a', 'b', 'b'), /stale/);
   assert.match(documentation([], 'b', 'b', 'a'), /stale/);

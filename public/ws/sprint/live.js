@@ -90,12 +90,13 @@ function liveUpdate(kind) {
   const v = currentPage();
   if (!v) return;
   const tab = v.params?.[1] || 'next';
-  if (v.name === 't' && tab === 'changes' && ['git', 'sessions'].includes(kind)) checkReview();
+  const prChanges = v.name === 'prs' && v.params?.[2] === 'changes';
+  if (v.name === 't' && tab === 'changes' ? ['git', 'sessions'].includes(kind) : prChanges && ['reviews', 'remote', 'git'].includes(kind)) checkReview();
   const fits = v.name === 't' ? (LIVE_TABS[kind] ?? []).includes(tab)
     : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews'
     : v.name === 'findings' ? kind === 'findings'
     : v.name === 'standup' ? kind === 'sessions' && state.current.standupRun?.running
-    : v.name === 'prs' ? kind === 'reviews' || kind === 'remote' : v.name === 'usage' ? kind === 'sessions'
+    : v.name === 'prs' ? !prChanges && (kind === 'reviews' || kind === 'remote') : v.name === 'usage' ? kind === 'sessions'
     : v.name === 'agents' ? ['sessions', 'git', 'remote'].includes(kind)
     : v.name === 'board' && kind !== 'reviews' && kind !== 'findings';
   if (!fits) return;
@@ -220,8 +221,6 @@ function onClick(e) {
     });
     return;
   }
-  const jump = e.target.closest('[data-jump]');
-  if (jump) { document.getElementById(jump.dataset.jump)?.scrollIntoView(); return; }
   const row = e.target.closest('tr.row, .lane-card');
   if (row?.dataset.href && !e.target.closest('a, button, .stack-menu')) location.hash = row.dataset.href;
 }

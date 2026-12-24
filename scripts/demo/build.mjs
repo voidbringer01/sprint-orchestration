@@ -456,6 +456,9 @@ function seedHistory({ ws, worktrees }, quota) {
     if (i === 3) Object.assign(run, { costUnknown: true, quota: { rejected: true }, error: 'Provider limit reached' });
     writeFileSync(join(runs, id + '.json'), JSON.stringify(run));
   });
+  const reviewed = hoursAgo(1), reviewId = reviewed.slice(0, 10) + '_DEMO-4122_demo';
+  writeFileSync(join(runs, reviewId + '.json'), JSON.stringify({ id: reviewId, key: 'DEMO-4122', startedAt: reviewed, finishedAt: reviewed, kind: 'review', agent: 'claude', costUsd: 0,
+    repo: 'simulator-common', branch: 'feature/DEMO-4122', about: 'Review of simulator-common', ok: true, result: simulator.agentReview.summary, review: simulator.agentReview }));
   const cwd = join(worktrees, 'DEMO-4033-web-app'), head = git(cwd, ['rev-parse', 'HEAD']);
   const test = discover({ cwd, head }).choices.find(c => c.id === 'test');
   if (!test) return;

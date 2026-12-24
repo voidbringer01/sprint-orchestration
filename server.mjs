@@ -356,8 +356,9 @@ const writesOn = () => claudeOn() && agentOn('runs') && budgetLimits(loadSetting
 const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
   ticketBudget: key => budgetLimits(loadSettings().workspaces, key).ticketUsd, workflow, pipelineView: (key, facts) => pipeline.view(key, facts) });
+const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => isOn(loadSettings(), 'diffnotes'), ticketRepos, runsOf: key => headless.list(key), httpError });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
-  launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd) });
+  launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd), reviews });
 const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob, after: () => pipeline.check() });
@@ -370,7 +371,6 @@ const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadS
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, trackVersions: () => isOn(loadSettings(), 'sharingreview'), wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
-const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => isOn(loadSettings(), 'diffnotes'), ticketRepos, httpError });
 const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci, reviewNotes: reviews.notes });
 const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => isOn(loadSettings(), 'waits'), httpError });
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today, audit: () => isOn(loadSettings(), 'decisionaudit') });
@@ -504,7 +504,7 @@ const app = {
   polls: scheduler.status,
   postReview: prs.postReview,
   removeReviews: prs.removeReviews,
-  prChanges: prs.prChanges,
+  prChanges: prs.prChanges, prFile: prs.prFile, prRead: prs.prRead,
   prInsights: prs.prInsights,
   prDraft: prs.prDraft,
   prList: prs.prList,

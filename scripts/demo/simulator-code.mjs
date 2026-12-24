@@ -103,3 +103,12 @@ public interface CustomerClient {
 `,
   'core/src/main/resources/application.yml': config('10s'),
 };
+
+/** What an agent review of that worktree said an hour ago: on a line, on a line that changed since, on a file and on the whole change. */
+export const agentReview = { summary: 'The scenarios no longer share customers. One problem with the e-mail address, two open points.', findings: [
+  { file: `${src}CustomerFactory.java`, line: 14, code: '    return customers.create("Simulator " + scenario, "simulator@example.com");', severity: 'major', category: 'bug',
+    issue: 'Every simulated customer gets the same e-mail address. customer-service may refuse the second one as a duplicate.', suggested_fix: 'Put the scenario name into the address.' },
+  { file: 'core/src/main/resources/application.yml', line: 3, code: '  timeout: 5s', severity: 'minor', category: 'plan', issue: 'The plan does not ask for another timeout.', suggested_fix: 'Move it to its own change, or name the reason in the commit.' },
+  { file: `${src}ScenarioRunner.java`, line: null, code: null, severity: 'minor', category: 'tests', issue: 'No test covers that a cancelled order belongs to its own customer.', suggested_fix: '' },
+  { file: '', line: null, code: null, severity: 'minor', category: 'plan', issue: 'payment-simulator still sends the fixed customer ids.', suggested_fix: '' },
+] };

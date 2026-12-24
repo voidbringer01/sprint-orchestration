@@ -451,14 +451,18 @@ With **Review tools** enabled in Settings → Automation:
   note says whether its lines changed, something nearby changed, or nothing did. **Resolve** removes the note, **Ask again**
   puts it in the next batch. A changed line does not prove that the note was followed, so read it.
 
+When an agent has reviewed the branch (**Review · Agent** above the code), its findings are on their lines. **Add to my notes** turns
+one into a note that you can edit and send, **Dismiss** hides it until the next review. A finding whose line has changed since is at the
+top of its file, with the line it was about. The full review stays under **Sessions**.
+
+Above the code are the commits that changed the file. With **Local task history** enabled, it also names the acceptance criteria that
+have a linked test in the file, with *met*, *unmet* or *unknown*. Link tests under **Test plan → Acceptance evidence**.
+
 HQ never refreshes the code while you read: a message offers the new version. Marks, notes and a copy of the version
 you read are in `local-reviews/` in the workspace, which Git ignores. **Clean up** on a merged ticket deletes them with the worktree.
 
 #### More review tools
 
-On an open PR use **Save reviewed commit** to remember a checkpoint in this browser. The next review
-shows the cumulative diff since then if both commits are local and the checkpoint is an ancestor.
-Use **Show full diff** at any time. Missing commits or rewritten history restore the full view.
 **Review with agent** holds paired verdicts until both reports are complete. An optional extra case
 goes to the second prompt only. The agents still share local filesystem access, so this is not a
 security boundary. Uncheck the hold option to use the previous single-result behavior.
@@ -521,10 +525,14 @@ each. No report means no published evidence. It does not imply a pass.
 
 ![An agent's review of a PR](screenshots/pr-review.png)
 
-**Pull requests** lists the PRs waiting on your review. Open one to read its changes in HQ, with the open comments next
-to the lines they are about, and **Reply** to them there. When the PR is for a ticket of the sprint, **Start
+**Pull requests** lists the PRs waiting on your review. Open one to read its changes in HQ, on the same screen as the changes of a
+ticket: one file at a time, with read marks. The open comments are next to the lines they are about, and you **Reply** to them there.
+After you marked the last file read, **New since my review** shows what later commits changed. HQ takes that from your clone, so
+it needs both commits there. After a rewritten branch all changes show, and files whose changes are the same stay read. Lines
+between the changes can be opened when the PR's commit is in your clone. The findings of an agent review are on their lines
+until the PR gets a new commit. When the PR is for a ticket of the sprint, **Start
 session** starts an agent on that one comment. **Save for later** keeps a thread in the [findings inbox](#all-features) instead of
-handling it now. Very long files are left to Bitbucket. **Review with agent** checks the PR
+handling it now. Files of more than 5,000 lines are left to Bitbucket. **Review with agent** checks the PR
 out into its own worktree and runs two read-only review sessions. Their findings come back per file, the file with the worst one first, with
 line and a suggested fix. A line number opens the changes at that line. Reply, approve, request changes, decline or post the review to Bitbucket, each through a dialog.
 

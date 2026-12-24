@@ -18,11 +18,16 @@ test('unchanged lines far from a change fold, and stay open around a note or whe
   assert.deepEqual(every, lines.map((_, i) => i), 'no line is lost');
 });
 
+test('hunks: a line between them, but none above the first line of a file', () => {
+  const line = n => ({ kind: 'add', text: 'x', old: null, new: n }), hunk = { kind: 'hunk', text: '@@ -0,0 +1 @@' };
+  assert.deepEqual(rows([hunk, line(1), hunk, line(9)]), [{ at: [1] }, { text: '…' }, { at: [3] }]);
+});
+
 test('side by side puts removed lines next to the ones that replaced them, and keeps the ones without a partner', () => {
   const [{ lines }] = parsePatch(['diff --git a/a b/a', '--- a/a', '+++ b/a', '@@ -1,4 +1,3 @@ void run()', ' keep', '-one', '-two', '-three', '\\ No newline at end of file', '+uno', '+dos'].join('\n'));
   assert.deepEqual(rows(lines, { split: true }), [{ text: 'void run()' }, { at: [1, 1] }, { at: [2, 6] }, { at: [3, 7] }, { at: [4, null] }, { text: 'No newline at end of file' }]);
   const html = fileHtml({ path: 'a', lines, split: true });
-  assert.match(html, /is-del"><span class="rv-n"><i>2<\/i>.*is-add"><span class="rv-n"><i>2<\/i>/, 'the old number is on the left, the new one on the right');
+  assert.match(html, /is-del"[^>]*><span class="rv-n"><i>2<\/i>.*is-add"[^>]*><span class="rv-n"><i>2<\/i>/, 'the old number is on the left, the new one on the right');
   assert.match(html, /is-none/);
 });
 
