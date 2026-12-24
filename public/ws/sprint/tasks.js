@@ -36,12 +36,12 @@ export async function runDialog(key, row) {
   return done;
 }
 
-function stopDialog(key, run) {
+export function stopDialog(key, run) {
   return confirm({
     title: 'Stop local task?', confirmLabel: 'Stop', danger: true,
     body: `<p>Stop ${esc(run.task)} in ${esc(run.repo)} for ${esc(key)}, including its child processes?</p>`,
     run: async () => {
-      const result = await post('/api/tasks/stop', { key, repo: run.repo, id: run.id });
+      const result = await post('/api/tasks/stop', { key, repo: run.repo, id: run.id, sprint: null });
       if (result.failure) throw new Error(result.failure);
       return true;
     },

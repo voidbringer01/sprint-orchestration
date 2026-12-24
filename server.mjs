@@ -30,6 +30,7 @@ import { createEvidence } from './lib/services/evidence.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
 import { createDeployments } from './lib/services/deployments.mjs';
 import { createRemote } from './lib/services/remote.mjs';
+import { createBuilds } from './lib/services/builds.mjs';
 import { createSessionViews, clip, sprintSince, sprintDay, lastBuild } from './lib/services/sessions.mjs';
 import { isDone } from './lib/checks.mjs';
 import { createTicketViews } from './lib/services/ticket.mjs';
@@ -98,7 +99,8 @@ const boundaryOn = () => agentOn('boundary');
 
 const gitRepos = createRepoState({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, cacheMs: CACHE_MS, changed: (kind, ms) => changed(kind, ms), httpError });
 const { repoList, scans, dirty, ticketRepos, worktreeFor, startFetch } = gitRepos;
-const remote = createRemote({ codeHost, ci, httpError });
+const builds = createBuilds({ ci, changed: () => changed('remote', 0) });
+const remote = createRemote({ codeHost, ci, httpError, noteBuild: builds.note });
 const presets = createPresets({ dir: join(HQ, 'templates', 'presets'), builtinDir: join(APP, 'workspace-template', 'templates', 'presets'), httpError });
 const { ciState, withRemotes, openPrComments, ciFailures } = remote;
 const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, agentOn, launches: since => agents.list(since) });
@@ -369,6 +371,7 @@ const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadS
   ...createPolls({ verify: (...args) => headless.verify(...args), currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci,
     trackerConfigured: () => trackerConfigured() && (tracker().capabilities?.sprints !== false || tracker().capabilities?.linkedIssues),
     trackerDrift: trackerViews.drift, prList: prs.prList, ticketRepos, withRemotes, changed: () => changed('remote', 0) }),
+  builds.job,
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, trackVersions: () => isOn(loadSettings(), 'sharingreview'), wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
@@ -377,7 +380,7 @@ const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => isOn(loadS
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today, audit: () => isOn(loadSettings(), 'decisionaudit') });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
-const headless = createHeadless({ usage, redact: services.redact, recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
+const headless = createHeadless({ usage, buildAsked: builds.expect, redact: services.redact, recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
   conflict: (sprint, cwd, key) => agents.conflict(allSessions(sprint), cwd, key),
   implementPreset: async (t, r) => {
     const context = await contextPack.write(t, [r], { files: [] });
@@ -439,6 +442,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
 const app = {
   competition, delegation,
   tasks,
+  builds,
   evidence: createEvidence({ dir: join(HQ, '.config', 'evidence'), tasks, enabled: () => isOn(loadSettings(), 'taskhistory'), httpError }),
   reviews,
   CACHE_MS,
@@ -519,7 +523,7 @@ const app = {
   reviewComment: prs.reviewComment,
   reviewName: prs.reviewName,
   root: () => ROOT,
-  deployments: createDeployments({ ci, events, ticketRepos, runCiJob: remote.runCiJob, httpError }),
+  deployments: createDeployments({ ci, events, ticketRepos, runCiJob: remote.runCiJob, httpError, started: builds.started }),
   branchConflicts: gitRepos.branchConflicts,
   lastConflicts: gitRepos.lastConflicts,
   scanAt: gitRepos.scanAt,

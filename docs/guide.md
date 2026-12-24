@@ -98,8 +98,8 @@ With an agent enabled, choose **Plan first** to ask for an implementation plan a
 **Today** collects everything that needs you: PRs where you are a requested reviewer, agent sessions that finished
 their turn or have gone quiet on a tool call, and the open questions in the plans. That list comes first on the page.
 
-**Jobs** at the top right shows what is running without you: background agent runs, sessions that are working, and git fetches,
-with what failed or finished today below. A run can be stopped there. A session that waits for you leaves Jobs and shows on Today.
+**Jobs** at the top right shows what is running without you: background agent runs, sessions that are working, local tasks,
+CI builds of your ticket branches, jobs started from HQ and git fetches. They are grouped by ticket, tickets with a failure first; what finished today is folded under its ticket, and the buttons on top show one kind only. A run or local task can be stopped there. A session that waits for you leaves Jobs and shows on Today.
 
 Press **Ctrl+K** to find a page or run a command. The tickets you opened last are on top of the list. After two characters, **Search** also looks for the phrase in
 the selected sprint's tickets and plans, Notes, recent agent conversations and tracked files in the repos' main

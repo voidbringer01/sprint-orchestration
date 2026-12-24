@@ -1,4 +1,4 @@
-import { taskEvent } from './tasks.js';
+import { stopDialog, taskEvent } from './tasks.js';
 import { state, toast, icon, notify, currentPage, rerender, inSprint, tHref, post, kn } from './core.js';
 import * as d from './dialogs.js';
 import * as f from './findings.js';
@@ -263,7 +263,7 @@ export async function init(ctx) {
   ctx.on('task', taskEvent);
   ctx.on('refresh', liveUpdate);
   ctx.on('event', onEvent);
-  ctx.on('stop-run', d.stopRunDialog);
+  ctx.on('stop-job', j => (j.task ? stopDialog(j.task.key, j.task) : d.stopRunDialog(j.run)));
   addEventListener('pagehide', () => { if (ctx.development) localStorage.setItem(SEEN, new Date().toISOString()); });
   ctx.on('sprint-changed', () => { refreshCommit(); ctx.refreshMenu?.(); });
   document.addEventListener('close', catchUp, true);
