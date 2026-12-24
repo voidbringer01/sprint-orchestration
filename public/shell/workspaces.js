@@ -1,4 +1,4 @@
-import { agentsOn, isOn } from './features.js';
+import { FEATURE_IDS, agentsOn, isOn } from './features.js';
 import { parseHash } from './router.js';
 
 const DEVELOPMENT = ['today', 'sprint', 'agents'];
@@ -14,7 +14,7 @@ export function navigation(settings, storage) {
   if (both && active !== 'product') active = 'development';
   const allowed = id => id === 'today' ? active !== 'product' : id === 'sprint' ? active === 'development'
     : id === 'agents' ? active === 'development' && agentsOn(settings)
-    : id === 'product' ? active === 'product' : isOn(settings, id);
+    : id === 'product' ? active === 'product' : !FEATURE_IDS.includes(id) || isOn(settings, id);
   function resume(target = active) {
     if (!both) return home(active);
     const hash = storage.getItem(prefix + ':' + target);

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { FEATURES, FEATURE_IDS, isOn } from '../public/shell/features.js';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const rel = p => relative(ROOT, p).replace(/\\/g, '/');
@@ -82,6 +83,15 @@ test('only the composition root builds clients, and nothing writes process.env',
 test('the boundary check sees the code it guards', () => {
   assert.ok(graph['server.mjs'].includes('lib/routes/index.mjs'));
   assert.ok(files('lib/routes/').length >= 8 && files('public/').length > 20);
+});
+
+test('every feature switch named in the code is in features.js', () => {
+  const NAMED = /(?:\bisOn\((?:[^()']|\([^()]*\))*|\bfeatureOn\(|\benabled\(|(?<![.\w])on\(|\bfeature: )'(\w+)'/g;
+  const named = Object.keys(graph).flatMap(f => [...readFileSync(join(ROOT, f), 'utf8').matchAll(NAMED)].map(m => [f, m[1]]));
+  assert.ok(named.length > 80, 'the check sees the switches');
+  assert.deepEqual(named.filter(([, id]) => !FEATURE_IDS.includes(id)), []);
+  assert.deepEqual(FEATURES.flatMap(f => f.needs ?? []).filter(id => !FEATURE_IDS.includes(id)), []);
+  assert.throws(() => isOn({ features: {} }, 'plyabooks'), /No feature "plyabooks"/);
 });
 
 test('the MCP script imports only node: built-ins, so it never reaches settings or tokens', () => {
