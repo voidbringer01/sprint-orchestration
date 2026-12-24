@@ -797,7 +797,7 @@ test('task presets: edit one in Settings, a session uses it; bad saves are refus
   assert.equal((await post('/api/settings/presets/reset', { id: '../x' })).status, 400);
   const back = await presets();
   assert.deepEqual([back.presets.length, back.presets.find(p => p.id === 'review').label, back.presets.some(p => p.edited)], [10, 'Review the branch', false]);
-  const texts = readdirSync(join(dir, 'events')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l).text);
+  const texts = readdirSync(join(dir, 'events')).filter(f => f.endsWith('.jsonl')).flatMap(f => read(join('events', f)).trim().split('\n')).map(l => JSON.parse(l).text);
   for (const t of ['Saved task preset review', 'Reset task preset review to built-in', 'Deleted task preset notes']) assert.ok(texts.includes(t), t);
 });
 

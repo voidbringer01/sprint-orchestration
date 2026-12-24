@@ -46,7 +46,7 @@ const pipelineAsk = t => asks(t.pipeline).slice(0, 1).map(x => btn(`Pipeline: ${
 
 function warnings(w, step) {
   const look = w.steps.filter(s => flagged(s) && s !== step).length;
-  return `${w.blocked ? chip('blocked', 'danger', 'warn') : ''}${step?.attention ? chip(step.attention, 'attn', 'warn') : ''}${
+  return `${w.broken ? chip(w.broken, 'attn', 'warn') : ''}${w.blocked ? chip('blocked', 'danger', 'warn') : ''}${step?.attention ? chip(step.attention, 'attn', 'warn') : ''}${
     look ? chip(`${look} earlier step${look > 1 ? 's need' : ' needs'} a look`, 'attn', 'warn') : ''}`;
 }
 

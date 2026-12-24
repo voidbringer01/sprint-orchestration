@@ -452,7 +452,7 @@ test('today: an unreadable inbox file is not overwritten, and the page still ans
   try {
     updateInbox(dir, { id: 'x', done: true });
     writeFileSync(file, '{"done":{"x":tr');
-    assert.throws(() => updateInbox(dir, { id: 'y', done: true }), /Could not read/);
+    assert.throws(() => updateInbox(dir, { id: 'y', done: true }), /Check the JSON in \.config\/today-inbox\.json/);
     assert.equal(readFileSync(file, 'utf8'), '{"done":{"x":tr');
     assert.equal((await aggregate({ a: { summary: async () => ({ waiting: [{ id: 'x', title: 'x' }] }) } }, { root: dir }, 200)).waiting.length, 1);
   } finally { rmSync(dir, { recursive: true, force: true }); }

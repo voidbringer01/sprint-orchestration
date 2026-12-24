@@ -42,6 +42,7 @@ lib/                       server-side modules, plain functions; one concern per
                            git fetch (server.mjs), tracker, PRs, builds (services/polls.mjs), running builds (services/builds.mjs); no setInterval for a new poll
   project.mjs              workspace path, project key, branch prefixes (written only by the container)
   settings.mjs             workspace/.config/settings.json: instance fields + profiles (features, service fields)
+  json-file.mjs            readJson() and writeJson() for the JSON files of the workspace: a missing file has a default, a damaged one throws
   secrets.mjs              DPAPI-encrypted tokens (workspace/.config/secrets.bin); values never leave the server
   setup.mjs                seeds a workspace from workspace-template/; syncMcp() keeps the sprint-hq entry of workspace/.mcp.json
   tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
@@ -175,6 +176,8 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   in code, fixtures, docs or commit messages. Use `DEMO-123`, `example.com`, `acme`, made-up names.
 - **All runtime data goes under `workspaceDir()`** (lib/project.mjs). Never write to the app folder, `%APPDATA%`,
   OneDrive or the user's home. `workspace/` is git-ignored; never add it, and never commit anything from `.config/`.
+- **JSON files of the workspace** go through `lib/json-file.mjs`. Never take a file that does not read for an empty one: the next save
+  would replace what the user had. A page that only shows it may leave it out, but must not save then.
 - **No hard-coded project key, branch prefix or base branch.** Use `projectKey()`, `fullKey()`, `keyNum()` and
   `branchConfig()` on the server; `pkey()` / `kn()` in `public/ws/sprint/core.js` on the page.
 - **Tokens** are read through `secrets.mjs` and handed to clients only in `lib/runtime/container.mjs`; route handlers

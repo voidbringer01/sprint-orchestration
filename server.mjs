@@ -68,6 +68,11 @@ import { parseKeys } from './lib/keys.mjs';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 
+try { loadSettings(); } catch (e) {
+  console.error(`Sprint HQ cannot start. ${e.message}`);
+  process.exit(1);
+}
+
 const services = createContainer(process.env.HQ_LEGACY_ENV === 'off' ? { legacyEnv: {} } : {});
 const { secrets, codeHost, ci, tracker, trackerName, trackerConfigured } = services;
 
