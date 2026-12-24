@@ -7,6 +7,8 @@ const NOTIFY = {
   'agent.run.failed': { tab: 'sessions', tone: 'error' },
   'standup.ready': { href: '#/sprint/standup', tone: 'ok' },
   'standup.failed': { href: '#/sprint/standup', tone: 'error' },
+  'sprint-review.ready': { href: '#/sprint/review', tone: 'ok' },
+  'sprint-review.failed': { href: '#/sprint/review', tone: 'error' },
   'claude.run.verified': { tab: 'sessions', tone: 'ok' },
   'claude.run.unverified': { tab: 'sessions', tone: 'error' },
   'pipeline.stopped': { tab: 'next', tone: 'error', body: 'Resume it from the ticket' },

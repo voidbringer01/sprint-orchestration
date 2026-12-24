@@ -34,7 +34,7 @@ test('background runs show reservations, actions and escaped errors across board
   assert.deepEqual(html.match(/data-act="run-\w+"/g), ['data-act="run-stop"', 'data-act="run-result"']);
 });
 
-const sectionIds = ['general', 'project', 'services', 'builds', 'agents', 'presets', 'automation', 'notifications', 'advanced'];
+const sectionIds = ['general', 'project', 'services', 'builds', 'agents', 'presets', 'automation', 'notifications', 'experimental', 'advanced'];
 
 function settingsView(id, features = {}, overrides = {}) {
   const requests = [], handlers = {}, updates = [];
@@ -85,7 +85,7 @@ test('Settings assigns each field and feature once and loads only section data',
   const expected = {
     general: ['notes', 'vault', 'sharingreview', 'demand', 'examples', 'assumptions', 'slices', 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits'], project: ['exclusions', 'boundary', 'decisionaudit', 'repodefaults', 'playbooks', 'posttask'], services: ['tracker', 'wiki', 'sentry', 'calendar', 'bitbucket'],
     builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'runreviews', 'competition', 'delegation', 'workers', 'pipeline', 'mcp', 'findings', 'reminders'], presets: [],
-    automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis', 'releasedrafts', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
+    automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releasedrafts', 'claudeapp', 'codexapp', 'trackertab'], experimental: ['releaseanalysis', 'versionlookup'], advanced: [],
   };
   const endpoints = {
     agents: ['/api/agents', '/api/hooks'], presets: ['/api/settings/presets'],
@@ -484,7 +484,7 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['workers', 'delegation', 'competition', 'flagreviews', 'releaseanalysis', 'sharingreview', 'releasedrafts', 'runreviews', 'decisionaudit', 'demand', 'playbooks', 'examples', 'repodefaults', 'assumptions', 'slices', 'product', 'reminders', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'github', 'sentry', 'calendar', 'copilot', 'codexapp']);
+    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['workers', 'delegation', 'competition', 'flagreviews', 'releaseanalysis', 'versionlookup', 'sharingreview', 'releasedrafts', 'runreviews', 'decisionaudit', 'demand', 'playbooks', 'examples', 'repodefaults', 'assumptions', 'slices', 'product', 'reminders', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'github', 'sentry', 'calendar', 'copilot', 'codexapp']);
     for (const api of ['http://example.com', 'https://token@example.com', 'invalid', 'https://example.com/?a=b']) {
       assert.throws(() => saveSettings({ workspaces: { github: { api } } }, file), /HTTPS GitHub API/);
     }

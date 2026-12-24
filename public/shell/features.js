@@ -34,13 +34,14 @@ export const FEATURES = [
   { id: 'workers', group: 'service', needs: 'delegation', label: 'Coordinated workers', text: 'After research sign-off, assign three isolated Claude writers. Confirm two first and a third separately. Review and test their combined patch before applying.' },
   { id: 'delegation', group: 'service', needs: 'runs', label: 'Delegated research', text: 'Run two read-only Claude Code investigations from Repos and sign off on one contract after both reports arrive.' },
   { id: 'competition', group: 'service', needs: 'runs', label: 'Competitive implementation', text: 'Compare two isolated Claude Code implementations on a ticket’s Repos tab. Each uses one write run and both budgets must fit. Testing and applying a patch require separate confirmation.' },
-  { id: 'flagreviews', group: 'workspace', needs: 'sprint', label: 'Temporary flag reviews', text: 'Record owners and removal conditions in release notes. Surface due reviews in Today.' },
-  { id: 'releaseanalysis', group: 'workspace', needs: 'sprint', label: 'Release analysis', text: 'Compare export cohorts and replay runtime inventories in Sprint review using local JSON.' },
+  { id: 'flagreviews', group: 'workspace', needs: 'sprint', label: 'Feature flags to remove', text: 'Note who removes a temporary feature flag, when to check it and what must be true first. Today reminds you when the date comes. Saved in the release notes of the ticket.' },
+  { id: 'releaseanalysis', group: 'workspace', needs: 'sprint', label: 'Compare a trial group', text: 'For a gradual rollout: compare customers who got the new version with everyone else, from numbers you export yourself (JSON). Opens under Sprint tools → Experimental.' },
+  { id: 'versionlookup', group: 'workspace', needs: 'sprint', label: 'Look up running versions', text: 'For an incident: see which version each service ran at a given time, from records you export yourself (JSON). Opens under Sprint tools → Experimental.' },
   { id: 'diffnotes', group: 'workspace', needs: 'sprint', label: 'Review tools', text: 'Changes keeps which files you read and your notes on lines, sends the notes to an agent session and then shows only what changed since. Pull requests can be compared with the revision you reviewed last. Everything stays on this computer.' },
   { id: 'taskhistory', group: 'workspace', needs: 'sprint', label: 'Local task history', text: 'Keep the last 200 task results across restarts without console output.' },
   { id: 'testwarnings', group: 'workspace', needs: 'sprint', label: 'Test plan warnings', text: 'Keep pending and unreadable results visible until verified or skipped.' },
   { id: 'sharingreview', group: 'workspace', needs: ['product', 'sprint'], label: 'Sharing review', text: 'Review literal evidence before tracker searches, compare cached wiki pages and prepare a minimal handover.' },
-  { id: 'releasedrafts', group: 'workspace', needs: 'sprint', label: 'Release drafts', text: 'Review a changelog, retro and audience-specific notes on Sprint review.' },
+  { id: 'releasedrafts', group: 'workspace', needs: 'sprint', label: 'Release notes to share', text: 'On Sprint review, draft a changelog and a retrospective, and copy a version of the notes for customers or operators.' },
   { id: 'runreviews', group: 'workspace', needs: 'runs', label: 'Reviewed runs', text: 'Record matched replay results on the Agents page and inspect repeated misses.' },
   { id: 'decisionaudit', group: 'workspace', needs: 'sprint', label: 'Decision review', text: 'Review learned notes against newer decisions on the same topic.' },
   { id: 'demand', group: 'workspace', needs: 'product', label: 'Customer demand', text: 'Group ideas, compare segments, classify returning demand and record consented workaround trials.' },
@@ -112,7 +113,7 @@ export const FEATURES = [
   { id: 'codex', group: 'service', label: 'Codex', text: 'Start sessions, read transcripts and track usage with your ChatGPT account or an OpenAI API key.' },
   { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage with your Claude plan or an Anthropic API key.' },
   // The fields keep the claude.* paths that saved settings already use.
-  { id: 'runs', group: 'service', needs: agentIds, label: 'Background runs and budget', text: 'Triage a failed build, suggest a fix for a PR comment, review a branch, write its PR description or reword your standup, with any agent that is on.',
+  { id: 'runs', group: 'service', needs: agentIds, label: 'Background runs and budget', text: 'Triage a failed build, suggest a fix for a PR comment, review a branch, write its PR description or reword your standup or sprint review, with any agent that is on.',
     fields: [
       { path: 'claude.runUsd', type: 'number', label: 'Limit per read-only run ($)', placeholder: '10', help: 'Claude Code stops there. Codex and Copilot report no cost and cannot stop at an amount: they end at the time limit, and each run counts with this whole limit. Amounts are API list prices, also with a subscription.' },
       { path: 'claude.runTicketUsd', type: 'number', label: 'Limit for background runs per ticket ($)', placeholder: '100', help: 'Only for tickets without a budget (below). Counts saved runs across all days. Deleting run history resets the total.' },
@@ -125,7 +126,7 @@ export const FEATURES = [
       { path: 'claude.suggestModel', type: 'select', label: 'Claude model for Suggest fix', options: RUN_MODELS },
       { path: 'claude.reviewModel', type: 'select', label: 'Claude model for Review', options: RUN_MODELS },
       { path: 'claude.describeModel', type: 'select', label: 'Claude model for PR description', options: RUN_MODELS },
-      { path: 'claude.standupModel', type: 'select', label: 'Claude model for Standup', options: [RUN_MODELS[1], RUN_MODELS[0], ...RUN_MODELS.slice(2)], help: 'Rewords a few sentences, so a small model is enough.' },
+      { path: 'claude.standupModel', type: 'select', label: 'Claude model for Standup and Sprint review', options: [RUN_MODELS[1], RUN_MODELS[0], ...RUN_MODELS.slice(2)], help: 'Rewords a few sentences, so a small model is enough.' },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: '100', help: 'Zero uses the background-only limit. For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start. Automatic runs stop before going over. Manual runs require confirmation. Estimated from tokens at API list prices.' },
     ] },
   // The first option is the default of lib/pipeline.mjs.
@@ -164,7 +165,7 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['sharingreview', 'releasedrafts', 'runreviews', 'decisionaudit', 'demand', 'playbooks', 'examples', 'repodefaults', 'assumptions', 'slices', 'product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'calendar', 'flagreviews', 'releaseanalysis', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'competition', 'delegation', 'workers'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+export const enabled = (features, id) => ['sharingreview', 'releasedrafts', 'runreviews', 'decisionaudit', 'demand', 'playbooks', 'examples', 'repodefaults', 'assumptions', 'slices', 'product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'calendar', 'flagreviews', 'releaseanalysis', 'versionlookup', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'competition', 'delegation', 'workers'].includes(id) ? features?.[id] === true : features?.[id] !== false;
 
 export const isOn = (settings, id) => {
   const f = byId.get(id);

@@ -7,7 +7,7 @@ export function audienceNotes(rows, audience) {
 export function mountDrafts(host, get, post) {
   const box = document.createElement('section');
   box.className = 'k-card k-form';
-  box.innerHTML = '<h2>Release drafts</h2><button type="button" class="k-btn">Collect release notes and timeline counts</button>';
+  box.innerHTML = '<h2>Release notes to share</h2><p>Makes two drafts: a changelog from the release notes of every done ticket, and a retrospective that counts the status, build, CI and review events of each ticket. Then you choose which changelog lines customers or operators may see, and copy a version for each. Nothing is sent.</p><button type="button" class="k-btn">Make the drafts</button>';
   host.append(box);
   box.querySelector('button').onclick = async e => {
     const load = e.target;
@@ -41,7 +41,7 @@ export function mountDrafts(host, get, post) {
           a + (a === 'internal' ? ' (excluded)' : '') + '\n' + audienceNotes(rows, a)).join('\n\n');
       };
       const heading = document.createElement('h3');
-      heading.textContent = 'Review each line before copying. Internal lines stay excluded.';
+      heading.textContent = 'Who may see each line? Internal lines are never copied.';
       box.append(heading);
       for (const row of rows) {
         const label = document.createElement('label'), select = document.createElement('select');

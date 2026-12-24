@@ -403,6 +403,11 @@ dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
 .stack-menu .k-chip { white-space: normal; height: auto; min-height: 22px; overflow-wrap: anywhere; }
 .stack-menu div > a { padding: 0; min-height: 24px; }
 
+.result { display: grid; gap: 10px; }
+.result-bar { display: flex; gap: 3px; } .result-bar i { height: 12px; border-radius: 3px; background: var(--c); }
+.result-key { display: flex; align-items: center; gap: 6px; } .result-key i { width: 9px; height: 9px; border-radius: 3px; background: var(--c); }
+.result .done { --c: var(--green); } .result .pr { --c: var(--blue); } .result .progress { --c: var(--accent); } .result .blocked { --c: var(--red); } .result .todo { --c: var(--line-strong); }
+#after > .stack { margin-top: 12px; }
 .talk { padding: 22px 26px; } .talk > p { margin: 0; font-size: 17px; }
 .talk-ticket { margin: 18px 0; padding-top: 18px; border-top: 1px solid var(--line); }
 .talk-ticket:last-of-type { padding-bottom: 18px; border-bottom: 1px solid var(--line); }

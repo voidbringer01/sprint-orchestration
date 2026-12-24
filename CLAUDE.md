@@ -62,6 +62,8 @@ lib/                       server-side modules, plain functions; one concern per
   sessions.mjs             reads the transcripts of all three into one session shape
   standup.mjs              the standup: lines to say per ticket and the full report (pure); services/standup.mjs gathers the facts and has a
                            background run reword the lines (run key `standup`, no ticket; only fields HQ has facts for)
+  review.mjs               the sprint review: lines to say per ticket, the bar's counts and the report (pure); services/sprint-review.mjs gathers the
+                           facts and rewords them with the standup's run kind (run key `sprint-review`)
   services/headless.mjs    background runs with any of the agents in a ticket worktree, time and cost limits, results in
                            workspace/runs/<id>.json. They only read, except `implement`, `fixbuild` and `rework`: Claude Code
                            only, with Edit and Write in one clean worktree. Never give a run a shell or a tool that posts
@@ -137,7 +139,7 @@ lib/                       server-side modules, plain functions; one concern per
                            hash of the file's part of it, and local-reviews/<repo>-PR<id>.json keeps marks and the commit last reviewed
   codeowners.mjs           CODEOWNERS files: which owners the changed files have
   patch.mjs                unified diffs: files and lines, how closely a file needs reading (groupOf), the review threads, how much a page shows
-  git.mjs, parse.mjs, checks.mjs, edit.mjs, standup.mjs, review.mjs
+  git.mjs, parse.mjs, checks.mjs, edit.mjs
                            parse.mjs: the plan. With the `clarify` switch plan.scope is a hash of its Goal and Acceptance criteria;
                            `ANSWERED (scope <hash>, <date>): …` with another hash is an open question again (question.review)
                            parseCriteria() in parse.mjs has the format of acceptance criteria and their "Must exclude" lines in a
