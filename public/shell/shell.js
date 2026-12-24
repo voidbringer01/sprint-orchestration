@@ -359,7 +359,7 @@ async function loadJobs() {
 }
 
 const jobRow = j => `<div class="job"><a href="${esc(j.href)}"><strong>${esc(j.label)}</strong><span class="k-meta">${esc(j.type)} · ${esc(j.detail)}${j.at ? ` · ${j.state === 'running' ? 'started ' : ''}${ago(j.at)}` : ''}</span></a>
-  ${j.run ? button('Stop', { size: 'sm', act: 'job-stop', attrs: `data-id="${esc(j.id)}" aria-label="Stop ${esc(j.label)}"` }) : ''}</div>`;
+  ${j.run || j.task ? button('Stop', { size: 'sm', act: 'job-stop', attrs: `data-id="${esc(j.id)}" aria-label="Stop ${esc(j.label)}"` }) : ''}</div>`;
 
 function paintJobs() {
   const body = $('#jobs-body'), refocus = holdFocus(body), open = body.querySelector('details')?.open;
@@ -367,7 +367,7 @@ function paintJobs() {
   const group = (title, tone, jobs) => (jobs.length ? `<h3>${chip(`${title} ${jobs.length}`, tone)}</h3>${jobs.map(jobRow).join('')}` : '');
   body.innerHTML = state.jobs.length ? `${group('Running', 'green', of('running'))}${group('Failed', 'red', of('failed'))}
     ${done.length ? `<details ${open ? 'open' : ''}><summary>Done today (${done.length})</summary>${done.map(jobRow).join('')}</details>` : ''}`
-    : '<div class="k-empty">Nothing running. Background agent runs, working sessions and git fetches show up here.</div>';
+    : '<div class="k-empty">Nothing running. Agent runs, working sessions, local tasks, CI builds and git fetches show up here.</div>';
   refocus();
 }
 
@@ -387,9 +387,11 @@ async function init() {
   $('#jobs-btn').onclick = () => setJobs($('#jobs').hidden);
   $('#jobs-body').onclick = e => {
     const stop = e.target.closest('[data-act=job-stop]');
-    if (stop) ctx.emit('stop-run', state.jobs.find(j => j.id === stop.dataset.id)?.run);
+    const job = stop && state.jobs.find(j => j.id === stop.dataset.id);
+    if (job) ctx.emit('stop-job', job);
   };
-  ctx.on('refresh', kind => { if (['sessions', 'fetch', 'git'].includes(kind)) loadJobs(); });
+  ctx.on('refresh', kind => { if (['sessions', 'fetch', 'git', 'remote'].includes(kind)) loadJobs(); });
+  ctx.on('task', e => { if (e.first || e.state !== 'running') loadJobs(); });
   $('#jobs-close').onclick = () => setJobs(false);
   $('#m-groups').onclick = toggleFold;
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#jobs').hidden) setJobs(false); });

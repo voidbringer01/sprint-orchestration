@@ -49,7 +49,7 @@ Finished: FAILURE
 export function handle(url, init) {
   const p = url.pathname.replace(/^\/+|\/+$/g, '');
   const site = 'https://jenkins.example.com/';
-  const shown = (job, b) => ({ actions: b.commit ? [{ lastBuiltRevision: { SHA1: b.commit } }] : [], number: b.number, result: b.result, building: b.result === null, timestamp: b.at, url: `${site}${job}/${b.number}/` });
+  const shown = (job, b) => ({ queueId: 9000 + b.number, actions: b.commit ? [{ lastBuiltRevision: { SHA1: b.commit } }] : [], number: b.number, result: b.result, building: b.result === null, timestamp: b.at, url: `${site}${job}/${b.number}/` });
   if (p === 'me/api/json') return json({ id: 'sam' });
   let m = /^(.*)\/(build|buildWithParameters)$/.exec(p);
   if (m && init?.method === 'POST') {

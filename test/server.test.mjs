@@ -719,7 +719,7 @@ test('a dialog write goes into the event log once, and open pages get it; a refu
   assert.equal((await recent('since=yesterday-ish'))[0], 400);
   const today = await (await fetch(BASE + '/api/today')).json();
   assert.ok(today.recent.some(e => e.kind === 'hq.ticket.status'), 'Today gets the last day of events');
-  assert.equal(today.polls.length, 4);
+  assert.equal(today.polls.length, 5);
 
   const board = await (await fetch(BASE + '/api/sprint')).json();
   const risks = key => board.tickets.find(t => t.key === key).risks;
@@ -1005,7 +1005,7 @@ test('hooks: the settings card shows the snippet without the secret; Turn on wri
 test('sync status: fetch, scan, Bitbucket/Jenkins off in tests, watchers, last HQ commit', async () => {
   const s = await (await fetch(`${BASE}/api/sync`)).json();
   assert.equal(s.fetch.every, 0); // HQ_FETCH_MINUTES=0 in tests
-  assert.deepEqual(s.polls.map(p => [p.id, p.enabled, p.nextAt]), [['git', false, null], ['tracker', false, null], ['prs', false, null], ['builds', false, null]]);
+  assert.deepEqual(s.polls.map(p => [p.id, p.enabled, p.nextAt]), [['git', false, null], ['tracker', false, null], ['prs', false, null], ['builds', false, null], ['running', false, null]]);
   assert.deepEqual(await (await fetch(`${BASE}/api/polls`)).json(), s.polls);
   assert.ok(s.fetch.repos > 0);
   assert.deepEqual([s.bitbucket.configured, s.jenkins.configured], [false, false]);

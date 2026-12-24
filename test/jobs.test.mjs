@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { jobRows } from '../lib/services/jobs.mjs';
 
-const none = { fetch: null, runs: [], sessions: [], tickets: [{ key: 'DEMO-1' }] };
+const none = { fetch: null, runs: [], sessions: [], tasks: [], builds: [], tickets: [{ key: 'DEMO-1' }] };
 const run = (id, more) => ({ id, key: 'DEMO-1', agent: 'claude', kind: 'review', about: 'Review of api', url: null, startedAt: '2026-12-05T10:00:00Z', finishedAt: null, ...more });
 const ended = { finishedAt: '2026-12-05T10:05:00Z' };
 
@@ -32,4 +32,22 @@ test('jobs: a fetch names the repos that failed and leaves after an hour', () =>
   const now = Date.now(), fetch = { startedAt: now - 1000, finishedAt: now, done: 2, total: 2, failed: [{ repo: 'api', error: 'x' }] };
   assert.deepEqual(jobRows({ ...none, fetch }, now).map(r => [r.state, r.detail]), [['failed', 'Failed: api']]);
   assert.deepEqual(jobRows({ ...none, fetch }, now + 3600_000), []);
+});
+
+test('jobs: a task can be stopped while it runs, and yesterday is not shown', () => {
+  const now = Date.now(), task = (id, more) => ({ id, task: 'test', key: 'DEMO-1', repo: 'api', state: 'running', started: now - 1000, ...more });
+  const rows = jobRows({ ...none, tasks: [task('a'), task('b', { state: 'stopping' }), task('c', { state: 'failed', code: 1, ended: now }), task('d', { state: 'passed', code: 0, ended: now }),
+    task('e', { state: 'passed', ended: now - 48 * 3600_000 })] }, now);
+  assert.deepEqual(rows.map(r => [r.id, r.state, r.detail, !!r.task]), [['a', 'running', 'DEMO-1', true], ['b', 'running', 'DEMO-1 · stopping', false],
+    ['c', 'failed', 'DEMO-1 · failed · exit 1', false], ['d', 'done', 'DEMO-1 · passed', false]]);
+  assert.equal(rows[0].href, '#/sprint/t/1/repos');
+});
+
+test('jobs: a build is queued, running, failed or done; an old result is not shown', () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  const b = (id, state, more) => ({ id, repo: 'api', key: 'DEMO-1', branch: 'feature/DEMO-1', build: state && { number: 7, state, at }, failed: state === 'FAILURE', ...more });
+  const rows = jobRows({ ...none, builds: [b('a', null, { kind: 'deploy', branch: undefined }), b('b', 'RUNNING'), b('c', 'FAILURE'), b('d', 'SUCCESS'),
+    b('e', 'FAILURE', { build: { number: 6, state: 'FAILURE', at: '2020-01-01T10:00:00Z' } })] }, now);
+  assert.deepEqual(rows.map(r => [r.id, r.state, r.label, r.detail]), [['a', 'running', 'api deploy', 'DEMO-1 · queued'], ['b', 'running', 'api #7', 'DEMO-1 · feature/DEMO-1'],
+    ['c', 'failed', 'api #7', 'DEMO-1 · feature/DEMO-1 · failure'], ['d', 'done', 'api #7', 'DEMO-1 · feature/DEMO-1']]);
 });
