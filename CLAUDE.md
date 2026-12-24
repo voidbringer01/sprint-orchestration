@@ -208,7 +208,8 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   sprint whose board has the ticket. GET handlers get the query as `q` (URLSearchParams) and answer `{ error }` for a 400;
   POST handlers get the body as `b` and throw `httpError(status, message)`. A write route has `audit: ctx => text` (ctx + `result`): it goes into the event
   log after the handler succeeds. Server helpers come from `app` (add new ones to the `app` object in
-  `server.mjs`); register a new group in `lib/routes/index.mjs`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
+  `server.mjs`); register a new group in `lib/routes/index.mjs`. `test/api-urls.test.mjs` fails for a URL without a route and for a route
+  nothing calls: write URLs in the page as literals that start with `/api/`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
   (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
