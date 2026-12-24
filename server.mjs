@@ -11,7 +11,7 @@ import { parseCriteria, parsePlan, parseSprintReadme } from './lib/parse.mjs';
 import { listSessions, warmSessions, ROOTS } from './lib/sessions.mjs';
 import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
-import { AGENTS, budgetLimits, agentIds, choices, workspaceFeatures, isOn } from './public/shell/features.js';
+import { AGENTS, FEATURES, budgetLimits, agentIds, choices, workspaceFeatures, isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
 import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
@@ -97,10 +97,8 @@ const CACHE_MS = 90_000; // open pages repaint every 2 min, so each repaint sees
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, local time
-const agentOn = id => isOn(loadSettings(), id);
-const claudeOn = () => agentOn('claude');
-const exclusionsOn = () => agentOn('exclusions');
-const boundaryOn = () => agentOn('boundary');
+const featureOn = id => isOn(loadSettings(), id);
+const claudeOn = () => featureOn('claude');
 
 const gitRepos = createRepoState({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, cacheMs: CACHE_MS, changed: (kind, ms) => changed(kind, ms), httpError });
 const { repoList, scans, dirty, ticketRepos, worktreeFor, startFetch } = gitRepos;
@@ -108,7 +106,7 @@ const builds = createBuilds({ ci, changed: () => changed('remote', 0) });
 const remote = createRemote({ codeHost, ci, httpError, noteBuild: builds.note });
 const presets = createPresets({ dir: join(HQ, 'templates', 'presets'), builtinDir: join(APP, 'workspace-template', 'templates', 'presets'), httpError });
 const { ciState, withRemotes, openPrComments, ciFailures } = remote;
-const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, agentOn, launches: since => agents.list(since) });
+const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, agentOn: featureOn, launches: since => agents.list(since) });
 
 const read = p => readFileSync(p, 'utf8');
 // The Kanban board is one folder; the routes still address it as sprint 1.
@@ -128,7 +126,7 @@ function readSprint(n) {
   const dir = join(HQ, sprintDir(n));
   const readme = existsSync(join(dir, 'README.md')) ? read(join(dir, 'README.md')) : '';
   const board = parseSprintReadme(readme);
-  const links = issueLinks(HQ), clarify = isOn(loadSettings(), 'clarify'), exclusions = exclusionsOn();
+  const links = issueLinks(HQ), clarify = featureOn('clarify'), exclusions = featureOn('exclusions');
   const tickets = board.tickets.map(t => {
     const file = join(dir, t.planFile ?? `${t.key}.md`);
     const md = existsSync(file) ? read(file) : null;
@@ -181,7 +179,7 @@ async function openTerminal(cwd, title, args, agent) {
   if (!wt) throw httpError(409, 'Windows Terminal (wt.exe) not found.');
   const cliArgs = agent.id !== 'claude'
     ? [agent.id === 'copilot' ? '-Copilot' : '-Codex', cli, ...(agent.demo ? ['-DemoScript', agent.demo] : []),
-      ...(isOn(loadSettings(), 'mcp') && cwd === HQ ? ['-McpFile', mcpFile(HQ, PORT)] : [])]
+      ...(featureOn('mcp') && cwd === HQ ? ['-McpFile', mcpFile(HQ, PORT)] : [])]
     : [...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli];
   const child = spawn(wt, ['-w', 'new', 'new-tab', '--title', title.replace(/[;\r\n]/g, ' ').slice(0, 120), '-d', cwd,
     pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...cliArgs],
@@ -235,7 +233,7 @@ function fetchEvery(s = loadSettings()) {
 }
 // With or without a page open: changes are recorded while you are away.
 setInterval(() => {
-  if (isOn(loadSettings(), 'sprint') && Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
+  if (featureOn('sprint') && Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
 }, 60_000).unref();
 
 const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(s.workspaces.github?.api), workspace: HQ,
@@ -314,7 +312,7 @@ function changed(kind, ms) {
   timers.set(kind, setTimeout(() => {
     timers.delete(kind);
     eventStats[kind] = Date.now();
-    if (!isOn(loadSettings(), 'sprint')) return;
+    if (!featureOn('sprint')) return;
     if (kind === 'git' || kind === 'remote') observer.run({ remote: true });
     else if (kind === 'sessions' || kind === 'plans') observer.run();
     for (const res of listeners) res.write(`data: ${JSON.stringify({ kind })}\n\n`);
@@ -338,7 +336,7 @@ if (existsSync(join(HQ, '.git'))) ensureIgnored(HQ); // workspaces set up before
 const transcriptDirs = Object.values(ROOTS).filter(dir => existsSync(dir));
 for (const dir of transcriptDirs.length ? transcriptDirs : [ROOTS.claude]) watchDir(dir, f => f.endsWith('.jsonl'), 'sessions', 5000);
 // Reading weeks of transcripts at once blocks the server for many seconds; read them in the background instead.
-warmSessions(Date.now() - 45 * 864e5, agentIds.filter(agentOn)).then(() => changed('sessions', 0), e => console.warn(`[sessions] background read: ${e.message}`));
+warmSessions(Date.now() - 45 * 864e5, agentIds.filter(featureOn)).then(() => changed('sessions', 0), e => console.warn(`[sessions] background read: ${e.message}`));
 if (existsSync(join(HQ, 'reviews'))) watchDir(join(HQ, 'reviews'), f => f.endsWith('.json'), 'reviews', 1000); // the review sessions and /review-pr write here
 
 // --- HTTP ----------------------------------------------------------------
@@ -359,19 +357,19 @@ function assetFile(pathname) {
 }
 
 // --- routes ----------------------------------------------------------------
-const workflow = createWorkflow({ usage, dir: join(HQ, 'workflows'), events, httpError, postTask: () => isOn(loadSettings(), 'posttask'), testWarnings: () => isOn(loadSettings(), 'testwarnings') });
-const writesOn = () => claudeOn() && agentOn('runs') && budgetLimits(loadSettings().workspaces).writeRunUsd > 0;
+const workflow = createWorkflow({ usage, dir: join(HQ, 'workflows'), events, httpError, postTask: () => featureOn('posttask'), testWarnings: () => featureOn('testwarnings') });
+const writesOn = () => claudeOn() && featureOn('runs') && budgetLimits(loadSettings().workspaces).writeRunUsd > 0;
 const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
   ticketBudget: key => budgetLimits(loadSettings().workspaces, key).ticketUsd, workflow, pipelineView: (key, facts) => pipeline.view(key, facts) });
-const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => isOn(loadSettings(), 'diffnotes'), ticketRepos, runsOf: key => headless.list(key), httpError });
+const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => featureOn('diffnotes'), ticketRepos, runsOf: key => headless.list(key), httpError });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
   launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd), reviews });
 const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob, after: () => pipeline.check() });
-servicesReady.then(() => { if (isOn(loadSettings(), 'sprint')) observer.run({ remote: true }); });
-const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadSettings(), 'sprint'), jobs: [
+servicesReady.then(() => { if (featureOn('sprint')) observer.run({ remote: true }); });
+const scheduler = createScheduler({ open: () => listeners.size > 0 && featureOn('sprint'), jobs: [
   { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
   ...createPolls({ verify: (...args) => headless.verify(...args), currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci,
     trackerConfigured: () => trackerConfigured() && (tracker().capabilities?.sprints !== false || tracker().capabilities?.linkedIssues),
@@ -379,13 +377,13 @@ const scheduler = createScheduler({ open: () => listeners.size > 0 && isOn(loadS
   builds.job,
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
-const wikiViews = createWikiViews({ hq: HQ, sprints, trackVersions: () => isOn(loadSettings(), 'sharingreview'), wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
+const wikiViews = createWikiViews({ hq: HQ, sprints, trackVersions: () => featureOn('sharingreview'), wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
 const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci, reviewNotes: reviews.notes });
-const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => isOn(loadSettings(), 'waits'), httpError });
-const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today, audit: () => isOn(loadSettings(), 'decisionaudit') });
+const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => featureOn('waits'), httpError });
+const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today, audit: () => featureOn('decisionaudit') });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
 
-const headless = createHeadless({ usage, buildAsked: builds.expect, redact: services.redact, recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => isOn(loadSettings(), 'runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
+const headless = createHeadless({ usage, buildAsked: builds.expect, redact: services.redact, recoveryStatus: trackerViews.recoveryStatus, writesOn, dir: join(HQ, 'runs'), runsOn: () => featureOn('runs'), agentOptions: key => agents.options(key), requireAgent: id => agents.requireAgent(id), ticketRepos, ciDetail: remote.ciDetail, ci,
   conflict: (sprint, cwd, key) => agents.conflict(allSessions(sprint), cwd, key),
   implementPreset: async (t, r) => {
     const context = await contextPack.write(t, [r], { files: [] });
@@ -399,18 +397,18 @@ const headless = createHeadless({ usage, buildAsked: builds.expect, redact: serv
       models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku' } };
   },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
-const pipeline = createPipeline({ dir: join(HQ, 'pipelines'), enabled: () => isOn(loadSettings(), 'pipeline'), defaults: () => loadSettings().workspaces.pipeline, headless,
+const pipeline = createPipeline({ dir: join(HQ, 'pipelines'), enabled: () => featureOn('pipeline'), defaults: () => loadSettings().workspaces.pipeline, headless,
   ticketOf,
   factsOf: ticketViews.pipelineFacts, events, changed, httpError });
 const worklog = createWorklog({ hq: HQ, ticketRepos, tracker, trackerName, trackerConfigured, httpError,
   sessionsSince: async since => {
-    const on = agentIds.filter(agentOn);
+    const on = agentIds.filter(featureOn);
     await warmSessions(since, on);
     return [...listSessions(since, { agents: on }), ...agents.activity(since)];
   } });
 
 const agents = createAgents({
-  hq: HQ, enabled: id => isOn(loadSettings(), id), defaultAgent: () => loadSettings().workspaces.agents?.default,
+  hq: HQ, enabled: featureOn, defaultAgent: () => loadSettings().workspaces.agents?.default,
   ...(process.env.HQ_DEMO_AGENTS === '1' && Object.fromEntries(['codex', 'copilot'].map(id => [id, async () => ({
     ready: true, cli: process.execPath, demo: join(APP, 'scripts', 'demo', `fake-${id}.mjs`), message: `Simulated ${AGENTS[id].short} · no account used`,
   })]))),
@@ -425,20 +423,20 @@ const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError })
 
 const board = createBoard({ hq: HQ, events, httpError });
 
-const finder = createSearch({ sessionsSince: (since, options) => listSessions(since, { ...options, agents: agentIds.filter(agentOn) }), notes: () => noteEntries(loadSettings()) });
+const finder = createSearch({ sessionsSince: (since, options) => listSessions(since, { ...options, agents: agentIds.filter(featureOn) }), notes: () => noteEntries(loadSettings()) });
 
-const findings = createFindings({ dir: join(HQ, 'findings'), on: () => isOn(loadSettings(), 'findings'), remindersOn: () => isOn(loadSettings(), 'reminders'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
+const findings = createFindings({ dir: join(HQ, 'findings'), on: () => featureOn('findings'), remindersOn: () => featureOn('reminders'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
 
 const tasks = createTasks({ usage, ticketRepos, repoList, repairs: headless.list, redact: services.redact,
-  receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => isOn(loadSettings(), 'taskhistory'), notify(message) {
+  receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => featureOn('taskhistory'), notify(message) {
   const packet = 'data: ' + JSON.stringify(message) + '\n\n';
   for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);
 } });
 const groupOptions = { root: () => WORKTREE_ROOT,
   headless, ticketRepos, repoList, redact: services.redact,
   busy: (sprint, cwd, key) => tasks.busy(cwd) || agents.conflict([...allSessions(sprint), ...headless.writers()], cwd, key) };
-const competition = createCompetition({ ...groupOptions, dir: join(HQ, '.config', 'competitions'), enabled: () => agentOn('competition') });
-const delegation = createDelegation({ ...groupOptions, dir: join(HQ, '.config', 'delegation'), enabled: agentOn, readSprint });
+const competition = createCompetition({ ...groupOptions, dir: join(HQ, '.config', 'competitions'), enabled: () => featureOn('competition') });
+const delegation = createDelegation({ ...groupOptions, dir: join(HQ, '.config', 'delegation'), enabled: featureOn, readSprint });
 for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
   await Promise.all([tasks.shutdown(), competition.shutdown(), delegation.shutdown()]);
   process.exit(0);
@@ -448,7 +446,7 @@ const app = {
   competition, delegation,
   tasks,
   builds,
-  evidence: createEvidence({ dir: join(HQ, '.config', 'evidence'), tasks, enabled: () => isOn(loadSettings(), 'taskhistory'), httpError }),
+  evidence: createEvidence({ dir: join(HQ, '.config', 'evidence'), tasks, enabled: () => featureOn('taskhistory'), httpError }),
   reviews,
   CACHE_MS,
   HQ,
@@ -459,7 +457,6 @@ const app = {
   changed,
   board,
   boardView: ticketViews.boardView,
-  boundaryOn,
   delivered: ticketViews.delivered,
   ciDetail: remote.ciDetail,
   ciFailures,
@@ -472,23 +469,14 @@ const app = {
   dirty,
   eventStats,
   events,
-  exclusionsOn,
-  flagReviewsOn: () => agentOn('flagreviews'),
+  featureOn,
   fetchEvery,
   findings,
   flow,
-  measures: createMeasures({ dir: join(HQ, 'measures'), on: () => isOn(loadSettings(), 'measure'), httpError }),
-  unblockOn: () => isOn(loadSettings(), 'unblock'),
-  wipwarnOn: () => isOn(loadSettings(), 'wipwarn'),
-  calendar: createCalendarView({ calendar: services.calendar, on: () => isOn(loadSettings(), 'calendar') }),
-  deadlinesOn: () => isOn(loadSettings(), 'deadlines'),
-  sharingOn: () => isOn(loadSettings(), 'sharingreview') && isOn(loadSettings(), 'wiki'),
-  playbooksOn: () => isOn(loadSettings(), 'playbooks'),
-  releaseDraftsOn: () => isOn(loadSettings(), 'releasedrafts'),
-  reviewcapOn: () => isOn(loadSettings(), 'reviewcap'),
+  measures: createMeasures({ dir: join(HQ, 'measures'), on: () => featureOn('measure'), httpError }),
+  calendar: createCalendarView({ calendar: services.calendar, on: () => featureOn('calendar') }),
   capacity: createCapacity({ ticketRepos, slots: () => loadSettings().instance.reviewSlots ?? '', today }),
-  waitsOn: () => isOn(loadSettings(), 'waits'),
-  replies: createReplies({ dir: join(HQ, 'replies'), on: () => isOn(loadSettings(), 'replies'), httpError }),
+  replies: createReplies({ dir: join(HQ, 'replies'), on: () => featureOn('replies'), httpError }),
   fetchJob: gitRepos.fetchJob,
   agents,
   headless,
@@ -503,7 +491,6 @@ const app = {
   listeners,
   loadReview: prs.loadReview,
   mergeInfo: prs.mergeInfo,
-  mcpOn: () => isOn(loadSettings(), 'mcp'),
   mergePr: prs.merge,
   num,
   observer,
@@ -538,10 +525,10 @@ const app = {
   sprintForKey: key => sprints().find(m => loadSprint(m).tickets.some(x => x.key === key)),
   savePrText: prs.savePrText,
   search: (query, n, product) => {
-    const sprint = !product && isOn(loadSettings(), 'sprint') && (n || sprints()[0]);
+    const sprint = !product && featureOn('sprint') && (n || sprints()[0]);
     return finder.search(query, sprint ? loadSprint(sprint) : null);
   },
-  sessionPresets: (t, repos, build, failures, comments, pages, thread, findings) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list().filter(p => p.id !== 'posttask' || (isDone(t) && isOn(loadSettings(), 'posttask'))) }, thread, findings),
+  sessionPresets: (t, repos, build, failures, comments, pages, thread, findings) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list().filter(p => p.id !== 'posttask' || (isDone(t) && featureOn('posttask'))) }, thread, findings),
   sessionsByKey,
   settingsView,
   setup,
@@ -581,6 +568,7 @@ const router = createRouter(ROUTE_GROUPS.flatMap(group => group(app)));
  */
 async function resolveRoute(route, input, method) {
   await servicesReady;
+  if (route.feature && !featureOn(route.feature)) throw httpError(409, `"${FEATURES.find(f => f.id === route.feature).label}" is turned off in Settings.`);
   const get = method === 'GET';
   const base = get ? { q: input } : { b: input };
   if (route.scope === 'none') return audited(route, base);

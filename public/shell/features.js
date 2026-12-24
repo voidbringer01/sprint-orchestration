@@ -31,32 +31,32 @@ export function budgetLimits({ claude = {}, budgets = {} }, key) {
 }
 
 export const FEATURES = [
-  { id: 'workers', group: 'service', needs: 'delegation', label: 'Coordinated workers', text: 'After research sign-off, assign three isolated Claude writers. Confirm two first and a third separately. Review and test their combined patch before applying.' },
-  { id: 'delegation', group: 'service', needs: 'runs', label: 'Delegated research', text: 'Run two read-only Claude Code investigations from Repos and sign off on one contract after both reports arrive.' },
-  { id: 'competition', group: 'service', needs: 'runs', label: 'Competitive implementation', text: 'Compare two isolated Claude Code implementations on a ticket’s Repos tab. Each uses one write run and both budgets must fit. Testing and applying a patch require separate confirmation.' },
-  { id: 'flagreviews', group: 'workspace', needs: 'sprint', label: 'Feature flags to remove', text: 'Note who removes a temporary feature flag, when to check it and what must be true first. Today reminds you when the date comes. Saved in the release notes of the ticket.' },
-  { id: 'releaseanalysis', group: 'workspace', needs: 'sprint', label: 'Compare a trial group', text: 'For a gradual rollout: compare customers who got the new version with everyone else, from numbers you export yourself (JSON). Opens under Sprint tools → Experimental.' },
-  { id: 'versionlookup', group: 'workspace', needs: 'sprint', label: 'Look up running versions', text: 'For an incident: see which version each service ran at a given time, from records you export yourself (JSON). Opens under Sprint tools → Experimental.' },
+  { id: 'workers', group: 'service', default: false, needs: 'delegation', label: 'Coordinated workers', text: 'After research sign-off, assign three isolated Claude writers. Confirm two first and a third separately. Review and test their combined patch before applying.' },
+  { id: 'delegation', group: 'service', default: false, needs: 'runs', label: 'Delegated research', text: 'Run two read-only Claude Code investigations from Repos and sign off on one contract after both reports arrive.' },
+  { id: 'competition', group: 'service', default: false, needs: 'runs', label: 'Competitive implementation', text: 'Compare two isolated Claude Code implementations on a ticket’s Repos tab. Each uses one write run and both budgets must fit. Testing and applying a patch require separate confirmation.' },
+  { id: 'flagreviews', group: 'workspace', default: false, needs: 'sprint', label: 'Feature flags to remove', text: 'Note who removes a temporary feature flag, when to check it and what must be true first. Today reminds you when the date comes. Saved in the release notes of the ticket.' },
+  { id: 'releaseanalysis', group: 'workspace', default: false, needs: 'sprint', label: 'Compare a trial group', text: 'For a gradual rollout: compare customers who got the new version with everyone else, from numbers you export yourself (JSON). Opens under Sprint tools → Experimental.' },
+  { id: 'versionlookup', group: 'workspace', default: false, needs: 'sprint', label: 'Look up running versions', text: 'For an incident: see which version each service ran at a given time, from records you export yourself (JSON). Opens under Sprint tools → Experimental.' },
   { id: 'diffnotes', group: 'workspace', needs: 'sprint', label: 'Review tools', text: 'Changes keeps which files you read and your notes on lines, sends the notes to an agent session and then shows only what changed since. Pull requests can be compared with the revision you reviewed last. Everything stays on this computer.' },
   { id: 'taskhistory', group: 'workspace', needs: 'sprint', label: 'Local task history', text: 'Keep the last 200 task results across restarts without console output.' },
   { id: 'testwarnings', group: 'workspace', needs: 'sprint', label: 'Test plan warnings', text: 'Keep pending and unreadable results visible until verified or skipped.' },
-  { id: 'sharingreview', group: 'workspace', needs: ['product', 'sprint'], label: 'Sharing review', text: 'Review literal evidence before tracker searches, compare cached wiki pages and prepare a minimal handover.' },
-  { id: 'releasedrafts', group: 'workspace', needs: 'sprint', label: 'Release notes to share', text: 'On Sprint review, draft a changelog and a retrospective, and copy a version of the notes for customers or operators.' },
-  { id: 'runreviews', group: 'workspace', needs: 'runs', label: 'Reviewed runs', text: 'Record matched replay results on the Agents page and inspect repeated misses.' },
-  { id: 'decisionaudit', group: 'workspace', needs: 'sprint', label: 'Decision review', text: 'Review learned notes against newer decisions on the same topic.' },
-  { id: 'demand', group: 'workspace', needs: 'product', label: 'Customer demand', text: 'Group ideas, compare segments, classify returning demand and record consented workaround trials.' },
+  { id: 'sharingreview', group: 'workspace', default: false, needs: ['product', 'sprint'], label: 'Sharing review', text: 'Review literal evidence before tracker searches, compare cached wiki pages and prepare a minimal handover.' },
+  { id: 'releasedrafts', group: 'workspace', default: false, needs: 'sprint', label: 'Release notes to share', text: 'On Sprint review, draft a changelog and a retrospective, and copy a version of the notes for customers or operators.' },
+  { id: 'runreviews', group: 'workspace', default: false, needs: 'runs', label: 'Reviewed runs', text: 'Record matched replay results on the Agents page and inspect repeated misses.' },
+  { id: 'decisionaudit', group: 'workspace', default: false, needs: 'sprint', label: 'Decision review', text: 'Review learned notes against newer decisions on the same topic.' },
+  { id: 'demand', group: 'workspace', default: false, needs: 'product', label: 'Customer demand', text: 'Group ideas, compare segments, classify returning demand and record consented workaround trials.' },
   { id: 'posttask', group: 'workspace', needs: 'sprint', label: 'Post-completion task', text: 'Add a step after Done. Edit its prompt in Task presets. Each ticket keeps its own Markdown result.' },
-  { id: 'playbooks', group: 'workspace', needs: 'sprint', label: 'Reusable checklists', text: 'Compare completed workflows on the Plan tab and copy shared steps.' },
-  { id: 'examples', group: 'workspace', needs: 'product', label: 'Contract examples', text: 'Preview synthetic cases on an idea and download reviewed fixtures.' },
-  { id: 'repodefaults', group: 'workspace', needs: 'sprint', label: 'Workflow defaults', text: 'Review repository workflow JSON and plan overrides on the Plan tab.' },
-  { id: 'assumptions', group: 'workspace', needs: 'product', label: 'Assumptions', text: 'Track owners and due dates for unverified Product assumptions.' },
-  { id: 'slices', group: 'workspace', needs: 'product', label: 'Review draft splits', text: 'Compare a first delivery with deferred work in Product. Accepting a design adds two local drafts.' },
-  { id: 'product', group: 'workspace', label: 'Product', text: 'Product Today and ticket handoff.' },
+  { id: 'playbooks', group: 'workspace', default: false, needs: 'sprint', label: 'Reusable checklists', text: 'Compare completed workflows on the Plan tab and copy shared steps.' },
+  { id: 'examples', group: 'workspace', default: false, needs: 'product', label: 'Contract examples', text: 'Preview synthetic cases on an idea and download reviewed fixtures.' },
+  { id: 'repodefaults', group: 'workspace', default: false, needs: 'sprint', label: 'Workflow defaults', text: 'Review repository workflow JSON and plan overrides on the Plan tab.' },
+  { id: 'assumptions', group: 'workspace', default: false, needs: 'product', label: 'Assumptions', text: 'Track owners and due dates for unverified Product assumptions.' },
+  { id: 'slices', group: 'workspace', default: false, needs: 'product', label: 'Review draft splits', text: 'Compare a first delivery with deferred work in Product. Accepting a design adds two local drafts.' },
+  { id: 'product', group: 'workspace', default: false, label: 'Product', text: 'Product Today and ticket handoff.' },
   { id: 'sprint', group: 'workspace', label: 'Sprint', text: 'Sprint board, tickets, plans, PRs, standup and review from the workspace folder.' },
   { id: 'notes', group: 'workspace', label: 'Notes', text: 'Lists, topics, learning tracks and Quick add (workspace\\notes).' },
   { id: 'vault', group: 'workspace', needs: 'notes', label: 'Vault', text: 'Encrypted logins and tokens inside Notes (DPAPI, workspace\\.config\\vault.bin).' },
   { id: 'findings', group: 'workspace', needs: 'sprint', label: 'Findings inbox', text: 'Keeps problems noticed outside the active ticket, from you, agent sessions, review runs and pull request threads, until you dismiss them or make them local work. Saved only in the workspace folder (findings).' },
-  { id: 'reminders', group: 'workspace', needs: 'findings', label: 'Review reminders', text: 'Keeps a resolved pull request thread as a reminder for the paths you name, and shows it next to those files in later pull requests of the repo, with a link to the thread. It expires when the paths are gone or have other code owners. Saved only in the workspace folder (findings); nothing is sent to the code host.' },
+  { id: 'reminders', group: 'workspace', default: false, needs: 'findings', label: 'Review reminders', text: 'Keeps a resolved pull request thread as a reminder for the paths you name, and shows it next to those files in later pull requests of the repo, with a link to the thread. It expires when the paths are gone or have other code owners. Saved only in the workspace folder (findings); nothing is sent to the code host.' },
 
   { id: 'clarify', group: 'workspace', needs: 'sprint', label: 'Clarify requirements', text: 'Ask about vague requirements on a ticket, or let an agent look for them. An answer is kept with the scope it was given for: when the Goal or Acceptance criteria of the plan change, it waits for your review. Written only to the plan.' },
 
@@ -64,27 +64,27 @@ export const FEATURES = [
 
   { id: 'boundary', group: 'workspace', needs: 'exclusions', label: 'Boundary cases', text: 'Suggests the values around a count, a page size or a date range in an acceptance criterion. You confirm what should happen; only then the cases go into the test plan of the ticket, not run yet.' },
 
-  { id: 'measure', group: 'workspace', needs: 'sprint', label: 'Success measures', text: 'Turns the success statement of a ticket into a task to observe, a unit, what counts and a decision. Record a baseline before the change and follow-ups after it: only follow-ups of the same task, unit and what counts are compared with the baseline. Once the release is confirmed, schedule one check-in: a question for an owner on a follow-up date, shown on Today when due and answered solved, not solved or inconclusive, without changing the ticket status. Saved only in the workspace folder (measures).' },
+  { id: 'measure', group: 'workspace', default: false, needs: 'sprint', label: 'Success measures', text: 'Turns the success statement of a ticket into a task to observe, a unit, what counts and a decision. Record a baseline before the change and follow-ups after it: only follow-ups of the same task, unit and what counts are compared with the baseline. Once the release is confirmed, schedule one check-in: a question for an owner on a follow-up date, shown on Today when due and answered solved, not solved or inconclusive, without changing the ticket status. Saved only in the workspace folder (measures).' },
 
-  { id: 'replies', group: 'workspace', needs: 'sprint', label: 'Replies to requesters', text: 'Once the release of a ticket is confirmed (the ticket is done and release is confirmed separately), draft a reply to the person who asked for it, with where the request came from. One reply per person, never a combined message. HQ never sends it: copy it into your own mail or chat. Saved only in the workspace folder (replies).' },
+  { id: 'replies', group: 'workspace', default: false, needs: 'sprint', label: 'Replies to requesters', text: 'Once the release of a ticket is confirmed (the ticket is done and release is confirmed separately), draft a reply to the person who asked for it, with where the request came from. One reply per person, never a combined message. HQ never sends it: copy it into your own mail or chat. Saved only in the workspace folder (replies).' },
 
-  { id: 'unblock', group: 'workspace', needs: 'sprint', label: 'Blocked-by links between tickets', text: 'A plan names what it waits for in a line "- **Blocked by:** KEY, KEY" at its top. Ranks the open questions by how many tickets each answer frees, and the board suggests the next ticket to start: none of its blockers open, its repositories there, highest priority first, then board order, and none while you are at your work in progress limit. The suggestion only opens the start dialog. A ticket reached along two paths counts once; blocked-by lines that go round in a loop show as a cycle and are never suggested. Read only from the plans.' },
+  { id: 'unblock', group: 'workspace', default: false, needs: 'sprint', label: 'Blocked-by links between tickets', text: 'A plan names what it waits for in a line "- **Blocked by:** KEY, KEY" at its top. Ranks the open questions by how many tickets each answer frees, and the board suggests the next ticket to start: none of its blockers open, its repositories there, highest priority first, then board order, and none while you are at your work in progress limit. The suggestion only opens the start dialog. A ticket reached along two paths counts once; blocked-by lines that go round in a loop show as a cycle and are never suggested. Read only from the plans.' },
 
-  { id: 'wipwarn', group: 'workspace', needs: 'sprint', label: 'Work in progress warning when starting', text: 'The start dialog warns when starting the ticket would take you past your work in progress limit, or your review limit, and names one ticket that could move instead: one in review first. It is advice: you can still start, and mark it as an incident. That is noted only in the local event log, never in the tracker.' },
+  { id: 'wipwarn', group: 'workspace', default: false, needs: 'sprint', label: 'Work in progress warning when starting', text: 'The start dialog warns when starting the ticket would take you past your work in progress limit, or your review limit, and names one ticket that could move instead: one in review first. It is advice: you can still start, and mark it as an incident. That is noted only in the local event log, never in the tracker.' },
 
-  { id: 'deadlines', group: 'workspace', needs: 'sprint', label: 'Deadlines of prerequisites', text: 'The board works back from each ticket\'s date along its blocked-by lines to the last useful day of every open prerequisite, in working days, as a range. A ticket\'s date is a line "- **Needed by:** 2026-12-18" at the top of its plan, else the sprint end. A prerequisite must be done the waiting ticket\'s "- **Estimate:** 2-3 days" plus its "- **Buffer:** 1 day" before that date. A waiting ticket without an estimate is named, never guessed; a cycle gets no date. Read only from the plans; nothing is written.' },
+  { id: 'deadlines', group: 'workspace', default: false, needs: 'sprint', label: 'Deadlines of prerequisites', text: 'The board works back from each ticket\'s date along its blocked-by lines to the last useful day of every open prerequisite, in working days, as a range. A ticket\'s date is a line "- **Needed by:** 2026-12-18" at the top of its plan, else the sprint end. A prerequisite must be done the waiting ticket\'s "- **Estimate:** 2-3 days" plus its "- **Buffer:** 1 day" before that date. A waiting ticket without an estimate is named, never guessed; a cycle gets no date. Read only from the plans; nothing is written.' },
 
-  { id: 'reviewcap', group: 'workspace', needs: 'sprint', label: 'Reviewer capacity', text: 'The board compares the pull requests your open tickets will bring with the review slots you typed in per team and weekday (Settings → Project → Board), and the start dialog warns when the ticket\'s team has more pull requests than slots that day. Teams come from the CODEOWNERS of what a ticket\'s branch changes, or for a ticket not started yet from a line "- **Review team:** @acme/data" at the top of its plan. A pull request is expected on the ticket\'s "Needed by" day (else the sprint end) minus its "Buffer", or earlier when a ticket it blocks needs it. A code owner team with no slots typed in counts as having none. Only teams, never a person; read only, nothing is sent.' },
+  { id: 'reviewcap', group: 'workspace', default: false, needs: 'sprint', label: 'Reviewer capacity', text: 'The board compares the pull requests your open tickets will bring with the review slots you typed in per team and weekday (Settings → Project → Board), and the start dialog warns when the ticket\'s team has more pull requests than slots that day. Teams come from the CODEOWNERS of what a ticket\'s branch changes, or for a ticket not started yet from a line "- **Review team:** @acme/data" at the top of its plan. A pull request is expected on the ticket\'s "Needed by" day (else the sprint end) minus its "Buffer", or earlier when a ticket it blocks needs it. A code owner team with no slots typed in counts as having none. Only teams, never a person; read only, nothing is sent.' },
 
-  { id: 'waits', group: 'workspace', needs: 'sprint', label: 'Waiting reasons', text: 'Mark on a ticket what it waits for (a customer, a decision, CI, a review or other) and when the wait ends. The ticket view and the Flow page then show that time by reason, apart from working time. Time a ticket was blocked with no reason marked shows as unknown; no one is named with a wait. Kept only in the local event log, never sent to the tracker.' },
+  { id: 'waits', group: 'workspace', default: false, needs: 'sprint', label: 'Waiting reasons', text: 'Mark on a ticket what it waits for (a customer, a decision, CI, a review or other) and when the wait ends. The ticket view and the Flow page then show that time by reason, apart from working time. Time a ticket was blocked with no reason marked shows as unknown; no one is named with a wait. Kept only in the local event log, never sent to the tracker.' },
 
-  { id: 'github', group: 'service', label: 'GitHub', text: 'Pull requests, reviews and build results.',
+  { id: 'github', group: 'service', default: false, label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
     secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). For GitHub Actions, grant Actions read, or read and write to start workflows. A classic token needs the repo scope.' } },
   { id: 'bitbucket', group: 'service', label: 'Bitbucket', text: 'Pull requests, build links and PR reviews.',
     fields: [{ path: 'bitbucket.user', type: 'text', label: 'Atlassian account email', placeholder: 'leave empty for a repository / workspace access token' }],
     secret: { name: 'BITBUCKET_TOKEN', label: 'API token', help: 'Atlassian API token with scopes, app Bitbucket: read:repository, read:pullrequest, and write:pullrequest to approve or decline (read:user for "requested from me").' } },
-  { id: 'sentry', group: 'service', label: 'Sentry', text: 'Look up new errors by release in Sprint review. Sentry Cloud only.',
+  { id: 'sentry', group: 'service', default: false, label: 'Sentry', text: 'Look up new errors by release in Sprint review. Sentry Cloud only.',
     fields: [{ path: 'sentry.organization', type: 'text', label: 'Organization slug' },
       { path: 'sentry.project', type: 'text', label: 'Project slug' },
       { path: 'sentry.repo', type: 'text', label: 'HQ repository (defaults to project slug)' }],
@@ -107,9 +107,9 @@ export const FEATURES = [
       { path: 'wiki.parent', type: 'text', label: 'Parent page for new pages', placeholder: 'page address; empty: no parent page', help: 'Confluence Cloud: empty puts new pages under the home page of the space.' },
     ],
     secret: { name: 'WIKI_TOKEN', label: 'API token', help: 'Confluence Cloud: id.atlassian.com → Security → API tokens, without scopes. The Jira Cloud token of the same account works here too.' } },
-  { id: 'calendar', group: 'service', label: 'Calendar', text: 'Today shows your meetings of the day, and the start dialog says when a meeting starts within 30 minutes. Read only, from the subscription link of your calendar; nothing is written to it.',
+  { id: 'calendar', group: 'service', default: false, label: 'Calendar', text: 'Today shows your meetings of the day, and the start dialog says when a meeting starts within 30 minutes. Read only, from the subscription link of your calendar; nothing is written to it.',
     secret: { name: 'CALENDAR_URL', label: 'ICS subscription link', help: 'The private iCalendar address of your calendar (https:// or webcal://), e.g. Outlook: Settings → Calendar → Shared calendars → Publish a calendar → ICS; Google Calendar: settings of the calendar → Secret address in iCal format. Anyone with the link can read the calendar: HQ keeps it encrypted like a token and never shows it again.' } },
-  { id: 'copilot', group: 'service', label: 'GitHub Copilot CLI', text: 'Start sessions, read transcripts and track usage with your GitHub Copilot plan. Sign in to Copilot CLI first.' },
+  { id: 'copilot', group: 'service', default: false, label: 'GitHub Copilot CLI', text: 'Start sessions, read transcripts and track usage with your GitHub Copilot plan. Sign in to Copilot CLI first.' },
   { id: 'codex', group: 'service', label: 'Codex', text: 'Start sessions, read transcripts and track usage with your ChatGPT account or an OpenAI API key.' },
   { id: 'claude', group: 'service', label: 'Claude Code', text: 'Start sessions, read transcripts and track usage with your Claude plan or an Anthropic API key.' },
   // The fields keep the claude.* paths that saved settings already use.
@@ -144,7 +144,7 @@ export const FEATURES = [
   { id: 'mcp', group: 'service', needs: agentIds, label: 'HQ tools for agents (MCP)', text: 'Registers Sprint HQ in the workspace .mcp.json for Claude Code and passes it to the Codex and Copilot sessions HQ starts: sessions in the HQ folder can read a ticket, its plan, questions, PR comments and failed build, add an open question to the plan, and save a finding for later.' },
 
   { id: 'claudeapp', group: 'start', label: 'Claude app', text: 'Starts the Claude desktop app.' },
-  { id: 'codexapp', group: 'start', label: 'Codex app', text: 'Starts the Codex desktop app.' },
+  { id: 'codexapp', group: 'start', default: false, label: 'Codex app', text: 'Starts the Codex desktop app.' },
   { id: 'trackertab', group: 'start', needs: 'tracker', label: 'Tracker tab', text: 'Opens the issue tracker (its URL from Services → Issue tracker) next to HQ in the browser.' },
 ];
 
@@ -165,11 +165,16 @@ export function codeHostPatch(type, on) {
 export const FEATURE_IDS = FEATURES.map(f => f.id);
 const byId = new Map(FEATURES.map(f => [f.id, f]));
 
-export const enabled = (features, id) => ['sharingreview', 'releasedrafts', 'runreviews', 'decisionaudit', 'demand', 'playbooks', 'examples', 'repodefaults', 'assumptions', 'slices', 'product', 'github', 'copilot', 'codexapp', 'reminders', 'measure', 'replies', 'sentry', 'calendar', 'flagreviews', 'releaseanalysis', 'versionlookup', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'competition', 'delegation', 'workers'].includes(id) ? features?.[id] === true : features?.[id] !== false;
+function featureOf(id) {
+  const f = byId.get(id);
+  if (!f) throw new Error(`No feature "${id}" in public/shell/features.js.`);
+  return f;
+}
+
+export const enabled = (features, id) => (featureOf(id).default === false ? features?.[id] === true : features?.[id] !== false);
 
 export const isOn = (settings, id) => {
-  const f = byId.get(id);
-  if (!f) return true;
+  const f = featureOf(id);
   return enabled(settings?.features, id) && (!f.needs || [f.needs].flat().some(id => isOn(settings, id)));
 };
 

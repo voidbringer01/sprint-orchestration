@@ -191,6 +191,8 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   its own `sprint-hq` entry in `.mcp.json`. Nothing that reaches an outside system goes without a dialog.
 - **Services are optional.** Every outside system has a feature switch (`public/shell/features.js`); when it is off or
   not configured, its routes answer with `configured: false` and the page shows how to set it up.
+- **A feature switch** is one entry in `public/shell/features.js`, with `default: false` when it starts off. Ask for it with `app.featureOn(id)` in a
+  route and `isOn(settings, id)` on the page; an id that is not in the list throws, and `test/boundaries.test.mjs` looks for them.
 - **A new integration** (issue tracker, code host, CI, wiki) is a new file in `lib/tracker/`, `lib/code-host/`,
   `lib/ci/` or `lib/wiki/` exporting `create<Name>(config)` with the methods listed at the top of that folder's `index.mjs`, registered there,
   plus a test against a fake server (see `test/tracker.test.mjs`) that runs that kind's conformance kit in
@@ -201,6 +203,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
 - **Screenshots:** retake only the ones your change shows on: `npm run demo:screenshots -- <name> …` (`CONTRIBUTING.md`).
 - **Routes** live in `lib/routes/<group>.mjs`: `export default app => [{ method, path, scope, handler }]`. `scope` is
   `none`, `sprint` (handler gets `{ q | b, n, sprint }`) or `ticket` (also `t`, and for POST `readmePath`, `planPath`).
+  `feature: '<id>'` answers 409 while that switch is off: use it for a new route instead of a check in the handler.
   Without `sprint` in the query or body it is the newest sprint; a ticket route with `anySprint: true` takes the newest
   sprint whose board has the ticket. GET handlers get the query as `q` (URLSearchParams) and answer `{ error }` for a 400;
   POST handlers get the body as `b` and throw `httpError(status, message)`. A write route has `audit: ctx => text` (ctx + `result`): it goes into the event

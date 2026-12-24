@@ -2094,7 +2094,9 @@ test('playbook reads a completed ticket from its newest matching sprint only whe
   writeFileSync(join(path, 'README.md'), '# Sprint 54\n\n| Ticket | Title | Status |\n|---|---|---|\n| DEMO-9876 | Old work | done |\n');
   const url = BASE + '/api/playbook/ticket?key=9876';
   try {
-    assert.equal((await fetch(url)).status, 409);
+    const off = await fetch(url);
+    assert.equal(off.status, 409);
+    assert.match((await off.json()).error, /^"Reusable checklists" is turned off in Settings\.$/);
     await post('/api/settings', { features: { playbooks: true } });
     const result = await (await fetch(url)).json();
     assert.equal(result.key, 'DEMO-9876');
