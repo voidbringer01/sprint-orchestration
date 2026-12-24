@@ -1,0 +1,15 @@
+{
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "git fetch -q origin main; git log -10 --format='On main but not in this branch: %h %s' HEAD..origin/main",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
