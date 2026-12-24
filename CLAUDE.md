@@ -23,7 +23,7 @@ npm test           # lint, then node --test, ~2 minutes; must stay green
 ## Layout
 
 ```
-server.mjs                 sprint loading, watchers, agent launching, settings; composes the services into `app`; router
+server.mjs                 watchers, agent launching, settings; composes the services into `app`; router
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
@@ -125,6 +125,8 @@ lib/                       server-side modules, plain functions; one concern per
                            a ## Learned section of the workspace CLAUDE.md (pure); services/decisions.mjs reads and writes them
   worklog.mjs              pure: a day's sessions and commits → time per ticket; services/worklog.mjs reads them, and posts
                            rows of the Log work dialog on Today to the tracker
+  services/sprints.mjs     the sprints as parsed from their folders, kept until forget() while the plans watcher runs; which sprint has a
+                           ticket or a day; the plan for the next sprint (the wizard)
   services/board.mjs       the Kanban method (instance.method): one board/ folder that the routes address as sprint 1; done
                            tickets older than keepDoneDays are hidden and, behind a dialog, moved to board/done-YYYY-MM.md
   services/jobs.mjs        the rows of the Jobs drawer (pure): agent runs, working sessions, local tasks, CI builds, git fetch; GET /api/jobs.
