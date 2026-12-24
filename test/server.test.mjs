@@ -1251,7 +1251,8 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.equal(today.workspaces.sprint.ok, true);
   assert.match(today.workspaces.sprint.card.title, /^Sprint 57$/);
   assert.ok(today.workspaces.sprint.card.items.length > 0);
-  assert.ok(Array.isArray(today.waiting) && Array.isArray(today.jobs));
+  assert.ok(Array.isArray(today.waiting));
+  assert.ok(Array.isArray((await (await fetch(BASE + '/api/jobs')).json()).jobs));
 
   const { id, since } = today.waiting[0];
   const shown = async () => (await (await fetch(BASE + '/api/today')).json()).waiting.some(w => w.id === id);

@@ -277,7 +277,7 @@ test('parseHash splits workspace, page and params', () => {
 
 test('today: one failing and one slow summary are unavailable, the rest still answer, waiting oldest first', async () => {
   const d = await aggregate({
-    a: { summary: () => ({ waiting: [{ title: 'new', since: '2026-12-05T10:00:00Z' }], jobs: [{ id: 'j', state: 'running' }], card: { title: 'A' } }) },
+    a: { summary: () => ({ waiting: [{ title: 'new', since: '2026-12-05T10:00:00Z' }], card: { title: 'A' } }) },
     b: { summary: () => { throw new Error('boom'); } },
     c: { summary: () => new Promise(r => setTimeout(() => r({ waiting: [{ title: 'late' }] }), 500)) },
     d: { summary: async () => ({ waiting: [{ title: 'old', since: '2026-12-05T08:00:00Z' }, { title: 'undated' }] }) },
@@ -290,7 +290,6 @@ test('today: one failing and one slow summary are unavailable, the rest still an
   assert.equal(d.workspaces.e.ok, true);
   assert.deepEqual(d.waiting.map(w => w.title), ['old', 'new', 'undated']);
   assert.deepEqual(d.waiting.map(w => w.workspace), ['d', 'a', 'd']);
-  assert.deepEqual(d.jobs, [{ id: 'j', state: 'running', workspace: 'a' }]);
   assert.equal(d.workspaces.a.card.title, 'A');
 });
 
@@ -336,7 +335,6 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
         { key: 'DEMO-2', sprint: 56, name: 'legacy.csv', owner: 'Ana', condition: 'All tenants migrated', review: '2025-01-01', revision: 1, due: true },
         { key: 'DEMO-3', name: 'future', due: false },
       ] };
-      if (path === '/api/job') return {};
       if (path === '/api/prs') return { prs: [
         { id: 8, repo: 'repo-a', title: 'Needs review', reviewer: true, mine: false, review: null, author: { name: 'Casey' }, updated: '2026-12-05T11:00:00Z' },
         { id: 9, repo: 'repo-a', title: 'My change', reviewer: false, mine: true, review: null, author: { name: 'Robin' }, updated: '2026-12-05T11:30:00Z',

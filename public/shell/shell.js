@@ -3,7 +3,7 @@ import product, { hasSource } from '../ws/product/index.js';
 import { parseHash } from './router.js';
 import { crumbs, detailParent } from './crumbs.js';
 import { scrollMemory } from './scroll.js';
-import { api, confirm, toast, icon, esc, skeleton, holdFocus, animate } from '../ui/kit.js';
+import { api, confirm, toast, icon, esc, skeleton, holdFocus, animate, ago, button, chip } from '../ui/kit.js';
 import today from '../ws/today/index.js';
 import notes from '../ws/notes/index.js';
 import settings from './settings.js';
@@ -21,7 +21,7 @@ const byId = new Map([...WS, settings, setup].map(w => [w.id, w]));
 const $ = s => document.querySelector(s);
 
 const listeners = new Map();
-const state = { settings: {}, today: null, current: null };
+const state = { settings: {}, today: null, jobs: [], current: null };
 const live = () => WS.filter(w => nav.allowed(w.id));
 const bottom = () => BOTTOM.filter(b => (b.needs ?? []).every(nav.allowed));
 
@@ -45,7 +45,6 @@ const ctx = {
   go: hash => { location.hash = hash; },
   on(event, fn) { if (!listeners.has(event)) listeners.set(event, new Set()); listeners.get(event).add(fn); return () => listeners.get(event).delete(fn); },
   emit(event, data) { for (const fn of listeners.get(event) ?? []) fn(data); },
-  get jobs() { return state.today?.jobs ?? []; },
   get today() { return state.today; },
   async refreshToday() { await pollToday(); ctx.refreshMenu(); },
   async saveSettings(patch) { state.settings = await api('/api/settings', { body: patch }); return state.settings; },
@@ -195,6 +194,7 @@ async function activate(mode) {
     };
   }
   pollToday();
+  loadJobs();
 }
 
 const places = scrollMemory({ history, storage: sessionStorage });
@@ -337,21 +337,38 @@ async function pollToday() {
   b.querySelector('.lbl').textContent = `${n} waiting`;
   b.title = state.today.waiting.map(w => w.title).join('\n');
   document.title = n ? `(${n}) Sprint HQ` : 'Sprint HQ';
-  const running = state.today.jobs.filter(j => j.state === 'running').length;
-  $('#jobs-btn .lbl').textContent = running ? `${running} job${running > 1 ? 's' : ''}` : 'Jobs';
-  $('#jobs-icon').innerHTML = running ? `<span class="spin" style="display:inline-flex;color:var(--green)">${icon('spinner', 14)}</span>` : '';
-  if (!$('#jobs').hidden) paintJobs();
   if (state.current) paintRail(state.current);
   if (n !== before) ctx.refreshMenu();
   ctx.emit('today', state.today);
 }
 
+let jobsTimer = null, jobsSeq = 0;
+async function loadJobs() {
+  clearTimeout(jobsTimer);
+  if (!ctx.development) return;
+  jobsTimer = setTimeout(loadJobs, 20_000);
+  const seq = ++jobsSeq;
+  let jobs;
+  try { ({ jobs } = await api('/api/jobs')); } catch { return; }
+  if (seq !== jobsSeq || !jobs) return;
+  state.jobs = jobs;
+  const running = jobs.filter(j => j.state === 'running').length;
+  $('#jobs-btn .lbl').textContent = running ? `${running} job${running > 1 ? 's' : ''}` : 'Jobs';
+  $('#jobs-icon').innerHTML = running ? `<span class="spin" style="display:inline-flex;color:var(--green)">${icon('spinner', 14)}</span>` : '';
+  if (!$('#jobs').hidden) paintJobs();
+}
+
+const jobRow = j => `<div class="job"><a href="${esc(j.href)}"><strong>${esc(j.label)}</strong><span class="k-meta">${esc(j.type)} · ${esc(j.detail)}${j.at ? ` · ${j.state === 'running' ? 'started ' : ''}${ago(j.at)}` : ''}</span></a>
+  ${j.run ? button('Stop', { size: 'sm', act: 'job-stop', attrs: `data-id="${esc(j.id)}" aria-label="Stop ${esc(j.label)}"` }) : ''}</div>`;
+
 function paintJobs() {
-  const jobs = state.today?.jobs ?? [];
-  const tone = { running: 'green', failed: 'red', done: '', queued: 'blue' };
-  $('#jobs-body').innerHTML = jobs.length ? jobs.map(j => `<a class="job" href="${esc(j.href ?? '#')}">
-    <span class="k-chip ${tone[j.state] ?? ''}">${esc(j.state)}</span><span><strong>${esc(j.label)}</strong><span class="k-meta">${esc(j.workspace ?? '')}${j.detail ? ` · ${esc(j.detail)}` : ''}</span></span></a>`).join('')
-    : '<div class="k-empty">Nothing running. Jobs started from any workspace show up here.</div>';
+  const body = $('#jobs-body'), refocus = holdFocus(body), open = body.querySelector('details')?.open;
+  const of = s => state.jobs.filter(j => j.state === s), done = of('done');
+  const group = (title, tone, jobs) => (jobs.length ? `<h3>${chip(`${title} ${jobs.length}`, tone)}</h3>${jobs.map(jobRow).join('')}` : '');
+  body.innerHTML = state.jobs.length ? `${group('Running', 'green', of('running'))}${group('Failed', 'red', of('failed'))}
+    ${done.length ? `<details ${open ? 'open' : ''}><summary>Done today (${done.length})</summary>${done.map(jobRow).join('')}</details>` : ''}`
+    : '<div class="k-empty">Nothing running. Background agent runs, working sessions and git fetches show up here.</div>';
+  refocus();
 }
 
 function setJobs(open) {
@@ -368,6 +385,11 @@ async function init() {
     $('#menu-toggle').setAttribute('aria-expanded', open);
   };
   $('#jobs-btn').onclick = () => setJobs($('#jobs').hidden);
+  $('#jobs-body').onclick = e => {
+    const stop = e.target.closest('[data-act=job-stop]');
+    if (stop) ctx.emit('stop-run', state.jobs.find(j => j.id === stop.dataset.id)?.run);
+  };
+  ctx.on('refresh', kind => { if (['sessions', 'fetch', 'git'].includes(kind)) loadJobs(); });
   $('#jobs-close').onclick = () => setJobs(false);
   $('#m-groups').onclick = toggleFold;
   addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#jobs').hidden) setJobs(false); });

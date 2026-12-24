@@ -263,6 +263,7 @@ export async function init(ctx) {
   ctx.on('task', taskEvent);
   ctx.on('refresh', liveUpdate);
   ctx.on('event', onEvent);
+  ctx.on('stop-run', d.stopRunDialog);
   addEventListener('pagehide', () => { if (ctx.development) localStorage.setItem(SEEN, new Date().toISOString()); });
   ctx.on('sprint-changed', () => { refreshCommit(); ctx.refreshMenu?.(); });
   document.addEventListener('close', catchUp, true);
