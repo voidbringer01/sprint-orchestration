@@ -3,7 +3,8 @@ import product, { hasSource } from '../ws/product/index.js';
 import { parseHash } from './router.js';
 import { crumbs, detailParent } from './crumbs.js';
 import { scrollMemory } from './scroll.js';
-import { api, confirm, toast, icon, esc, skeleton, holdFocus, animate, ago, button, chip } from '../ui/kit.js';
+import { api, confirm, toast, icon, esc, skeleton, holdFocus, animate } from '../ui/kit.js';
+import { jobsHtml } from './jobs.js';
 import today from '../ws/today/index.js';
 import notes from '../ws/notes/index.js';
 import settings from './settings.js';
@@ -358,16 +359,10 @@ async function loadJobs() {
   if (!$('#jobs').hidden) paintJobs();
 }
 
-const jobRow = j => `<div class="job"><a href="${esc(j.href)}"><strong>${esc(j.label)}</strong><span class="k-meta">${esc(j.type)} · ${esc(j.detail)}${j.at ? ` · ${j.state === 'running' ? 'started ' : ''}${ago(j.at)}` : ''}</span></a>
-  ${j.run || j.task ? button('Stop', { size: 'sm', act: 'job-stop', attrs: `data-id="${esc(j.id)}" aria-label="Stop ${esc(j.label)}"` }) : ''}</div>`;
-
+let jobType = '';
 function paintJobs() {
-  const body = $('#jobs-body'), refocus = holdFocus(body), open = body.querySelector('details')?.open;
-  const of = s => state.jobs.filter(j => j.state === s), done = of('done');
-  const group = (title, tone, jobs) => (jobs.length ? `<h3>${chip(`${title} ${jobs.length}`, tone)}</h3>${jobs.map(jobRow).join('')}` : '');
-  body.innerHTML = state.jobs.length ? `${group('Running', 'green', of('running'))}${group('Failed', 'red', of('failed'))}
-    ${done.length ? `<details ${open ? 'open' : ''}><summary>Done today (${done.length})</summary>${done.map(jobRow).join('')}</details>` : ''}`
-    : '<div class="k-empty">Nothing running. Agent runs, working sessions, local tasks, CI builds and git fetches show up here.</div>';
+  const body = $('#jobs-body'), refocus = holdFocus(body);
+  body.innerHTML = jobsHtml(state.jobs, { type: jobType, open: new Set([...body.querySelectorAll('details[open]')].map(d => d.dataset.ticket)) });
   refocus();
 }
 
@@ -386,6 +381,8 @@ async function init() {
   };
   $('#jobs-btn').onclick = () => setJobs($('#jobs').hidden);
   $('#jobs-body').onclick = e => {
+    const type = e.target.closest('[data-type]');
+    if (type) { jobType = type.dataset.type; paintJobs(); }
     const stop = e.target.closest('[data-act=job-stop]');
     const job = stop && state.jobs.find(j => j.id === stop.dataset.id);
     if (job) ctx.emit('stop-job', job);

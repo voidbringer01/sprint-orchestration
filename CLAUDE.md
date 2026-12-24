@@ -127,7 +127,7 @@ lib/                       server-side modules, plain functions; one concern per
   services/board.mjs       the Kanban method (instance.method): one board/ folder that the routes address as sprint 1; done
                            tickets older than keepDoneDays are hidden and, behind a dialog, moved to board/done-YYYY-MM.md
   services/jobs.mjs        the rows of the Jobs drawer (pure): agent runs, working sessions, local tasks, CI builds, git fetch; GET /api/jobs.
-                           What waits for the user is not a job, it belongs on Today
+                           What waits for the user is not a job, it belongs on Today. public/shell/jobs.js draws them by ticket
   services/builds.mjs      the CI builds HQ has seen, for Jobs: noted on every look at the ticket branches (remote.mjs) plus the jobs HQ
                            started; its scheduler job asks every 30 s, only for builds that run or are due after a push
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
