@@ -126,6 +126,8 @@ lib/                       server-side modules, plain functions; one concern per
                            rows of the Log work dialog on Today to the tracker
   services/board.mjs       the Kanban method (instance.method): one board/ folder that the routes address as sprint 1; done
                            tickets older than keepDoneDays are hidden and, behind a dialog, moved to board/done-YYYY-MM.md
+  services/jobs.mjs        the rows of the Jobs drawer (pure): agent runs, working sessions, git fetch; GET /api/jobs. What waits for the
+                           user is not a job, it belongs on Today
   services/links.mjs       what belongs to a ticket (branches, PRs, builds, deploy jobs, sessions, notes, wiki pages): use it for a new
                            "linked to this ticket" view instead of gathering the parts again
   keys.mjs                 finding ticket keys in text (branches, paths, titles, typed input): use it, no new key regex
