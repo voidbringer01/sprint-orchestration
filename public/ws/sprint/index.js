@@ -1,9 +1,10 @@
 import { state, tHref, kanban as kanbanNow, menuTickets, recentTickets } from './core.js';
-import { agentsOn } from '../../shell/features.js';
+import { agentsOn, isOn } from '../../shell/features.js';
 import { board } from './board.js';
 import { linked, ticket } from './ticket.js';
-import { questionsPage, reviewPage, flowPage, syncPage, reposPage } from './pages.js';
+import { questionsPage, flowPage, syncPage, reposPage } from './pages.js';
 import { standupPage } from './standup.js';
+import { experimentsPage, reviewPage } from './sprint-review.js';
 import { prsPage } from './prs.js';
 import { findingsPage, newFindingDialog } from './findings.js';
 import { init, fetchNow, rescanNow } from './live.js';
@@ -56,11 +57,12 @@ export default {
         { label: kanban(ctx) ? 'Delivered' : 'Sprint review', href: '#/sprint/review', icon: 'review' },
         { label: 'Flow', href: '#/sprint/flow', icon: 'history' },
         { label: 'Repositories', href: '#/sprint/repos', icon: 'repo' },
+        ...['releaseanalysis', 'versionlookup'].some(id => isOn(ctx.settings, id)) ? [{ label: 'Experimental', href: '#/sprint/experiments', icon: 'experiment' }] : [],
       ] },
     ];
   },
-  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, findings: findingsPage, standup: standupPage, review: reviewPage, flow: flowPage, repos: reposPage, sync: syncPage },
-  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', findings: 'Findings', standup: 'Standup', review: 'Sprint review', flow: 'Flow', repos: 'Repositories', sync: 'Sync' },
+  pages: { board, t: ticket, linked, questions: questionsPage, prs: prsPage, findings: findingsPage, standup: standupPage, review: reviewPage, flow: flowPage, experiments: experimentsPage, repos: reposPage, sync: syncPage },
+  pageTitles: { board: 'Board', t: 'Ticket', questions: 'Questions', prs: 'Pull requests', findings: 'Findings', standup: 'Standup', review: 'Sprint review', flow: 'Flow', experiments: 'Experimental', repos: 'Repositories', sync: 'Sync' },
   commands(ctx) {
     const go = hash => () => ctx.go(hash);
     return [

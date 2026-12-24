@@ -903,6 +903,9 @@ test('palette lists tickets, open questions and repos; sprint review renders eve
   const r = await (await fetch(`${BASE}/api/review?sprint=57`)).json();
   assert.match(r.markdown, /^# Sprint review — /);
   assert.match(r.markdown, /## Release notes/);
+  assert.equal(r.talk.counts.reduce((n, c) => n + c.count, 0), p.tickets.length);
+  assert.deepEqual([r.reworded, r.run], [null, null]);
+  assert.match(r.talk.opening, /^We finished \d+ of \d+ tickets\./);
   for (const t of p.tickets) assert.match(r.markdown, new RegExp(`### ${t.key} — `));
 });
 

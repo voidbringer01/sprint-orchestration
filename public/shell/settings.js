@@ -232,13 +232,15 @@ const sections = [
   { id: 'presets', title: 'Task presets', text: 'Edit, reset or remove prompts for new sessions',
     render: (s, data) => agentsOn(s) ? presetsCard(s, data.presets) : card({ body: 'Enable an agent in <a href="#/settings/agents">Agents</a> to edit task presets.' }) },
   { id: 'automation', title: 'Automation', text: 'Automatic Git fetch, background checks and startup apps',
-    render: (s, data) => card({ body: features(s, 'gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releaseanalysis', 'releasedrafts') }) +
+    render: (s, data) => card({ body: features(s, 'gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releasedrafts') }) +
       card({ title: 'Automatic checks', meta: 'After a failure, checks slow down for up to an hour. Saving a setting or token resets the delay.',
         flush: true, body: `<div id="set-polls">${pollTable(data.polls)}</div>` }) +
       card({ title: 'At startup', meta: 'Choose what the Sprint HQ shortcut opens alongside the app.', body: features(s, 'claudeapp', 'codexapp', 'trackertab') }) },
   { id: 'notifications', title: 'Notifications', text: 'Desktop alerts for waiting sessions, builds and fetches',
     render: () => card({ body: `<label class="s-head"><input type="checkbox" id="set-notify" ${isNotifyOn() ? 'checked' : ''}>
       <span>Show desktop notifications when this tab is in the background. This applies only to this browser.</span></label>` }) },
+  { id: 'experimental', title: 'Experimental', text: 'Tools we are trying out. They can change or go away',
+    render: s => card({ body: features(s, 'releaseanalysis', 'versionlookup') }) },
   { id: 'advanced', title: 'Advanced', text: 'View the stored fields of this profile',
     render: s => `<section class="k-card s-raw"><strong>Stored profile fields</strong><pre class="mono">${esc(JSON.stringify(s.workspaces ?? {}, null, 2))}</pre></section>` },
 ];

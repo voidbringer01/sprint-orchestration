@@ -86,71 +86,72 @@ export async function archiveStatus(bytes, expected) {
   return 'File matches supplied archive SHA-256 · ' + actual;
 }
 
-export function mountReleaseEvidence(parent) {
-  for (const historical of [false, true]) {
-    const box = document.createElement('details');
-    box.className = 'k-card k-form';
-    const title = historical ? 'Which versions were running?' : 'Compare pilot and control exports';
-    const help = historical ? 'Use trusted runtime observations with continuous coverage until the stated end (exclusive). Mark untracked changes as gaps. HQ cannot authenticate the source or detect missing events.'
-      : 'Use the same time window and segments. Enter [attempts, completed, timed out]. Differences over 5 percentage points in segment share, fewer than 100 attempts or fewer than 5 of either outcome trigger warnings. These are screening rules only.';
-    box.innerHTML = '<summary>' + title + '</summary><p>' + help + '</p><p>Local JSON only. No uploads or automatic actions.</p>' +
-      '<button type="button" class="k-btn sm">Load example</button> <label class="k-field">Import JSON<input type="file" accept=".json"></label>' +
-      '<label class="k-field">Evidence JSON<textarea rows="7" maxlength="500000"></textarea></label>' +
-      (historical ? '<label class="k-field">Incident time (UTC)<input type="text" placeholder="2026-12-14T10:00:00Z"></label>' +
-        '<label class="k-field">Expected SHA-256 from trusted archive (optional)<input name="checksum" maxlength="64"></label>' : '') +
-      '<button type="button" class="k-btn">Analyze</button><pre class="cmd" role="status"></pre>';
-    const input = box.querySelector('textarea'), out = box.querySelector('pre'), file = box.querySelector('[type=file]');
-    const time = box.querySelector('[type=text]'), [example, analyze] = box.querySelectorAll('button');
-    const checksum = box.querySelector('[name=checksum]');
-    let bytes, synthetic = false, revision = 0;
-    box.oninput = e => {
-      revision++;
-      out.textContent = '';
-      if (e.target === input) {
-        bytes = undefined;
-        synthetic = false;
-        file.value = '';
-      }
-    };
-    example.onclick = () => {
-      if (input.value && !window.confirm('Replace the current input with synthetic data?')) return;
-      revision++;
-      synthetic = true;
+export function mountReleaseEvidence(parent, historical) {
+  const box = document.createElement('details');
+  box.className = 'k-card k-form';
+  box.open = true;
+  const title = historical ? 'Which versions were running at a given time?' : 'Compare a trial group with everyone else';
+  const help = historical ? 'For looking into an incident: import records of which version each service ran and when, enter a time, and HQ lists the version of each service at that moment.'
+    : 'For a gradual rollout: some customers got the new version (the pilot), the rest kept the old one (the control). HQ compares how often their attempts completed or timed out, and warns when the numbers cannot be trusted.';
+  const format = historical ? 'HQ does not collect these records: export them from your monitoring. Each record covers a start up to, not including, its end; enter a change nobody tracked as a gap. Without a record the version is unknown. HQ cannot check the source or notice missing records.'
+    : 'For each customer segment enter [attempts, completed, timed out] for both groups, over the same time window. HQ warns below 100 attempts, below 5 of either outcome, or when the share of a segment differs by more than 5 percentage points between the groups. It shows a difference, not its cause.';
+  box.innerHTML = '<summary>' + title + '</summary><p>' + help + '</p><p class="muted small">' + format + ' The data stays in this page.</p>' +
+    '<button type="button" class="k-btn sm">Load example</button> <label class="k-field">Import JSON<input type="file" accept=".json"></label>' +
+    '<label class="k-field">Data (JSON)<textarea rows="7" maxlength="500000"></textarea></label>' +
+    (historical ? '<label class="k-field">Incident time (UTC)<input type="text" placeholder="2026-12-14T10:00:00Z"></label>' +
+      '<label class="k-field">Expected SHA-256 from trusted archive (optional)<input name="checksum" maxlength="64"></label>' : '') +
+    '<button type="button" class="k-btn">' + (historical ? 'Show versions' : 'Compare') + '</button><pre class="cmd" role="status"></pre>';
+  const input = box.querySelector('textarea'), out = box.querySelector('pre'), file = box.querySelector('[type=file]');
+  const time = box.querySelector('[type=text]'), [example, analyze] = box.querySelectorAll('button');
+  const checksum = box.querySelector('[name=checksum]');
+  let bytes, synthetic = false, revision = 0;
+  box.oninput = e => {
+    revision++;
+    out.textContent = '';
+    if (e.target === input) {
       bytes = undefined;
-      if (checksum) checksum.value = '';
-      input.value = JSON.stringify(historical ? inventory : cohorts, null, 2);
-      if (time) time.value = '2026-12-14T10:00:00Z';
-      file.value = '';
-      out.textContent = 'Synthetic example loaded.';
-    };
-    file.onchange = async () => {
-      const source = file.files[0];
-      if (!source) return;
-      revision++;
       synthetic = false;
-      bytes = undefined;
-      out.textContent = '';
-      input.value = '';
-      if (source.size > 500000) { out.textContent = 'Choose a file under 500 KB.'; return; }
-      try {
-        const buffer = await source.arrayBuffer();
-        if (file.files[0] !== source) return;
-        input.value = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
-        bytes = buffer;
-        revision++;
-        out.textContent = 'File loaded. Analyze to see results.';
-      } catch { out.textContent = 'Cannot read this file.'; }
-    };
-    analyze.onclick = async () => {
-      const current = ++revision;
-      try {
-        const data = JSON.parse(bytes ? new TextDecoder().decode(bytes) : input.value);
-        const source = synthetic ? 'Synthetic example' : historical ? await archiveStatus(bytes, checksum.value.trim()) : 'Local input';
-        if (revision === current) out.textContent = source + '\n' + (historical ? replayInventory(data, time.value.trim()) : compareCanary(data));
-      } catch (e) {
-        if (revision === current) out.textContent = e instanceof SyntaxError ? 'Check the JSON format.' : e.message;
-      }
-    };
-    parent.append(box);
-  }
+      file.value = '';
+    }
+  };
+  example.onclick = () => {
+    if (input.value && !window.confirm('Replace the current input with synthetic data?')) return;
+    revision++;
+    synthetic = true;
+    bytes = undefined;
+    if (checksum) checksum.value = '';
+    input.value = JSON.stringify(historical ? inventory : cohorts, null, 2);
+    if (time) time.value = '2026-12-14T10:00:00Z';
+    file.value = '';
+    out.textContent = 'Synthetic example loaded.';
+  };
+  file.onchange = async () => {
+    const source = file.files[0];
+    if (!source) return;
+    revision++;
+    synthetic = false;
+    bytes = undefined;
+    out.textContent = '';
+    input.value = '';
+    if (source.size > 500000) { out.textContent = 'Choose a file under 500 KB.'; return; }
+    try {
+      const buffer = await source.arrayBuffer();
+      if (file.files[0] !== source) return;
+      input.value = new TextDecoder('utf-8', { fatal: true }).decode(buffer);
+      bytes = buffer;
+      revision++;
+      out.textContent = 'File loaded. Press ' + analyze.textContent + ' to see the result.';
+    } catch { out.textContent = 'Cannot read this file.'; }
+  };
+  analyze.onclick = async () => {
+    const current = ++revision;
+    try {
+      const data = JSON.parse(bytes ? new TextDecoder().decode(bytes) : input.value);
+      const source = synthetic ? 'Synthetic example' : historical ? await archiveStatus(bytes, checksum.value.trim()) : 'Local input';
+      if (revision === current) out.textContent = source + '\n' + (historical ? replayInventory(data, time.value.trim()) : compareCanary(data));
+    } catch (e) {
+      if (revision === current) out.textContent = e instanceof SyntaxError ? 'Check the JSON format.' : e.message;
+    }
+  };
+  parent.append(box);
 }

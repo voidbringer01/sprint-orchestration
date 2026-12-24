@@ -428,7 +428,7 @@ export async function budgetDialog(t) {
 const RUN_LOCAL = { triage: ' that the build did not have', suggest: ' that the pull request does not have', review: ', and the review includes that', describe: '. Only what is committed goes into the description' };
 /** A headless run for a ticket: shows the whole prompt and command before it starts. what = { kind: 'triage', 'review' or 'describe', repo: index } or { kind: 'suggest', repo: folder, pr, comment }. */
 export async function runDialog(t, what) {
-  const standup = what.kind === 'standup', path = standup ? '/api/standup/run' : '/api/run';
+  const standup = what.kind === 'standup', path = standup ? `/api/${t.key}/run` : '/api/run';
   const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
   let r;
   try { r = await get(`${path}?key=${key}&${new URLSearchParams(what)}`); } catch (e) { return fail(e); }
@@ -452,7 +452,7 @@ export async function runDialog(t, what) {
       ${r.confirmation ? `<p class="hint attn-text">${esc(r.blocked)} Projected maximum including this run · ${standup ? '' : `${usd(r.spentTicket + r.runUsd)} of ${usd(r.ticketLimit)} for this ticket · `}${usd(r.spentToday + r.runUsd)} of ${usd(r.dayUsd)} today.</p>
         <label><input type="checkbox" name="checkedBudget" required> Allow this run to exceed the budget. Reserve up to ${usd(r.runUsd)} for this run only. Keep budget settings unchanged.</label>` : ''}
       <p class="hint attn-text" id="run-blocked"></p>
-      ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> ${standup ? 'The new wording comes to the Standup page. Choose the Claude model in Settings → Agents.' : `The answer comes to the Sessions tab of ${esc(t.key)}.`}`)}`,
+      ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> ${standup ? 'The new wording comes to the page you started it from. Choose the Claude model in Settings → Agents.' : `The answer comes to the Sessions tab of ${esc(t.key)}.`}`)}`,
     run: async f => {
       const started = await post(path, { key, ...what, confirmBudget: f.has('checkedBudget') && r.confirmation, confirmQuota: f.has('checkedQuota') && picker.agent.quotaRetry, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd,
         prompt: f.get('prompt') + (f.get('wish')?.trim() ? `\n\nAlso: ${f.get('wish').trim()}` : '') });
@@ -486,7 +486,7 @@ export function stopRunDialog(r) {
     body: `<p>${esc(r.about)}</p>
       ${hint('HQ will mark this run as failed. Because the actual cost is unknown, the full run limit counts toward your budgets.')}`,
     run: async () => {
-      await post(r.kind === 'standup' ? '/api/standup/run/stop' : '/api/run/stop', { key: kn(r.key), id: r.id, sprint: null });
+      await post(r.kind === 'standup' ? `/api/${r.key}/run/stop` : '/api/run/stop', { key: kn(r.key), id: r.id, sprint: null });
       return 'Background run stopped';
     },
   });

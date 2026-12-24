@@ -1,14 +1,9 @@
 import {
-  state, esc, chip, icon, btn, md, inlineMd, ago, time, get, post, page, tLink, searchBox, pageHead, emptyCard,
+  state, esc, chip, icon, btn, inlineMd, ago, time, get, page, tLink, searchBox, pageHead, emptyCard,
   sessionTitle, agentName, fmtTok, usageOf, pkey, kanban, linkedFilter, helpTip, withoutWho, answerButton, STALE,
 } from './core.js';
 import { PHASE, budgetBar, dayBars, flowBars, stage } from './charts.js';
 import { mountOverview } from './deployments.js';
-import { mountDrafts } from './release-drafts.js';
-import { mountReleaseErrors } from './incidents.js';
-import { mountFlags } from './release-flags.js';
-import { mountReleaseEvidence } from './release-evidence.js';
-import { isOn } from '../../shell/features.js';
 import { answerBox, questionChip } from './ticket.js';
 import { holdFocus, pollTable } from '../../ui/kit.js';
 
@@ -66,20 +61,6 @@ function personMessage(g) {
     'Thanks!',
   ].join('\n');
 }
-
-export const reviewPage = page('review', async el => {
-  el.innerHTML = `<div class="k-page"><p class="muted" role="status">Collecting PRs, CI runs and commits for every ticket…</p></div>`;
-  const r = await get('/api/review');
-  el.innerHTML = `<div class="k-page">
-    ${r.kanban ? pageHead('Delivered', `tickets done in the last ${r.days} days, with how long each took`) : pageHead('Sprint review', 'release notes for done tickets, then every ticket by status')}
-    <div class="k-card toolbar-card"><span class="muted small">${r.kanban ? 'Goal from each plan · done and started from the status changes HQ logged' : 'Goal from each plan · PRs and CI runs · commits from the ticket branches'}</span>
-      <span class="spacer"></span>${copyBtn(r.markdown, 'Copy as Markdown', 'primary')}</div>
-    <div class="k-card"><div class="md">${md(r.markdown)}</div></div></div>`;
-  if (!r.kanban && isOn(state.ctx.settings, 'releasedrafts')) mountDrafts(el.querySelector('.k-page'), get, post);
-  if (isOn(state.ctx.settings, 'sentry')) mountReleaseErrors(el.querySelector('.k-page'));
-  if (isOn(state.ctx.settings, 'flagreviews')) mountFlags(el.querySelector('.k-page'));
-  if (isOn(state.ctx.settings, 'releaseanalysis')) mountReleaseEvidence(el.querySelector('.k-page'));
-});
 
 const days = d => (d == null ? '<span class="muted">—</span>' : `${d} d`);
 const waited = t => [...t.waits.map(w => `${esc(w.reason)} ${days(w.days)}`), ...(t.unknown ? [`<span class="muted">unknown</span> ${days(t.unknown)}`] : [])]

@@ -95,8 +95,9 @@ export function withIncident(stored, row) {
 export function mountReleaseErrors(parent) {
   const section = document.createElement('section');
   section.className = 'k-card k-form';
-  section.innerHTML = `<h2>New errors by release</h2>
-    <p>Sentry issues first seen in this release with activity in the last 90 days. Counts cover each issue’s lifetime. Review titles for private data before saving a local link.</p>
+  section.innerHTML = `<h2>New errors after a release</h2>
+    <p>Did a release break something? Enter its version to list the errors Sentry saw for the first time in it, and link an error to the ticket it belongs to.</p>
+    <p class="muted small">Only errors active in the last 90 days; the count is the total since the first one. A link is saved only in this browser. Error titles can contain private data, so read them first.</p>
     <label class="k-field">Release version <input type="text" maxlength="200" placeholder="api@1.2.3"></label>
     <button type="button" class="k-btn">Look up errors</button>
     <p role="status"></p><div></div>`;

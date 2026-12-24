@@ -13,7 +13,7 @@ Open **Settings** from the rail or Ctrl+K. Choose a section from the list or sid
 - **Project** contains board rules, the project key, branch naming and local folders. These fields and your name apply to every profile.
 - **Services** connects your tracker, wiki and code host. Import Windows tokens here if offered. **Builds** connects Jenkins and maps jobs to repositories.
 - **Agents** manages coding tools, budgets and hooks. **Task presets** edits the prompts offered when starting a session.
-- **Automation** controls Git fetch and startup apps and shows the latest automatic checks. **Notifications** controls desktop alerts in this browser.
+- **Automation** controls Git fetch and startup apps and shows the latest automatic checks. **Notifications** controls desktop alerts in this browser. **Experimental** turns on tools we are still trying out.
 - **Advanced** shows the stored profile fields in a read-only view.
 
 Most fields save when you leave them. For a token, use **Save token**, then **Test**. Changing your profile or workspace reloads HQ.
@@ -545,8 +545,13 @@ what changed since your last workday: status changes from the workspace's git hi
 **Copy as Markdown** and paste them into chat. The full report is under **If someone asks**.
 **Regenerate with agent** has a background run reword the lines: say what should be different, for example "shorter". Claude Code
 uses Haiku unless you choose another model in Settings → Agents. The run counts toward the limits per run and per day, not toward a ticket. It
-only rewords what HQ knows, and a ticket that changes afterwards goes back to HQ's wording. **Sprint review** builds
-release notes and a per-ticket summary the same way.
+only rewords what HQ knows, and a ticket that changes afterwards goes back to HQ's wording.
+
+**Sprint review** works the same way for the whole sprint: a bar with how far it got, then what to say per ticket, finished work first,
+then what is still open and what holds it up. Commits, pull requests and builds are under **If someone asks**. **After the release** has the optional
+parts you turn on in Settings: release notes to share, new errors after a release (Sentry) and feature flags to remove.
+
+**Experimental** tools are off until you turn them on in Settings → Experimental; then they are under Sprint tools. They can change or go away.
 
 ![Flow: where each ticket spent its days](screenshots/flow.png)
 
@@ -572,7 +577,7 @@ Features that are off by default are on in the demo, except GitHub (it would rep
 - **DEMO-4109**: a success measure with a check-in that is due, a reply to the requester and a flag to review. Compare 4109 with 4031 under
   **Reusable checklist**.
 - **DEMO-4033 → Decisions**: a decision to revisit, and a learned note it may contradict.
-- **Sprint review**: release drafts, and the errors of release `orders-service@2.4.0`.
+- **Sprint review**: release notes to share, feature flags to remove, and the errors of release `orders-service@2.4.0`.
 The `verify-demo` skill (`.claude/skills/`) walks a change through all of it; [plan-demo-mocks.md](plan-demo-mocks.md)
 has the design. `npm run demo:screenshots` builds it in `C:\code` (the paths the pictures show), captures
 the pictures above into `docs/screenshots/` with headless Edge or Chrome, and stops.

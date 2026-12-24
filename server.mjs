@@ -48,6 +48,7 @@ import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
 import { createStandup } from './lib/services/standup.mjs';
+import { createSprintReview } from './lib/services/sprint-review.mjs';
 import { createDelegation } from './lib/services/delegation.mjs';
 import { createCompetition } from './lib/services/competition.mjs';
 import { createPipeline } from './lib/services/pipeline.mjs';
@@ -482,6 +483,7 @@ const app = {
   fetchJob: gitRepos.fetchJob,
   agents,
   headless,
+  sprintReview: createSprintReview({ hq: HQ, headless, ticketRepos, withRemotes }),
   standup: createStandup({ hq: HQ, events, headless, lastBuild, sessionsByKey, ticketRepos }),
   hooks,
   httpError,
