@@ -213,6 +213,13 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
       assert.deepEqual(names.split(',').filter(name => !visited.includes(name)), [], 'a new page needs a line in PAGES');
     });
 
+    await t.test('a dialog opens when a live update arrives while it loads', async () => {
+      await visit('sprint/t/4033/repos');
+      await page.run(`import('/ws/sprint/core.js').then(({ state }) => { document.querySelector('[data-act=pr-create]').click(); state.ctx.emit('refresh', 'git'); })`);
+      await page.run(until(`() => document.querySelector('#k-dialog[open] h2')?.textContent.startsWith('Create pull request')`, 'the dialog'));
+      await cancel();
+    });
+
     await t.test('every dialog opens without a page error', async () => {
       appendFileSync(join(p.ws, 'sprint-57', 'DEMO-4061.md'), '\nA plan change to commit.\n');
       for (const [hash, dialogs] of Object.entries(DIALOGS)) {
