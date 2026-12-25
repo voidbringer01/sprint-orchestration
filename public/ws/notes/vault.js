@@ -104,7 +104,10 @@ function render(el, ctx, opts) {
   const filter = () => {
     const q = (opts.query = input.value).trim().toLowerCase();
     let shown = 0;
-    for (const r of el.querySelectorAll('.v-row')) shown += (r.hidden = !!q && !r.dataset.find.includes(q)) ? 0 : 1;
+    for (const r of el.querySelectorAll('.v-row')) {
+      r.hidden = !!q && !r.dataset.find.includes(q);
+      if (!r.hidden) shown++;
+    }
     el.querySelector('.v-none').hidden = shown > 0 || !q;
   };
   input?.addEventListener('input', filter);

@@ -3,7 +3,6 @@ import { asks, pipelineRow } from './pipeline.js';
 import { esc, btn, chip, icon, ago, tHref } from './core.js';
 
 const WORD = { done: 'done', passed: 'passed', skipped: 'skipped', current: 'next', todo: 'to do' };
-const TONE = { done: 'ok', passed: '', skipped: '', current: 'olive', todo: '' };
 const picked = new Map(), doneBefore = new Map();
 
 /** Shows another step than the current one; null goes back to it. */

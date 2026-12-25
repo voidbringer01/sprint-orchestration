@@ -1125,9 +1125,9 @@ test('usage per ticket and session, timeline, add ticket, PRs without a token', 
   const prs = await (await fetch(`${BASE}/api/prs?sprint=57`)).json();
   assert.deepEqual([prs.configured, prs.prs], [false, []]);
   assert.equal((await fetch(`${BASE}/api/prs/review?sprint=57&repo=x;rm&id=1`)).status, 400);
-  assert.equal((await post('/api/prs/review', { repo: '..\evil', id: 1 })).status, 400);
+  assert.equal((await post('/api/prs/review', { repo: '..\\evil', id: 1 })).status, 400);
   assert.equal((await post('/api/prs/decide', { repo: 'repo-a', id: 1, decision: 'merge' })).status, 400);
-  assert.equal((await post('/api/prs/decide', { repo: '..\evil', id: 1, decision: 'approve' })).status, 400);
+  assert.equal((await post('/api/prs/decide', { repo: '..\\evil', id: 1, decision: 'approve' })).status, 400);
   assert.deepEqual(await (await fetch(`${BASE}/api/prs/create?sprint=57&key=4109&repo=0`)).json(), { configured: false, name: 'Bitbucket' });
   assert.deepEqual(await (await fetch(`${BASE}/api/prs/changes?sprint=57&repo=repo-a&id=1`)).json(), { configured: false, name: 'Bitbucket' });
   assert.equal((await fetch(`${BASE}/api/prs/changes?sprint=57&repo=x;rm&id=1`)).status, 400);
