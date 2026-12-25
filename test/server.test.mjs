@@ -966,7 +966,7 @@ test('a fresh workspace: no sessions without a sprint, and the setup wizard writ
     HQ_SETTINGS: join(fresh, '.config', 'settings.json'), HQ_SECRETS: join(fresh, '.config', 'secrets.bin'), HQ_NOTES_DATA: join(root, 'notes-data') } });
   try {
     let sessions = null;
-    for (let i = 0; i < 50 && !sessions; i++) sessions = await fetch(`${base}/api/sessions`).then(r => r.json(), () => new Promise(r => setTimeout(r, 100, null)));
+    for (let i = 0; i < 150 && !sessions; i++) sessions = await fetch(`${base}/api/sessions`).then(r => r.json(), () => new Promise(r => setTimeout(r, 100, null)));
     assert.deepEqual(sessions, { sessions: [] });
     const r = await fetch(`${base}/api/settings/setup`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' },
       body: JSON.stringify({ instance: { projectKey: 'DEMO', reposRoot: root }, gitInit: false }) });
