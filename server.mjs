@@ -1,22 +1,21 @@
 // Sprint HQ server: file watchers, agent launching, settings, and the composition of the services in
 // lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
 import { createAgents } from './lib/agents/index.mjs';
-import http from 'node:http';
 import { readFileSync, existsSync, watch, writeFileSync } from 'node:fs';
-import { join, dirname, resolve, extname, sep } from 'node:path';
+import { join, dirname } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { listSessions, warmSessions, ROOTS } from './lib/sessions.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
-import { AGENTS, FEATURES, budgetLimits, agentIds, choices, workspaceFeatures, isOn } from './public/shell/features.js';
-import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
+import { AGENTS, budgetLimits, agentIds, choices, workspaceFeatures, isOn } from './public/shell/features.js';
 import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
+import { createHttpServer } from './lib/http/server.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { DEFAULT_TRACKER, trackerForms, trackerTokenName } from './lib/tracker/index.mjs';
 import { WIKIS } from './lib/wiki/index.mjs';
-import { workspaceDir, keyNum, fullKey, sprintDir } from './lib/project.mjs';
+import { workspaceDir, keyNum } from './lib/project.mjs';
 import { ensureBoard, ensureIgnored, mcpFile, seedWorkspace, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createUsage } from './lib/runtime/usage.mjs';
@@ -212,25 +211,6 @@ async function setup(b) {
   return { ...await settingsView(), seeded };
 }
 
-/** POSTs must come from this page: JSON + custom header (forces a CORS preflight we never answer) + same Origin. */
-function sameOrigin(req) {
-  const origin = req.headers.origin;
-  return req.headers['x-hq'] === '1'
-    && (req.headers['content-type'] ?? '').startsWith('application/json')
-    && (!origin || origin === `http://${req.headers.host}`)
-    && (!req.headers['sec-fetch-site'] || req.headers['sec-fetch-site'] === 'same-origin');
-}
-
-async function readJson(req) {
-  let s = '';
-  req.setEncoding('utf8'); // a character can be split across two chunks
-  for await (const chunk of req) {
-    s += chunk;
-    if (s.length > 64 << 10) throw httpError(413, 'Request too large.');
-  }
-  try { return s ? JSON.parse(s) : {}; } catch { throw httpError(400, 'Body is not JSON.'); }
-}
-
 // --- live updates: plan or transcript files changed → tell open pages (Server-Sent Events) ---------------
 const listeners = new Set();
 const timers = new Map();
@@ -272,23 +252,6 @@ for (const dir of transcriptDirs.length ? transcriptDirs : [ROOTS.claude]) watch
 // Reading weeks of transcripts at once blocks the server for many seconds; read them in the background instead.
 warmSessions(Date.now() - 45 * 864e5, agentIds.filter(featureOn)).then(() => changed('sessions', 0), e => console.warn(`[sessions] background read: ${e.message}`));
 if (existsSync(join(HQ, 'reviews'))) watchDir(join(HQ, 'reviews'), f => f.endsWith('.json'), 'reviews', 1000); // the review sessions and /review-pr write here
-
-// --- HTTP ----------------------------------------------------------------
-const STATIC = {
-  '/': ['public/index.html', 'text/html'],
-  '/marked.js': ['node_modules/marked/lib/marked.umd.js', 'text/javascript'],
-  '/favicon.svg': ['public/favicon.svg', 'image/svg+xml'],
-  '/favicon.ico': ['public/favicon.ico', 'image/x-icon'], // binary: served as bytes, not text
-};
-
-const PUBLIC = join(APP, 'public');
-const ASSET_TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json' };
-/** Shell, UI kit and workspace files under public/ui, public/shell and public/ws; nothing outside public/. */
-function assetFile(pathname) {
-  if (!/^\/(ui|shell|ws)\//.test(pathname) || !ASSET_TYPES[extname(pathname)]) return null;
-  const file = resolve(PUBLIC, '.' + decodeURIComponent(pathname));
-  return file.startsWith(PUBLIC + sep) && existsSync(file) ? file : null;
-}
 
 // --- routes ----------------------------------------------------------------
 const workflow = createWorkflow({ usage, dir: join(HQ, 'workflows'), events, httpError, postTask: () => featureOn('posttask'), testWarnings: () => featureOn('testwarnings') });
@@ -496,54 +459,11 @@ const app = {
 };
 const router = createRouter(ROUTE_GROUPS.flatMap(group => group(app)));
 
-/**
- * Builds the handler context for the route's scope: the sprint from ?sprint= / body.sprint, the ticket from key.
- * Without a sprint: the newest one, or with `anySprint` the newest whose board has the ticket.
- */
-async function resolveRoute(route, input, method) {
-  await servicesReady;
-  if (route.feature && !featureOn(route.feature)) throw httpError(409, `"${FEATURES.find(f => f.id === route.feature).label}" is turned off in Settings.`);
-  const get = method === 'GET';
-  const base = get ? { q: input } : { b: input };
-  if (route.scope === 'none') return audited(route, base);
-  const key = fullKey(get ? input.get('key') : input.key);
-  const withTicket = () => sprintForKey(key);
-  const n = Number(get ? input.get('sprint') : input.sprint) || (route.anySprint && withTicket()) || sprints()[0];
-  if (get && !n) return route.noSprint ? route.noSprint() : { error: 'no sprint-<N> folder in ' + HQ };
-  const sprint = loadSprint(n);
-  if (route.scope === 'sprint') return audited(route, { ...base, n, sprint });
-  const t = sprint.tickets.find(x => x.key === key);
-  if (!t) {
-    if (get) return { error: 'ticket not on this sprint board' };
-    throw httpError(400, 'Ticket not on this sprint board.');
-  }
-  return audited(route, { ...base, n, sprint, t, readmePath: join(HQ, sprintDir(n), 'README.md'), planPath: join(HQ, t.planPath) });
-}
-
-/** Runs the handler; a write whose route has `audit` goes into the event log once it has succeeded. */
-async function audited(route, ctx) {
-  const result = await route.handler(ctx);
-  if (route.method === 'POST' && route.audit) {
-    const kind = 'hq.' + route.path.replace(/^\/api\//, '').replace(/\//g, '.');
-    const entry = route.audit({ ...ctx, result });
-    await events.append({ kind, key: ctx.t?.key, ...(typeof entry === 'string' ? { text: entry } : entry) })
-      .catch(e => console.warn(`[events] ${kind}: ${e.message}`));
-  }
-  return result;
-}
-
-/** GET through the route table, for workspace summaries; null when no route matches. */
-const apiGet = (path, params = {}) => {
-  const hit = router.match('GET', path);
-  return hit ? resolveRoute(hit.route, new URLSearchParams(params), 'GET') : null;
-};
-
 /** What workspace routes and summaries get from the server. */
-const workspaceCtx = (req, res) => ({
+const workspaceCtx = request => ({
+  ...request,
   repoList, findingTitles: () => findings.on() ? findings.list().map(f => ({ titles: f.titles })) : [],
   root: HQ, app: APP, tracker, trackerConfigured, sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
-  json: (r, status, body) => r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)),
-  readBody: () => readJson(req), api: apiGet,
   createLocalWork(n, fields, link) {
     const result = addLocalWork(HQ, n, fields, repoList(), link);
     plans.forget();
@@ -551,7 +471,7 @@ const workspaceCtx = (req, res) => ({
     return result;
   },
   ticketOf: key => {
-    if (req.method === 'POST') plans.forget();
+    if (request.req.method === 'POST') plans.forget();
     return ticketOf(key);
   },
   savePlan(t, md) {
@@ -560,67 +480,10 @@ const workspaceCtx = (req, res) => ({
     changed('plans', 0);
   },
   log: (key, text) => events.append({ kind: 'hq.product.source', key, text }).catch(e => console.warn(`[events] hq.product.source: ${e.message}`)),
-  changed: kind => changed(kind, 0), httpError, req, res, launchAgent: agents.open,
+  changed: kind => changed(kind, 0), httpError, launchAgent: agents.open,
 });
 
-http.createServer(async (req, res) => {
-  // Only answer requests addressed to this host (blocks DNS-rebinding pages from reading local repos).
-  if (!/^(127\.0\.0\.1|localhost):\d+$/.test(req.headers.host ?? '')) { res.writeHead(403).end(); return; }
-  const url = new URL(req.url, 'http://x');
-  const json = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-  try {
-    if (req.method === 'POST') {
-      if (!sameOrigin(req)) { json(403, { error: 'Cross-site request refused.' }); return; }
-      const ws = await dispatchWorkspace(req, res, url.pathname, workspaceCtx(req, res));
-      if (ws === false) { json(404, { error: 'Not found.' }); return; }
-      if (ws) return;
-      const hit = router.match('POST', url.pathname);
-      if (!hit) { json(404, { error: 'Not found.' }); return; }
-      plans.forget(); // a write must see the plans as they are on disk, and so must the reads right after it
-      const result = await resolveRoute(hit.route, await readJson(req), 'POST').finally(() => plans.forget());
-      if (result === null) { res.writeHead(404).end(); return; }
-      json(200, result);
-      return;
-    }
-    if (req.method !== 'GET') { res.writeHead(405).end(); return; }
-    if (url.pathname === '/api/events') {
-      res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-cache' }).write(': connected\n\n');
-      listeners.add(res);
-      req.on('close', () => listeners.delete(res));
-      return;
-    }
-    if (url.pathname === '/api/today') {
-      const ctx = workspaceCtx(req, res);
-      ctx.product = url.searchParams.get('workspace') === 'product' || !isOn(ctx.settings, 'sprint');
-      if (ctx.product) {
-        json(200, { ...await todayFor(ctx), recent: [], polls: [] });
-        return;
-      }
-      const day = await events.read({ since: new Date(Date.now() - 864e5).toISOString() });
-      const recent = day.filter(e => e.kind !== 'hq.settings.secret').slice(0, 8);
-      json(200, { ...await todayFor(ctx), recent, polls: scheduler.status() });
-      return;
-    }
-    const ws = await dispatchWorkspace(req, res, url.pathname, workspaceCtx(req, res));
-    if (ws === false) { json(404, { error: 'Not found.' }); return; }
-    if (ws) return;
-    const asset = assetFile(url.pathname);
-    if (asset) { res.writeHead(200, { 'content-type': `${ASSET_TYPES[extname(asset)]}; charset=utf-8`, 'cache-control': 'no-cache' }).end(read(asset)); return; }
-    if (STATIC[url.pathname]) {
-      const [file, type] = STATIC[url.pathname];
-      if (type === 'image/x-icon') res.writeHead(200, { 'content-type': type }).end(readFileSync(join(APP, file)));
-      else res.writeHead(200, { 'content-type': `${type}; charset=utf-8` }).end(read(join(APP, file)));
-      return;
-    }
-    const hit = url.pathname.startsWith('/api/') ? router.match('GET', url.pathname) : null;
-    const body = hit ? await resolveRoute(hit.route, url.searchParams, 'GET') : null;
-    if (body === null) { res.writeHead(404).end(); return; }
-    res.writeHead(body.error ? 400 : 200, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-  } catch (e) {
-    if (!e.status) console.error(e);
-    json(e.status ?? 500, { error: e.message });
-  }
-}).listen(PORT, '127.0.0.1', () => {
+createHttpServer({ app: APP, hq: HQ, router, ready: servicesReady, plans, featureOn, events, listeners, polls: scheduler.status, workspaceCtx, httpError }).listen(PORT, '127.0.0.1', () => {
   // Only once the port is ours: a second start that fails to bind must not replace the running server's secret.
   if (existsSync(HQ)) hooks.writeConfig();
   app.deployments.resume(key => {
