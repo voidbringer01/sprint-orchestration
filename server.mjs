@@ -96,7 +96,7 @@ const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, local
 const featureOn = id => isOn(loadSettings(), id);
 const claudeOn = () => featureOn('claude');
 
-const live = createLive({ hq: HQ, roots: ROOTS, on: () => featureOn('sprint'), look: options => observer.run(options), plansChanged: () => plans.forget() });
+const live = createLive({ hq: HQ, roots: ROOTS, on: () => featureOn('sprint'), look: options => observer.run(options), plansChanged: () => plans.forget(), sessionsChanged: () => sessionViews.forget() });
 const { changed, listeners } = live;
 events.on(event => live.send({ kind: 'event', event }));
 
@@ -106,7 +106,8 @@ const builds = createBuilds({ ci, changed: () => changed('remote', 0) });
 const remote = createRemote({ codeHost, ci, httpError, noteBuild: builds.note });
 const presets = createPresets({ dir: join(HQ, 'templates', 'presets'), builtinDir: join(APP, 'workspace-template', 'templates', 'presets'), httpError });
 const { ciState, withRemotes, openPrComments, ciFailures } = remote;
-const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, agentOn: featureOn, launches: since => agents.list(since) });
+const sessionViews = createSessionViews({ hq: HQ, agentOn: featureOn, launches: since => agents.list(since) });
+const { allSessions, sessionsByKey } = sessionViews;
 
 const read = p => readFileSync(p, 'utf8');
 const num = keyNum;
