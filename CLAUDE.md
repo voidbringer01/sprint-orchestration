@@ -63,7 +63,8 @@ lib/                       server-side modules, plain functions; one concern per
                            with the per-start secret in .config/hook.json; "Turn on" writes .config/claude-hooks.json,
                            which HQ passes to the sessions it starts (--settings); never writes the user's own settings
   services/settings.mjs    settings as the page sees them (never a token), a test of one service, and the setup wizard's save
-  agents/                  the agent CLIs (Claude Code, Codex, Copilot): finding them, launch records, start and resume (terminal.mjs opens the window). No feature may
+  agents/                  the agent CLIs (Claude Code, Codex, Copilot): finding them, launch records, start and resume (terminal.mjs opens the window), one background run
+                           of a CLI: arguments, process, what the answer cost (run-cli.mjs). No feature may
                            assume one: take the agent from the dialog (public/ui/agents.js) and say "agent" in texts
   sessions.mjs             reads the transcripts of all three into one session shape
   standup.mjs              the standup: lines to say per ticket and the full report (pure); services/standup.mjs gathers the facts and has a
@@ -73,6 +74,10 @@ lib/                       server-side modules, plain functions; one concern per
   services/headless.mjs    background runs with any of the agents in a ticket worktree, time and cost limits, results in
                            workspace/runs/<id>.json. They only read, except `implement`, `fixbuild` and `rework`: Claude Code
                            only, with Edit and Write in one clean worktree. Never give a run a shell or a tool that posts
+  services/run-subjects.mjs
+                           what a run of each kind is about (build, comment, branch, plan) and its prompt, checked against the worktree as it is now
+  services/ci-repairs.mjs  after a `fixbuild` run: did CI pass the repair, and asking CI for that build once (saved before it asks)
+  run-rules.mjs            which kinds write, pauses after repeated failures or a provider limit, what the next run may cost (pure)
   prompts.mjs              the prompt texts for agent sessions (pure); task presets are filled here from their .md texts
   context.mjs              the context file per ticket for sessions, context/<KEY>.md: limits, clipping, Markdown (pure);
                            services/context.mjs: its readers (plain data, one per section) and writing it
@@ -220,7 +225,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   `server.mjs`); register a new group in `lib/routes/index.mjs`. `test/api-urls.test.mjs` fails for a URL without a route and for a route
   nothing calls: write URLs in the page as literals that start with `/api/`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`, `run-rules`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 
