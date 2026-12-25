@@ -55,7 +55,7 @@ export const SHOTS = [
     click('[data-act=triage]'), click('input[name=agent][value=claude]'),
     until(`() => document.querySelector('#run-range')?.innerText.includes('3 runs') && document.querySelector('[name=checkedQuota]:enabled') && !document.querySelector('#run-blocked').textContent`, 'cost range and quota retry'),
   ] },
-  { name: 'settings', hash: '#/settings' },
+  { name: 'settings', hash: '#/settings', h: 970 },
   { name: 'settings-project', hash: '#/settings/project' },
   { name: 'sessions', hash: '#/agents/sessions', steps: [click('button, a', 'All')] },
   { name: 'agents', hash: '#/agents' },
