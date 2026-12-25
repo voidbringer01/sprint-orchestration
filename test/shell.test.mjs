@@ -707,8 +707,11 @@ test('Sync says in one line what needs a look, or that everything works', () => 
   const at = Date.now() - 120_000;
   const s = { polls: [{ label: 'Builds', enabled: true, lastAt: new Date(at).toISOString() }, { label: 'Tracker', enabled: false, failing: true }],
     fetch: { failed: [] }, scan: { at: at - 60_000 }, bitbucket: { configured: true, lastAt: 1 }, jenkins: { configured: false, lastErrorAt: 5 },
-    live: { watchers: { plans: { active: true }, sessions: { active: true } } } };
+    live: { watchers: { plans: { active: true }, sessions: [{ active: true }, { active: true }] } } };
   assert.deepEqual(syncState(s), { bad: [], text: 'All working, last checked 2m ago' });
+  s.live.watchers.sessions[0].active = false;
+  assert.deepEqual(syncState(s).bad, ['live updates'], 'one transcript folder is enough');
+  s.live.watchers.sessions[0].active = true;
   s.polls[0].failing = true;
   assert.equal(syncState(s).text, '1 needs a look: Builds');
   Object.assign(s.bitbucket, { lastErrorAt: 2, name: 'GitHub' });

@@ -1009,7 +1009,7 @@ test('sync status: fetch, scan, Bitbucket/Jenkins off in tests, watchers, last H
   assert.deepEqual(await (await fetch(`${BASE}/api/polls`)).json(), s.polls);
   assert.ok(s.fetch.repos > 0);
   assert.deepEqual([s.bitbucket.configured, s.jenkins.configured], [false, false]);
-  assert.deepEqual([s.live.watchers.plans.active, s.live.watchers.sessions.active], [true, true]);
+  assert.deepEqual([s.live.watchers.plans.active, s.live.watchers.sessions.map(w => w.active)], [true, [true]]);
   assert.match(s.plans.lastCommit.subject, /\S/);
 });
 

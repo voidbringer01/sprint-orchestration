@@ -94,13 +94,15 @@ const when = ms => (ms ? `${new Date(ms).toDateString() === new Date().toDateStr
 
 const remoteFails = x => x.configured && !!x.lastErrorAt && x.lastErrorAt >= (x.lastAt ?? 0);
 
+const liveWorks = w => !!w.plans?.active && w.sessions.every(x => x.active);
+
 /** The Sync page in one line: what needs a look, or that everything works, and when HQ last checked anything. */
 export function syncState(s) {
   const bad = [
     ...s.polls.flatMap(p => (p.enabled && p.failing ? [p.label] : [])),
     ...(s.fetch.failed?.length ? [`git fetch of ${s.fetch.failed.map(x => x.repo).join(', ')}`] : []),
     ...[['Bitbucket', s.bitbucket], ['Jenkins', s.jenkins]].flatMap(([name, x]) => (remoteFails(x) ? [x.name ?? name] : [])),
-    ...(s.live.watchers.plans?.active && s.live.watchers.sessions?.active ? [] : ['live updates']),
+    ...(liveWorks(s.live.watchers) ? [] : ['live updates']),
   ];
   const last = Math.max(0, ...[s.scan.at, s.fetch.finishedAt, s.bitbucket.lastAt, s.jenkins.lastAt, ...s.polls.map(p => p.lastAt)].map(t => (t ? new Date(t).getTime() : 0)));
   const checked = last ? `last checked ${ago(new Date(last).toISOString())}` : 'nothing checked yet';
@@ -157,11 +159,11 @@ export const syncPage = page('sync', async el => {
     ${remote(s.bitbucket.name ?? 'Bitbucket', s.bitbucket, 'Pull requests (state, approvals, changes requested, comments, conflicts) and build statuses for pushed ticket branches.')}
     ${remote(s.jenkins.name ?? 'Jenkins', s.jenkins, `Last build of each ticket branch's CI job at <a href="${esc(s.jenkins.url)}" target="_blank" rel="noopener">${esc(s.jenkins.url)}</a>, and why a build failed.`)}
     ${card({
-      dot: w.plans?.active && w.sessions?.active ? 'ok' : 'danger', title: 'Live updates',
+      dot: liveWorks(w) ? 'ok' : 'danger', title: 'Live updates',
       what: 'Watches plan files and agent session transcripts; open pages repaint as soon as something changes.',
       rows: [
         ['Plans', w.plans?.active ? `watching <span class="mono">${esc(w.plans.dir)}</span> · last change ${when(ev.plans)}` : `not watching: ${esc(w.plans?.error ?? '?')}`],
-        ['Sessions', w.sessions?.active ? `watching <span class="mono">${esc(w.sessions.dir)}</span> · last change ${when(ev.sessions)}` : `not watching: ${esc(w.sessions?.error ?? '?')}`],
+        ['Sessions', `${w.sessions.map(x => `${x.active ? 'watching' : 'not watching'} <span class="mono">${esc(x.dir)}</span>${x.active ? '' : `: ${esc(x.error ?? '?')}`}`).join('<br>')} · last change ${when(ev.sessions)}`],
         ['Git events', `fetch started ${when(ev.fetch)} · branches read again ${when(ev.git)} · PR, build or tracker change ${when(ev.remote)}`],
         ['Open pages', `${s.live.pages} connected`],
       ],
