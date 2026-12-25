@@ -115,3 +115,32 @@ test('the launcher starts planning read-only and hands HQ\'s tools to Codex and 
   assert.deepEqual(run('-Copilot', fake('copilot-new', ' --plan  --session-id <id> '), '-SessionId', id), ['--additional-mcp-config', '@' + mcp, '--plan', '--session-id', id, '-i', 'Plan it']);
   assert.deepEqual(run('-Copilot', fake('copilot-old', '--resume'), '-SessionId', id), ['--additional-mcp-config', '@' + mcp, '--resume', id, '-i', 'Plan it']);
 });
+
+test('one scan of the transcripts serves the calls of a page, until a session changes or a second passes', t => {
+  let now = 0;
+  t.mock.method(performance, 'now', () => now);
+  const on = { claude: false, codex: true, copilot: false }, started = [];
+  const views = createSessionViews({ hq: root, agentOn: id => on[id], launches: () => [...started] });
+  const sprint = { start: at(0).slice(0, 10), tickets: [{ key: 'DEMO-31' }] };
+  const add = () => { const id = randomUUID(); put(codexFile(id), [codex(10, 'session_meta', { id, cwd: 'C:\\code\\web' }), item(10, 'UserMessage', { content: [{ type: 'text', text: 'DEMO-31: go' }] })]); };
+  const count = s => views.sessionsByKey(s).get('31')?.length ?? 0;
+  add();
+  assert.equal(count(sprint), 1);
+  add();
+  assert.equal(count(sprint), 1, 'the same scan');
+  started.push({ id: 'codex:new', agent: 'codex', native: null, key: 'DEMO-31', title: 'Go', cwd: 'C:\\code\\web', startedAt: at(20), lastAt: at(20), state: 'open', active: true, why: 'started in HQ' });
+  assert.equal(count(sprint), 2, 'what HQ started shows at once');
+  started.length = 0;
+  assert.equal(count(sprint), 1, 'and leaves nothing behind in the scan');
+  views.forget();
+  assert.equal(count(sprint), 2);
+  add();
+  now = 1000;
+  assert.equal(count(sprint), 3);
+  const undated = { start: null, tickets: sprint.tickets };
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  assert.equal(count(undated), 3);
+  add();
+  t.mock.timers.tick(5);
+  assert.equal(count(undated), 3, 'a sprint without a start date keeps it too');
+});

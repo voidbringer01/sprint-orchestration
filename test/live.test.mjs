@@ -16,11 +16,11 @@ function folder(name) {
 
 function setup({ on = () => true, roots = {} } = {}) {
   const hq = folder('hq-live-');
-  const looks = [], told = [], forgot = [];
-  const live = createLive({ hq, roots: { claude: join(hq, 'no-transcripts'), ...roots }, on, look: options => looks.push(options), plansChanged: () => forgot.push(1) });
+  const looks = [], told = [], forgot = [], rescans = [];
+  const live = createLive({ hq, roots: { claude: join(hq, 'no-transcripts'), ...roots }, on, look: options => looks.push(options), plansChanged: () => forgot.push(1), sessionsChanged: () => rescans.push(1) });
   live.listeners.add({ write: packet => told.push(packet) });
   const kinds = () => told.splice(0).map(packet => JSON.parse(/^data: (.*)\n\n$/.exec(packet)[1]).kind);
-  return { hq, live, looks, kinds, forgot };
+  return { hq, live, looks, kinds, forgot, rescans };
 }
 
 test('a steady stream of changes is told once per interval, and a change without delay at once', t => {
@@ -37,6 +37,17 @@ test('a steady stream of changes is told once per interval, and a change without
   live.changed('git', 500);
   t.mock.timers.tick(500);
   assert.deepEqual(kinds(), ['plans', 'git'], 'kinds do not wait for each other');
+});
+
+test('a change in a session drops the kept transcript scan at once, before the pages are told', t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { live, kinds, rescans } = setup();
+  live.changed('plans', 500);
+  assert.equal(rescans.length, 0);
+  live.changed('sessions', 5000);
+  live.changed('sessions', 5000);
+  assert.equal(rescans.length, 2, 'also while an event waits');
+  assert.deepEqual(kinds(), []);
 });
 
 test('the observer looks at the remotes only after a change there, and not at all without the sprint workspace', t => {
