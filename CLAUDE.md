@@ -23,7 +23,7 @@ npm test           # lint, then node --test, ~2 minutes; must stay green
 ## Layout
 
 ```
-server.mjs                 agent launching, settings; composes the services into `app`
+server.mjs                 composes the services into `app`; when services are rebuilt, what starts with HQ and which jobs poll
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
   http/server.mjs          every request: who may ask (host, same origin), static files, live updates (SSE), then the workspace modules and
@@ -62,7 +62,8 @@ lib/                       server-side modules, plain functions; one concern per
   services/hooks.mjs       live session state from Claude Code hooks: scripts/hq-hook.mjs posts each event to /api/hooks
                            with the per-start secret in .config/hook.json; "Turn on" writes .config/claude-hooks.json,
                            which HQ passes to the sessions it starts (--settings); never writes the user's own settings
-  agents/                  the agent CLIs (Claude Code, Codex, Copilot): finding them, launch records, start and resume. No feature may
+  services/settings.mjs    settings as the page sees them (never a token), a test of one service, and the setup wizard's save
+  agents/                  the agent CLIs (Claude Code, Codex, Copilot): finding them, launch records, start and resume (terminal.mjs opens the window). No feature may
                            assume one: take the agent from the dialog (public/ui/agents.js) and say "agent" in texts
   sessions.mjs             reads the transcripts of all three into one session shape
   standup.mjs              the standup: lines to say per ticket and the full report (pure); services/standup.mjs gathers the facts and has a

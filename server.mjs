@@ -1,22 +1,19 @@
-// Sprint HQ server: agent launching, settings, and the composition of the services in
-// lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
+// Sprint HQ server: composes the services in lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
 import { createAgents } from './lib/agents/index.mjs';
+import { createTerminal } from './lib/agents/terminal.mjs';
 import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
-import { execFile, spawn } from 'node:child_process';
-import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { listSessions, warmSessions, ROOTS } from './lib/sessions.mjs';
-import { loadSettings, saveSettings } from './lib/settings.mjs';
-import { AGENTS, budgetLimits, agentIds, choices, workspaceFeatures, isOn } from './public/shell/features.js';
+import { loadSettings } from './lib/settings.mjs';
+import { AGENTS, budgetLimits, agentIds, isOn } from './public/shell/features.js';
 import { updateInbox } from './lib/ws/today/routes.mjs';
 import { createRouter } from './lib/http/router.mjs';
 import { createHttpServer } from './lib/http/server.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
-import { DEFAULT_TRACKER, trackerForms, trackerTokenName } from './lib/tracker/index.mjs';
 import { WIKIS } from './lib/wiki/index.mjs';
 import { workspaceDir, keyNum } from './lib/project.mjs';
-import { ensureBoard, ensureIgnored, mcpFile, seedWorkspace, syncMcp } from './lib/setup.mjs';
+import { ensureBoard, ensureIgnored, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createUsage } from './lib/runtime/usage.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
@@ -47,6 +44,7 @@ import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
 import { createStandup } from './lib/services/standup.mjs';
+import { createSettingsViews } from './lib/services/settings.mjs';
 import { createSprints } from './lib/services/sprints.mjs';
 import { createSprintReview } from './lib/services/sprint-review.mjs';
 import { createDelegation } from './lib/services/delegation.mjs';
@@ -115,51 +113,9 @@ const num = keyNum;
 
 const plans = createSprints({ hq: HQ, root: () => ROOT, watched: live.plansWatched, featureOn, tracker, promptContext: () => promptContext(), today, httpError });
 const { sprints, loadSprint, readSprint, sprintForKey, ticketOf } = plans;
-
-// --- start agent sessions --------------------------------------------
-const execFileP = promisify(execFile);
-const CLAUDE = process.env.HQ_CLAUDE ?? 'claude';
-const LAUNCHER = join(APP, 'scripts', 'start-agent.ps1');
-
-/**
- * Absolute path of a command (where.exe), or null. HQ_CLAUDE may also be an absolute path.
- * npm puts an extensionless sh shim next to claude.cmd and where.exe lists it first; Windows can't run it.
- */
-async function which(cmd) {
-  if (existsSync(cmd)) return cmd;
-  try {
-    const hits = (await execFileP('where.exe', [cmd], { windowsHide: true })).stdout.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    return hits.find(h => /\.(exe|cmd|bat|ps1)$/i.test(h)) ?? null;
-  } catch { return null; }
-}
-
-/** Where a ticket session can start: the HQ folder (plan + CLAUDE.md) or one of the ticket's worktrees. */
-async function sessionFolders(t) {
-  const repos = await ticketRepos(t);
-  return [
-    { label: 'HQ folder — reads the plan, works in the ticket worktrees', path: HQ },
-    ...repos.filter(r => r.state.worktree && existsSync(r.state.worktree))
-      .map(r => ({ label: `${r.name} worktree (${r.state.branch})`, path: r.state.worktree })),
-  ];
-}
-
-/** New Windows Terminal window in `cwd` running the launcher script with `args` (-PromptFile or -Resume), plus what HQ adds to that agent: hooks once turned on, its MCP server. */
-async function openTerminal(cwd, title, args, agent) {
-  const { cli } = agent, [wt, pwsh] = await Promise.all([which('wt.exe'), which('pwsh.exe')]);
-  if (!wt) throw httpError(409, 'Windows Terminal (wt.exe) not found.');
-  const cliArgs = agent.id !== 'claude'
-    ? [agent.id === 'copilot' ? '-Copilot' : '-Codex', cli, ...(agent.demo ? ['-DemoScript', agent.demo] : []),
-      ...(featureOn('mcp') && cwd === HQ ? ['-McpFile', mcpFile(HQ, PORT)] : [])]
-    : [...(existsSync(hooks.file) ? ['-Settings', hooks.file] : []), '-Claude', cli];
-  const child = spawn(wt, ['-w', 'new', 'new-tab', '--title', title.replace(/[;\r\n]/g, ' ').slice(0, 120), '-d', cwd,
-    pwsh ?? 'powershell.exe', '-NoExit', '-NoProfile', '-File', LAUNCHER, ...args, ...cliArgs],
-  { detached: true, stdio: 'ignore', windowsHide: false });
-  await new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.once('spawn', resolve);
-  });
-  child.unref();
-}
+const settings = createSettingsViews({ hq: HQ, secrets, wikis: WIKIS, check: services.check, ready: servicesReady, applyServices, httpError,
+  onSeeded() { hooks.writeConfig(); agents.init(); },
+  onReady() { gitRepos.reset(); plans.forget(); live.watchPlans(); } });
 
 /** What the prompt texts need to know about this instance and its services. */
 const promptContext = () => ({ hq: HQ, worktreeRoot: WORKTREE_ROOT, tracker: tracker()?.name ?? null, planningRead: tracker()?.planningRead, ci: ci().name, today: today() });
@@ -173,48 +129,6 @@ function fetchEvery(s = loadSettings()) {
 setInterval(() => {
   if (featureOn('sprint') && Date.now() - observer.remoteAt() > (fetchEvery() || 15) * 60_000) observer.run({ remote: true, fresh: true });
 }, 60_000).unref();
-
-const settingsView = async (s = loadSettings()) => ({ ...s, secrets: await secrets.status(s.workspaces.github?.api), workspace: HQ,
-  trackers: trackerForms(), wikis: Object.entries(WIKIS).map(([id, w]) => ({ id, label: w.label })) });
-
-async function testService(feature) {
-  await servicesReady;
-  const result = await services.check(feature);
-  if (!result) throw httpError(400, `No test for ${feature}.`);
-  return result;
-}
-
-/** First start: instance settings, tracker and Jenkins, then the workspace folder (templates, CLAUDE.md, REPOS.md, optional git). */
-async function setup(b) {
-  const i = b.instance ?? {};
-  if (!i.projectKey) throw httpError(400, 'A project key is needed.');
-  if (!i.reposRoot || !existsSync(i.reposRoot)) throw httpError(400, `Repos folder ${i.reposRoot || '(empty)'} does not exist.`);
-  if (b.mode != null && !choices.some(([id]) => id === b.mode)) throw httpError(400, 'Unknown workspace.');
-  const tr = b.tracker ?? {}, jk = b.jenkins ?? {}, bb = b.bitbucket ?? {};
-  const token = String(tr.token ?? '').trim();
-  const features = { tracker: !!tr.url, jenkins: !!jk.url, bitbucket: !!bb.token };
-  if (b.mode) Object.assign(features, workspaceFeatures(b.mode));
-  let s = saveSettings({
-    instance: { ...i, onboarded: true },
-    workspaces: {
-      tracker: { type: tr.type || DEFAULT_TRACKER, url: tr.url || null, access: tr.access || null, user: tr.user || null, board: tr.board ? Number(tr.board) : null },
-      jenkins: { url: jk.url || null, user: jk.user || null },
-      bitbucket: { user: bb.user || null },
-    },
-    features,
-  });
-  const seeded = seedWorkspace(HQ, s.instance, { gitInit: b.gitInit !== false });
-  hooks.writeConfig();
-  agents.init();
-  for (const [name, value] of [[trackerTokenName(tr.type), token], ['JENKINS_TOKEN', jk.token], ['BITBUCKET_TOKEN', bb.token]])
-    if (value) await secrets.set(name, String(value).trim());
-  if (token && s.workspaces.tracker.needsToken) s = saveSettings({}, undefined, trackerTokenName(tr.type));
-  await applyServices(s);
-  gitRepos.reset();
-  plans.forget();
-  live.watchPlans();
-  return { ...await settingsView(), seeded };
-}
 
 live.start();
 if (existsSync(join(HQ, '.git'))) ensureIgnored(HQ); // workspaces set up before one of these folders existed
@@ -277,11 +191,7 @@ const agents = createAgents({
   ...(process.env.HQ_DEMO_AGENTS === '1' && Object.fromEntries(['codex', 'copilot'].map(id => [id, async () => ({
     ready: true, cli: process.execPath, demo: join(APP, 'scripts', 'demo', `fake-${id}.mjs`), message: `Simulated ${AGENTS[id].short} · no account used`,
   })]))),
-  probeClaude: async () => {
-    const cli = await which(CLAUDE);
-    return { cli, ready: !!cli, message: cli ? 'CLI installed' : 'Claude Code CLI not found. Install it or copy the prompt.' };
-  },
-  terminal: openTerminal, httpError, changed,
+  terminal: createTerminal({ hq: HQ, port: PORT, featureOn, hooksFile: () => hooks.file, httpError }), httpError, changed,
 });
 if (existsSync(HQ)) agents.init();
 const hooks = createHooks({ hq: HQ, app: APP, port: PORT, claudeOn, httpError });
@@ -356,7 +266,6 @@ const app = {
   num,
   observer,
   openPrComments,
-  openTerminal,
   openThreads: prs.openThreads,
   treeAt: prs.treeAt,
   pipeline,
@@ -382,7 +291,7 @@ const app = {
   scanAt: gitRepos.scanAt,
   scanSize: gitRepos.scanSize,
   scans,
-  sessionFolders,
+  sessionFolders: gitRepos.sessionFolders,
   sprintForKey,
   savePrText: prs.savePrText,
   search: (query, n, product) => {
@@ -391,8 +300,8 @@ const app = {
   },
   sessionPresets: (t, repos, build, failures, comments, pages, thread, findings) => sessionPresets(t, repos, build, failures, comments, pages, { ...promptContext(), presets: presets.list().filter(p => p.id !== 'posttask' || (isDone(t) && featureOn('posttask'))) }, thread, findings),
   sessionsByKey,
-  settingsView,
-  setup,
+  settingsView: settings.settingsView,
+  setup: settings.setup,
   sprintDay,
   sprintOn: plans.sprintOn,
   sprintPlan: plans.sprintPlan,
@@ -400,7 +309,7 @@ const app = {
   sprints,
   startFetch,
   startReview: prs.startReview,
-  testService,
+  testService: settings.testService,
   threadText: prs.threadText,
   ticketRepos,
   ticketUsageOf: ticketViews.usageOf,
@@ -414,7 +323,6 @@ const app = {
   trackerSprints: trackerViews.sprints,
   trackerViews,
   updateInbox: patch => updateInbox(HQ, patch),
-  which,
   wikiViews,
   withRemotes,
   worklog,
