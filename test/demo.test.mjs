@@ -5,10 +5,10 @@ import { createServer, request } from 'node:http';
 import { once } from 'node:events';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, existsSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, existsSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { buildDemo, demoPaths, liveRoot, serverEnv, settings, writeSessions } from '../scripts/demo/build.mjs';
+import { buildDemo, demoPaths, liveRoot, serverEnv, settings, storeSecrets, writeSessions } from '../scripts/demo/build.mjs';
 import { browser, devtools, until } from '../scripts/demo/shoot.mjs';
 import { unanswered, writes, addFault, reset, finishBuild, state } from '../scripts/demo/mock.mjs';
 import { control } from '../scripts/demo/control.mjs';
@@ -34,6 +34,47 @@ import { FEATURES, isOn } from '../public/shell/features.js';
 const root = realpathSync.native(mkdtempSync(join(tmpdir(), 'hq-demo-')));
 after(() => rmSync(root, { recursive: true, force: true }));
 const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args]).toString().trim();
+
+const WORKSPACES = { sprint: 'board', agents: 'agents', product: 'home', today: 'home', notes: 'list' };
+const TICKET_TABS = ['', '/plan', '/timeline', '/repos', '/changes', '/tests', '/sessions', '/questions', '/decisions', '/checks', '/history', '/posttask', '/release'];
+const PAGES = ['today', 'today/waiting', 'sprint', 'sprint/questions', 'sprint/prs', 'sprint/prs/orders-service/221', 'sprint/prs/orders-service/221/changes', 'sprint/findings',
+  'sprint/standup', 'sprint/review', 'sprint/flow', 'sprint/experiments', 'sprint/repos', 'sprint/sync', 'sprint/linked/DEMO-4122', ...TICKET_TABS.map(tab => `sprint/t/4033${tab}`),
+  'agents', 'agents/sessions', 'agents/usage', 'product', 'product/inbox', 'product/questions', 'product/tickets', 'product/waiting', 'product/idea/export-orders', 'product/draft',
+  'notes/list', 'notes/learn', 'notes/review', 'notes/new/list', 'notes/new/topic', 'notes/vault', 'notes/quick',
+  ...['', '/general', '/project', '/services', '/builds', '/agents', '/presets', '/automation', '/notifications', '/experimental', '/advanced'].map(section => `settings${section}`)];
+const DIALOGS = {
+  sprint: { newwork: 'New work', addticket: 'Add tickets to Sprint 57', newsprint: 'Plan a new sprint' },
+  'sprint/questions': { answer: 'Answer · DEMO-' },
+  'sprint/prs': { 'review-pr': 'Review with agent', 'pr-decide': 'Approve', 'review-cleanup': 'Clean up review worktrees' },
+  'sprint/prs/orders-service/221': { 'post-review': 'Post review', 'review-again': 'Review with agent' },
+  'sprint/prs/billing-service/87/changes': { 'pr-remember': 'Remember in later reviews', 'pr-reply': 'Reply', 'pr-later': 'Save for later', 'pr-suggest': 'Suggested fix', 'pr-session': 'Start session' },
+  'sprint/findings': { 'finding-new': 'Save a finding' },
+  'sprint/standup': { 'talk-agent': 'Standup' },
+  'sprint/sync': { 'sync-commit': 'Commit plan changes' },
+  'sprint/t/4122': { session: 'Start session', status: 'Set status', budgets: 'Budgets', handover: 'Handover', 'tracker-status': 'Jira status', 'wf-mark': 'Mark done', 'implement-run': 'Implement in the background', pipeline: 'Automate steps' },
+  'sprint/t/4122/plan': { measure: 'Success measure', wait: 'Mark waiting', 'wiki-link': 'Link a Confluence page' },
+  'sprint/t/4122/repos': { worktree: 'Create worktree', 'jenkins-run': 'Build artifact' },
+  'sprint/t/4122/changes': { 'run-branch': 'Review of' },
+  'sprint/t/4122/sessions': { 'run-result': 'Review of', handoff: 'Start session' },
+  'sprint/t/4122/questions': { ask: 'Ask a question' },
+  'sprint/t/4122/decisions': { decision: 'Decision', learned: 'Learned notes' },
+  'sprint/t/4094/repos': { 'pr-merge': 'Merge' },
+  'sprint/t/4094/changes/1': { triage: 'Triage' },
+  'sprint/t/4094/tests': { 'tracker-post': 'Post test results', 'wiki-publish': 'Publish test plan' },
+  'sprint/t/4094/sessions': { resume: 'Resume' },
+  'sprint/t/4033/plan': { 'exclusion-add': 'Must exclude', 'exclusion-check': 'Check', boundary: 'Boundary cases', 'wiki-unlink': 'Unlink page' },
+  'sprint/t/4033/repos': { 'pr-create': 'Create pull request' },
+  'sprint/t/4109': { 'wf-run': 'Show the last commit', reply: 'Reply to the requester', 'measure-answer': 'Check-in', 'measure-checkin': 'Check-in', 'measure-observe': 'Follow-up' },
+  'sprint/t/4109/release': { 'tracker-post': 'Post RELEASE INFO', 'wiki-publish': 'Publish release info' },
+  agents: { 'resume-any': 'Resume' },
+  today: { 'log-work': 'Log work' },
+  'product/idea/export-orders': { 'shape': 'Shape with agent', demand: 'Classify request', peer: 'Compare a peer', trial: 'Try the existing workflow', details: 'Edit brief', question: 'Add question', answer: 'Answer question',
+    assumption: 'Review assumption', acceptDesign: 'Add two local drafts', rejectDesign: 'Reject without', ticket: 'Ticket draft', build: 'Build locally', split: 'Propose a split', remove: 'Remove draft' },
+  'product/draft': { 'save-idea': 'Save idea' },
+  'notes/vault': { unlock: 'Unlock the vault' },
+  'settings/general': { 'new-profile': 'New profile' },
+  'settings/presets': { 'preset-edit': 'Edit task preset' },
+};
 
 // Before the build: the mock dates its work logs when it loads, and the build takes long enough to cross midnight.
 test('the demo tracker has what Today, the inbox and the context file read', async () => {
@@ -117,7 +158,7 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
   assert.equal(statSync(p.claude, { bigint: true }).ino, folder, 'the folder HQ watches is never replaced');
   assert.equal(readdirSync(p.claude, { recursive: true }).filter(f => String(f).endsWith('.jsonl')).length, Object.keys(again).length, 'the old transcripts are gone');
 
-  await t.test('a Product idea opens in the browser without a page error', { skip: !browser && 'no Edge or Chrome' }, async t => {
+  await t.test('the pages in a real browser', { skip: !browser && 'no Edge or Chrome' }, async t => {
     const port = 5100 + Math.floor(Math.random() * 100), base = `http://127.0.0.1:${port}/`;
     const server = spawn(process.execPath, ['--import', new URL('../scripts/demo/control.mjs', import.meta.url).href, fileURLToPath(new URL('../server.mjs', import.meta.url))],
       { env: serverEnv(p, port), stdio: ['ignore', 'ignore', 'inherit'] });
@@ -127,26 +168,75 @@ test('the demo builds a workspace, ticket branches in every stage and Claude tra
       assert.ok(i < 150 && server.exitCode === null, 'the demo server did not start');
       await new Promise(r => setTimeout(r, 100));
     }
+    await storeSecrets(base);
     const page = await devtools(port + 100);
     t.after(() => page.close());
-    await page.open(`${base}#/product/idea/export-orders`);
-    // The shell catches what a page throws and shows it as an alert, so the browser never reports it.
-    const shown = await page.run(until(`() => { const m = document.querySelector('main');
-      return m?.querySelector('[role=alert]')?.textContent || (m?.innerText.includes('Exports ignore filters.') && 'the idea'); }`, 'the idea'));
-    assert.equal(shown, 'the idea');
-    // Rendering uses little of the shell's context; a button uses the rest.
-    await page.run(`document.querySelector('main [data-act=drop]').click()`);
-    await new Promise(r => setTimeout(r, 1000)); // the browser reports a rejected promise after the page has painted
-    assert.deepEqual(page.errors, []);
-    assert.match(await page.run(`document.querySelector('#k-dialog[open]')?.innerText`) ?? 'no dialog', /Drop idea/);
 
-    await page.open('about:blank');
-    await page.open(`${base}#/sprint/t/4122/changes`);
-    const file = () => page.run(until(`() => document.querySelector('.rv-code') && document.querySelector('.rv-pane h2').textContent`, 'a file of the change'));
-    assert.equal(await file(), 'CustomerFactory.java', 'Changes opens on the first file to read closely');
-    await page.run(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }))`);
-    await page.run(until(`() => document.querySelector('.rv-code .is-del') && location.hash.endsWith('ScenarioRunner.java')`, 'the next file and its address'));
-    assert.deepEqual(page.errors, []);
+    await t.test('a Product idea opens without a page error', async () => {
+      await page.open(`${base}#/product/idea/export-orders`);
+      // The shell catches what a page throws and shows it as an alert, so the browser never reports it.
+      const shown = await page.run(until(`() => { const m = document.querySelector('main');
+        return m?.querySelector('[role=alert]')?.textContent || (m?.innerText.includes('Exports ignore filters.') && 'the idea'); }`, 'the idea'));
+      assert.equal(shown, 'the idea');
+      // Rendering uses little of the shell's context; a button uses the rest.
+      await page.run(`document.querySelector('main [data-act=drop]').click()`);
+      await new Promise(r => setTimeout(r, 1000)); // the browser reports a rejected promise after the page has painted
+      assert.deepEqual(page.errors, []);
+      assert.match(await page.run(`document.querySelector('#k-dialog[open]')?.innerText`) ?? 'no dialog', /Drop idea/);
+
+      await page.open('about:blank');
+      await page.open(`${base}#/sprint/t/4122/changes`);
+      const file = () => page.run(until(`() => document.querySelector('.rv-code') && document.querySelector('.rv-pane h2').textContent`, 'a file of the change'));
+      assert.equal(await file(), 'CustomerFactory.java', 'Changes opens on the first file to read closely');
+      await page.run(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'j', bubbles: true }))`);
+      await page.run(until(`() => document.querySelector('.rv-code .is-del') && location.hash.endsWith('ScenarioRunner.java')`, 'the next file and its address'));
+      assert.deepEqual(page.errors, []);
+    });
+
+    const visit = async hash => {
+      await page.run(`shownBefore = document.querySelector('#ws > :not([hidden])'); location.hash = '#/${hash}'`);
+      const shown = await page.run(until(`() => { const el = document.querySelector('#ws > :not([hidden])');
+        return el && el !== shownBefore && !document.querySelector('#ws[aria-busy]') && !el.querySelector('.k-skel') && el.innerText.trim().length > 20
+          && (el.querySelector(':scope > .k-page > .k-card[role=alert]')?.innerText ?? 'the page'); }`, `the page ${hash}`));
+      assert.equal(shown, 'the page', hash);
+      assert.deepEqual(page.errors, [], hash);
+    };
+    const cancel = () => page.run(`document.querySelector('#k-dialog[open] [value=cancel]')?.click()`);
+
+    await t.test('every page opens without a page error', async () => {
+      await page.open('about:blank');
+      await page.open(`${base}#/setup`);
+      for (const hash of PAGES) { await visit(hash); await cancel(); }
+      const names = await page.run(`Promise.all(${JSON.stringify(Object.keys(WORKSPACES))}.map(id => import(\`/ws/\${id}/index.js\`)
+        .then(m => Object.keys(m.default.pages).map(name => id + '/' + name)))).then(x => x.flat().join())`);
+      const visited = PAGES.map(hash => { const [id, name = WORKSPACES[id]] = hash.split('/'); return `${id}/${name}`; });
+      assert.deepEqual(names.split(',').filter(name => !visited.includes(name)), [], 'a new page needs a line in PAGES');
+    });
+
+    await t.test('a dialog opens when a live update arrives while it loads', async () => {
+      await visit('sprint/t/4033/repos');
+      await page.run(`import('/ws/sprint/core.js').then(({ state }) => { document.querySelector('[data-act=pr-create]').click(); state.ctx.emit('refresh', 'git'); })`);
+      await page.run(until(`() => document.querySelector('#k-dialog[open] h2')?.textContent.startsWith('Create pull request')`, 'the dialog'));
+      await cancel();
+    });
+
+    await t.test('every dialog opens without a page error', async () => {
+      appendFileSync(join(p.ws, 'sprint-57', 'DEMO-4061.md'), '\nA plan change to commit.\n');
+      for (const [hash, dialogs] of Object.entries(DIALOGS)) {
+        await visit(hash);
+        for (const [act, title] of Object.entries(dialogs)) {
+          await page.run('clicked = false');
+          // Some buttons show only once the tracker or wiki has answered.
+          await page.run(until(`() => {
+            if (document.querySelector('#k-dialog[open] h2')?.textContent.startsWith(${JSON.stringify(title)})) return true;
+            const button = [...document.querySelectorAll('[data-act="${act}"]:not(:disabled)')].find(b => !b.closest('[hidden]'));
+            if (button && !clicked) { clicked = true; button.click(); }
+          }`, `the dialog "${title}" of ${act}`));
+          assert.deepEqual(page.errors, [], `${act} on ${hash}`);
+          await cancel();
+        }
+      }
+    });
   });
 });
 

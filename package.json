@@ -15,8 +15,8 @@
     "start": "node server.mjs",
     "demo": "node scripts/demo/run.mjs",
     "demo:screenshots": "node scripts/demo/run.mjs --screenshots",
-    "lint": "oxlint",
-    "test": "oxlint && node --import ./test/setup.mjs --test test/*.test.mjs test/*.test.cjs"
+    "lint": "oxlint --deny-warnings",
+    "test": "npm run lint && node --import ./test/setup.mjs --test test/*.test.mjs test/*.test.cjs"
   },
   "type": "module",
   "dependencies": {

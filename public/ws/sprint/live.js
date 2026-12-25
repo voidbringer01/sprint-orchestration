@@ -75,9 +75,10 @@ async function refreshCommit() {
   $('#commit').setAttribute('aria-label', `Commit plans (${n} changed file${n > 1 ? 's' : ''})`);
 }
 
-let livePending = null;
+let livePending = null, opening = 0;
 const LIVE_TABS = { plans: ['next', 'plan', 'questions', 'checks', 'history', 'tests', 'release', 'posttask'], sessions: ['next', 'sessions', 'plan'], git: ['next', 'repos', 'checks', 'plan'], remote: ['next', 'repos', 'checks', 'plan'] };
-const busy = () => $('[data-pending-draft]') || $('#k-dialog')?.open || $('#ws :popover-open') || $('#ws .dragging') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
+// A repaint makes the page's requests stale, also those of a dialog that is still loading: it would never open.
+const busy = () => opening || $('[data-pending-draft]') || $('#k-dialog')?.open || $('#ws :popover-open') || $('#ws .dragging') || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? '');
 
 function liveUpdate(kind) {
   if (!state.ctx.development) return;
@@ -186,11 +187,11 @@ function onClick(e) {
       'pr-remember': () => f.rememberDialog(state.current.changes),
       'pr-suggest': () => {
         const c = state.current.changes;
-        d.runDialog({ key: c.ticket }, { kind: 'suggest', repo: c.repo, pr: c.id, comment: Number(a.id) });
+        return d.runDialog({ key: c.ticket }, { kind: 'suggest', repo: c.repo, pr: c.id, comment: Number(a.id) });
       },
       'pr-session': () => {
         const c = state.current.changes;
-        d.sessionDialog({ key: c.ticket }, 'prcomments', `&repo=${encodeURIComponent(c.repo)}&pr=${c.id}&comment=${a.id}`);
+        return d.sessionDialog({ key: c.ticket }, 'prcomments', `&repo=${encodeURIComponent(c.repo)}&pr=${c.id}&comment=${a.id}`);
       },
       'pr-decide': () => d.decidePrDialog(a.name ? state.prs?.prs.find(p => p.name === a.name) : state.current.review, a.decision),
       'sync-fetch': async () => { act.disabled = true; await fetchNow(); rerender(); },
@@ -209,7 +210,8 @@ function onClick(e) {
       'wf-mark': () => d.workflowMarkDialog(t, a.step, a.state || null),
       'wf-run': () => d.workflowRunDialog(t, a.step, Number(a.action)),
     }[a.act];
-    run?.();
+    opening++;
+    (async () => run?.())().finally(() => { opening--; catchUp(); });
     return;
   }
   const copy = e.target.closest('[data-copy]');

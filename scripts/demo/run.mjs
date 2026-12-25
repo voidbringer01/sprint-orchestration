@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildDemo, demoPaths, liveRoot, serverEnv, writeSessions } from './build.mjs';
+import { buildDemo, demoPaths, liveRoot, serverEnv, storeSecrets, writeSessions } from './build.mjs';
 import { shoot } from './shoot.mjs';
 
 const APP = fileURLToPath(new URL('../../', import.meta.url));
@@ -32,12 +32,7 @@ try {
     if (i === 100) throw new Error('the demo server did not start');
     await new Promise(r => setTimeout(r, 200));
   }
-  for (const name of ['BITBUCKET_TOKEN', 'JENKINS_TOKEN', 'TRACKER_TOKEN', 'WIKI_TOKEN', 'SENTRY_TOKEN']) {
-    const r = await fetch(`${BASE}api/settings/secret`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ name, value: 'demo' }) });
-    if (!r.ok) throw new Error(`could not store the demo ${name}: HTTP ${r.status}`);
-  }
-  const cal = await fetch(`${BASE}api/settings/secret`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ name: 'CALENDAR_URL', value: 'https://calendar.example.com/private-demo/basic.ics' }) });
-  if (!cal.ok) throw new Error(`could not store the demo CALENDAR_URL: HTTP ${cal.status}`);
+  await storeSecrets(BASE);
   const key = 'DEMO-4033';
   const response = await fetch(BASE + 'api/evidence?key=' + key);
   if (!response.ok) throw new Error(await response.text());
