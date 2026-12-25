@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -124,7 +125,8 @@ export async function devtools(port) {
     ws.close();
     proc.kill();
     await sleep(500);
-    rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 });
+    // On a busy computer Edge can hold its profile for a minute; a folder left in the temp folder is no reason to fail.
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 300 }).catch(e => console.warn(`Browser profile not deleted: ${e.message}`));
   };
   return { send, run, open, close, errors };
 }

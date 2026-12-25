@@ -23,9 +23,11 @@ npm test           # lint, then node --test, ~2 minutes; must stay green
 ## Layout
 
 ```
-server.mjs                 watchers, agent launching, settings; composes the services into `app`; router
+server.mjs                 watchers, agent launching, settings; composes the services into `app`
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
+  http/server.mjs          every request: who may ask (host, same origin), static files, live updates (SSE), then the workspace modules and
+                           the route table: a route's scope and switch, the audit line after a write
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
                            mcp: what scripts/mcp.mjs reads and the open question it adds, workflow: marks and step scripts,
                            pipeline: turning a ticket's pipeline on and pausing it, findings: the findings inbox)
