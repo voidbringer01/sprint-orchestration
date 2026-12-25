@@ -1,15 +1,13 @@
-// Sprint HQ server: sprint loading, file watchers, agent launching, settings, and the composition of the services in
+// Sprint HQ server: file watchers, agent launching, settings, and the composition of the services in
 // lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
 import { createAgents } from './lib/agents/index.mjs';
 import http from 'node:http';
-import { readFileSync, readdirSync, existsSync, watch, writeFileSync } from 'node:fs';
-import { join, dirname, relative, resolve, extname, sep } from 'node:path';
+import { readFileSync, existsSync, watch, writeFileSync } from 'node:fs';
+import { join, dirname, resolve, extname, sep } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
-import { parseCriteria, parsePlan, parseSprintReadme } from './lib/parse.mjs';
 import { listSessions, warmSessions, ROOTS } from './lib/sessions.mjs';
-import { resolveRepoPath } from './lib/repos.mjs';
 import { loadSettings, saveSettings } from './lib/settings.mjs';
 import { AGENTS, FEATURES, budgetLimits, agentIds, choices, workspaceFeatures, isOn } from './public/shell/features.js';
 import { dispatch as dispatchWorkspace, todayFor } from './lib/ws/index.mjs';
@@ -18,7 +16,7 @@ import { createRouter } from './lib/http/router.mjs';
 import { ROUTE_GROUPS } from './lib/routes/index.mjs';
 import { DEFAULT_TRACKER, trackerForms, trackerTokenName } from './lib/tracker/index.mjs';
 import { WIKIS } from './lib/wiki/index.mjs';
-import { workspaceDir, keyNum, fullKey, isKanban, sprintDir } from './lib/project.mjs';
+import { workspaceDir, keyNum, fullKey, sprintDir } from './lib/project.mjs';
 import { ensureBoard, ensureIgnored, mcpFile, seedWorkspace, syncMcp } from './lib/setup.mjs';
 import { createContainer } from './lib/runtime/container.mjs';
 import { createUsage } from './lib/runtime/usage.mjs';
@@ -37,7 +35,7 @@ import { createTicketViews } from './lib/services/ticket.mjs';
 import { createBoard } from './lib/services/board.mjs';
 import { createWorkflow } from './lib/services/workflow.mjs';
 import { createPrs, readJsonOr } from './lib/services/prs.mjs';
-import { addLocalWork, issueLinks } from './lib/services/issue-import.mjs';
+import { addLocalWork } from './lib/services/issue-import.mjs';
 import { createTrackerViews } from './lib/services/tracker.mjs';
 import { createWikiViews } from './lib/services/wiki.mjs';
 import { createContext } from './lib/services/context.mjs';
@@ -49,6 +47,7 @@ import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
 import { createStandup } from './lib/services/standup.mjs';
+import { createSprints } from './lib/services/sprints.mjs';
 import { createSprintReview } from './lib/services/sprint-review.mjs';
 import { createDelegation } from './lib/services/delegation.mjs';
 import { createCompetition } from './lib/services/competition.mjs';
@@ -63,8 +62,7 @@ import { createWorklog } from './lib/services/worklog.mjs';
 import { hasCommit, repoDiff, worktreeNow } from './lib/git.mjs';
 import { notesFor, noteEntries } from './lib/ws/notes/routes.mjs';
 import { createSearch } from './lib/services/search.mjs';
-import { addTicketPlan, sessionPresets, sprintPrompt } from './lib/prompts.mjs';
-import { parseKeys } from './lib/keys.mjs';
+import { addTicketPlan, sessionPresets } from './lib/prompts.mjs';
 
 const APP = dirname(fileURLToPath(import.meta.url));
 
@@ -89,7 +87,7 @@ async function applyServices(s = loadSettings()) {
   await services.rebuild(s);
   try { if (existsSync(HQ)) syncMcp(HQ, isOn(s, 'mcp'), PORT); } catch (e) { console.warn(`[mcp] .mcp.json: ${e.message}`); }
   try { if (existsSync(HQ)) ensureBoard(HQ, s.instance); } catch (e) { console.warn(`[board] board/README.md: ${e.message}`); }
-  sprintCache.clear();
+  plans.forget();
   scheduler.reset();
 }
 const servicesReady = applyServices();
@@ -109,42 +107,10 @@ const { ciState, withRemotes, openPrComments, ciFailures } = remote;
 const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, agentOn: featureOn, launches: since => agents.list(since) });
 
 const read = p => readFileSync(p, 'utf8');
-// The Kanban board is one folder; the routes still address it as sprint 1.
-const sprints = () => (isKanban() ? (existsSync(join(HQ, 'board')) ? [1] : [])
-  : (existsSync(HQ) ? readdirSync(HQ) : []).map(d => /^sprint-(\d+)$/.exec(d)?.[1]).filter(Boolean).map(Number).sort((a, b) => b - a));
 const num = keyNum;
 
-const ticketOf = key => { const n = app.sprintForKey(key), sprint = n && loadSprint(n); return sprint ? { sprint, t: sprint.tickets.find(t => t.key === key) } : null; };
-const sprintCache = new Map(); // n -> parsed sprint; emptied by the plans watcher and before every write
-function loadSprint(n) {
-  if (!watchStats.plans?.active) return readSprint(n);
-  if (!sprintCache.has(n)) sprintCache.set(n, readSprint(n));
-  return sprintCache.get(n);
-}
-
-function readSprint(n) {
-  const dir = join(HQ, sprintDir(n));
-  const readme = existsSync(join(dir, 'README.md')) ? read(join(dir, 'README.md')) : '';
-  const board = parseSprintReadme(readme);
-  const links = issueLinks(HQ), clarify = featureOn('clarify'), exclusions = featureOn('exclusions');
-  const tickets = board.tickets.map(t => {
-    const file = join(dir, t.planFile ?? `${t.key}.md`);
-    const md = existsSync(file) ? read(file) : null;
-    const plan = md ? parsePlan(md, { clarify }) : null;
-    // Plan paths outside the root (e.g. from before the root moved) point at the same repo under the root.
-    if (plan) plan.repos = plan.repos.map(r => ({ ...r, planPath: r.path, path: resolveRepoPath(r.path, ROOT) }));
-    const resultFile = join(dir, `${t.key}-post-task.md`);
-    const releaseFile = join(dir, `${t.key}-release.md`), testFile = join(dir, `${t.key}-test-plan.md`);
-    return { ...t, issueUrl: links[t.key], md, criteria: md && exclusions ? parseCriteria(md) : [], planPath: relative(HQ, file).replace(/\\/g, '/'), plan,
-      resultPath: relative(HQ, resultFile).replace(/\\/g, '/'), result: existsSync(resultFile) ? read(resultFile) : null,
-      releasePath: relative(HQ, releaseFile).replace(/\\/g, '/'), release: existsSync(releaseFile) ? read(releaseFile) : null,
-      prPath: relative(HQ, join(dir, `${t.key}-pr.md`)).replace(/\\/g, '/'),
-      testPlanPath: relative(HQ, testFile).replace(/\\/g, '/'), testPlan: existsSync(testFile) ? read(testFile) : null };
-  });
-  // A Kanban board has no sprint dates: windows such as usage and sessions roll over the last 14 days instead.
-  const [start, end] = isKanban() ? [] : board.title.match(/\d{4}-\d{2}-\d{2}/g) ?? [];
-  return { n, readme, title: board.title, tickets, start, end };
-}
+const plans = createSprints({ hq: HQ, root: () => ROOT, watched: () => watchStats.plans?.active, featureOn, tracker, promptContext: () => promptContext(), today, httpError });
+const { sprints, loadSprint, readSprint, sprintForKey, ticketOf } = plans;
 
 // --- start agent sessions --------------------------------------------
 const execFileP = promisify(execFile);
@@ -191,40 +157,8 @@ async function openTerminal(cwd, title, args, agent) {
   child.unref();
 }
 
-/** The sprint a day (YYYY-MM-DD) belongs to: the newest that had started by then; else the newest. A planned next sprint is not it. */
-function sprintOn(day) {
-  const all = sprints().map(loadSprint);
-  return all.find(s => s.start && s.start <= day) ?? all[0];
-}
-
-/** Next sprint after the newest sprint folder: number + 1, starting when it ends, same length (default 14 days). */
-function nextSprint() {
-  const prev = sprints()[0];
-  const title = prev ? loadSprint(prev).title : '';
-  const [, a, z] = /(\d{4}-\d{2}-\d{2})\s*(?:→|->|–|-|to)\s*(\d{4}-\d{2}-\d{2})/.exec(title) ?? [];
-  const day = d => d.toISOString().slice(0, 10);
-  const start = z ? new Date(`${z}T00:00:00Z`) : new Date(`${today()}T00:00:00Z`);
-  const days = a && z ? (Date.parse(z) - Date.parse(a)) / 864e5 : 14;
-  return { prev: prev ?? null, n: (prev ?? 0) + 1, start: day(start), end: day(new Date(start.getTime() + days * 864e5)) };
-}
-
 /** What the prompt texts need to know about this instance and its services. */
 const promptContext = () => ({ hq: HQ, worktreeRoot: WORKTREE_ROOT, tracker: tracker()?.name ?? null, planningRead: tracker()?.planningRead, ci: ci().name, today: today() });
-
-/** Wizard form → { n, start, end, keys, notes } (validated) + the planning prompt. */
-function sprintPlan(q) {
-  const d = nextSprint();
-  const date = v => (/^\d{4}-\d{2}-\d{2}$/.test(v ?? '') ? v : null);
-  const n = q.num == null || q.num === '' ? d.n : Number(q.num);
-  if (!Number.isInteger(n) || n < 1 || n > 9999) throw httpError(400, 'Sprint number must be a whole number.');
-  const start = date(q.start) ?? d.start, end = date(q.end) ?? d.end;
-  const keys = parseKeys(q.keys);
-  const remoteSprints = tracker()?.capabilities?.sprints !== false;
-  const trackerSprint = remoteSprints ? String(q.trackerSprint ?? '').trim().slice(0, 100) : '';
-  const notes = String(q.notes ?? '').trim().slice(0, 2000);
-  const prompt = sprintPrompt({ n, start, end, keys, notes, trackerSprint, remoteSprints, prev: d.prev }, promptContext());
-  return { n, start, end, keys, notes, trackerSprint, remoteSprints, prev: d.prev, exists: sprints().includes(n), prompt };
-}
 
 // Auto-fetch while a page is open (only remote-tracking refs change; branches and working trees never do).
 function fetchEvery(s = loadSettings()) {
@@ -273,7 +207,7 @@ async function setup(b) {
   if (token && s.workspaces.tracker.needsToken) s = saveSettings({}, undefined, trackerTokenName(tr.type));
   await applyServices(s);
   gitRepos.reset();
-  sprintCache.clear();
+  plans.forget();
   if (!watchStats.plans?.active) watchPlans();
   return { ...await settingsView(), seeded };
 }
@@ -330,7 +264,7 @@ function watchDir(dir, match, kind, ms, onMatch) {
     console.warn(`Not watching ${dir} (${e.message}) — use Rescan.`);
   }
 }
-const watchPlans = () => watchDir(HQ, f => /^(sprint-\d+|board|ref|templates)[\\/]|^(REPOS|CLAUDE|AGENTS)\.md$/.test(f), 'plans', 500, () => sprintCache.clear());
+const watchPlans = () => watchDir(HQ, f => /^(sprint-\d+|board|ref|templates)[\\/]|^(REPOS|CLAUDE|AGENTS)\.md$/.test(f), 'plans', 500, () => plans.forget());
 if (existsSync(HQ)) watchPlans();
 if (existsSync(join(HQ, '.git'))) ensureIgnored(HQ); // workspaces set up before one of these folders existed
 const transcriptDirs = Object.values(ROOTS).filter(dir => existsSync(dir));
@@ -522,7 +456,7 @@ const app = {
   scanSize: gitRepos.scanSize,
   scans,
   sessionFolders,
-  sprintForKey: key => sprints().find(m => loadSprint(m).tickets.some(x => x.key === key)),
+  sprintForKey,
   savePrText: prs.savePrText,
   search: (query, n, product) => {
     const sprint = !product && featureOn('sprint') && (n || sprints()[0]);
@@ -533,8 +467,8 @@ const app = {
   settingsView,
   setup,
   sprintDay,
-  sprintOn,
-  sprintPlan,
+  sprintOn: plans.sprintOn,
+  sprintPlan: plans.sprintPlan,
   sprintSince,
   sprints,
   startFetch,
@@ -573,7 +507,7 @@ async function resolveRoute(route, input, method) {
   const base = get ? { q: input } : { b: input };
   if (route.scope === 'none') return audited(route, base);
   const key = fullKey(get ? input.get('key') : input.key);
-  const withTicket = () => app.sprintForKey(key);
+  const withTicket = () => sprintForKey(key);
   const n = Number(get ? input.get('sprint') : input.sprint) || (route.anySprint && withTicket()) || sprints()[0];
   if (get && !n) return route.noSprint ? route.noSprint() : { error: 'no sprint-<N> folder in ' + HQ };
   const sprint = loadSprint(n);
@@ -607,22 +541,22 @@ const apiGet = (path, params = {}) => {
 /** What workspace routes and summaries get from the server. */
 const workspaceCtx = (req, res) => ({
   repoList, findingTitles: () => findings.on() ? findings.list().map(f => ({ titles: f.titles })) : [],
-  root: HQ, app: APP, tracker, trackerConfigured, sprintForKey: app.sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
+  root: HQ, app: APP, tracker, trackerConfigured, sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
   json: (r, status, body) => r.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body)),
   readBody: () => readJson(req), api: apiGet,
   createLocalWork(n, fields, link) {
     const result = addLocalWork(HQ, n, fields, repoList(), link);
-    sprintCache.clear();
+    plans.forget();
     changed('plans', 0);
     return result;
   },
   ticketOf: key => {
-    if (req.method === 'POST') sprintCache.clear();
+    if (req.method === 'POST') plans.forget();
     return ticketOf(key);
   },
   savePlan(t, md) {
     writeFileSync(join(HQ, t.planPath), md);
-    sprintCache.clear();
+    plans.forget();
     changed('plans', 0);
   },
   log: (key, text) => events.append({ kind: 'hq.product.source', key, text }).catch(e => console.warn(`[events] hq.product.source: ${e.message}`)),
@@ -642,8 +576,8 @@ http.createServer(async (req, res) => {
       if (ws) return;
       const hit = router.match('POST', url.pathname);
       if (!hit) { json(404, { error: 'Not found.' }); return; }
-      sprintCache.clear(); // a write must see the plans as they are on disk, and so must the reads right after it
-      const result = await resolveRoute(hit.route, await readJson(req), 'POST').finally(() => sprintCache.clear());
+      plans.forget(); // a write must see the plans as they are on disk, and so must the reads right after it
+      const result = await resolveRoute(hit.route, await readJson(req), 'POST').finally(() => plans.forget());
       if (result === null) { res.writeHead(404).end(); return; }
       json(200, result);
       return;
@@ -690,7 +624,7 @@ http.createServer(async (req, res) => {
   // Only once the port is ours: a second start that fails to bind must not replace the running server's secret.
   if (existsSync(HQ)) hooks.writeConfig();
   app.deployments.resume(key => {
-    const n = app.sprintForKey(key);
+    const n = sprintForKey(key);
     return n && loadSprint(n).tickets.find(t => t.key === key);
   }).catch(e => console.warn('[release]', e.message));
   console.log(`Sprint HQ: http://127.0.0.1:${PORT}  (HQ = ${HQ})`);
