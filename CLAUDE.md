@@ -23,7 +23,7 @@ npm test           # lint, then node --test, ~2 minutes; must stay green
 ## Layout
 
 ```
-server.mjs                 watchers, agent launching, settings; composes the services into `app`
+server.mjs                 agent launching, settings; composes the services into `app`
 lib/                       server-side modules, plain functions; one concern per file
   http/router.mjs          route table matching (method, path with :params, scope)
   http/server.mjs          every request: who may ask (host, same origin), static files, live updates (SSE), then the workspace modules and
@@ -36,6 +36,8 @@ lib/                       server-side modules, plain functions; one concern per
   runtime/adapters.mjs     loads trackers and wikis kept outside the app (workspace/adapters/<kind>/<id>.mjs) into the
                            registries at start; for vendors that cannot be published (docs/adding-an-adapter.md)
   runtime/events.mjs       the event log: workspace/events/YYYY-MM.jsonl, what HQ saw and did; pushed to pages over SSE
+  runtime/live.mjs         live updates: watches the plans, transcripts and reviews; changed(kind, ms) has the observer look again and tells
+                           the open pages, at most once per kind per ms; send() writes to every open page (SSE)
   runtime/usage.mjs        usage events for dogfooding: workspace/events/usage/YYYY-MM.jsonl, { at, kind, workflow, attempt } per
                            task, workflow script, agent run and standup: started, retry, completed, failed, cancelled. Never add a
                            key, path, text or error; HQ_USAGE=0 turns it off. An attempt with no outcome: HQ closed first

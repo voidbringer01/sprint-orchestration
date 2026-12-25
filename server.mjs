@@ -1,7 +1,7 @@
-// Sprint HQ server: file watchers, agent launching, settings, and the composition of the services in
+// Sprint HQ server: agent launching, settings, and the composition of the services in
 // lib/services/ into the `app` the routes in lib/routes/ get. Run: node server.mjs  →  http://127.0.0.1:4777
 import { createAgents } from './lib/agents/index.mjs';
-import { readFileSync, existsSync, watch, writeFileSync } from 'node:fs';
+import { readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -20,6 +20,7 @@ import { ensureBoard, ensureIgnored, mcpFile, seedWorkspace, syncMcp } from './l
 import { createContainer } from './lib/runtime/container.mjs';
 import { createUsage } from './lib/runtime/usage.mjs';
 import { createEventLog } from './lib/runtime/events.mjs';
+import { createLive } from './lib/runtime/live.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
 import { createTasks } from './lib/services/tasks.mjs';
 import { createReviews } from './lib/services/review.mjs';
@@ -97,7 +98,11 @@ const today = () => new Date().toLocaleDateString('sv-SE'); // YYYY-MM-DD, local
 const featureOn = id => isOn(loadSettings(), id);
 const claudeOn = () => featureOn('claude');
 
-const gitRepos = createRepoState({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, cacheMs: CACHE_MS, changed: (kind, ms) => changed(kind, ms), httpError });
+const live = createLive({ hq: HQ, roots: ROOTS, on: () => featureOn('sprint'), look: options => observer.run(options), plansChanged: () => plans.forget() });
+const { changed, listeners } = live;
+events.on(event => live.send({ kind: 'event', event }));
+
+const gitRepos = createRepoState({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, cacheMs: CACHE_MS, changed, httpError });
 const { repoList, scans, dirty, ticketRepos, worktreeFor, startFetch } = gitRepos;
 const builds = createBuilds({ ci, changed: () => changed('remote', 0) });
 const remote = createRemote({ codeHost, ci, httpError, noteBuild: builds.note });
@@ -108,7 +113,7 @@ const { allSessions, sessionsByKey } = createSessionViews({ hq: HQ, agentOn: fea
 const read = p => readFileSync(p, 'utf8');
 const num = keyNum;
 
-const plans = createSprints({ hq: HQ, root: () => ROOT, watched: () => watchStats.plans?.active, featureOn, tracker, promptContext: () => promptContext(), today, httpError });
+const plans = createSprints({ hq: HQ, root: () => ROOT, watched: live.plansWatched, featureOn, tracker, promptContext: () => promptContext(), today, httpError });
 const { sprints, loadSprint, readSprint, sprintForKey, ticketOf } = plans;
 
 // --- start agent sessions --------------------------------------------
@@ -207,51 +212,14 @@ async function setup(b) {
   await applyServices(s);
   gitRepos.reset();
   plans.forget();
-  if (!watchStats.plans?.active) watchPlans();
+  live.watchPlans();
   return { ...await settingsView(), seeded };
 }
 
-// --- live updates: plan or transcript files changed → tell open pages (Server-Sent Events) ---------------
-const listeners = new Set();
-const timers = new Map();
-/** At most one event per kind per `ms`; a steady stream of writes (a running session) still gets through. */
-/** For the Sync page: last event sent per kind, and whether each folder watcher runs. */
-const eventStats = {};
-const watchStats = {};
-function changed(kind, ms) {
-  if (timers.has(kind)) {
-    if (ms) return;
-    clearTimeout(timers.get(kind));
-  }
-  timers.set(kind, setTimeout(() => {
-    timers.delete(kind);
-    eventStats[kind] = Date.now();
-    if (!featureOn('sprint')) return;
-    if (kind === 'git' || kind === 'remote') observer.run({ remote: true });
-    else if (kind === 'sessions' || kind === 'plans') observer.run();
-    for (const res of listeners) res.write(`data: ${JSON.stringify({ kind })}\n\n`);
-  }, ms));
-}
-events.on(event => { for (const res of listeners) res.write(`data: ${JSON.stringify({ kind: 'event', event })}\n\n`); });
-function watchDir(dir, match, kind, ms, onMatch) {
-  watchStats[kind] = { dir, active: false, error: null };
-  try {
-    watch(dir, { recursive: true }, (_, f) => { if (f && match(String(f))) { onMatch?.(); changed(kind, ms); } })
-      .on('error', e => Object.assign(watchStats[kind], { active: false, error: e.message }));
-    watchStats[kind].active = true;
-  } catch (e) {
-    watchStats[kind].error = e.message;
-    console.warn(`Not watching ${dir} (${e.message}) — use Rescan.`);
-  }
-}
-const watchPlans = () => watchDir(HQ, f => /^(sprint-\d+|board|ref|templates)[\\/]|^(REPOS|CLAUDE|AGENTS)\.md$/.test(f), 'plans', 500, () => plans.forget());
-if (existsSync(HQ)) watchPlans();
+live.start();
 if (existsSync(join(HQ, '.git'))) ensureIgnored(HQ); // workspaces set up before one of these folders existed
-const transcriptDirs = Object.values(ROOTS).filter(dir => existsSync(dir));
-for (const dir of transcriptDirs.length ? transcriptDirs : [ROOTS.claude]) watchDir(dir, f => f.endsWith('.jsonl'), 'sessions', 5000);
 // Reading weeks of transcripts at once blocks the server for many seconds; read them in the background instead.
 warmSessions(Date.now() - 45 * 864e5, agentIds.filter(featureOn)).then(() => changed('sessions', 0), e => console.warn(`[sessions] background read: ${e.message}`));
-if (existsSync(join(HQ, 'reviews'))) watchDir(join(HQ, 'reviews'), f => f.endsWith('.json'), 'reviews', 1000); // the review sessions and /review-pr write here
 
 // --- routes ----------------------------------------------------------------
 const workflow = createWorkflow({ usage, dir: join(HQ, 'workflows'), events, httpError, postTask: () => featureOn('posttask'), testWarnings: () => featureOn('testwarnings') });
@@ -325,10 +293,7 @@ const finder = createSearch({ sessionsSince: (since, options) => listSessions(si
 const findings = createFindings({ dir: join(HQ, 'findings'), on: () => featureOn('findings'), remindersOn: () => featureOn('reminders'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
 
 const tasks = createTasks({ usage, ticketRepos, repoList, repairs: headless.list, redact: services.redact,
-  receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => featureOn('taskhistory'), notify(message) {
-  const packet = 'data: ' + JSON.stringify(message) + '\n\n';
-  for (const res of listeners) if (!res.writableNeedDrain) res.write(packet);
-} });
+  receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => featureOn('taskhistory'), notify: message => live.send(message, { skipBusy: true }) });
 const groupOptions = { root: () => WORKTREE_ROOT,
   headless, ticketRepos, repoList, redact: services.redact,
   busy: (sprint, cwd, key) => tasks.busy(cwd) || agents.conflict([...allSessions(sprint), ...headless.writers()], cwd, key) };
@@ -364,7 +329,6 @@ const app = {
   createPr: prs.createPr,
   decide: prs.decide,
   dirty,
-  eventStats,
   events,
   featureOn,
   fetchEvery,
@@ -385,7 +349,7 @@ const app = {
   isDone,
   lastBuild,
   linksOf: links.linksOf,
-  listeners,
+  live,
   loadReview: prs.loadReview,
   mergeInfo: prs.mergeInfo,
   mergePr: prs.merge,
@@ -450,7 +414,6 @@ const app = {
   trackerSprints: trackerViews.sprints,
   trackerViews,
   updateInbox: patch => updateInbox(HQ, patch),
-  watchStats,
   which,
   wikiViews,
   withRemotes,
