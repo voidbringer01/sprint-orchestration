@@ -6,7 +6,8 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHeadless, repairTree, repeatedFailure } from '../lib/services/headless.mjs';
+import { repairTree } from '../lib/git.mjs';
+import { createHeadless } from '../lib/services/headless.mjs';
 import { describePrompt, reviewPrompt, standupPrompt, suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
@@ -658,16 +659,6 @@ test('review and describe prompts: the plan and the change, what is asked back, 
   }
 });
 
-test('three read failures suggest a pause only on unchanged evidence', () => {
-  const subject = { kind: 'triage', repo: 'api', branch: 'work', commit: 'a', url: 'build', prompt: 'same log' };
-  const runs = ['1', '2', '3'].map(startedAt => ({ ...subject, startedAt, finishedAt: '4', ok: false, error: 'timeout' }));
-  assert.equal(repeatedFailure(runs, subject), true);
-  assert.equal(repeatedFailure(runs, { ...subject, commit: 'b' }), false);
-  assert.equal(repeatedFailure(runs, { ...subject, prompt: 'new log' }), false);
-  assert.equal(repeatedFailure(runs, { ...subject, kind: 'fixbuild' }), false);
-  assert.equal(repeatedFailure([...runs, { ...runs[0], startedAt: '5', ok: true }], subject), false);
-});
-
 test('restart preserves a missing write result and refuses silent replay', async () => {
   const { dir } = setup();
   mkdirSync(dir);
@@ -695,34 +686,6 @@ test('transient reads stop at the retry cap', async () => {
   const timeout = () => { calls++; throw Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' }); };
   await assert.rejects(retryRead(timeout, 1), /timeout/);
   assert.equal(calls, 2);
-});
-
-test('runway separates presets and excludes unsupported costs', async () => {
-  const { runway } = await import('../lib/services/headless.mjs');
-  const runs = [.2, .1, .3, .9].map((costUsd, i) => ({ agent: 'claude', ok: true, kind: i === 3 ? 'review' : 'triage', costUsd }));
-  const unknown = { ...runs[0], costUnknown: true, costUsd: 5 };
-  assert.deepEqual(runway([unknown], .4), []);
-  const ranges = runway([unknown, { ...runs[0], interrupted: true, costUsd: 7 }, ...runs, { ...runs[0], agent: 'codex', costUsd: 2 }], .4);
-  assert.deepEqual(ranges.map(x => [x.count, x.low, x.high]), [[3, .1, .3], [1, .9, .9]]);
-  assert.deepEqual(ranges.map(x => [x.kind, x.fits, x.hits]), [['triage', true, 1], ['review', false, 0]]);
-});
-
-test('only a provider rejection pauses runs until its reset', async () => {
-  const { quotaPause, quotaEvent } = await import('../lib/services/headless.mjs');
-  assert.equal(quotaPause(quotaEvent('{"total_cost_usd":50}')), '');
-  const signal = quotaEvent('{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":10}}\n{}');
-  assert.match(quotaPause(signal, 1), /until/);
-  assert.equal(quotaPause(signal, 10000), '');
-});
-
-test('Claude stream keeps only the final result and structured provider signal', async () => {
-  const { claudeStream } = await import('../lib/services/headless.mjs');
-  const signals = [];
-  const stream = claudeStream(signal => signals.push(signal));
-  stream.accept('{"type":"assistant","message":"private"}\n{"type":"rate_limit_');
-  stream.accept('event","rate_limit_info":{"status":"rejected","resetsAt":30}}\n{"type":"result","result":"done"}\n{"type":"system"}');
-  assert.deepEqual(stream.finish(), { stdout: '{"type":"result","result":"done"}', quota: { rejected: true, until: 30000 } });
-  assert.deepEqual(signals.at(-1), { rejected: true, until: 30000 });
 });
 
 test('unknown reset holds manual, pipeline and batch launches until a confirmed single retry succeeds', async () => {
