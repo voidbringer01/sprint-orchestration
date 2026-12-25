@@ -7,7 +7,7 @@ version and how to install it.
 
 Open **Settings** from the rail or Ctrl+K. Choose a section from the list or sidebar. On a narrow screen, open the menu or use **All settings** to return to the list. Each section has its own address, so you can bookmark it or use Back and Forward. The overview shows what each section is set to: a service is *connected* once an automatic check got an answer since HQ started, and *token saved* until then.
 
-![Settings index with nine sections](screenshots/settings.png)
+![Settings index with ten sections](screenshots/settings.png)
 
 - **General** lets you manage profiles, your name, workspace mode, Notes and Vault. Use **Run setup again** here to reopen the wizard.
 - **Project** contains board rules, the project key, branch naming and local folders. These fields and your name apply to every profile.
