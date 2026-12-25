@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
+import fs, { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createLive } from '../lib/runtime/live.mjs';
@@ -93,12 +95,25 @@ test('a folder that is not there is reported, and the wizard can turn plans on l
   live.start();
   const { watchers } = live.status();
   assert.equal(watchers.plans, undefined);
-  assert.equal(watchers.sessions.active, false);
-  assert.match(watchers.sessions.error, /ENOENT/);
+  assert.equal(watchers.sessions[0].active, false);
+  assert.match(watchers.sessions[0].error, /ENOENT/);
   mkdirSync(hq);
   live.watchPlans();
   const first = live.status().watchers.plans;
   assert.equal(first.active, true);
   live.watchPlans();
   assert.equal(live.status().watchers.plans, first, 'not watched twice');
+});
+
+test('each transcript folder has its own status: one that fails is not hidden by one that works', t => {
+  const claude = folder('hq-live-claude-'), codex = folder('hq-live-codex-'), watching = {};
+  t.mock.method(fs, 'watch', dir => (watching[dir] = Object.assign(new EventEmitter(), { unref() {} })));
+  syncBuiltinESMExports();
+  t.after(() => { t.mock.restoreAll(); syncBuiltinESMExports(); });
+  const { live } = setup({ roots: { claude, codex } });
+  live.start();
+  const active = () => live.status().watchers.sessions.map(w => [w.dir, w.active, w.error]);
+  assert.deepEqual(active(), [[claude, true, null], [codex, true, null]]);
+  watching[claude].emit('error', new Error('gone'));
+  assert.deepEqual(active(), [[claude, false, 'gone'], [codex, true, null]]);
 });
