@@ -113,7 +113,7 @@ export async function devtools(port) {
   });
   const run = async expression => {
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true });
-    if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text);
+    if (r.exceptionDetails) throw new Error([r.exceptionDetails.exception?.description ?? r.exceptionDetails.text, ...errors].join('\n'));
     return r.result.value;
   };
   await send('Page.enable');

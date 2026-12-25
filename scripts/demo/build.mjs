@@ -32,6 +32,14 @@ export const serverEnv = (paths, port) => {
   };
 };
 
+export async function storeSecrets(base) {
+  const secrets = { ...Object.fromEntries(['BITBUCKET_TOKEN', 'JENKINS_TOKEN', 'TRACKER_TOKEN', 'WIKI_TOKEN', 'SENTRY_TOKEN'].map(name => [name, 'demo'])), CALENDAR_URL: 'https://calendar.example.com/private-demo/basic.ics' };
+  for (const [name, value] of Object.entries(secrets)) {
+    const r = await fetch(`${base}api/settings/secret`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ name, value }) });
+    if (!r.ok) throw new Error(`could not store the demo ${name}: HTTP ${r.status}`);
+  }
+}
+
 export const day = (offset, hhmm = '09:00') => `${new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE')}T${hhmm}:00`;
 const hoursAgo = h => new Date(Date.now() - h * 36e5).toISOString();
 
