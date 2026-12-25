@@ -66,9 +66,9 @@ export function handle(url, init) {
   if (m && url.searchParams.get('tree')?.startsWith('builds')) {
     return json({ builds: (BUILDS[m[1]] ?? history(20, 'SUCCESS', now - 30 * H)).slice(0, 30).map(b => shown(m[1], b)) });
   }
-  if (/wfapi\/describe$/.test(p)) return json({ stages: [{ name: 'Build', status: 'SUCCESS' }, { name: 'Test', status: 'FAILED' }, { name: 'Publish', status: 'NOT_EXECUTED' }] });
-  if (/testReport\/api\/json$/.test(p)) return json({ failCount: 1, suites: [{ cases: [{ className: 'com.acme.billing.ReconnectIT', name: 'reconnectsAfterBrokerRestart', status: 'FAILED', errorDetails: 'expected consumer state RUNNING but was RECONNECTING' }] }] });
-  if (/logText\/progressiveText$/.test(p)) return new Response(LOG, { headers: { 'x-text-size': String(LOG.length) } });
+  if (p.endsWith('wfapi/describe')) return json({ stages: [{ name: 'Build', status: 'SUCCESS' }, { name: 'Test', status: 'FAILED' }, { name: 'Publish', status: 'NOT_EXECUTED' }] });
+  if (p.endsWith('testReport/api/json')) return json({ failCount: 1, suites: [{ cases: [{ className: 'com.acme.billing.ReconnectIT', name: 'reconnectsAfterBrokerRestart', status: 'FAILED', errorDetails: 'expected consumer state RUNNING but was RECONNECTING' }] }] });
+  if (p.endsWith('logText/progressiveText')) return new Response(LOG, { headers: { 'x-text-size': String(LOG.length) } });
   if (p === 'crumbIssuer/api/json') return json({ crumbRequestField: 'Jenkins-Crumb', crumb: 'x' });
   return null;
 }

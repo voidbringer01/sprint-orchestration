@@ -83,7 +83,11 @@ export function setupPalette(items, workspace) {
   $('#pl').addEventListener('click', e => { const li = e.target.closest('li[data-k]'); if (li) run(Number(li.dataset.k)); });
   $('#palette').addEventListener('click', e => { if (e.target === $('#palette')) $('#palette').close(); });
   addEventListener('keydown', e => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); $('#palette').open ? $('#palette').close() : open(); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if ($('#palette').open) $('#palette').close();
+      else open();
+    }
   });
   $('#crumb').onclick = open;
 }

@@ -56,7 +56,7 @@ async function catchUpEvents() {
 }
 
 async function checkReviews() {
-  for (const name of [...state.pendingReviews]) {
+  for (const name of state.pendingReviews) {
     const [, repo, id] = /^(.+)-PR(\d+)$/.exec(name);
     const r = await fetch(`/api/prs/review?repo=${encodeURIComponent(repo)}&id=${id}`).then(x => x.json()).catch(() => null);
     if (r?.pending) continue;
@@ -246,7 +246,9 @@ export async function init(ctx) {
     state.n = Number(e.target.value);
     localStorage.setItem(ctx.storageKey + ':sprint', state.n);
     ctx.refreshMenu?.();
-    if (inSprint()) location.hash.startsWith('#/sprint/t/') ? (location.hash = '#/sprint') : rerender();
+    if (!inSprint()) return;
+    if (location.hash.startsWith('#/sprint/t/')) location.hash = '#/sprint';
+    else rerender();
   };
   $('#commit').onclick = () => d.commitDialog();
   $('#ws').addEventListener('click', onClick);

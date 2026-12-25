@@ -165,6 +165,8 @@ public/                    the page: no framework, no bundler; ES modules served
                            scroll (use the autofocus attribute); scroll.js keeps the scroll position of each history entry
   ui/kit.js, ui/tokens.css shared components and design tokens
   ws/<id>/                 one folder per workspace: index.js (menu, pages, commands, init) + its pages
+  ws/sprint/dialogs/       the sprint's dialogs, one file per area (plan, session, runs, pipeline, sprint, repos, replies, prs, tracker, wiki);
+                           shared.js has what they share, and callers import from ws/sprint/dialogs.js
   ws/sprint/review/        the review screen on Changes and on a pull request: view.js (page), code.js (rows, folds, changed words, colours; pure), notes.js
                            (where a note belongs after an edit; pure, the server uses it too)
 scripts/mcp.mjs            HQ as an MCP server (stdio) for sessions started in the workspace; imports only node: built-ins

@@ -28,7 +28,10 @@ function session(args, type) {
     child.stdout.setEncoding('utf8').on('data', d => {
       out += d;
       const waits = out.match(/Press Enter to allow it\.|Type a message/g)?.length ?? 0;
-      for (; asked < waits; asked++) asked < type.length ? child.stdin.write(`${type[asked]}\n`) : child.stdin.end();
+      for (; asked < waits; asked++) {
+        if (asked < type.length) child.stdin.write(`${type[asked]}\n`);
+        else child.stdin.end();
+      }
     });
     child.on('error', fail).on('close', code => done({ code, out }));
   });
