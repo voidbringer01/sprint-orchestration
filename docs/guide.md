@@ -78,6 +78,13 @@ Enable **Both** workspaces. On an idea without drafts, choose **Build locally** 
 
 Review the title, brief and repositories. Choose an existing sprint or use the continuous board. With no sprint, the dialog explains the switch to Kanban. **Plan first** and **Start implementation** open the session preview in Development. **Save for later** keeps you in Product. Use **Open in Development** and **Open Product idea** to move between the linked files. The plan captures the brief as submitted. Later edits to the idea do not rewrite it or publish anything.
 
+**Contract examples** settle what should come out before an agent guesses it. "The CSV contains the orders I can see" can mean the visible page or
+every matching order; *page size 2 · export the filtered orders → all 5 matching orders* cannot. Add them on the idea, with made-up data. They stay in
+the idea file. **Build locally** lists them: the ticked ones go into a *Contract examples* table in the ticket's test plan, as ⏳ not run yet, and a
+session or a background Implement run is told to build for those results and not to change them. Untick what belongs to another draft. Examples you
+add or edit later do not reach a ticket that is already built, and **Review and push** does not send them to the tracker. Turn the card on in
+**Settings → General → Contract examples**.
+
 **When the brief changes after the handoff.** HQ keeps the *Success measure* and *Out of scope* as they were when you built the
 ticket. When you edit them later, every ticket built from the idea before that edit shows **The Product brief changed after this plan was made**,
 with the text before and after for each changed line. Formatting, the order of lines and line breaks do not count. For each change, on each ticket:

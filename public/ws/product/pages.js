@@ -2,7 +2,6 @@ import { button, card, chip, empty, esc, field } from '../../ui/kit.js';
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
 import { agentPicker } from '../../ui/agents.js';
 import { related, groupFor } from './demand.js';
-import { mountExamples } from './examples.js';
 import { agentsOn, isOn } from '../../shell/features.js';
 import { brief, labels as info } from './brief.js';
 
@@ -95,6 +94,12 @@ function demandCard(i, all, ctx) {
     (trials.length < 5 ? act('Record attempt', 'trial') : text('Review results before drafting a ticket.')) });
 }
 
+const exampleText = e => e.input + ' · ' + e.action + ' → ' + e.expected;
+
+const examplesCard = examples => card({ title: 'Contract examples', action: act('Add example', 'example', examples.length), flush: true,
+  body: examples.map((e, n) => `<div class="k-list-row"><div class="k-grow">${text(e.input + ' · ' + e.action)}${text('→ ' + e.expected)}</div>${act('Edit', 'example', n)}${act('Remove', 'removeExample', n)}</div>`).join('') ||
+    '<div class="k-list-row">Say what should come out for a concrete input. Build locally adds the examples to the test plan of the ticket.</div>' });
+
 function renderIdea(i, tracker, ctx) {
   const published = i.tickets.some(t => t.key);
   let actions = act('Refresh', 'refresh');
@@ -111,7 +116,7 @@ function renderIdea(i, tracker, ctx) {
     (ctx.demandIdeas ? demandCard(i, ctx.demandIdeas, ctx) : '') +
     card({ title: 'Evidence', body: text(i.evidence) }) +
     card({ title: 'Idea brief', action: act('Edit brief', 'details'), body: `<div class="idea-form">${overview}</div>` }) +
-    (isOn(ctx.settings, 'examples') ? '<section class="k-card k-form" data-examples></section>' : '') +
+    (isOn(ctx.settings, 'examples') ? examplesCard(i.examples ?? []) : '') +
     card({ title: 'Questions', action: act('Add question', 'question'), flush: true, body: answers || '<div class="k-list-row">No open questions</div>' }) +
     (ctx.assumptions ? card({ title: 'Assumptions', action: act('Add assumption', 'assumption', i.assumptions?.length ?? 0),
       body: (i.assumptions ?? []).map((a, n) => text(a.claim) + text(a.owner + ' · ' + a.expiry + ' · ' + a.check) +
@@ -173,12 +178,16 @@ async function buildLocally(ctx, idea, post, index) {
   const form = localWorkForm(ctx.settings, repos, !sprints.length, {
     title: draft?.title ?? idea.title, description: brief(idea, draft), criteria: draft?.criteria ?? '', selected: draft?.repos,
   });
+  const examples = isOn(ctx.settings, 'examples') ? idea.examples ?? [] : [];
+  const picks = examples.length ? `<fieldset><legend>Contract examples for the test plan</legend>${examples.map((e, n) =>
+    `<label class="check"><input type="checkbox" name="example" value="${n}" checked> <span>${esc(exampleText(e))}</span></label>`).join('')}
+    <p class="hint muted">The ticked ones are added as cases that were not run yet. Untick what belongs to another ticket.</p></fieldset>` : '';
   const result = await ctx.confirm({
     title: 'Build locally', confirmLabel: 'Create local work',
-    body: `<div class="idea-form">${target}${form}</div>`,
+    body: `<div class="idea-form">${target}${form}${picks}</div>`,
     run: async f => {
       const fields = await localWorkFields(ctx, f, Number(f.get('sprint')) || sprints[0]);
-      const ticket = await post('build', { ...fields, criteria: f.get('criteria'), index: draft ? index : null });
+      const ticket = await post('build', { ...fields, criteria: f.get('criteria'), index: draft ? index : null, examples: f.getAll('example').map(Number) });
       return { ticket, task: f.get('task') };
     },
   });
@@ -231,6 +240,12 @@ async function actionFor(ctx, i, action, index) {
         input('Expiry (YYYY-MM-DD)', 'expiry', a.expiry) + input('How could we disprove it?', 'check', a.check) +
         input('Observed outcome (leave empty until checked)', 'outcome', a.outcome)];
     },
+    example: () => {
+      const e = i.examples?.[index] ?? {};
+      return ['Contract example', text('Use made-up data only. For example: page size 2 · export the visible orders → orders 1041 and 1042.') +
+        input('Input or starting point', 'input', e.input) + input('What is done', 'action', e.action) + input('Expected result', 'expected', e.expected)];
+    },
+    removeExample: () => ['Remove example', text(exampleText(i.examples[index]))],
     split: () => ['Propose a split', text(i.tickets[index].story) + text(i.tickets[index].criteria) +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">' +
       input('First demonstrable result', 'first', '', 4) + input('Deferred result', 'later', '', 4) + '</div>' +
@@ -249,7 +264,7 @@ async function actionFor(ctx, i, action, index) {
   const [title, body] = forms[action]();
   const done = ctx.confirm({
     title, body: `<div class="idea-form">${body}<div class="k-meta">product/ideas/${esc(i.id)}.md</div></div>`,
-    confirmLabel: action === 'shape' ? 'Start session' : ['drop', 'remove'].includes(action) ? title : 'Save',
+    confirmLabel: action === 'shape' ? 'Start session' : ['drop', 'remove', 'removeExample'].includes(action) ? title : 'Save',
     run: async form => { await post(action, { index, ...Object.fromEntries(form), ...(picker && { agent: picker.agent?.id }) }); return action === 'shape' ? 'Session started' : 'Saved'; },
   });
   const dialog = picker && document.querySelector('#k-dialog form');
@@ -266,8 +281,6 @@ export async function ideaPage(el, [id], ctx) {
   ctx = Object.assign(Object.create(ctx), { assumptions, slices, demandIdeas }); // a spread would drop what ctx inherits from the shell
   ctx.setTitle(idea.title, [ctx.detailParent ?? { label: 'Inbox', href: '#/product/inbox' }]);
   el.innerHTML = `<div class="k-page">${renderIdea(idea, tracker, ctx)}</div>`;
-  const examples = el.querySelector('[data-examples]');
-  if (examples) mountExamples(examples);
   if (tracker.supported) for (const box of el.querySelectorAll('[data-delivery]')) {
     ctx.api(base + '/' + id + '/delivery/' + box.dataset.delivery).then(d => {
       box.textContent = d.status + ' · ' + (d.sprint || 'Unscheduled');

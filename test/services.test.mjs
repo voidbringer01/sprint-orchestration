@@ -511,7 +511,8 @@ test('prompts name the adapters in use, never a vendor of their own', () => {
   assert.equal(testplan([{ text: 'Export CSV', exclusions: [] }]), presets.testplan.prompt);
   const withPlan = testPlan => sessionPresets({ ...t, testPlan }, [], null, [], [], [], ctx).find(p => p.id === 'testplan').prompt;
   assert.match(withPlan('## Test cases\n\n### Boundary cases: Pages of 50\n'), /I confirmed the cases under "### Boundary cases"[^.]*change no expected result/);
-  assert.doesNotMatch(withPlan('## Test cases\n'), /Boundary/);
+  assert.match(withPlan('## Test cases\r\n\r\n### Boundary cases: Pages of 50\r\n\r\n### Boundary cases: At most 10\r\n\r\n### Contract examples\r\n'), /under "### Boundary cases" and "### Contract examples" and their expected results/);
+  assert.doesNotMatch(withPlan('## Test cases\n'), /Boundary|Contract/);
   assert.match(presets.fixbuild.prompt, /Acme CI fails on this ticket's branches\. Acme CI api #3 failed\./);
   assert.equal(presets.refresh.label, 'Refresh plan from the issue tracker');
   assert.match(presets.posttask.prompt, /Save the final result as Markdown/);

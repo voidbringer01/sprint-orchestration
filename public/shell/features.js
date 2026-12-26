@@ -47,7 +47,7 @@ export const FEATURES = [
   { id: 'demand', group: 'workspace', default: false, needs: 'product', label: 'Customer demand', text: 'Group ideas, compare segments, classify returning demand and record consented workaround trials.' },
   { id: 'posttask', group: 'workspace', needs: 'sprint', label: 'Post-completion task', text: 'Add a step after Done. Edit its prompt in Task presets. Each ticket keeps its own Markdown result.' },
   { id: 'playbooks', group: 'workspace', default: false, needs: 'sprint', label: 'Reusable checklists', text: 'Compare completed workflows on the Plan tab and copy shared steps.' },
-  { id: 'examples', group: 'workspace', default: false, needs: 'product', label: 'Contract examples', text: 'Preview synthetic cases on an idea and download reviewed fixtures.' },
+  { id: 'examples', group: 'workspace', default: false, needs: 'product', label: 'Contract examples', text: 'On a Product idea, write down what should come out for a concrete input. Build locally adds the examples to the test plan of the ticket, and the agent is told to keep your expected results.' },
   { id: 'assumptions', group: 'workspace', default: false, needs: 'product', label: 'Assumptions', text: 'Track owners and due dates for unverified Product assumptions.' },
   { id: 'slices', group: 'workspace', default: false, needs: 'product', label: 'Review draft splits', text: 'Compare a first delivery with deferred work in Product. Accepting a design adds two local drafts.' },
   { id: 'product', group: 'workspace', default: false, label: 'Product', text: 'Product Today and ticket handoff.' },

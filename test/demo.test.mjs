@@ -68,7 +68,7 @@ const DIALOGS = {
   'sprint/t/4109/release': { 'tracker-post': 'Post RELEASE INFO', 'wiki-publish': 'Publish release info' },
   agents: { 'resume-any': 'Resume' },
   today: { 'log-work': 'Log work' },
-  'product/idea/export-orders': { 'shape': 'Shape with agent', demand: 'Classify request', peer: 'Compare a peer', trial: 'Try the existing workflow', details: 'Edit brief', question: 'Add question', answer: 'Answer question',
+  'product/idea/export-orders': { 'shape': 'Shape with agent', demand: 'Classify request', peer: 'Compare a peer', trial: 'Try the existing workflow', example: 'Contract example', removeExample: 'Remove example', details: 'Edit brief', question: 'Add question', answer: 'Answer question',
     assumption: 'Review assumption', acceptDesign: 'Add two local drafts', rejectDesign: 'Reject without', ticket: 'Ticket draft', build: 'Build locally', split: 'Propose a split', remove: 'Remove draft' },
   'product/draft': { 'save-idea': 'Save idea' },
   'notes/vault': { unlock: 'Unlock the vault' },

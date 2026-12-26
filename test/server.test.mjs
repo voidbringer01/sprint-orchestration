@@ -1952,6 +1952,44 @@ test('Product builds an idea or individual drafts locally without a tracker', as
   }
 });
 
+test('contract examples: saved with the idea, and Build locally puts the chosen ones into the test plan of the ticket, not run yet', async () => {
+  const get = path => fetch(BASE + path).then(r => r.json());
+  try {
+    await post('/api/settings', { features: { product: true, sprint: true, tracker: false, examples: true } });
+    const { id } = await (await post('/api/product/ideas', { title: 'Export', evidence: 'The CSV contains the orders I can see' })).json(), path = '/api/product/ideas/' + id;
+    const idea = async () => (await get(path)).idea, change = async (action, data) => (await post(path + '/' + action, { version: (await idea()).version, ...data })).status;
+    const example = (size, expected) => ({ input: 'Page size ' + size, action: 'Export the visible orders', expected });
+    assert.equal(await change('example', { index: 0, ...example(2, '1041, 1042') }), 200);
+    assert.equal(await change('example', { index: 1, ...example(3, '1041 | 1042 | 1043') }), 200);
+    assert.equal(await change('example', { index: 2, ...example(2, 'All orders') }), 409, 'one input and action has one expected result');
+    assert.equal(await change('example', { index: 2, ...example(9, ' ') }), 400);
+    assert.equal(await change('example', { index: 7, ...example(9, 'x') }), 400);
+    assert.equal(await change('example', { index: 2, ...example(4, 'x') }), 200);
+    assert.equal(await change('removeExample', { index: 2 }), 200);
+    assert.equal(await change('example', { index: 0, ...example(2, 'Orders 1041 and 1042') }), 200);
+    assert.deepEqual((await idea()).examples, [example(2, 'Orders 1041 and 1042'), example(3, '1041 | 1042 | 1043')]);
+
+    const build = async examples => {
+      for (const action of ['ticket', 'build']) assert.equal(await change(action, { index: examples.at, title: 'Export', description: 'CSV', examples: examples.picked }), 200);
+      return (await idea()).tickets[examples.at].key;
+    };
+    const both = await build({ at: 0, picked: [0, 1] }), one = await build({ at: 1, picked: [1] }), none = await build({ at: 2, picked: [] });
+    const tests = key => `sprint-57/${key}-test-plan.md`;
+    assert.match(read(tests(both)), /^# DEMO-L\d+ test plan: Export\n[^]*## Test cases\n\n### Contract examples\n[^]*\| B1 \| Page size 2 · Export the visible orders \|  \|  \| Orders 1041 and 1042 \| ⏳ \|\n\| B2 \| Page size 3 · Export the visible orders \|  \|  \| 1041 \/ 1042 \/ 1043 \| ⏳ \|/);
+    assert.doesNotMatch(read(tests(one)), /Page size 2/);
+    assert.equal(existsSync(join(dir, tests(none))), false);
+    const ticket = await get('/api/ticket?sprint=57&key=' + both.replace('DEMO-', ''));
+    assert.notEqual(ticket.workflow.steps.find(s => s.id === 'testplan').state, 'done');
+
+    await post('/api/settings', { features: { examples: false } });
+    assert.equal(await change('example', { index: 2, ...example(5, 'x') }), 400);
+    assert.equal(existsSync(join(dir, tests(await build({ at: 3, picked: [0, 1] })))), false);
+    assert.equal((await idea()).examples.length, 2, 'off, the examples stay in the idea');
+  } finally {
+    await post('/api/settings', { features: { product: false, sprint: true, examples: false } });
+  }
+});
+
 test('the manager now wants all matching pages, the plan still says current page: the ticket shows it until it is accepted or dismissed', async () => {
   const get = path => fetch(BASE + path).then(r => r.json());
   const other = read('sprint-57/DEMO-4033.md');

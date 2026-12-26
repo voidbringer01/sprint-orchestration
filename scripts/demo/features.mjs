@@ -20,6 +20,8 @@ function seedIdeas(ws) {
   const exports = 'Export filtered orders', repeat = 'Repeat a past order';
   saveIdea(ws, { ...readIdea(ws, 'export-orders'), date: iso(-21),
     demand: demand(exports, 'shop-14', 'customer', 'retail', { targets: 'retail, warehouse', reason: 'The first export had no filters' }),
+    examples: [{ input: 'Page size 2', action: 'Export the filtered orders', expected: 'All 5 matching orders, 1041 to 1045' },
+      { input: 'A filter that matches nothing', action: 'Export the filtered orders', expected: 'A CSV with only the header row' }],
     trials: [{ minutes: 12, success: true }, { minutes: 25, success: false }],
     peer: { url: 'https://example.com/shop/exports', verdict: 'keep', capability: 'Saved export filters', reason: 'Managers export the same list every morning.' },
     assumptions: [

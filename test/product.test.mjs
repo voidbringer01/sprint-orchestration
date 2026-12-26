@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -77,11 +77,18 @@ test('a failed Product link rolls back the new local plan and board row', t => {
   cpSync(new URL('./fixtures/hq/sprint-57', import.meta.url), dir, { recursive: true });
   const board = () => readFileSync(join(dir, 'README.md'), 'utf8');
   const before = board();
-  assert.throws(() => addLocalWork(root, 57, { title: 'Export', description: 'Selected orders' }, [], () => {
-    throw new Error('Idea changed');
-  }), /Idea changed/);
-  assert.equal(board(), before);
-  assert.equal(existsSync(join(dir, 'DEMO-L1.md')), false);
+  const add = link => addLocalWork(root, 57, { title: 'Export', description: 'Selected orders' }, [], link, [{ name: 'Page size 2 · Export', expected: '1041, 1042' }]);
+  const untouched = () => {
+    assert.equal(board(), before);
+    assert.equal(existsSync(join(dir, 'DEMO-L1.md')), false);
+  };
+  assert.throws(() => add(() => { throw new Error('Idea changed'); }), /Idea changed/);
+  untouched();
+  assert.equal(existsSync(join(dir, 'DEMO-L1-test-plan.md')), false);
+  writeFileSync(join(dir, 'DEMO-L1-test-plan.md'), 'mine');
+  assert.throws(() => add(), { code: 'EEXIST' });
+  untouched();
+  assert.equal(readFileSync(join(dir, 'DEMO-L1-test-plan.md'), 'utf8'), 'mine', 'a test plan that is already there stays');
 });
 
 const empty = { problem: 'Exports are slow', who: 'Managers', evidence: '', success: '', scope: '', risk: 'Large files', impact: '', questions: [] };
@@ -170,13 +177,6 @@ test('review a filtered CSV split before scheduling large downloads', async t =>
   await assert.rejects(accept(), /pending/);
   assert.deepEqual(current().tickets.slice(original.length).map(d => [d.title, d.design, d.key]),
     [[split.first, 2, undefined], [split.later, 2, undefined]]);
-});
-
-test('a synthetic contract distinguishes page sizes without running an export', async () => {
-  const { examples } = await import('../public/ws/product/examples.js');
-  const rows = examples('2 | visible | 1,2\n3 | visible | 1,2,3');
-  assert.deepEqual(rows.map(r => r.expected), ['1,2', '1,2,3']);
-  assert.throws(() => examples('2 | visible | '));
 });
 
 test('checklists strip project details, skipped steps and previous permissions', async () => {
