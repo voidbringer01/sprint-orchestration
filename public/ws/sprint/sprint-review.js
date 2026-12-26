@@ -1,10 +1,9 @@
-import { state, esc, md, get, post, page, pageHead, emptyCard } from './core.js';
+import { state, esc, md, get, post, page, pageHead } from './core.js';
 import { copyBtn } from './pages.js';
 import { paintTalk, rewordBtn } from './standup.js';
 import { mountDrafts } from './release-drafts.js';
 import { mountReleaseErrors } from './incidents.js';
 import { mountFlags } from './release-flags.js';
-import { mountReleaseEvidence } from './release-evidence.js';
 import { isOn } from '../../shell/features.js';
 
 /** The lines of a ticket in the review, as [field, label, tone]. */
@@ -59,12 +58,4 @@ export const reviewPage = page('review', async el => {
   el.querySelector('#result').innerHTML = resultBar(r.talk.counts);
   el.querySelector('#report').innerHTML = `<div class="md">${md(r.markdown)}</div>${copyBtn(r.markdown, 'Copy the report')}`;
   paintTalk(el, r, 'sprint-review', reviewLines);
-});
-
-export const experimentsPage = page('experiments', async el => {
-  const tools = [['releaseanalysis', false], ['versionlookup', true]].filter(([id]) => isOn(state.ctx.settings, id));
-  el.innerHTML = `<div class="k-page">
-    ${pageHead('Experimental', 'tools we are trying out; turn each one on or off in <a href="#/settings/experimental">Settings → Experimental</a>')}
-    ${tools.length ? '' : emptyCard('No experimental tool is turned on.')}</div>`;
-  for (const [, historical] of tools) mountReleaseEvidence(el.querySelector('.k-page'), historical);
 });

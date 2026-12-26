@@ -172,16 +172,6 @@ test('review a filtered CSV split before scheduling large downloads', async t =>
     [[split.first, 2, undefined], [split.later, 2, undefined]]);
 });
 
-test('repository workflow defaults are advisory and plan fields override them', async () => {
-  const { previewDefaults } = await import('../public/ws/sprint/defaults.js');
-  const raw = '{"checks":["lint"],"roles":["reviewer"],"actions":["read"]}';
-  const { defaults, effective } = previewDefaults(raw, '~~~workflow\n{"checks":["test"]}\n~~~');
-  assert.deepEqual(effective, { ...defaults, checks: ['test'] });
-  assert.throws(() => previewDefaults('{"actions":["write"]}'));
-  assert.throws(() => previewDefaults(raw, '~~~workflow\n{"execute":true}\n~~~'));
-  assert.deepEqual(defaults.checks, ['lint']);
-});
-
 test('a synthetic contract distinguishes page sizes without running an export', async () => {
   const { examples } = await import('../public/ws/product/examples.js');
   const rows = examples('2 | visible | 1,2\n3 | visible | 1,2,3');

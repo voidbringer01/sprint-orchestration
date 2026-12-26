@@ -119,7 +119,6 @@ ${decisionEntry({ date: day(-9).slice(0, 10), decision: 'Export only the visible
 ${decisionEntry({ date: day(-3).slice(0, 10), decision: 'Export one CSV file per customer', why: 'Support opens it in Excel', alternatives: 'A ZIP file with one JSON file per service',
     id: 'decision-export-csv', owner: 'Ada Lovelace', revisit: day(-1).slice(0, 10) })}
 `, 'DEMO-4033 Record the export format', day(-1, '16:35'));
-  commit(web, 'workflow.json', `${JSON.stringify({ roles: ['reviewer'], checks: ['lint', 'test'], actions: ['read', 'review'] }, null, 2)}\n`, 'DEMO-4033 Workflow defaults', day(-1, '16:40'));
   commit(web, 'export.test.cjs', `const assert = require('node:assert/strict');
 const routes = require('node:fs').readFileSync('src/routes.tsx', 'utf8');
 assert.ok(routes.includes('/customers/:id/export'));

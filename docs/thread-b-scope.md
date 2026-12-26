@@ -10,15 +10,11 @@ All new switches default off. Use a disposable workspace and enable Product and 
 - In Contract examples, enter one line per case, for example `2 | Export visible rows | 11,12`. Pick another input and check the expected IDs. Both review boxes reset on edits. The boxes record a local acknowledgement only. The example editor is temporary.
 - Classify requests with an explicit job and anonymous source code. Set expected segments on the idea you are reviewing. Returning demand depends on an entered release date. A workaround trial records minutes and success only. Scout requires Findings and two different customer source codes. It checks Product tickets and findings by title and inspects tracked filenames in configured repositories. Verify functionality manually. It cannot search the entire remote backlog.
 - Sharing review highlights exact words before a tracker search. Exclude one case-sensitive phrase and review the final payload. Paraphrases and unrecognized secrets need human review. The first session copy captured per sprint, ticket and page while enabled becomes the wiki baseline. Missing baselines are unverified. Handover exports only manually selected text. Import compares the excerpt with the current plan and keeps a separate browser note on confirmation.
-- Settings > Project > Plans controls defaults, checklists and decision review. On Plan select a repository JSON file such as `{"roles":["reviewer"],"checks":["lint"],"actions":["read"]}`. Override lists in a plan with the block below. Browser defaults are advisory. Compare two completed tickets to derive a checklist of shared standard steps. Custom step names and approvals never transfer.
+- Settings > Project > Plans controls checklists and decision review. Compare two completed tickets to derive a checklist of shared standard steps. Custom step names and approvals never transfer.
 - On Decisions use the displayed bracketed ID in a sprint plan, test plan or release note. Enter the bare ID when replacing a decision in the same ticket and repository. The review scans those sprint files for explicit references and literal text. It does not inspect arbitrary agent transcripts or external prompts. Learned-note matches are suggestions based on topic words and file order.
 - Enable Reviewed runs in the agent settings. On Agents read completed answers and record check, case, difficulty, model and preset version. Run alternate versions manually. The comparison groups browser-local observations and never edits a preset. Unknown history and unmatched cases do not establish improvement.
 - Enable Release notes to share under Automation. Collect drafts in Sprint review. Confirm creation of each file separately. Existing files are preserved. All change lines start internal. Review customer and operator previews before copying.
 - For B42 run `node scripts/check-backup.mjs <copied-folder>` from this checkout. The command reads a selected backup without loading its code. It skips links and oversized Markdown, checks board plan paths, Product ticket keys and bracketed decision references, and exits nonzero on findings. A missing external repository may explain an unresolved reference.
-
-~~~workflow
-{"checks":["test"]}
-~~~
 
 
 ## Planning and Product
@@ -27,7 +23,7 @@ All new switches default off. Use a disposable workspace and enable Product and 
 | --- | --- | --- |
 | B20 #160 | In Product, edit the first result and deferred cases side by side. Require a boundary reason and show shared prerequisites before applying a split. Preserve the original draft. | Demonstrate filtered CSV independently of scheduled downloads. |
 | B21 #162 | Keep quick planning. Record alternatives and the review decision for larger designs. Create linked local drafts only on acceptance. | Rejection creates zero children. Repeated acceptance cannot duplicate them. |
-| B22 #164 | Preview allowlisted Markdown defaults for roles and checks with plan overrides. Retain the last reviewed valid version. | Invalid defaults cannot erase it or grant write permission. |
+| B22 #164 | Removed on 2026-12-26: nothing read the result. Required checks in REPOS.md cover the checks. | — |
 | B23 #166 | Keep assumptions beside Product questions with owner, expiry and disproof step. | An overdue Excel assumption stays separate from confirmed answers. |
 | B24 #168 | Preview synthetic examples with selectable inputs. Require both reviews before fixture export. | Changing page size shows expected IDs. Editing invalidates approval. |
 | B25 #170 | Compare two completed workflows and extract a reviewed checklist of common steps with placeholders. | No project identifiers or previous write approvals carry over. |

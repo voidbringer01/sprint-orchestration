@@ -22,7 +22,6 @@ import { sideKey, sidePanel } from './side.js';
 import { asks } from './pipeline.js';
 import { ruleConflicts } from './retrospective.js';
 import { mountPlaybook } from './playbook.js';
-import { mountDefaults } from './defaults.js';
 import { criteriaCard } from './criteria.js';
 import { briefCard } from './brief.js';
 import { measureCard } from './measure.js';
@@ -112,7 +111,6 @@ export const ticket = page('t', async (el, params) => {
   if (before?.querySelector('#t-more').open) el.querySelector('#t-more').open = true;
   if (tab === 'plan' && isOn(state.ctx.settings, 'sharingreview')) mountHandover(el, t, state.ctx);
   if (tab === 'plan' && isOn(state.ctx.settings, 'playbooks')) mountPlaybook(el, get);
-  if (tab === 'plan' && isOn(state.ctx.settings, 'repodefaults')) mountDefaults(el, t, state.ctx);
   if (tab === 'release') mountRelease(el, t);
   if (tab === 'repos') mountDeployments(el, t);
   if (tab === 'repos' && isOn(state.ctx.settings, 'competition')) mountCompetition(main, t);

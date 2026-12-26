@@ -7,14 +7,14 @@ version and how to install it.
 
 Open **Settings** from the rail or Ctrl+K. Choose a section from the list or sidebar. On a narrow screen, open the menu or use **All settings** to return to the list. Each section has its own address, so you can bookmark it or use Back and Forward. The overview shows what each section is set to: a service is *connected* once an automatic check got an answer since HQ started, and *token saved* until then.
 
-![Settings index with eleven sections](screenshots/settings.png)
+![Settings index with ten sections](screenshots/settings.png)
 
 - **General** lets you manage profiles, your name, workspace mode, Notes and Vault. Use **Run setup again** here to reopen the wizard.
 - **Projects** adds, opens and removes the projects shown together on Today.
 - **Project** contains board rules, the project key, branch naming and local folders. These fields and your name apply to every profile.
 - **Services** connects your tracker, wiki and code host. Import Windows tokens here if offered. **Builds** connects Jenkins and maps jobs to repositories.
 - **Agents** manages coding tools, budgets and hooks. **Task presets** edits the prompts offered when starting a session.
-- **Automation** controls Git fetch and startup apps and shows the latest automatic checks. **Notifications** controls desktop alerts in this browser. **Experimental** turns on tools we are still trying out.
+- **Automation** controls Git fetch and startup apps and shows the latest automatic checks. **Notifications** controls desktop alerts in this browser.
 - **Advanced** shows the stored profile fields in a read-only view.
 
 Most fields save when you leave them. For a token, use **Save token**, then **Test**. Changing your profile or workspace reloads HQ.
@@ -569,8 +569,6 @@ only rewords what HQ knows, and a ticket that changes afterwards goes back to HQ
 **Sprint review** works the same way for the whole sprint: a bar with how far it got, then what to say per ticket, finished work first,
 then what is still open and what holds it up. Commits, pull requests and builds are under **If someone asks**. **After the release** has the optional
 parts you turn on in Settings: release notes to share, new errors after a release (Sentry) and feature flags to remove.
-
-**Experimental** tools are off until you turn them on in Settings → Experimental; then they are under Sprint tools. They can change or go away.
 
 ![Flow: where each ticket spent its days](screenshots/flow.png)
 

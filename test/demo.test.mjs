@@ -38,10 +38,10 @@ const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args]).toStri
 const WORKSPACES = { sprint: 'board', agents: 'agents', product: 'home', today: 'home', notes: 'list' };
 const TICKET_TABS = ['', '/plan', '/timeline', '/repos', '/changes', '/tests', '/sessions', '/questions', '/decisions', '/checks', '/history', '/posttask', '/release'];
 const PAGES = ['today', 'today/waiting', 'sprint', 'sprint/questions', 'sprint/prs', 'sprint/prs/orders-service/221', 'sprint/prs/orders-service/221/changes', 'sprint/findings',
-  'sprint/standup', 'sprint/review', 'sprint/flow', 'sprint/experiments', 'sprint/repos', 'sprint/sync', 'sprint/linked/DEMO-4122', ...TICKET_TABS.map(tab => `sprint/t/4033${tab}`),
+  'sprint/standup', 'sprint/review', 'sprint/flow', 'sprint/repos', 'sprint/sync', 'sprint/linked/DEMO-4122', ...TICKET_TABS.map(tab => `sprint/t/4033${tab}`),
   'agents', 'agents/sessions', 'agents/usage', 'product', 'product/inbox', 'product/questions', 'product/tickets', 'product/waiting', 'product/idea/export-orders', 'product/draft',
   'notes/list', 'notes/learn', 'notes/review', 'notes/new/list', 'notes/new/topic', 'notes/vault', 'notes/quick',
-  ...['', '/general', '/project', '/services', '/builds', '/agents', '/presets', '/automation', '/notifications', '/experimental', '/advanced'].map(section => `settings${section}`)];
+  ...['', '/general', '/project', '/services', '/builds', '/agents', '/presets', '/automation', '/notifications', '/advanced'].map(section => `settings${section}`)];
 const DIALOGS = {
   sprint: { newwork: 'New work', addticket: 'Add tickets to Sprint 57', newsprint: 'Plan a new sprint' },
   'sprint/questions': { answer: 'Answer · DEMO-' },
