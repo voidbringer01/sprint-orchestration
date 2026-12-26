@@ -55,6 +55,20 @@ const ctx = {
   refreshMenu: () => { const w = byId.get(state.current); if (w) paintMenu(w); },
 };
 
+let shownProjects = '';
+function paintProjects(projects = []) {
+  const picker = $('#project-switch');
+  const html = projects.map(p => `<option value="${esc(p.url)}" ${p.current ? 'selected' : ''}>${esc(p.name)}${p.waiting == null ? ' (not answering)' : p.waiting ? ` (${p.waiting})` : ''}</option>`).join('');
+  if (html === shownProjects) return;
+  picker.innerHTML = shownProjects = html;
+  picker.hidden = !projects.length;
+  picker.onchange = () => {
+    const url = picker.value;
+    picker.value = projects.find(p => p.current).url; // Back must not show the other project's name here
+    location.href = url;
+  };
+}
+
 function paintRail(active) {
   const picker = $('#workspace-switch');
   picker.hidden = !nav.both || active === 'setup';
@@ -312,6 +326,7 @@ async function paletteItems() {
     const target = ctx.development ? 'product' : 'development';
     out.push({ kind: 'Workspace', label: ctx.development ? 'Switch to Product' : 'Switch to Development', run: () => ctx.go(nav.resume(target)) });
   }
+  for (const p of state.today?.projects ?? []) if (!p.current) out.push({ kind: 'Project', label: `Switch to ${p.name}`, run: () => { location.href = p.url; } });
   out.push({ kind: 'Settings', label: 'Settings', run: () => ctx.go('#/settings') });
   for (const p of state.settings.profiles ?? []) if (p.id !== state.settings.profile) out.push({ kind: 'Settings', label: `Profile: ${p.name}`, run: () => switchProfile(p.id) });
   return out;
@@ -337,7 +352,9 @@ async function pollToday() {
   b.hidden = !n;
   b.querySelector('.lbl').textContent = `${n} waiting`;
   b.title = state.today.waiting.map(w => w.title).join('\n');
-  document.title = n ? `(${n}) Sprint HQ` : 'Sprint HQ';
+  const project = d.projects?.find(p => p.current).name;
+  document.title = `${n ? `(${n}) ` : ''}${project ? `${project} · ` : ''}Sprint HQ`;
+  paintProjects(d.projects);
   if (state.current) paintRail(state.current);
   if (n !== before) ctx.refreshMenu();
   ctx.emit('today', state.today);

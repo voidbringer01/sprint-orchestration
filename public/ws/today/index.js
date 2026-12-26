@@ -8,16 +8,19 @@ const CARDS = [['notes', 'Tasks'], ['sprint', 'Sprint']];
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };
 
-const itemButton = (label, act, w, tone = '') => button(label, { act, tone, size: 'sm', attrs: `data-id="${esc(w.id)}" data-title="${esc(w.title)}" data-since="${esc(w.since)}"` });
+const itemButton = (label, act, w, tone = '') => button(label, { act, tone, size: 'sm', attrs: `data-id="${esc(w.id)}" data-title="${esc(w.title)}" data-since="${esc(w.since)}" data-port="${esc(w.port)}"` });
 
 function waitingList(items, actions = w => itemButton('Snooze', 'wait-snooze', w, 'ghost') + itemButton('Done', 'wait-done', w, 'ghost')) {
   if (!items.length) return empty('Nothing is waiting on you', 'Items that need your attention show up here.');
   return items.map(w => `<div class="k-list-row">
-    <span class="k-kind">${chip(w.label ?? w.kind, KIND_TONE[w.kind] ?? '')}</span>
+    <span class="k-kind">${w.project ? `<b class="wait-project">${esc(w.project)}</b>` : ''}${chip(w.label ?? w.kind, KIND_TONE[w.kind] ?? '')}</span>
     <div class="k-grow"><div class="k-title">${esc(w.title)}</div><div class="k-meta">${esc([w.blocksOthers ? 'blocks others' : null, w.meta, ago(w.since)].filter(Boolean).join(' · '))}</div></div>
-    <div class="k-row-acts">${w.link ? button(w.action ?? 'Open', { href: w.link, size: 'sm', attrs: /^https?:/.test(w.link) ? 'target="_blank" rel="noopener"' : '' }) : ''}
+    <div class="k-row-acts">${w.link ? button(w.action ?? 'Open', { href: w.link, size: 'sm', attrs: /^https?:(?!\/\/127\.0\.0\.1:)/.test(w.link) ? 'target="_blank" rel="noopener"' : '' }) : ''}
     ${actions(w)}</div></div>`).join('');
 }
+
+const scope = d => (d.projects ? 'all projects' : 'in this workspace');
+const silent = d => (d.projects ?? []).filter(p => p.waiting == null).map(p => `<p class="k-meta attn-text" role="status">${esc(p.name)} is not answering, so what waits there is not in this list. It may still be starting; if this stays, restart Sprint HQ.</p>`).join('');
 
 function recentList(events = []) {
   if (!events.length) return empty('Nothing happened in the last day', 'Sessions waiting, PR and CI changes, tracker status and what you did in HQ show up here.');
@@ -63,7 +66,7 @@ const livePage = render => async (el, _params, ctx) => {
     if (slot) slot.innerHTML = meetings;
     el.querySelector('[data-act=log-work]')?.addEventListener('click', () => workLogDialog(ctx));
     el.querySelectorAll('[data-retry]').forEach(a => a.onclick = e => { e.preventDefault(); load(); });
-    const bind = (act, change, said) => el.querySelectorAll(`[data-act="${act}"]`).forEach(b => b.onclick = () => update({ id: b.dataset.id, title: b.dataset.title, ...change(b) }, said, b.closest('.k-list-row'), act !== 'wait-restore'));
+    const bind = (act, change, said) => el.querySelectorAll(`[data-act="${act}"]`).forEach(b => b.onclick = () => update({ id: b.dataset.id, title: b.dataset.title, ...(b.dataset.port && { port: Number(b.dataset.port) }), ...change(b) }, said, b.closest('.k-list-row'), act !== 'wait-restore'));
     bind('wait-done', b => ({ done: true, since: b.dataset.since || null }), 'Dismissed. Restore it under Waiting on me.');
     bind('wait-snooze', () => ({ snoozeMinutes: 240 }), 'Snoozed for 4 hours. Restore it under Waiting on me.');
     bind('wait-restore', () => ({ done: null, snoozeMinutes: 0 }), 'Restored.');
@@ -72,7 +75,7 @@ const livePage = render => async (el, _params, ctx) => {
   const update = async (body, said, row, undo) => {
     try {
       await ctx.api('/api/today/waiting', { body });
-      ctx.toast(said, '', undo && (() => update({ id: body.id, title: body.title, done: null, snoozeMinutes: 0 }, 'Restored.')));
+      ctx.toast(said, '', undo && (() => update({ id: body.id, title: body.title, port: body.port, done: null, snoozeMinutes: 0 }, 'Restored.')));
       if (row) {
         row.style.overflow = 'hidden';
         await animate(row, [{ height: `${row.offsetHeight}px` }, { height: 0, paddingBlock: 0, opacity: 0 }], 180, { fill: 'forwards' })?.finished;
@@ -86,7 +89,8 @@ const livePage = render => async (el, _params, ctx) => {
 };
 
 const waitingPage = livePage(d => `<div class="k-page">
-  <div class="k-page-head"><div><h1>Waiting on you</h1><p>${d.waiting.length || 'Nothing'} · blockers first, then oldest · in this workspace</p></div></div>
+  <div class="k-page-head"><div><h1>Waiting on you</h1><p>${d.waiting.length || 'Nothing'} · blockers first, then oldest · ${scope(d)}</p></div></div>
+  ${silent(d)}
   ${card({ title: 'Waiting on you', flush: true, body: waitingList(d.waiting) })}
   ${d.hidden?.length ? card({ title: 'Done or snoozed', meta: 'Hidden from Today', flush: true, body: waitingList(d.hidden, w => itemButton('Restore', 'wait-restore', w)) }) : ''}</div>`);
 
@@ -99,7 +103,8 @@ const home = livePage((d, ctx) => {
       <div><h1>${greeting()}</h1><p>${n ? `${n} thing${n > 1 ? 's' : ''} wait${n > 1 ? '' : 's'} for you` : 'Nothing waits for you'} · ${new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}</p></div>
       ${ctx.development ? `<div class="k-row">${button('Log work', { act: 'log-work' })}${button('Standup report', { href: '#/sprint/standup' })}${button('Sessions', { href: '#/agents/sessions', tone: 'primary' })}</div>` : ''}
     </div>
-    ${card({ title: 'Waiting on you', meta: 'Blockers first · then oldest · in this workspace', flush: true, body: waitingList(d.waiting) })}
+    ${silent(d)}
+    ${card({ title: 'Waiting on you', meta: `Blockers first · then oldest · ${scope(d)}`, flush: true, body: waitingList(d.waiting) })}
     ${isOn(ctx.settings, 'calendar') ? '<div data-meetings></div>' : ''}
     ${ctx.development ? card({ title: 'Last 24 hours', meta: 'Newest first · from the event log', flush: true, body: recentList(d.recent) }) : ''}
     <div class="k-grid">${CARDS.map(([id, t]) => ws[id] ? workspaceCard(id, t, ws[id]) : '').join('')}</div>

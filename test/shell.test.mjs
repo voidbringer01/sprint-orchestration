@@ -34,7 +34,7 @@ test('background runs show reservations, actions and escaped errors across board
   assert.deepEqual(html.match(/data-act="run-\w+"/g), ['data-act="run-stop"', 'data-act="run-result"']);
 });
 
-const sectionIds = ['general', 'project', 'services', 'builds', 'agents', 'presets', 'automation', 'notifications', 'experimental', 'advanced'];
+const sectionIds = ['general', 'projects', 'project', 'services', 'builds', 'agents', 'presets', 'automation', 'notifications', 'experimental', 'advanced'];
 
 function settingsView(id, features = {}, overrides = {}) {
   const requests = [], handlers = {}, updates = [];

@@ -53,6 +53,7 @@ import { createPipeline } from './lib/services/pipeline.mjs';
 import { createMeasures } from './lib/services/measures.mjs';
 import { createReplies } from './lib/services/replies.mjs';
 import { createCalendarView } from './lib/services/calendar.mjs';
+import { createProjects } from './lib/services/projects.mjs';
 import { createCapacity } from './lib/services/capacity.mjs';
 import { createHooks } from './lib/services/hooks.mjs';
 import { createPresets } from './lib/services/presets.mjs';
@@ -149,7 +150,7 @@ const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerC
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob, after: () => pipeline.check() });
 servicesReady.then(() => { if (featureOn('sprint')) observer.run({ remote: true }); });
-const scheduler = createScheduler({ open: () => listeners.size > 0 && featureOn('sprint'), jobs: [
+const scheduler = createScheduler({ open: () => (listeners.size > 0 || projects.asked()) && featureOn('sprint'), jobs: [
   { id: 'git', label: 'Git fetch', service: 'git', everyMs: () => fetchEvery() * 60_000, enabled: () => fetchEvery() > 0, run: gitRepos.autoFetch },
   ...createPolls({ verify: (...args) => headless.verify(...args), currentSprint: () => (sprints().length ? loadSprint(sprints()[0]) : null), codeHost, ci,
     trackerConfigured: () => trackerConfigured() && (tracker().capabilities?.sprints !== false || tracker().capabilities?.linkedIssues),
@@ -210,10 +211,13 @@ const groupOptions = { root: () => WORKTREE_ROOT,
   busy: (sprint, cwd, key) => tasks.busy(cwd) || agents.conflict([...allSessions(sprint), ...headless.writers()], cwd, key) };
 const competition = createCompetition({ ...groupOptions, dir: join(HQ, '.config', 'competitions'), enabled: () => featureOn('competition') });
 const delegation = createDelegation({ ...groupOptions, dir: join(HQ, '.config', 'delegation'), enabled: featureOn, readSprint });
-for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, async () => {
+async function shutdown() {
   await Promise.all([tasks.shutdown(), competition.shutdown(), delegation.shutdown()]);
   process.exit(0);
-});
+}
+for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, shutdown);
+if (process.env.HQ_MAIN_PORT && process.connected) process.once('disconnect', shutdown); // the main project's server ended or removed this one
+const projects = createProjects({ hq: HQ, app: APP, port: PORT, httpError });
 
 const app = {
   competition, delegation,
@@ -279,6 +283,7 @@ const app = {
   prList: prs.prList,
   prText: prs.prText,
   presets,
+  projects,
   readJsonOr,
   repoList,
   resetScans: gitRepos.reset,
@@ -355,8 +360,9 @@ const workspaceCtx = request => ({
   changed: kind => changed(kind, 0), httpError, launchAgent: agents.open,
 });
 
-createHttpServer({ app: APP, hq: HQ, router, ready: servicesReady, plans, featureOn, events, listeners, polls: scheduler.status, workspaceCtx, httpError }).listen(PORT, '127.0.0.1', () => {
+createHttpServer({ app: APP, hq: HQ, router, ready: servicesReady, plans, featureOn, events, listeners, polls: scheduler.status, projects, workspaceCtx, httpError }).listen(PORT, '127.0.0.1', () => {
   // Only once the port is ours: a second start that fails to bind must not replace the running server's secret.
+  projects.startAll();
   if (existsSync(HQ)) hooks.writeConfig();
   app.deployments.resume(key => {
     const n = sprintForKey(key);

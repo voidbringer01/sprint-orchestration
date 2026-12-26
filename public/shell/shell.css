@@ -7,6 +7,8 @@
 #workspace-switch button { padding: 7px 10px; background: transparent; color: var(--muted); border: 0; border-radius: var(--r-sm); font: inherit; font-size: 13px; cursor: pointer; }
 #workspace-switch button:hover { color: var(--text); }
 #workspace-switch button[aria-pressed=true] { color: var(--accent); background: var(--accent-bg); font-weight: 600; }
+#project-switch { align-self: center; max-width: 24ch; min-height: 32px; padding: 0 6px; border: 1px solid var(--line); border-radius: var(--r); background: var(--sunken); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+#project-switch option { background: var(--card); }
 @media (max-width: 680px) {
   .topbar .where:has(#workspace-switch:not([hidden])) { flex-wrap: wrap; }
 }

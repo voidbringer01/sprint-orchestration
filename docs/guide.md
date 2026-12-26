@@ -7,9 +7,10 @@ version and how to install it.
 
 Open **Settings** from the rail or Ctrl+K. Choose a section from the list or sidebar. On a narrow screen, open the menu or use **All settings** to return to the list. Each section has its own address, so you can bookmark it or use Back and Forward. The overview shows what each section is set to: a service is *connected* once an automatic check got an answer since HQ started, and *token saved* until then.
 
-![Settings index with ten sections](screenshots/settings.png)
+![Settings index with eleven sections](screenshots/settings.png)
 
 - **General** lets you manage profiles, your name, workspace mode, Notes and Vault. Use **Run setup again** here to reopen the wizard.
+- **Projects** adds, opens and removes the projects shown together on Today.
 - **Project** contains board rules, the project key, branch naming and local folders. These fields and your name apply to every profile.
 - **Services** connects your tracker, wiki and code host. Import Windows tokens here if offered. **Builds** connects Jenkins and maps jobs to repositories.
 - **Agents** manages coding tools, budgets and hooks. **Task presets** edits the prompts offered when starting a session.
@@ -19,6 +20,21 @@ Open **Settings** from the rail or Ctrl+K. Choose a section from the list or sid
 Most fields save when you leave them. For a token, use **Save token**, then **Test**. Changing your profile or workspace reloads HQ.
 
 ![Project settings for the board, repositories and branches](screenshots/settings-project.png)
+
+## Work on several projects
+
+**Settings → Projects → Add project** takes the folder for another project's workspace: a new one, where the setup wizard
+opens next, or the workspace of an existing Sprint HQ. Each project keeps its own board, plans, settings, tokens and
+notes. HQ runs one server per project on this computer; the first project starts and stops the others.
+
+- **Today** and **Waiting on me** list what waits in all projects, with the project's name on each item, blockers first
+  and then oldest. Done and Snooze are kept in the project of the item, so an item you dismiss is gone in every project.
+- The project list in the header switches projects and shows how much waits in each. Ctrl+K has **Switch to …** too.
+- A project that does not answer is named above the list. It may still be starting; if it stays, restart Sprint HQ.
+- While a page of one project is open, HQ also runs the automatic checks and approved pipelines of the others.
+- **Remove** stops a project's server and takes it off the list. Its folder stays. Add and remove projects in the first one.
+
+Meetings, the last 24 hours, jobs and desktop notifications are still those of the project you have open.
 
 ## Choose a workspace
 

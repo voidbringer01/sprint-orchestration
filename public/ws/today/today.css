@@ -21,3 +21,4 @@
 .meet-now::before { content: ''; position: absolute; left: -5px; top: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--red); }
 .meet-now > span { position: absolute; right: calc(100% + 12px); top: -9px; font-size: 12.5px; line-height: 20px; font-weight: 600; color: var(--red-text); }
 .meet-foot { margin: 14px 0 0; }
+.wait-project { display: block; margin-bottom: 4px; font-size: 13px; }
