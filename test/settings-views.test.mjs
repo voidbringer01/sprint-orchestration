@@ -31,6 +31,13 @@ test('the wizard saves tokens before the clients are built, and never shows them
   assert.doesNotMatch(JSON.stringify(result) + readFileSync(settingsFile(), 'utf8'), /tracker-token|ci-token/);
 });
 
+test('a file selected as the repos folder leaves onboarding untouched', async t => {
+  const { steps, views } = workspace(t);
+  await assert.rejects(views.setup({ instance: { projectKey: 'DEMO', reposRoot: import.meta.filename } }),
+    { status: 400, message: /Repos folder must be an existing directory/ });
+  assert.deepEqual([steps, existsSync(settingsFile())], [[], false]);
+});
+
 test('a wrong form changes nothing', async t => {
   const { hq, steps, views } = workspace(t);
   for (const form of [{}, { instance: { projectKey: 'DEMO' } }, { instance: { projectKey: 'DEMO', reposRoot: join(hq, 'none') } }, { mode: 'x', instance: { projectKey: 'DEMO', reposRoot: hq } }])

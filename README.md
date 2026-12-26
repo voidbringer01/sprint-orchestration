@@ -62,6 +62,11 @@ npm install
 npm start
 ```
 
+Contributors can run `npm run doctor` after `npm install` to check Node.js, Git, PowerShell 7 and the
+packages needed for tests. If a tool is missing, install it and reopen PowerShell so it picks up PATH changes.
+If a package is missing, run `npm ci --include=dev`, then rerun `npm run doctor`.
+The app uses `marked` at runtime. Only development checks need `oxlint` and `@oxlint/plugins`.
+
 Open http://127.0.0.1:4777. The first start opens a setup wizard: your project key, branch naming, the folder your
 repos are cloned into, and the services you use. HQ keeps its data in `workspace/`, or the folder `HQ_WORKSPACE`
 points at; ticket and review worktrees go into `<repos folder>\_worktrees` unless you pick another folder.
