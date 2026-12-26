@@ -1,3 +1,5 @@
+import { writes } from './run-kind.js';
+
 export const choices = [['development', 'Development'], ['product', 'Product'], ['both', 'Both (Product and Development)'], ['shared', 'Shared tools only']];
 export const workspaceFeatures = mode => ({
   product: mode === 'product' || mode === 'both',
@@ -23,7 +25,7 @@ export function budgetLimits({ claude = {}, budgets = {} }, key) {
   const own = budgets[key] ?? {};
   const runUsd = Number(claude.runUsd ?? 10), writeRunUsd = Number(claude.writeRunUsd ?? 25);
   const stepUsd = Object.fromEntries(Object.keys(budgetSteps).map(kind => {
-    const base = ['implement', 'fixbuild', 'rework'].includes(kind) ? writeRunUsd : runUsd;
+    const base = writes(kind) ? writeRunUsd : runUsd;
     return [kind, base > 0 ? Number(own[kind] ?? claude[kind + 'Usd'] ?? base) : 0];
   }));
   return { runUsd, writeRunUsd, stepUsd, ticketUsd: Number(own.ticketUsd ?? claude.ticketUsd ?? 100),
