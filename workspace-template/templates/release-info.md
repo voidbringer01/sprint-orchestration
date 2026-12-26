@@ -1,7 +1,7 @@
 # RELEASE INFO (one per ticket)
 
-Every commit names its ticket, and every ticket gets a tracker comment that starts with `RELEASE INFO:` before it
-moves to Done, so whoever releases knows what besides the code has to happen.
+Every commit names its ticket. If your team requires release information, use this template to prepare a tracker
+comment starting with `RELEASE INFO:`. The optional post-completion task runs after Done.
 
 Copy the block below and fill in what applies. Write **none** for a line that doesn't apply (don't delete it), so
 the reader knows it was considered. **Never put a secret value in it**: name where the secret lives and where the
