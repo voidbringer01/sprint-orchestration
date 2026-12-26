@@ -1,10 +1,22 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { budgetLimits } from '../public/shell/features.js';
+import { changesFiles } from '../public/ws/sprint/runs.js';
 import { quotaEvent } from '../lib/agents/run-cli.mjs';
 import { quotaPause, repeatedFailure, runway, writes } from '../lib/run-rules.mjs';
 
 test('only the three write kinds may change files', () => {
   assert.deepEqual(['implement', 'fixbuild', 'rework', 'triage', 'suggest', 'review', 'describe', 'standup', 'research', undefined].filter(writes), ['implement', 'fixbuild', 'rework']);
+});
+
+test('budget defaults and file warnings follow the server write rule', () => {
+  const { stepUsd } = budgetLimits({ claude: { runUsd: 3, writeRunUsd: 17 } }, 'ABC');
+  for (const [kind, limit] of Object.entries(stepUsd)) {
+    assert.equal(limit, writes(kind) ? 17 : 3, kind);
+    assert.equal(changesFiles({ kind }), writes(kind), kind);
+  }
+  assert.equal(changesFiles({ changed: [] }), true);
+  assert.equal(changesFiles({ kind: 'legacy' }), false);
 });
 
 test('three read failures suggest a pause only on unchanged evidence', () => {

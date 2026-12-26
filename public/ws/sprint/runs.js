@@ -1,7 +1,8 @@
+import { writes } from '../../shell/run-kind.js';
 import { agentShort } from '../../shell/features.js';
 import { ago, btn, chip, esc, ext, tHref } from './core.js';
 
-export const changesFiles = r => ['implement', 'fixbuild', 'rework'].includes(r.kind) || Array.isArray(r.changed);
+export const changesFiles = r => writes(r.kind) || Array.isArray(r.changed);
 
 export function runCost(r) {
   if (!r.finishedAt) return `up to $${r.runUsd.toFixed(2)}`;
