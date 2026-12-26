@@ -29,6 +29,7 @@ lib/                       server-side modules, plain functions; one concern per
   http/server.mjs          every request: who may ask (host, same origin), static files, live updates (SSE), then the workspace modules and
                            the route table: a route's scope and switch, the audit line after a write
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
+                           projects: the other projects shown on Today,
                            mcp: what scripts/mcp.mjs reads and the open question it adds, workflow: marks and step scripts,
                            pipeline: turning a ticket's pipeline on and pausing it, findings: the findings inbox)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
@@ -57,6 +58,10 @@ lib/                       server-side modules, plain functions; one concern per
   wiki/                    wiki port (search, read and write pages as Markdown): index.mjs, confluence.mjs (Cloud);
                            services/wiki.mjs: pages linked to a ticket, their copies for sessions
                            (workspace/wiki-cache/), publishing release info and test plans
+  services/projects.mjs    several projects: one workspace folder and one server process each. The first server keeps the list in its
+                           .config/projects.json and starts the others (they stop with it); every server reads the list and merges what
+                           waits in the others into /api/today, asking them with ?own=1. An item of another project has a `port`; Done and
+                           Snooze go to that server. Anything else (search, jobs, events) is still of one project
   services/<name>.mjs      use cases the routes call (repos, remote, sessions, ticket, prs, tracker, worklog, wiki, polls): factories that get
                            their ports and helpers as arguments, never import an adapter or the container
   services/hooks.mjs       live session state from Claude Code hooks: scripts/hq-hook.mjs posts each event to /api/hooks

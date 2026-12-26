@@ -213,6 +213,17 @@ export function agentsCard(s, status) {
       <p class="k-meta">Every dialog that starts an agent lets you choose one of the agents that are on.</p>` });
 }
 
+function projectsCard(data) {
+  if (!data) return card({ body: '<p class="k-meta">Loading projects…</p>' });
+  const row = p => `<div class="k-list-row"><div class="k-grow"><div class="k-title">${esc(p.name)}</div><div class="k-meta">${esc(p.dir)}</div></div>
+    ${p.current ? chip('This project') : button('Open', { href: p.url, size: 'sm' })}
+    ${data.isMain && !p.main ? button('Remove', { act: 'project-remove', size: 'sm', attrs: `data-port="${p.port}" aria-label="Remove ${esc(p.name)}"` }) : ''}</div>`;
+  return card({ title: 'Projects', flush: true,
+    meta: 'Each has its own folder, settings, tokens and board. Today shows what waits in all of them.',
+    action: data.isMain ? button('Add project', { act: 'project-add', size: 'sm', tone: 'primary' }) : button('Add or remove in the first project', { href: `${data.mainUrl}#/settings/projects`, size: 'sm' }),
+    body: data.projects.map(row).join('') });
+}
+
 const themeCard = () => card({ title: 'Appearance', body: `<label class="k-field">Theme, for this browser<select id="set-theme" style="max-width: 240px">
   ${[['dark', 'Dark'], ['light', 'Light']].map(([v, l]) => `<option value="${v}" ${globalThis.document?.documentElement.dataset.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` });
 const features = (s, ...ids) => ids.map(id => featureHtml(s, byId.get(id))).join('');
@@ -220,6 +231,8 @@ const profile = s => s.profiles.find(p => p.id === s.profile)?.name ?? '';
 const sections = [
   { id: 'general', title: 'General', text: 'Profile, name, workspace mode, theme, Notes and Vault',
     render: s => profileCard(s) + workspaceCard(s) + instanceCard(s) + themeCard() + card({ title: 'Shared tools', body: features(s, 'notes', 'vault', 'sharingreview', 'demand', 'examples', 'assumptions', 'slices') }) + card({ title: 'Sprint', body: features(s, 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits') }) },
+  { id: 'projects', title: 'Projects', text: 'Add, open or remove the projects shown together on Today',
+    render: (s, data) => `<div id="set-projects">${projectsCard(data.projects)}</div>` },
   { id: 'project', title: 'Project', text: 'Scrum or Kanban, project key, branches and repository folders',
     render: projectCards },
   { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',
@@ -336,6 +349,10 @@ function page(el, section, ctx) {
     data.polls = polls;
     update('#set-polls', pollTable(polls));
   }, '#set-polls');
+  const loadProjects = () => load('/api/projects', projects => {
+    data.projects = projects;
+    update('#set-projects', projectsCard(projects));
+  }, '#set-projects');
   const save = async (patch, message, reload = false) => {
     try {
       current = await ctx.saveSettings(patch);
@@ -423,6 +440,20 @@ function page(el, section, ctx) {
       try { await api('/api/agents/login', { body: {} }); toast('Finish sign-in in Terminal, then check again.'); }
       catch (e) { toast(e.message, 'error'); }
     }
+    if (act === 'project-add') ctx.confirm({
+      title: 'Add project', confirmLabel: 'Add and set up',
+      body: `${field('Workspace folder', '<input name="dir" required placeholder="C:\\work\\acme-hq" autocomplete="off">')}
+        <p class="k-meta">A new folder, or the workspace of an existing Sprint HQ. HQ starts a second server for it on this computer, keeps its data in that folder and starts it together with this project from now on. The setup wizard opens next for a new folder.</p>`,
+      run: async form => { location.href = (await api('/api/projects', { body: { dir: form.get('dir') } })).url; return null; },
+    });
+    if (act === 'project-remove') {
+      const project = data.projects.projects.find(p => p.port === Number(e.target.closest('[data-port]').dataset.port));
+      ctx.confirm({
+        title: `Remove ${project.name}`, confirmLabel: 'Remove', danger: true,
+        body: `<p>Takes the project off the list and stops its server, with any local task it is running. The folder <code>${esc(project.dir)}</code> stays as it is; add it again to bring the project back.</p>`,
+        run: async () => { await api('/api/projects/remove', { body: { port: project.port } }); await loadProjects(); await ctx.refreshToday(); return `Removed ${project.name}`; },
+      });
+    }
     if (act === 'new-profile') nameDialog('New profile', 'Create', '', name => save({ newProfile: name }, null, true));
     if (act === 'rename-profile') nameDialog('Rename profile', 'Rename', s.profiles.find(p => p.id === s.profile)?.name ?? '', name => save({ renameProfile: name }, 'Renamed'));
     if (act === 'delete-profile') ctx.confirm({
@@ -477,6 +508,7 @@ function page(el, section, ctx) {
     checkAgents();
     if (isOn(current, 'claude')) loadHooks();
   }
+  if (section.id === 'projects') loadProjects();
   if (section.id === 'builds' && buildsOn(current)) loadRepos();
   if (section.id === 'presets' && agentsOn(current)) {
     load('/api/settings/presets', presets => { data.presets = presets; paint(); }, '.s-section .k-card');

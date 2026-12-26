@@ -66,6 +66,8 @@ Open http://127.0.0.1:4777. The first start opens a setup wizard: your project k
 repos are cloned into, and the services you use. HQ keeps its data in `workspace/`, or the folder `HQ_WORKSPACE`
 points at; ticket and review worktrees go into `<repos folder>\_worktrees` unless you pick another folder.
 
+More than one project? Add the others in **Settings → Projects**: Today then shows what waits in all of them.
+
 For a desktop shortcut named "Sprint HQ":
 
 ```powershell
