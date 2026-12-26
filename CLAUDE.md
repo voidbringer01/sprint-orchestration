@@ -87,7 +87,8 @@ lib/                       server-side modules, plain functions; one concern per
   context.mjs              the context file per ticket for sessions, context/<KEY>.md: limits, clipping, Markdown (pure);
                            services/context.mjs: its readers (plain data, one per section) and writing it
   prices.mjs               API list prices per model (Anthropic, OpenAI), to estimate what session tokens cost (pure)
-  workflow.mjs             the ticket workflow as a state machine: steps plan → release info, facts → state (pure);
+  workflow.mjs             pure state machine mapping ticket facts to steps from Plan through Done
+                           and the optional post-completion task
                            services/workflow.mjs: marks and moves in workspace/workflows/<KEY>.json; steps kept
                            outside the app load from workspace/adapters/workflow/<id>.mjs (docs/workflow.md)
   pipeline.mjs             the ticket pipeline: what the user chose + facts → the state of each step and the background runs that may
@@ -103,8 +104,9 @@ lib/                       server-side modules, plain functions; one concern per
   measure.mjs              a ticket's success measure: statement, task, unit, what counts, decision, baseline and follow-ups;
                            the stored shape is at its top (pure); services/measures.mjs keeps workspace/measures/<KEY>.json.
                            A follow-up is compared only with a baseline of the same task, unit and what counts (`measure` switch).
-                           After the release (workflow steps Done and Release info done) one check-in: question, owner, date;
-                           its answer never changes the ticket's status or workflow; due ones show on Today
+                           Schedule one check-in (question, owner, date) once the ticket is Done and release evidence
+                           is confirmed. Completing the post-completion task does not confirm a release.
+                           The answer never changes the ticket's status or workflow. Due check-ins show on Today.
   reply.mjs                after a confirmed release, a draft reply to each person who asked for the ticket (pure);
                            services/replies.mjs keeps workspace/replies/<KEY>.json (`replies` switch). One requester per
                            draft, never a combined message; HQ never sends it, the user copies it
