@@ -38,10 +38,10 @@ const git = (repo, ...args) => execFileSync('git', ['-C', repo, ...args]).toStri
 const WORKSPACES = { sprint: 'board', agents: 'agents', product: 'home', today: 'home', notes: 'list' };
 const TICKET_TABS = ['', '/plan', '/timeline', '/repos', '/changes', '/tests', '/sessions', '/questions', '/decisions', '/checks', '/history', '/posttask', '/release'];
 const PAGES = ['today', 'today/waiting', 'sprint', 'sprint/questions', 'sprint/prs', 'sprint/prs/orders-service/221', 'sprint/prs/orders-service/221/changes', 'sprint/findings',
-  'sprint/standup', 'sprint/review', 'sprint/flow', 'sprint/experiments', 'sprint/repos', 'sprint/sync', 'sprint/linked/DEMO-4122', ...TICKET_TABS.map(tab => `sprint/t/4033${tab}`),
+  'sprint/standup', 'sprint/review', 'sprint/flow', 'sprint/repos', 'sprint/sync', 'sprint/linked/DEMO-4122', ...TICKET_TABS.map(tab => `sprint/t/4033${tab}`),
   'agents', 'agents/sessions', 'agents/usage', 'product', 'product/inbox', 'product/questions', 'product/tickets', 'product/waiting', 'product/idea/export-orders', 'product/draft',
   'notes/list', 'notes/learn', 'notes/review', 'notes/new/list', 'notes/new/topic', 'notes/vault', 'notes/quick',
-  ...['', '/general', '/project', '/services', '/builds', '/agents', '/presets', '/automation', '/notifications', '/experimental', '/advanced'].map(section => `settings${section}`)];
+  ...['', '/general', '/project', '/services', '/builds', '/agents', '/presets', '/automation', '/notifications', '/advanced'].map(section => `settings${section}`)];
 const DIALOGS = {
   sprint: { newwork: 'New work', addticket: 'Add tickets to Sprint 57', newsprint: 'Plan a new sprint' },
   'sprint/questions': { answer: 'Answer · DEMO-' },
@@ -68,7 +68,7 @@ const DIALOGS = {
   'sprint/t/4109/release': { 'tracker-post': 'Post RELEASE INFO', 'wiki-publish': 'Publish release info' },
   agents: { 'resume-any': 'Resume' },
   today: { 'log-work': 'Log work' },
-  'product/idea/export-orders': { 'shape': 'Shape with agent', demand: 'Classify request', peer: 'Compare a peer', trial: 'Try the existing workflow', details: 'Edit brief', question: 'Add question', answer: 'Answer question',
+  'product/idea/export-orders': { 'shape': 'Shape with agent', demand: 'Classify request', peer: 'Compare a peer', trial: 'Try the existing workflow', example: 'Contract example', removeExample: 'Remove example', details: 'Edit brief', question: 'Add question', answer: 'Answer question',
     assumption: 'Review assumption', acceptDesign: 'Add two local drafts', rejectDesign: 'Reject without', ticket: 'Ticket draft', build: 'Build locally', split: 'Propose a split', remove: 'Remove draft' },
   'product/draft': { 'save-idea': 'Save idea' },
   'notes/vault': { unlock: 'Unlock the vault' },

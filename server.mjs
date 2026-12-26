@@ -169,7 +169,7 @@ const headless = createHeadless({ usage, buildAsked: builds.expect, redact: serv
   implementPreset: async (t, r) => {
     const context = await contextPack.write(t, [r], { files: [] });
     const preset = sessionPresets(t, [r], null, [], [], [], { ...promptContext(), presets: presets.list() }).find(p => p.id === 'implement');
-    return [preset.prompt, 'Plan:', t.md, context.error ? '' : read(join(HQ, context.file))].join('\n\n');
+    return [preset.prompt, 'Plan:', t.md, ...t.testPlan ? ['Test plan:', t.testPlan] : [], context.error ? '' : read(join(HQ, context.file))].join('\n\n');
   },
   timeoutMs: Number(process.env.HQ_RUN_TIMEOUT_MS) || undefined,
   limits: key => {
@@ -341,8 +341,8 @@ const workspaceCtx = request => ({
   ...request,
   repoList, findingTitles: () => findings.on() ? findings.list().map(f => ({ titles: f.titles })) : [],
   root: HQ, app: APP, tracker, trackerConfigured, sprintForKey, settings: loadSettings(), get env() { return this.settings.env; },
-  createLocalWork(n, fields, link) {
-    const result = addLocalWork(HQ, n, fields, repoList(), link);
+  createLocalWork(n, fields, link, examples) {
+    const result = addLocalWork(HQ, n, fields, repoList(), link, examples);
     plans.forget();
     changed('plans', 0);
     return result;

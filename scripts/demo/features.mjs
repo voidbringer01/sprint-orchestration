@@ -9,7 +9,7 @@ import { createIdea, readIdea, saveIdea } from '../../lib/ws/product/ideas.mjs';
 // Off here: github replaces the demo's Bitbucket, and codexapp starts a real app on your machine.
 export const DEMO_FEATURES = Object.fromEntries(['copilot', 'calendar', 'sentry', 'runs', 'runreviews', 'competition', 'delegation', 'workers', 'taskhistory',
   'deadlines', 'unblock', 'wipwarn', 'waits', 'reviewcap', 'product', 'demand', 'assumptions', 'examples', 'slices', 'sharingreview', 'measure', 'replies',
-  'reminders', 'flagreviews', 'releaseanalysis', 'versionlookup', 'releasedrafts', 'decisionaudit', 'playbooks', 'repodefaults'].map(id => [id, true]));
+  'reminders', 'flagreviews', 'releasedrafts', 'decisionaudit', 'playbooks'].map(id => [id, true]));
 
 const date = offset => new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE');
 const iso = offset => new Date(Date.now() + offset * 864e5).toISOString();
@@ -20,6 +20,8 @@ function seedIdeas(ws) {
   const exports = 'Export filtered orders', repeat = 'Repeat a past order';
   saveIdea(ws, { ...readIdea(ws, 'export-orders'), date: iso(-21),
     demand: demand(exports, 'shop-14', 'customer', 'retail', { targets: 'retail, warehouse', reason: 'The first export had no filters' }),
+    examples: [{ input: 'Page size 2', action: 'Export the filtered orders', expected: 'All 5 matching orders, 1041 to 1045' },
+      { input: 'A filter that matches nothing', action: 'Export the filtered orders', expected: 'A CSV with only the header row' }],
     trials: [{ minutes: 12, success: true }, { minutes: 25, success: false }],
     peer: { url: 'https://example.com/shop/exports', verdict: 'keep', capability: 'Saved export filters', reason: 'Managers export the same list every morning.' },
     assumptions: [

@@ -7,14 +7,14 @@ version and how to install it.
 
 Open **Settings** from the rail or Ctrl+K. Choose a section from the list or sidebar. On a narrow screen, open the menu or use **All settings** to return to the list. Each section has its own address, so you can bookmark it or use Back and Forward. The overview shows what each section is set to: a service is *connected* once an automatic check got an answer since HQ started, and *token saved* until then.
 
-![Settings index with eleven sections](screenshots/settings.png)
+![Settings index with ten sections](screenshots/settings.png)
 
 - **General** lets you manage profiles, your name, workspace mode, Notes and Vault. Use **Run setup again** here to reopen the wizard.
 - **Projects** adds, opens and removes the projects shown together on Today.
 - **Project** contains board rules, the project key, branch naming and local folders. These fields and your name apply to every profile.
 - **Services** connects your tracker, wiki and code host. Import Windows tokens here if offered. **Builds** connects Jenkins and maps jobs to repositories.
 - **Agents** manages coding tools, budgets and hooks. **Task presets** edits the prompts offered when starting a session.
-- **Automation** controls Git fetch and startup apps and shows the latest automatic checks. **Notifications** controls desktop alerts in this browser. **Experimental** turns on tools we are still trying out.
+- **Automation** controls Git fetch and startup apps and shows the latest automatic checks. **Notifications** controls desktop alerts in this browser.
 - **Advanced** shows the stored profile fields in a read-only view.
 
 Most fields save when you leave them. For a token, use **Save token**, then **Test**. Changing your profile or workspace reloads HQ.
@@ -77,6 +77,13 @@ Opening a ticket never creates or schedules work. A missing key leaves the draft
 Enable **Both** workspaces. On an idea without drafts, choose **Build locally** to create one item. To split an idea, use **Add draft** for each part and choose **Build locally** on each draft. You can build before the draft meets the requirements for tracker publishing.
 
 Review the title, brief and repositories. Choose an existing sprint or use the continuous board. With no sprint, the dialog explains the switch to Kanban. **Plan first** and **Start implementation** open the session preview in Development. **Save for later** keeps you in Product. Use **Open in Development** and **Open Product idea** to move between the linked files. The plan captures the brief as submitted. Later edits to the idea do not rewrite it or publish anything.
+
+**Contract examples** settle what should come out before an agent guesses it. "The CSV contains the orders I can see" can mean the visible page or
+every matching order; *page size 2 · export the filtered orders → all 5 matching orders* cannot. Add them on the idea, with made-up data. They stay in
+the idea file. **Build locally** lists them: the ticked ones go into a *Contract examples* table in the ticket's test plan, as ⏳ not run yet, and a
+session or a background Implement run is told to build for those results and not to change them. Untick what belongs to another draft. Examples you
+add or edit later do not reach a ticket that is already built, and **Review and push** does not send them to the tracker. Turn the card on in
+**Settings → General → Contract examples**.
 
 **When the brief changes after the handoff.** HQ keeps the *Success measure* and *Out of scope* as they were when you built the
 ticket. When you edit them later, every ticket built from the idea before that edit shows **The Product brief changed after this plan was made**,
@@ -569,8 +576,6 @@ only rewords what HQ knows, and a ticket that changes afterwards goes back to HQ
 **Sprint review** works the same way for the whole sprint: a bar with how far it got, then what to say per ticket, finished work first,
 then what is still open and what holds it up. Commits, pull requests and builds are under **If someone asks**. **After the release** has the optional
 parts you turn on in Settings: release notes to share, new errors after a release (Sentry) and feature flags to remove.
-
-**Experimental** tools are off until you turn them on in Settings → Experimental; then they are under Sprint tools. They can change or go away.
 
 ![Flow: where each ticket spent its days](screenshots/flow.png)
 
