@@ -198,3 +198,9 @@ pull request to one topic, and keep `npm test` green.
 ## License
 
 [MIT](./LICENSE). Made by [Dzemil Sejdija](https://dzemilsejdija.com).
+
+### Developer shortcuts
+
+- Tell the coding agent **Ship it** (Claude Code also supports `/ship`). See [the workflow](AGENTS.md) for the merge approval step.
+- `npm run verify:ui` runs all demo screens in a temporary workspace. Use `npm run verify:ui -- board ticket` for a subset. Inspect the PNGs in the printed folder for layout issues. Empty or unfinished screens, failed interactions and browser errors fail verification. This does not compare pixels or update documentation screenshots.
+- `npm run usage:weekly` summarizes the last 168 hours of local events by workflow. Pass an explicit directory with `npm run usage:weekly -- "C:\path\to\workspace"`. Set HQ_WORKSPACE in the review runner environment to the same workspace as the live server for scheduled reviews. Without an override the command uses HQ_DIR or this checkout's workspace. Missing records cannot establish inactivity.

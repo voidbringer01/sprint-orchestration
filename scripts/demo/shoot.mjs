@@ -131,12 +131,15 @@ export async function devtools(port) {
   return { send, run, open, close, errors };
 }
 
-export async function shoot(base, outDir, only = []) {
+export async function shoot(base, outDir, only = [], verify = false) {
+  for (const name of only) if (!SHOTS.some(s => s.name === name)) throw new Error('Unknown screen ' + name + '. Choose from ' + SHOTS.map(s => s.name).join(', '));
+  const failures = [];
   const page = await devtools(9333);
   try {
     await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
     mkdirSync(outDir, { recursive: true });
     for (const s of SHOTS.filter(s => !only.length || only.includes(s.name))) {
+      page.errors.length = 0;
       await page.send('Emulation.setDeviceMetricsOverride', { width: s.w ?? 1440, height: s.h ?? 900, deviceScaleFactor: 1, mobile: false });
       for (let attempt = 1; ; attempt++) {
         try {
@@ -147,15 +150,20 @@ export async function shoot(base, outDir, only = []) {
           for (const step of s.steps ?? []) await page.run(step);
           break;
         } catch (e) {
-          if (attempt === 2) throw e;
+          if (attempt === 2) throw new Error(s.name + ": " + e.message);
           console.log(`${s.name}: ${e.message.split('\n')[0]}; trying again`);
         }
       }
       await sleep(1500);
       const { data } = await page.send('Page.captureScreenshot', { format: 'png' });
       writeFileSync(join(outDir, `${s.name}.png`), Buffer.from(data, 'base64'));
+      if (verify) {
+        if (await page.run('!document.querySelector("main")?.innerText.trim() || !!document.querySelector("main .k-skel")')) page.errors.push('Empty or unfinished screen');
+        if (page.errors.length) failures.push(s.name + ' ' + page.errors.join('\n'));
+      }
       console.log(`saved ${s.name}.png`);
     }
+    if (failures.length) throw new Error('Failed screens: ' + failures.join('\n'));
   } finally {
     await page.close();
   }

@@ -1,14 +1,17 @@
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildDemo, demoPaths, liveRoot, serverEnv, storeSecrets, writeSessions } from './build.mjs';
-import { shoot } from './shoot.mjs';
+import { shoot, SHOTS } from './shoot.mjs';
 
 const APP = fileURLToPath(new URL('../../', import.meta.url));
-const PORT = Number(process.argv.find(a => a.startsWith('--port='))?.slice(7) ?? process.env.PORT ?? 4790);
+const verify = process.argv.includes('--verify');
+const PORT = Number(process.argv.find(a => a.startsWith('--port='))?.slice(7) ?? process.env.PORT ?? (verify ? 4876 : 4790));
 const BASE = `http://127.0.0.1:${PORT}/`, MOCK_PORT = PORT + 1;
-const screenshots = process.argv.includes('--screenshots'), kanban = process.argv.includes('--kanban');
+const screenshots = verify || process.argv.includes('--screenshots'), kanban = process.argv.includes('--kanban');
 
 // A taken port would get the demo tokens posted into whatever HQ already runs there, and its demo folder wiped.
 const portFree = port => new Promise(ok => { const s = createServer().once('error', () => ok(false)).listen(port, '127.0.0.1', () => s.close(() => ok(true))); });
@@ -17,7 +20,8 @@ const needPort = async () => {
 };
 await needPort();
 // Screenshots keep C:\code, the paths the fixture plans show; a live demo gets a folder per port, so two runs never wipe each other.
-const paths = buildDemo(screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? liveRoot(PORT)), { kanban: kanban && !screenshots, quota: screenshots || process.argv.includes('--quota') });
+const root = verify && mkdtempSync(join(tmpdir(), 'hq-verify-'));
+const paths = buildDemo(verify ? demoPaths(root) : screenshots ? demoPaths() : demoPaths(process.env.HQ_DEMO_ROOT ?? liveRoot(PORT)), { kanban: kanban && !screenshots, quota: screenshots || process.argv.includes('--quota') });
 await needPort();
 const server = spawn(process.execPath, ['--import', new URL('control.mjs', import.meta.url).href, join(APP, 'server.mjs')], {
   cwd: APP, stdio: 'inherit',
@@ -47,7 +51,11 @@ try {
   }
   if (screenshots) {
     writeSessions(paths);
-    await shoot(BASE, join(APP, 'docs', 'screenshots'), process.argv.slice(2).filter(a => !a.startsWith('--')));
+    const only = process.argv.slice(2).filter(a => !a.startsWith('--'));
+    const out = verify ? join(root, 'screenshots') : join(APP, 'docs', 'screenshots');
+    if (verify) console.log('Verification artifacts:', out);
+    await shoot(BASE, out, only, verify);
+    if (verify) console.log('Passed', new Set(only).size || SHOTS.length, 'screens.');
     stop(0);
   }
   console.log(`\nSprint HQ demo: ${BASE}  (data in ${paths.root}; Ctrl+C stops it)\nControl port: http://127.0.0.1:${MOCK_PORT}/__mock/writes, /state, /unanswered, /reset, /fault, /hook`);
