@@ -1,4 +1,5 @@
 // End-to-end: the real server on a throwaway copy of the HQ (sprint-57 + REPOS.md in a fresh git repo).
+import './setup.mjs'; // first, also when this file is run without --import
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
