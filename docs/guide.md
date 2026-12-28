@@ -142,6 +142,11 @@ comment. You correct the rows, and HQ adds them to the tracker. Time you already
 ![The sprint board](screenshots/board.png)
 
 The **board** has one card per ticket, in lanes by status: planned, in progress, PR, blocked (when a ticket is) and done.
+
+With two or more unfinished tickets, expand the file overlap check above the board to see which tickets plan to edit the same files. The warning never blocks a session. If both tickets change the same logic, consider finishing one first.
+
+In the ticket plan’s **Repositories** table, add a **Planned files** column. Enter comma-separated paths relative to that repository, such as `src/cart.js, test/cart.test.js`. Leave it blank when unknown. The board compares exact file names within each repository, ignoring completed and hidden tickets. Missing lists count as incomplete. A shared file does not guarantee a merge conflict.
+
 **Table** shows the same tickets as rows, with more detail and a filter per status; HQ remembers which one you use.
 Drag a card to another lane, or use **Move** on the card, to change its status: a dialog shows what is written before anything changes,
 and the status in Jira stays as it is. The board shows the status in the sprint README and in Jira, each

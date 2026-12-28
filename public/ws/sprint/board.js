@@ -144,6 +144,20 @@ export function planning(d, drift) {
 
 const boardViews = { workflow: 'Workflow', lanes: 'Status', table: 'Table' };
 
+function overlapNotice(report) {
+  if (!report) return '';
+  const { pairs, incomplete } = report;
+  const link = key => `<a href="${tHref(key)}">${esc(key)}</a>`;
+  return `<details class="k-card small">
+    <summary>${pairs.length ? chip(`${pairs.length} shared-file warning${pairs.length === 1 ? '' : 's'}`, 'attn', 'warn') : incomplete.length ? 'File overlap check incomplete' : 'No shared files found in declared plans'}
+    ${incomplete.length ? ` · ${incomplete.length} ticket${incomplete.length === 1 ? '' : 's'} with incomplete file lists` : ''}</summary>
+    ${pairs.length ? '<p>Consider working on these tickets one at a time. You can still run them together.</p>' : ''}
+    ${pairs.map(p => `<p>${link(p.first)} and ${link(p.second)} · ${esc(p.repo)} · <code>${p.files.map(esc).join(', ')}</code></p>`).join('')}
+    ${incomplete.length ? `<p>Incomplete lists for ${incomplete.map(link).join(', ')}. Add a Planned files column to each plan’s Repositories table with comma-separated paths relative to the repo.</p>` : ''}
+    <p class="muted">Only exact file matches across unfinished tickets on this board are shown.</p>
+  </details>`;
+}
+
 function boardHeader(d, name, dates) {
   const sum = of => d.tickets.reduce((a, t) => a + of(t), 0);
   const open = sum(t => t.openQuestions), waiting = sum(t => t.sessions.waiting);
@@ -379,6 +393,7 @@ export const board = page('board', async el => {
   const scrolled = el.querySelector('#rows')?.firstElementChild.scrollLeft;
   el.innerHTML = `<div class="k-page wide">
     ${boardHeader(d, name, dates)}
+    ${d.tickets.filter(t => !t.done).length > 1 ? overlapNotice(d.fileOverlaps) : ''}
     <div id="planning"></div>
     <div class="k-card flush" id="tickets"></div>
     ${hiddenCard(d)}

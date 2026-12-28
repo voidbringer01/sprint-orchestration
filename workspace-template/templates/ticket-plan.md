@@ -9,8 +9,10 @@
 <one paragraph, in our words>
 
 ## Repositories
-| Repo | Path | Base branch | What changes |
-|---|---|---|---|
+| Repo | Path | Base branch | What changes | Planned files |
+|---|---|---|---|---|
+
+List files you expect to edit as comma-separated repository-relative paths. Leave unknown files blank.
 
 ## Findings (current code)
 <what exists today, with file:line references>
