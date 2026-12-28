@@ -832,6 +832,16 @@ test('commit plans: lists only plan files, commits exactly those, 409 when the l
   assert.deepEqual((await (await fetch(`${BASE}/api/hq`)).json()).files, []);
 });
 
+// The server keeps a transcript scan for up to a second, unless its folder watcher sees the new file first.
+async function sessionSeen(id) {
+  for (let i = 0; i < 100; i++) {
+    const { sessions } = await (await fetch(`${BASE}/api/sessions?sprint=57`)).json();
+    if (sessions.some(s => s.id === id)) return;
+    await new Promise(r => setTimeout(r, 50));
+  }
+  assert.fail(`session ${id} did not show up`);
+}
+
 test('attention: a ticket session whose turn ended is waiting, with its last build', async () => {
   const at = new Date().toISOString();
   const l = o => JSON.stringify({ timestamp: at, cwd: dir, ...o });
@@ -842,6 +852,7 @@ test('attention: a ticket session whose turn ended is waiting, with its last bui
     l({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: 'u1', content: '[INFO] BUILD FAILURE' }] } }),
     l({ type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Tests fail, see above.' }] } }),
   ].join('\n'));
+  await sessionSeen('s1');
   const a = await (await fetch(`${BASE}/api/attention?sprint=57`)).json();
   assert.deepEqual(a.map(s => [s.key, s.state, s.lastBuild.ok, s.lastBuild.command]), [['DEMO-4122', 'waiting', false, 'mvn verify']]);
   const board = (await (await fetch(`${BASE}/api/sprint?sprint=57`)).json()).tickets;
@@ -859,6 +870,7 @@ test('attention: a ticket session whose turn ended is waiting, with its last bui
   // A done ticket's sessions stop asking for attention.
   writeFileSync(join(dir, 'projects', 'C--x', 's2.jsonl'), JSON.stringify({ timestamp: at, cwd: dir, type: 'custom-title', customTitle: 'DEMO-4109: x' }) + '\n'
     + JSON.stringify({ timestamp: at, cwd: dir, type: 'assistant', message: { stop_reason: 'end_turn', content: [{ type: 'text', text: 'ok' }] } }));
+  await sessionSeen('s2');
   assert.deepEqual((await (await fetch(`${BASE}/api/attention?sprint=57`)).json()).map(s => s.key), ['DEMO-4122']);
 });
 
