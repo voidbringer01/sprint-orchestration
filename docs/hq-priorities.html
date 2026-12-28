@@ -1,0 +1,2059 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sprint HQ • What to build next</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#182d30;font:16px/1.5 "Segoe UI",Arial,sans-serif}button,input{font:inherit;color:inherit}button,a{cursor:pointer}a{color:inherit;text-underline-offset:4px}button{border:1px solid #cbd4d0;background:white;border-radius:8px;padding:8px 13px}button:hover,a:hover{color:#087466}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #df9340;outline-offset:2px}header{background:#102e33;color:#fff}main,.wrap{max-width:1230px;padding:0 32px;margin:auto}.mast,.row,nav,.title,.snap div,.tools,.pick{display:flex;align-items:center;justify-content:space-between;gap:12px}.mast{padding:22px 0;border-bottom:1px solid #ffffff32}.mast b{font-size:19px;letter-spacing:-.5px}.mast b:before{content:'◩';color:#cced88;margin-right:10px}.mast a{color:#cced88;font-size:14px}.hero{display:grid;grid-template-columns:1.15fr 1fr;gap:7%;align-items:center;padding:42px 0 50px}.k,small,.num{font:600 12px/1.45 Consolas,monospace;text-transform:uppercase;letter-spacing:1.2px}.k{color:#c9e896}h1,h2,h3,p{margin:0}h1{font-size:clamp(39px,4vw,62px);letter-spacing:-2.4px;line-height:1.06;margin:15px 0 19px;font-weight:600}.hero p{color:#d4e5e3;font-size:18px;max-width:55ch}.hero ol{padding:0;margin:0;list-style:none}.hero li a{display:flex;align-items:center;gap:16px;text-decoration:none;padding:14px 0;border-bottom:1px solid #ffffff36}.hero li a:hover{color:#cbec88}.hero li i{font:normal 14px Consolas;color:#cbec88}.hero li span{flex:1}.hero li strong{display:block;font-size:17px}.hero li em{font:14px 'Segoe UI',sans-serif;color:#c8dbd9}nav{flex-wrap:wrap;padding:17px 0}.bar{background:#f6f5f0f5;position:sticky;top:0;z-index:2;border-bottom:1px solid #d6dcda}.tools{flex-wrap:wrap;justify-content:flex-start;gap:6px}nav button{font-size:14px;font-weight:600;background:transparent;border-color:transparent}nav button[aria-pressed=true]{background:#183e41;color:white}input{padding:9px 13px;border:1px solid #ccd5cf;background:white;border-radius:8px;min-width:0;width:225px;font-size:14px}.intro{display:flex;justify-content:space-between;gap:14px;padding:20px 0 0;font-size:14px;color:#526661}.intro summary,summary{cursor:pointer;font-weight:600}details.info{background:#e8eee9;border-radius:12px;margin-top:18px;padding:16px 20px}details.info p{margin:10px 0;max-width:85ch}section,article{scroll-margin-top:95px}section{--accent:#086959;--tint:#e6f3ed}section[data-t="2"]{--accent:#3e589b;--tint:#edf0fc}section[data-t="3"]{--accent:#905023;--tint:#f8ecdf}.title{justify-content:flex-start;padding:36px 0 20px;border-bottom:2px solid var(--accent);margin-bottom:20px}.title>span{border-radius:50%;background:var(--accent);color:white;width:44px;height:44px;display:grid;place-items:center;font-size:23px;flex-shrink:0}.title h2{font-size:30px;letter-spacing:-1px;line-height:1.2}.title p{color:#53655f;font-size:15px;margin-top:4px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}article{background:#fff;border:1px solid #dae0da;border-radius:15px;padding:23px;min-width:0;box-shadow:0 3px 5px #153c3410}article h3{font-size:23px;line-height:1.15;letter-spacing:-.65px;margin:9px 0 10px}article p{font-size:15px}.num,small{color:var(--accent)}.snap{background:#f6f8f6;border:1px solid #dee6df;border-radius:10px;padding:12px 16px;margin:16px 0}.snap div{border-top:1px solid #dbe3dd;padding:7px 0;font-size:14px}.snap b{display:block;font-size:13px;margin-bottom:8px;color:#485f5c}.snap span{font:600 12px 'Segoe UI',sans-serif;background:#e3e9ee;border-radius:5px;padding:3px 8px}.snap .ok{color:#135e47;background:#d6efdf}.snap .warn{color:#894009;background:#ffead3}.act{margin-bottom:15px}.act b{color:var(--accent)}.options{display:flex;gap:5px;flex-wrap:wrap;padding:8px 0 12px}.options button{font-size:13px;padding:6px 9px;border-radius:6px}.options button[aria-pressed=true]{color:#fff;border-color:var(--accent);background:var(--accent)}.demo{background:var(--tint);padding:15px;border-radius:10px}.flow{display:grid;grid-template-columns:1fr auto 1fr auto 1fr;gap:5px;align-items:stretch;margin:0 0 12px}.flow b{display:grid;place-items:center;text-align:center;background:#ffffffed;border-radius:6px;padding:10px 4px;font-size:13px;overflow-wrap:anywhere}.flow i{font-style:normal;align-self:center;color:var(--accent)}.demo p{font-size:14px}.demo details{font-size:14px;margin-top:12px;color:#334e50}.demo details p{margin:8px 0}.demo footer{font-size:12px;margin-top:12px;color:#465d60}.evidence{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:20px 0}.meter{height:9px;background:#d0dcd6;border-radius:3px;margin:4px 0 9px}.meter div{height:100%;background:#137c6c;border-radius:3px}.end{padding:28px 0 60px;font-size:14px;color:#516664}.print{display:none}[hidden]{display:none!important}
+@media(max-width:920px){.grid,.hero,.evidence{grid-template-columns:1fr}.hero{gap:20px;padding:28px 0}.bar{position:static}nav{justify-content:start}.wrap,main{padding:0 16px}.title h2{font-size:25px}.intro{flex-wrap:wrap}article{padding:17px}input{width:100%}nav button{padding:6px 8px}.mast a{font-size:12px}.flow b{font-size:12px}.flow{gap:3px}.title{padding-top:24px}.mast b{font-size:17px}}
+@media print{.bar,.options,.demo,.intro,.mast a,.info{display:none}.print{display:block}.grid,.hero{display:block}article{break-before:page;border:none;padding:0;box-shadow:none}.title{break-after:avoid}.flow{margin:4px 0}.print>div{break-inside:avoid;margin-top:12px}.hero,header,.hero p,.hero li em,.hero li i,.k{color:#132e31;background:white}.snap,.flow b{border:1px solid #bbb}section{break-before:page}section article:first-child{break-before:auto}}
+</style></head><body>
+<header><div class="wrap"><div class="mast"><b>Sprint HQ</b><a href="hq-research-register.md">Detailed register ↗</a></div>
+<div class="hero"><div><div class="k">Product review &nbsp; / &nbsp; 19 Dec 2026</div><h1>What to build next</h1><p>Start by showing which promises a ticket actually meets. HQ can mark a test plan done while cases are still pending. Fix that signal before giving agents more work.</p></div>
+<ol><li><a href="#g1"><i>01</i><span><strong>Prove the result</strong><em>Flag pending tests and stale evidence.</em></span>↘</a></li><li><a href="#g2"><i>02</i><span><strong>Keep useful discoveries</strong><em>Save a finding without expanding the ticket.</em></span>↘</a></li><li><a href="#g3"><i>03</i><span><strong>Challenge the brief</strong><em>Catch the wrong outcome before coding.</em></span>↘</a></li></ol></div></div></header>
+<div class="bar"><nav class="wrap" style="padding-block:14px"><div class="tools" id="filters"></div><input id="search" type="search" placeholder="Search features or sources…" aria-label="Search features or sources"></nav></div>
+<main><div class="intro"><span id="total" aria-live="polite"></span><span>Choose a feature to see its example. All scenarios are illustrative.</span></div>
+<div class="tools" style="margin-top:12px;font-size:14px"><b>GitHub queues</b> &nbsp; <a href="https://github.com/voidbringer01/sprint-orchestration/issues/217">A · Verification and delivery</a> &nbsp; <a href="https://github.com/voidbringer01/sprint-orchestration/issues/218">B · Product and discovery</a></div>
+<details class="info"><summary>Why these priorities changed · HQ, Uzi and the comparison projects</summary>
+<div class="evidence"><div><h3>HQ already has background edits</h3><p><a href="https://github.com/voidbringer01/sprint-orchestration/pull/124">PR #124 merged</a> after the source snapshot. It adds opt-in implementation, build fixes and review edits. Testing, publishing and sending replies remain user decisions.</p><p>In the <a href="https://github.com/voidbringer01/sprint-orchestration/blob/main/lib/workflow.mjs">workflow</a>, a plan without failures can count as done. In the <a href="https://github.com/voidbringer01/sprint-orchestration/blob/main/lib/pipeline.mjs">pipeline</a>, a new commit can leave a review marked done with a warning. Both affect whether a person can trust the result.</p>
+<h3>How to read the ranking</h3><p>First come frequent decisions with a high cost of error and evidence HQ already has. Integrations come next. Defer ideas with high operating costs or uncertain demand. These are product judgments without user telemetry.</p></div>
+<div><h3>Where Uzi’s issues came from</h3><p>The PDF classified 1,892 owner-filed issues within a 2,000-issue sample. These are approximate keyword matches.</p>
+<div id="meters"></div><p>Earlier work, live use and review account for <b>65% of owner filings</b>. Feature Bingo contributed 8 of all 2,000. Start with <a href="https://github.com/vtmocanu/uzi/blob/main/docs/findings.md">findings</a> before scheduled proposals.</p><p>Our separate 100-issue sample had 95 owner, 3 automation and 2 outside filings. Account names cannot establish who wrote the text.</p></div></div>
+<p>Combined sources include 64 atlas ideas, 30 PDF tiles and 25 earlier peer features. Overlaps are grouped. The register preserves the source counts, constraints and tests.</p><div id="peers"></div></details>
+<div id="board"></div><div class="end">Sprint HQ &nbsp; / &nbsp; 19 decisions &nbsp; · &nbsp; <a href="hq-research-register.md">Open the research register</a> &nbsp; · &nbsp; <a href="#">Back to top ↑</a></div></main>
+<script>
+const {items,groups,tiers,peers,minis}={
+ "items": [
+  null,
+  {
+   "size": "S",
+   "title": "Brief drift",
+   "desc": "Compare the submitted brief with later edits and let the ticket owner accept individual changes into a plan.",
+   "pilot": "Keep a snapshot per local handoff. Compare the success and scope sections first.",
+   "metric": "Replay ten edited briefs. Count material changes caught before coding.",
+   "risk": "Ignore formatting and preserve developer edits.",
+   "example": "The manager now wants all matching pages. The plan still says current page.",
+   "src": "Atlas 1",
+   "flow": [
+    "Current page",
+    "Brief edited",
+    "All pages?"
+   ],
+   "th": [
+    "Product discovery",
+    "Product manager",
+    "Product already keeps raw requests, success criteria and drafts locally. Readiness checks catch missing fields, but a complete story can still describe the wrong behavior.",
+    "lib/ready.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Counterexample cards",
+   "desc": "Challenge a passing acceptance example with a result that satisfies the words and breaks the intent.",
+   "pilot": "Ask the author to supply one wrong result per numeric criterion.",
+   "metric": "Compare ambiguity found before and after draft review.",
+   "risk": "Skip trivial criteria to avoid busywork.",
+   "example": "A file with 86 copies of the first order still has 86 rows.",
+   "src": "Atlas 2",
+   "flow": [
+    "86 rows",
+    "86 copies",
+    "Reject"
+   ],
+   "th": [
+    "Product discovery",
+    "Product manager",
+    "Product already keeps raw requests, success criteria and drafts locally. Readiness checks catch missing fields, but a complete story can still describe the wrong behavior.",
+    "lib/ready.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Demand clusters",
+   "desc": "Group related local requests by customer job while retaining each original quote and dissenting example.",
+   "pilot": "Suggest pairs from shared terms and let Product confirm or split them.",
+   "metric": "Review 30 suggestions for false joins and time saved.",
+   "risk": "Count distinct sources separately from repeated messages.",
+   "example": "Three requests mention downloads. Only two ask for filtered exports.",
+   "src": "Atlas 3",
+   "flow": [
+    "3 requests",
+    "2 filtered",
+    "1 unrelated"
+   ],
+   "th": [
+    "Product discovery",
+    "Product manager",
+    "Product already keeps raw requests, success criteria and drafts locally. Readiness checks catch missing fields, but a complete story can still describe the wrong behavior.",
+    "lib/ready.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Scope slicer",
+   "desc": "Split an oversized draft into independently demonstrable slices with a reason for each boundary.",
+   "pilot": "Offer a side-by-side editor for the first useful result and deferred cases.",
+   "metric": "Check whether the first slice can be demonstrated independently.",
+   "risk": "Flag shared prerequisites before moving work out.",
+   "example": "Ship filtered CSV first. Schedule large asynchronous downloads separately.",
+   "src": "Atlas 4",
+   "flow": [
+    "CSV now",
+    "Large files",
+    "Next slice"
+   ],
+   "th": [
+    "Product discovery",
+    "Product manager",
+    "Product already keeps raw requests, success criteria and drafts locally. Readiness checks catch missing fields, but a complete story can still describe the wrong behavior.",
+    "lib/ready.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Assumption register",
+   "desc": "Give each uncertain statement an owner, an expiry and a cheap way to disprove it.",
+   "pilot": "Add an assumption block beside Product questions and surface overdue checks.",
+   "metric": "Count decisions changed before implementation in one sprint.",
+   "risk": "Separate assumptions from confirmed answers.",
+   "example": "Check whether managers actually open files in Excel.",
+   "src": "Atlas 5",
+   "flow": [
+    "Excel assumed",
+    "Ask users",
+    "Confirm"
+   ],
+   "th": [
+    "Product discovery",
+    "Product manager",
+    "Product already keeps raw requests, success criteria and drafts locally. Readiness checks catch missing fields, but a complete story can still describe the wrong behavior.",
+    "lib/ready.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Evidence balance",
+   "desc": "Show which customer segments contributed evidence and which are represented only by internal opinions.",
+   "pilot": "Tag source type and segment locally. Reveal gaps before prioritization.",
+   "metric": "Count briefs revised after a missing segment is consulted.",
+   "risk": "Avoid inferring customer identity from free text.",
+   "example": "Support describes small shops. No warehouse team has tried the export.",
+   "src": "Atlas 6",
+   "flow": [
+    "Small stores",
+    "No warehouses",
+    "Seek sample"
+   ],
+   "th": [
+    "Product discovery",
+    "Product manager",
+    "Product already keeps raw requests, success criteria and drafts locally. Readiness checks catch missing fields, but a complete story can still describe the wrong behavior.",
+    "lib/ready.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "No-build trial",
+   "desc": "Let Product test a manual workaround alongside a proposed engineering solution.",
+   "pilot": "Record effort and success for five guided attempts before creating a ticket.",
+   "metric": "Compare successful tasks and operator minutes across alternatives.",
+   "risk": "Use consented examples and avoid storing customer rows.",
+   "example": "Try a saved report with yesterday’s filters before building a new endpoint.",
+   "src": "Atlas 7",
+   "flow": [
+    "Saved report",
+    "Try first",
+    "Code needed?"
+   ],
+   "th": [
+    "Product discovery",
+    "Product manager",
+    "Product already keeps raw requests, success criteria and drafts locally. Readiness checks catch missing fields, but a complete story can still describe the wrong behavior.",
+    "lib/ready.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Executable brief",
+   "desc": "Turn a draft into a local interactive example that Product and engineering can both approve.",
+   "pilot": "Start with a table of synthetic inputs, actions and expected outputs. Export fixtures after approval.",
+   "metric": "Compare clarification rounds with ordinary stories.",
+   "risk": "Examples illustrate a contract without proving production behavior.",
+   "example": "Toggle page size and inspect the exact order IDs expected in the CSV.",
+   "src": "Atlas 8",
+   "flow": [
+    "Page size 50",
+    "86 matches",
+    "86 IDs"
+   ],
+   "th": [
+    "Product discovery",
+    "Product manager",
+    "Product already keeps raw requests, success criteria and drafts locally. Readiness checks catch missing fields, but a complete story can still describe the wrong behavior.",
+    "lib/ready.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Unblock order",
+   "desc": "Rank open questions by how many downstream tickets each answer frees.",
+   "pilot": "Allow explicit blocked-by links and count distinct reachable tickets.",
+   "metric": "Compare time to the first dependent ticket moving again.",
+   "risk": "Flag dependency cycles and avoid double counting.",
+   "example": "One pagination answer unblocks both API work and QA.",
+   "src": "Atlas 9",
+   "flow": [
+    "1 answer",
+    "API + QA",
+    "2 unblocked"
+   ],
+   "th": [
+    "Planning & flow",
+    "Delivery lead",
+    "Flow measures working time, review pickup and review duration. Risk highlights aging tickets. These signals can help a lead decide what to change before starting more work.",
+    "lib/flow.mjs • lib/risk.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Reviewer capacity",
+   "desc": "Overlay expected PR arrivals on volunteer review slots before committing to a sprint.",
+   "pilot": "Group upcoming work by CODEOWNERS team with manual availability.",
+   "metric": "Compare peak unassigned reviews and pickup time over two sprints.",
+   "risk": "Ownership does not imply availability.",
+   "example": "Three export PRs will need the same data team on Friday.",
+   "src": "Atlas 10",
+   "flow": [
+    "3 reviews",
+    "1 free slot",
+    "Move 2"
+   ],
+   "th": [
+    "Planning & flow",
+    "Delivery lead",
+    "Flow measures working time, review pickup and review duration. Risk highlights aging tickets. These signals can help a lead decide what to change before starting more work.",
+    "lib/flow.mjs • lib/risk.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Scope trade desk",
+   "desc": "Preview what slips when urgent work enters an active sprint.",
+   "pilot": "Fork the board locally and swap tickets while preserving prerequisites.",
+   "metric": "Check whether replanning meetings end with explicit deferrals.",
+   "risk": "Keep scenarios out of the live tracker until approved.",
+   "example": "An urgent CSV fix displaces styling work but keeps the API change.",
+   "src": "Atlas 11",
+   "flow": [
+    "Urgent CSV",
+    "Keep API",
+    "Defer style"
+   ],
+   "th": [
+    "Planning & flow",
+    "Delivery lead",
+    "Flow measures working time, review pickup and review duration. Risk highlights aging tickets. These signals can help a lead decide what to change before starting more work.",
+    "lib/flow.mjs • lib/risk.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Work in progress limits",
+   "desc": "Explain which existing item could move when someone tries to start a fourth ticket.",
+   "pilot": "Offer an advisory limit by phase and show one actionable blocker.",
+   "metric": "Track open work and completed tickets together.",
+   "risk": "Allow incident overrides without penalizing people.",
+   "example": "Review the parser change before starting another export format.",
+   "src": "Atlas 12",
+   "flow": [
+    "2 in review",
+    "Limit 2",
+    "Finish first"
+   ],
+   "th": [
+    "Planning & flow",
+    "Delivery lead",
+    "Flow measures working time, review pickup and review duration. Risk highlights aging tickets. These signals can help a lead decide what to change before starting more work.",
+    "lib/flow.mjs • lib/risk.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Sprint rehearsal",
+   "desc": "Simulate delivery ranges under alternative scope and review capacity using observed phase durations.",
+   "pilot": "Resample completed tickets by size and replay held-out sprints against a median baseline.",
+   "metric": "Check how often forecasts cover real completions and how wide the ranges are.",
+   "risk": "Abstain on thin history or changed team structure.",
+   "example": "Compare a CSV-only sprint with one that includes scheduled exports.",
+   "src": "Atlas 13",
+   "flow": [
+    "CSV only",
+    "Add schedule",
+    "Compare load"
+   ],
+   "th": [
+    "Planning & flow",
+    "Delivery lead",
+    "Flow measures working time, review pickup and review duration. Risk highlights aging tickets. These signals can help a lead decide what to change before starting more work.",
+    "lib/flow.mjs • lib/risk.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Waiting receipts",
+   "desc": "Distinguish time waiting for a customer, a decision, CI or a reviewer from implementation time.",
+   "pilot": "Let owners mark a waiting reason with start and end events.",
+   "metric": "Sample ten long tickets and compare explanations with the Flow view.",
+   "risk": "Show unknown periods instead of assigning blame.",
+   "example": "A two-day delay came from a missing sample file.",
+   "src": "Atlas 14",
+   "flow": [
+    "Waiting 2d",
+    "Sample missing",
+    "Ask owner"
+   ],
+   "th": [
+    "Planning & flow",
+    "Delivery lead",
+    "Flow measures working time, review pickup and review duration. Risk highlights aging tickets. These signals can help a lead decide what to change before starting more work.",
+    "lib/flow.mjs • lib/risk.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Dependency deadline map",
+   "desc": "Work backwards from a release date to identify the last useful day for each prerequisite.",
+   "pilot": "Combine manually linked dependencies with team estimates and explicit buffer days.",
+   "metric": "Count late prerequisites identified before the weekly review.",
+   "risk": "Show estimated dates as ranges and flag missing estimates.",
+   "example": "The schema must settle before the UI team freezes its test data.",
+   "src": "Atlas 15",
+   "flow": [
+    "Schema due",
+    "UI freeze",
+    "Risk flagged"
+   ],
+   "th": [
+    "Planning & flow",
+    "Delivery lead",
+    "Flow measures working time, review pickup and review duration. Risk highlights aging tickets. These signals can help a lead decide what to change before starting more work.",
+    "lib/flow.mjs • lib/risk.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Interruption simulator",
+   "desc": "Compare rotating a support owner with distributing interruptions across every engineer.",
+   "pilot": "Replay anonymous incident arrival times against two staffing policies.",
+   "metric": "Compare simulated carryover with one real rotation trial.",
+   "risk": "Do not infer interruption cost from idle session time.",
+   "example": "Model a week of export support requests during a migration.",
+   "src": "Atlas 16",
+   "flow": [
+    "5 workdays",
+    "2 interrupts",
+    "Replan"
+   ],
+   "th": [
+    "Planning & flow",
+    "Delivery lead",
+    "Flow measures working time, review pickup and review duration. Risk highlights aging tickets. These signals can help a lead decide what to change before starting more work.",
+    "lib/flow.mjs • lib/risk.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Resume delta",
+   "desc": "Show only the decisions, commits and failed checks that changed since a session last saw the ticket.",
+   "pilot": "Store a local launch snapshot and compare it on resume.",
+   "metric": "Time ten resumptions and count repeated investigations.",
+   "risk": "Label uncertain session matches and offer the full handover.",
+   "example": "The last run assumed one page. Product has since confirmed all pages.",
+   "src": "Atlas 17",
+   "flow": [
+    "Page only",
+    "New decision",
+    "All pages"
+   ],
+   "th": [
+    "Agent coordination",
+    "Engineer",
+    "HQ can launch several coding tools and assemble ticket context. The next problem is deciding who can change what and what evidence survives a switch between tools.",
+    "docs/guide.md • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Worktree reservations",
+   "desc": "Warn before a second agent begins editing the same files or worktree.",
+   "pilot": "Let sessions claim paths with an expiry and a visible owner.",
+   "metric": "Record confirmed collisions and warnings dismissed as harmless.",
+   "risk": "External editors can bypass advisory reservations.",
+   "example": "Codex owns the query helper while Claude writes fixtures.",
+   "src": "Atlas 18",
+   "flow": [
+    "Query · Codex",
+    "Fixtures · Claude",
+    "No overlap"
+   ],
+   "th": [
+    "Agent coordination",
+    "Engineer",
+    "HQ can launch several coding tools and assemble ticket context. The next problem is deciding who can change what and what evidence survives a switch between tools.",
+    "docs/guide.md • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Context allowance",
+   "desc": "Preview what a prompt will omit and let the developer protect important sections from clipping.",
+   "pilot": "Use existing context limits to show a before-and-after excerpt.",
+   "metric": "Count launches that require re-supplying omitted context.",
+   "risk": "Pinned text still consumes space and may be sensitive.",
+   "example": "Keep the pagination decision instead of a long CI log.",
+   "src": "Atlas 19",
+   "flow": [
+    "Long CI log",
+    "Trim noise",
+    "Keep ruling"
+   ],
+   "th": [
+    "Agent coordination",
+    "Engineer",
+    "HQ can launch several coding tools and assemble ticket context. The next problem is deciding who can change what and what evidence survives a switch between tools.",
+    "docs/guide.md • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Budget runway",
+   "desc": "Estimate which planned Claude tasks can still fit inside the remaining ticket budget.",
+   "pilot": "Show recent cost ranges by preset beside existing run reservations.",
+   "metric": "Backtest how often the range contains actual spend.",
+   "risk": "Display unsupported providers as unknown and preserve hard limits.",
+   "example": "There may be room for triage but little left for another review.",
+   "src": "Atlas 20",
+   "flow": [
+    "Budget left",
+    "Triage fits",
+    "Review at risk"
+   ],
+   "th": [
+    "Agent coordination",
+    "Engineer",
+    "HQ can launch several coding tools and assemble ticket context. The next problem is deciding who can change what and what evidence survives a switch between tools.",
+    "docs/guide.md • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Stop conditions",
+   "desc": "Give a background investigation a precise finish line and a handoff if it repeats itself.",
+   "pilot": "Detect repeated identical failures across read-only runs and suggest a pause.",
+   "metric": "Count repeated runs avoided and useful retries delayed.",
+   "risk": "Let a changed commit invalidate the pause.",
+   "example": "Three runs cite the same timeout without new logs.",
+   "src": "Atlas 21",
+   "flow": [
+    "3 timeouts",
+    "No new logs",
+    "Pause"
+   ],
+   "th": [
+    "Agent coordination",
+    "Engineer",
+    "HQ can launch several coding tools and assemble ticket context. The next problem is deciding who can change what and what evidence survives a switch between tools.",
+    "docs/guide.md • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Parallel solution trial",
+   "desc": "Compare two approaches on isolated branches using the same acceptance fixtures and cost ceiling.",
+   "pilot": "Run a small opt-in trial with separate worktrees and a blind human review.",
+   "metric": "Measure accepted solutions per total review hour and spend.",
+   "risk": "Never merge automatically or assume all providers report cost.",
+   "example": "Compare streaming rows with collecting them in memory.",
+   "src": "Atlas 22",
+   "flow": [
+    "Stream rows",
+    "Buffer rows",
+    "Compare"
+   ],
+   "th": [
+    "Agent coordination",
+    "Engineer",
+    "HQ can launch several coding tools and assemble ticket context. The next problem is deciding who can change what and what evidence survives a switch between tools.",
+    "docs/guide.md • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Task delegation graph",
+   "desc": "Split a ticket into bounded agent jobs with explicit inputs, outputs and human checkpoints.",
+   "pilot": "Start with read-only research jobs and require sign-off before implementation.",
+   "metric": "Compare elapsed time and integration rework against a single session.",
+   "risk": "Keep write permissions separate and cap total fan-out.",
+   "example": "API and UI investigations proceed together before a human picks the contract.",
+   "src": "Atlas 23",
+   "flow": [
+    "API + UI",
+    "Join findings",
+    "Owner decides"
+   ],
+   "th": [
+    "Agent coordination",
+    "Engineer",
+    "HQ can launch several coding tools and assemble ticket context. The next problem is deciding who can change what and what evidence survives a switch between tools.",
+    "docs/guide.md • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Preset experiments",
+   "desc": "Find out whether changing a task prompt improves useful results on comparable work.",
+   "pilot": "Version presets and alternate them on a small set of matched tickets.",
+   "metric": "Compare accepted outputs, edits and cost by task type.",
+   "risk": "Avoid generalizing across different models or difficulty levels.",
+   "example": "Compare two prompts on identifying missing export edge cases.",
+   "src": "Atlas 24",
+   "flow": [
+    "Prompt A / B",
+    "Same diff",
+    "Score misses"
+   ],
+   "th": [
+    "Agent coordination",
+    "Engineer",
+    "HQ can launch several coding tools and assemble ticket context. The next problem is deciding who can change what and what evidence survives a switch between tools.",
+    "docs/guide.md • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Pending test warning",
+   "desc": "Separate a written test plan from a verified result and make unrun cases visible at handoff.",
+   "pilot": "Add an advisory state for pending or unrecognized cases beside the existing step.",
+   "metric": "Replay pending-only, empty, mixed and passing plans. Count false all-clear states.",
+   "risk": "Support explicit deferrals with reasons and preserve manual overrides.",
+   "example": "Two green checks and one pending pagination test still leave a gap.",
+   "src": "Atlas 25",
+   "flow": [
+    "2 passed",
+    "1 pending",
+    "Incomplete"
+   ],
+   "th": [
+    "Verification",
+    "QA lead",
+    "The workflow counts passed, pending and failing marks. A test plan with no failures can satisfy the step even when tests are pending. Local task results also disappear on restart.",
+    "lib/workflow.mjs • lib/services/tasks.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Acceptance evidence",
+   "desc": "Connect each promised behavior to a named test, its result and the revision it ran against.",
+   "pilot": "Start with manual links between one draft criterion and one local task or manual result.",
+   "metric": "Audit ten tickets for criteria with current evidence and time spent linking.",
+   "risk": "A passing suite alone cannot prove an individual assertion.",
+   "example": "The test checks 86 distinct matching IDs on the current commit.",
+   "src": "Atlas 26",
+   "flow": [
+    "All matches",
+    "86 unique IDs",
+    "Met at c1"
+   ],
+   "th": [
+    "Verification",
+    "QA lead",
+    "The workflow counts passed, pending and failing marks. A test plan with no failures can satisfy the step even when tests are pending. Local task results also disappear on restart.",
+    "lib/workflow.mjs • lib/services/tasks.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Stale result detector",
+   "desc": "Mark a result as needing review when relevant code or fixtures change after a pass.",
+   "pilot": "Record commit and dirty status with each result. Initially invalidate on any new revision.",
+   "metric": "Measure stale passes caught and unnecessary reruns.",
+   "risk": "Treat unrecorded local changes as unknown.",
+   "example": "A parser edit landed after the CSV test passed.",
+   "src": "Atlas 27",
+   "flow": [
+    "Pass at c1",
+    "Edit at c2",
+    "Recheck"
+   ],
+   "th": [
+    "Verification",
+    "QA lead",
+    "The workflow counts passed, pending and failing marks. A test plan with no failures can satisfy the step even when tests are pending. Local task results also disappear on restart.",
+    "lib/workflow.mjs • lib/services/tasks.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Durable run receipts",
+   "desc": "Retain a compact local history of task outcomes across server restarts.",
+   "pilot": "Save task name, repository, revision, time and exit status without console output.",
+   "metric": "Restart during a demo and measure how often a repeat run is needed just to check status.",
+   "risk": "Apply a retention limit and label interrupted tasks.",
+   "example": "Yesterday’s Maven result survives closing HQ.",
+   "src": "Atlas 28",
+   "flow": [
+    "Maven · c1",
+    "Restart HQ",
+    "Result kept"
+   ],
+   "th": [
+    "Verification",
+    "QA lead",
+    "The workflow counts passed, pending and failing marks. A test plan with no failures can satisfy the step even when tests are pending. Local task results also disappear on restart.",
+    "lib/workflow.mjs • lib/services/tasks.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Flaky test notebook",
+   "desc": "Group failures that alternate with passes on the same revision and environment.",
+   "pilot": "Normalize one test report format and group by test ID and environment.",
+   "metric": "Review suspected flakes and count confirmed nondeterminism.",
+   "risk": "A retry must never silently erase the original failure.",
+   "example": "A date boundary test fails only around midnight.",
+   "src": "Atlas 29",
+   "flow": [
+    "Same commit",
+    "Fails at 00:00",
+    "Investigate"
+   ],
+   "th": [
+    "Verification",
+    "QA lead",
+    "The workflow counts passed, pending and failing marks. A test plan with no failures can satisfy the step even when tests are pending. Local task results also disappear on restart.",
+    "lib/workflow.mjs • lib/services/tasks.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Change-based test selection",
+   "desc": "Recommend a small first test set from file coverage and historical failures.",
+   "pilot": "Replay previous changes with both the suggested set and full suite.",
+   "metric": "Track missed failures alongside time to first failure.",
+   "risk": "Keep the full CI suite mandatory until recall is understood.",
+   "example": "Run filter and serialization tests first for a query change.",
+   "src": "Atlas 30",
+   "flow": [
+    "Query edit",
+    "Filter tests",
+    "Full suite"
+   ],
+   "th": [
+    "Verification",
+    "QA lead",
+    "The workflow counts passed, pending and failing marks. A test plan with no failures can satisfy the step even when tests are pending. Local task results also disappear on restart.",
+    "lib/workflow.mjs • lib/services/tasks.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Boundary fixture studio",
+   "desc": "Generate reviewable synthetic cases from explicit constraints in a draft.",
+   "pilot": "Support counts, date ranges and pagination boundaries with editable expected values.",
+   "metric": "Count new defects found beyond the happy path.",
+   "risk": "Have a person confirm expected behavior before generating tests.",
+   "example": "Try 0, 1, 49, 50 and 51 matches for a page size of 50.",
+   "src": "Atlas 31",
+   "flow": [
+    "Page of 50",
+    "49 · 50 · 51",
+    "Check IDs"
+   ],
+   "th": [
+    "Verification",
+    "QA lead",
+    "The workflow counts passed, pending and failing marks. A test plan with no failures can satisfy the step even when tests are pending. Local task results also disappear on restart.",
+    "lib/workflow.mjs • lib/services/tasks.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Behavioral replay",
+   "desc": "Run the same sanitized business scenario before and after a change and explain different outputs.",
+   "pilot": "Start with two local builds and deterministic fixtures for one endpoint.",
+   "metric": "Measure unintended behavior changes found before review.",
+   "risk": "Use disposable environments with external side effects disabled.",
+   "example": "Show which order IDs vanished after a filter refactor.",
+   "src": "Atlas 32",
+   "flow": [
+    "Old vs new",
+    "Diff ID sets",
+    "2 missing"
+   ],
+   "th": [
+    "Verification",
+    "QA lead",
+    "The workflow counts passed, pending and failing marks. A test plan with no failures can satisfy the step even when tests are pending. Local task results also disappear on restart.",
+    "lib/workflow.mjs • lib/services/tasks.mjs • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Contract change watch",
+   "desc": "Show which consumers may break when an API or event schema changes.",
+   "pilot": "Diff one tracked schema format and match removed fields to a manual consumer list.",
+   "metric": "Replay breaking and additive changes and measure useful warnings.",
+   "risk": "Dynamic consumers may be missing from the list.",
+   "example": "Renaming orderId breaks the importer even though both branches merge.",
+   "src": "Atlas 33",
+   "flow": [
+    "orderId",
+    "Renamed key",
+    "Import breaks"
+   ],
+   "th": [
+    "Code & review",
+    "Reviewer",
+    "HQ already detects merge conflicts, places review threads on diffs and suggests reviewers. Clean merges can still combine incompatible behavior across repositories.",
+    "lib/git.mjs • lib/patch.mjs • lib/codeowners.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Review since last look",
+   "desc": "Open a returning reviewer directly on files changed since their last reviewed commit.",
+   "pilot": "Save a local PR checkpoint and offer a cumulative diff alongside the full diff.",
+   "metric": "Time second reviews and count missed follow-up edits.",
+   "risk": "Fall back to a full review after rewritten history.",
+   "example": "Only the date filter changed after the first round.",
+   "src": "Atlas 34",
+   "flow": [
+    "Round 1",
+    "Date edit",
+    "1 new diff"
+   ],
+   "th": [
+    "Code & review",
+    "Reviewer",
+    "HQ already detects merge conflicts, places review threads on diffs and suggests reviewers. Clean merges can still combine incompatible behavior across repositories.",
+    "lib/git.mjs • lib/patch.mjs • lib/codeowners.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Cross-repo review bundle",
+   "desc": "Present related PRs in producer-to-consumer order with one shared acceptance checklist.",
+   "pilot": "Link PRs on one ticket and allow a reviewer to set the reading order.",
+   "metric": "Measure missed companion PRs and review turnaround.",
+   "risk": "Keep approvals scoped to individual PRs.",
+   "example": "Read the API change before checking the download button.",
+   "src": "Atlas 35",
+   "flow": [
+    "API change",
+    "UI change",
+    "Review pair"
+   ],
+   "th": [
+    "Code & review",
+    "Reviewer",
+    "HQ already detects merge conflicts, places review threads on diffs and suggests reviewers. Clean merges can still combine incompatible behavior across repositories.",
+    "lib/git.mjs • lib/patch.mjs • lib/codeowners.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Combined branch rehearsal",
+   "desc": "Test a proposed group of cleanly merging branches together before anyone merges.",
+   "pilot": "Build an isolated temporary integration branch and run one approved smoke test.",
+   "metric": "Compare combined failures with existing per-branch CI.",
+   "risk": "Run only trusted code and discard temporary state after review.",
+   "example": "Two tickets independently change ordering and pagination.",
+   "src": "Atlas 36",
+   "flow": [
+    "Sort + pages",
+    "Trial merge",
+    "Run checks"
+   ],
+   "th": [
+    "Code & review",
+    "Reviewer",
+    "HQ already detects merge conflicts, places review threads on diffs and suggests reviewers. Clean merges can still combine incompatible behavior across repositories.",
+    "lib/git.mjs • lib/patch.mjs • lib/codeowners.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Review issue memory",
+   "desc": "Surface recurring review concerns near similar changed files with a link to the original discussion.",
+   "pilot": "Let reviewers promote a resolved thread into a scoped reminder.",
+   "metric": "Count repeat findings and reminders marked obsolete.",
+   "risk": "Expire guidance after ownership or architecture changes.",
+   "example": "A previous review required a stable secondary sort key.",
+   "src": "Atlas 37",
+   "flow": [
+    "Prior finding",
+    "Sort unstable",
+    "Check tie key"
+   ],
+   "th": [
+    "Code & review",
+    "Reviewer",
+    "HQ already detects merge conflicts, places review threads on diffs and suggests reviewers. Clean merges can still combine incompatible behavior across repositories.",
+    "lib/git.mjs • lib/patch.mjs • lib/codeowners.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Diff reading order",
+   "desc": "Group changed files by behavior, tests, generated output and configuration.",
+   "pilot": "Use repository path rules and let authors mark the entry point.",
+   "metric": "Measure reviewer time to explain the change correctly.",
+   "risk": "Keep all files visible even when grouped.",
+   "example": "Read the query first and the regenerated client last.",
+   "src": "Atlas 38",
+   "flow": [
+    "Query first",
+    "Client last",
+    "Review path"
+   ],
+   "th": [
+    "Code & review",
+    "Reviewer",
+    "HQ already detects merge conflicts, places review threads on diffs and suggests reviewers. Clean merges can still combine incompatible behavior across repositories.",
+    "lib/git.mjs • lib/patch.mjs • lib/codeowners.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Version compatibility grid",
+   "desc": "Show which combinations of service and client versions work during a staggered release.",
+   "pilot": "Run a two-by-two contract check for old and new versions in a sandbox.",
+   "metric": "Compare predicted failures with staging rollout results.",
+   "risk": "Limit combinations to supported versions.",
+   "example": "The old UI must still work against the new export API.",
+   "src": "Atlas 39",
+   "flow": [
+    "Old UI",
+    "New API",
+    "Test pair"
+   ],
+   "th": [
+    "Code & review",
+    "Reviewer",
+    "HQ already detects merge conflicts, places review threads on diffs and suggests reviewers. Clean merges can still combine incompatible behavior across repositories.",
+    "lib/git.mjs • lib/patch.mjs • lib/codeowners.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Review disagreement desk",
+   "desc": "Turn conflicting human and agent findings into one explicit decision with evidence.",
+   "pilot": "Group comments on the same lines and record a reviewer’s resolution.",
+   "metric": "Count duplicate discussions and reopened findings.",
+   "risk": "Preserve minority findings and original attribution.",
+   "example": "One review favors streaming while another warns about retries.",
+   "src": "Atlas 40",
+   "flow": [
+    "Stream rows",
+    "Retry risk",
+    "Decide"
+   ],
+   "th": [
+    "Code & review",
+    "Reviewer",
+    "HQ already detects merge conflicts, places review threads on diffs and suggests reviewers. Clean merges can still combine incompatible behavior across repositories.",
+    "lib/git.mjs • lib/patch.mjs • lib/codeowners.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Deployment receipt",
+   "desc": "Trace a ticket from merged commits through built artifacts to confirmed environment versions.",
+   "pilot": "Import one Jenkins artifact identifier and ask the operator to confirm the deployed version.",
+   "metric": "Audit ten releases for environment questions answered without opening CI.",
+   "risk": "A successful job alone does not establish what is running.",
+   "example": "Staging has the API fix while production still serves the older build.",
+   "src": "Atlas 41",
+   "flow": [
+    "Stage · c2",
+    "Prod · c1",
+    "Gap visible"
+   ],
+   "th": [
+    "Release operations",
+    "Release lead",
+    "HQ can prepare release information and launch Jenkins jobs. A team still needs to know which revision reached which environment and what to do if a partial rollout fails.",
+    "docs/guide.md • lib/workflow.mjs • lib/observe.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Rollback checklist",
+   "desc": "Require a named recovery owner and a concrete reversal check in the release draft.",
+   "pilot": "Add a local template with previous version, irreversible steps and verification.",
+   "metric": "Run a tabletop exercise and time the recovery decision.",
+   "risk": "Call out data migrations that cannot be reversed.",
+   "example": "Restore the prior exporter while keeping newly written audit rows.",
+   "src": "Atlas 42",
+   "flow": [
+    "Stop rollout",
+    "Restore c1",
+    "Keep audit"
+   ],
+   "th": [
+    "Release operations",
+    "Release lead",
+    "HQ can prepare release information and launch Jenkins jobs. A team still needs to know which revision reached which environment and what to do if a partial rollout fails.",
+    "docs/guide.md • lib/workflow.mjs • lib/observe.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Rollout sequence",
+   "desc": "Suggest an order for related deploys and show the effects of pausing midway.",
+   "pilot": "Model explicit prerequisites between jobs and preview each intermediate state.",
+   "metric": "Count invalid sequences caught during release review.",
+   "risk": "Require manual confirmation for every external action.",
+   "example": "Deploy the compatible API before enabling the new UI.",
+   "src": "Atlas 43",
+   "flow": [
+    "API first",
+    "UI second",
+    "Enable flag"
+   ],
+   "th": [
+    "Release operations",
+    "Release lead",
+    "HQ can prepare release information and launch Jenkins jobs. A team still needs to know which revision reached which environment and what to do if a partial rollout fails.",
+    "docs/guide.md • lib/workflow.mjs • lib/observe.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Release note audiences",
+   "desc": "Prepare separate customer and operator summaries from one reviewed change list.",
+   "pilot": "Classify each bullet by audience and preview excluded internal details.",
+   "metric": "Compare editing time and incorrect disclosures on past releases.",
+   "risk": "Require an explicit review before publication.",
+   "example": "Customers see filtered downloads. Operators see timeout settings.",
+   "src": "Atlas 44",
+   "flow": [
+    "One change",
+    "Customer note",
+    "Ops note"
+   ],
+   "th": [
+    "Release operations",
+    "Release lead",
+    "HQ can prepare release information and launch Jenkins jobs. A team still needs to know which revision reached which environment and what to do if a partial rollout fails.",
+    "docs/guide.md • lib/workflow.mjs • lib/observe.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Canary decision room",
+   "desc": "Compare a small rollout with an unaffected group and show when the evidence is inconclusive.",
+   "pilot": "Import aggregate counts for one success metric and one failure guardrail.",
+   "metric": "Replay known rollout outcomes and track misleading recommendations.",
+   "risk": "Small samples and different customer mixes can distort comparisons.",
+   "example": "Large exports time out more often in the pilot group.",
+   "src": "Atlas 45",
+   "flow": [
+    "Pilot group",
+    "Timeouts up",
+    "Hold"
+   ],
+   "th": [
+    "Release operations",
+    "Release lead",
+    "HQ can prepare release information and launch Jenkins jobs. A team still needs to know which revision reached which environment and what to do if a partial rollout fails.",
+    "docs/guide.md • lib/workflow.mjs • lib/observe.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Incident backtrace",
+   "desc": "Start from a symptom and list recently deployed changes touching the affected service.",
+   "pilot": "Join deployment receipts to repository ownership and ticket links.",
+   "metric": "Time how quickly responders find the known change in past incidents.",
+   "risk": "Present candidates without asserting causation.",
+   "example": "Missing rows began after two changes to query ordering.",
+   "src": "Atlas 46",
+   "flow": [
+    "Missing rows",
+    "2 sort edits",
+    "Investigate"
+   ],
+   "th": [
+    "Release operations",
+    "Release lead",
+    "HQ can prepare release information and launch Jenkins jobs. A team still needs to know which revision reached which environment and what to do if a partial rollout fails.",
+    "docs/guide.md • lib/workflow.mjs • lib/observe.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Flag retirement queue",
+   "desc": "Keep temporary feature flags tied to an owner and removal condition after release.",
+   "pilot": "Register flags in release notes and surface overdue decisions in Today.",
+   "metric": "Count flags removed or explicitly renewed each sprint.",
+   "risk": "A passed date alone must never disable a flag.",
+   "example": "Retire the legacy CSV path once all tenants migrate.",
+   "src": "Atlas 47",
+   "flow": [
+    "All migrated",
+    "Check usage",
+    "Retire flag"
+   ],
+   "th": [
+    "Release operations",
+    "Release lead",
+    "HQ can prepare release information and launch Jenkins jobs. A team still needs to know which revision reached which environment and what to do if a partial rollout fails.",
+    "docs/guide.md • lib/workflow.mjs • lib/observe.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Release time machine",
+   "desc": "Reconstruct an environment at a selected moment from verified deployment history.",
+   "pilot": "Replay immutable receipts for two services and mark gaps in the timeline.",
+   "metric": "Compare reconstructed states with archived environment inventories.",
+   "risk": "Show unknown versions when out-of-band deploys occur.",
+   "example": "Which exporter and UI were live during Monday’s failed download?",
+   "src": "Atlas 48",
+   "flow": [
+    "Monday 9am",
+    "API + UI",
+    "Reconstruct"
+   ],
+   "th": [
+    "Release operations",
+    "Release lead",
+    "HQ can prepare release information and launch Jenkins jobs. A team still needs to know which revision reached which environment and what to do if a partial rollout fails.",
+    "docs/guide.md • lib/workflow.mjs • lib/observe.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Outcome check-in",
+   "desc": "Return a delivered idea to Product with its original success statement and a follow-up date.",
+   "pilot": "On confirmed release, schedule one local question with an owner and an inconclusive option.",
+   "metric": "Pilot five releases and count decisions changed by follow-up evidence.",
+   "risk": "Keep delivery status independent of customer success.",
+   "example": "Ask whether the manager still deletes rows by hand.",
+   "src": "Atlas 49",
+   "flow": [
+    "CSV shipped",
+    "Ask manager",
+    "Cleanup gone?"
+   ],
+   "th": [
+    "Customer outcomes",
+    "Product lead",
+    "The idea file records the problem, success and evidence. Ticket status can show delivery, but a manager may still have to fix a downloaded file by hand.",
+    "test/fixtures/hq/product/ideas/export-orders.md • docs/guide.md"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Customer callback draft",
+   "desc": "Prepare an individual update for people who supplied evidence when their request ships.",
+   "pilot": "Draft a local response tied to the verified release and source reference.",
+   "metric": "Measure time to prepare accurate updates and corrections before sending.",
+   "risk": "Never send automatically or combine customer details.",
+   "example": "Tell the requester how to export only yesterday’s shipments.",
+   "src": "Atlas 50",
+   "flow": [
+    "Filter ready",
+    "Draft reply",
+    "Review"
+   ],
+   "th": [
+    "Customer outcomes",
+    "Product lead",
+    "The idea file records the problem, success and evidence. Ticket status can show delivery, but a manager may still have to fix a downloaded file by hand.",
+    "test/fixtures/hq/product/ideas/export-orders.md • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Reopened demand",
+   "desc": "Identify new requests for a problem supposedly solved by a released ticket.",
+   "pilot": "Suggest matches to shipped ideas and ask Product to classify the reason.",
+   "metric": "Measure confirmed repeats and the share caused by discoverability.",
+   "risk": "A new segment may need different behavior.",
+   "example": "Users still ask for filters because the export menu hides them.",
+   "src": "Atlas 51",
+   "flow": [
+    "More requests",
+    "Menu hidden",
+    "Fix discovery"
+   ],
+   "th": [
+    "Customer outcomes",
+    "Product lead",
+    "The idea file records the problem, success and evidence. Ticket status can show delivery, but a manager may still have to fix a downloaded file by hand.",
+    "test/fixtures/hq/product/ideas/export-orders.md • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Success measure builder",
+   "desc": "Translate a broad success statement into an observable task, baseline and decision point.",
+   "pilot": "Capture a manual baseline and follow-up on the same task.",
+   "metric": "Count launches with comparable observations on both sides.",
+   "risk": "Avoid changing the measurement population midway.",
+   "example": "Compare minutes spent cleaning a download before and after release.",
+   "src": "Atlas 52",
+   "flow": [
+    "12 min before",
+    "3 min after",
+    "9 min saved"
+   ],
+   "th": [
+    "Customer outcomes",
+    "Product lead",
+    "The idea file records the problem, success and evidence. Ticket status can show delivery, but a manager may still have to fix a downloaded file by hand.",
+    "test/fixtures/hq/product/ideas/export-orders.md • docs/guide.md"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Opt-in trial panel",
+   "desc": "Invite a small set of users to try a reviewed prototype and return structured observations.",
+   "pilot": "Generate a portable synthetic scenario and import voluntary responses locally.",
+   "metric": "Measure completed tasks and recurring confusion across segments.",
+   "risk": "Keep identities separate and avoid shipping workspace content.",
+   "example": "Managers try finding a one-day report without coaching.",
+   "src": "Atlas 53",
+   "flow": [
+    "Find report",
+    "No hints",
+    "Observe"
+   ],
+   "th": [
+    "Customer outcomes",
+    "Product lead",
+    "The idea file records the problem, success and evidence. Ticket status can show delivery, but a manager may still have to fix a downloaded file by hand.",
+    "test/fixtures/hq/product/ideas/export-orders.md • docs/guide.md"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Support burden ledger",
+   "desc": "Connect repeat support effort to the ideas intended to reduce it.",
+   "pilot": "Tag support samples with minutes and normalize by task volume.",
+   "metric": "Compare support minutes per hundred exports across matched periods.",
+   "risk": "Account for seasonal volume and reporting changes.",
+   "example": "Fewer tickets may simply mean fewer orders.",
+   "src": "Atlas 54",
+   "flow": [
+    "Tickets ↓",
+    "Orders ↓",
+    "Check rate"
+   ],
+   "th": [
+    "Customer outcomes",
+    "Product lead",
+    "The idea file records the problem, success and evidence. Ticket status can show delivery, but a manager may still have to fix a downloaded file by hand.",
+    "test/fixtures/hq/product/ideas/export-orders.md • docs/guide.md"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Sunset review",
+   "desc": "Give features with weak evidence a scheduled keep, change or retire decision.",
+   "pilot": "Add an owner and a review date to the outcome note.",
+   "metric": "Count explicit decisions and follow-through after one review cycle.",
+   "risk": "Check critical low-volume users before retirement.",
+   "example": "An old format has one user who runs payroll.",
+   "src": "Atlas 55",
+   "flow": [
+    "1 user",
+    "Payroll relies",
+    "Keep format"
+   ],
+   "th": [
+    "Customer outcomes",
+    "Product lead",
+    "The idea file records the problem, success and evidence. Ticket status can show delivery, but a manager may still have to fix a downloaded file by hand.",
+    "test/fixtures/hq/product/ideas/export-orders.md • docs/guide.md"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Value portfolio",
+   "desc": "Compare engineering effort with observed outcomes across related ideas and expose missing evidence.",
+   "pilot": "Group released tickets by customer job and attach confirmed outcome notes and effort ranges.",
+   "metric": "Test whether a quarterly planning decision changes after reviewing the evidence.",
+   "risk": "Avoid ranking unlike outcomes on a single invented score.",
+   "example": "Compare another format with eliminating the last cleanup step.",
+   "src": "Atlas 56",
+   "flow": [
+    "New format",
+    "Less cleanup",
+    "Compare value"
+   ],
+   "th": [
+    "Customer outcomes",
+    "Product lead",
+    "The idea file records the problem, success and evidence. Ticket status can show delivery, but a manager may still have to fix a downloaded file by hand.",
+    "test/fixtures/hq/product/ideas/export-orders.md • docs/guide.md"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Decision expiry",
+   "desc": "Bring a decision back for review when its stated assumption expires.",
+   "pilot": "Add an optional revisit date and owner to decision entries.",
+   "metric": "Check how many reminders produce a change or explicit renewal.",
+   "risk": "Avoid recurring alerts for permanent decisions.",
+   "example": "Revisit the export cap after the database upgrade.",
+   "src": "Atlas 57",
+   "flow": [
+    "DB upgrade",
+    "Revisit cap",
+    "Renew?"
+   ],
+   "th": [
+    "Knowledge & trust",
+    "Workspace owner",
+    "Decisions, learned notes, context files and handovers already live in the workspace. They can carry stale assumptions or private evidence into new tasks.",
+    "lib/decisions.mjs • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Decision impact search",
+   "desc": "Find plans, prompts and test cases that rely on a superseded decision.",
+   "pilot": "Introduce stable decision references and show backlinks on replacement.",
+   "metric": "Measure dependent documents updated before the next session.",
+   "risk": "Label text matches as suggestions until confirmed.",
+   "example": "Changing to all pages affects the test plan and the support note.",
+   "src": "Atlas 58",
+   "flow": [
+    "All pages",
+    "Tests + docs",
+    "2 updates"
+   ],
+   "th": [
+    "Knowledge & trust",
+    "Workspace owner",
+    "Decisions, learned notes, context files and handovers already live in the workspace. They can carry stale assumptions or private evidence into new tasks.",
+    "lib/decisions.mjs • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "S",
+   "title": "Sharing preview",
+   "desc": "Show which excerpts would leave the workspace when a user publishes or prepares a prompt.",
+   "pilot": "Highlight verbatim local evidence in one Jira preview with an exclusion control.",
+   "metric": "Use synthetic private snippets and measure missed or unnecessary warnings.",
+   "risk": "Text matching can miss paraphrases. Keep human review.",
+   "example": "Remove a store name while keeping the expected row count.",
+   "src": "Atlas 59",
+   "flow": [
+    "Store name",
+    "Redact",
+    "Keep count"
+   ],
+   "th": [
+    "Knowledge & trust",
+    "Workspace owner",
+    "Decisions, learned notes, context files and handovers already live in the workspace. They can carry stale assumptions or private evidence into new tasks.",
+    "lib/decisions.mjs • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Context freshness",
+   "desc": "Flag cached wiki passages that changed since an agent used them.",
+   "pilot": "Compare recorded page versions on demand and show the relevant difference.",
+   "metric": "Count sessions corrected before relying on superseded guidance.",
+   "risk": "Report offline pages as unverified.",
+   "example": "The retention policy changed after the original planning session.",
+   "src": "Atlas 60",
+   "flow": [
+    "Policy v1",
+    "Policy v2",
+    "Refresh"
+   ],
+   "th": [
+    "Knowledge & trust",
+    "Workspace owner",
+    "Decisions, learned notes, context files and handovers already live in the workspace. They can carry stale assumptions or private evidence into new tasks.",
+    "lib/decisions.mjs • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Portable handover",
+   "desc": "Move a ticket between separate local HQ installations using a reviewed, minimal package.",
+   "pilot": "Export selected plan sections, decisions and revision references. Preview conflicts on import.",
+   "metric": "Time a second developer’s first correct action on a clean workspace.",
+   "risk": "Exclude credentials, raw transcripts and customer evidence by default.",
+   "example": "A colleague receives the filter decision without the original support email.",
+   "src": "Atlas 61",
+   "flow": [
+    "Filter ruling",
+    "Omit email",
+    "Share safely"
+   ],
+   "th": [
+    "Knowledge & trust",
+    "Workspace owner",
+    "Decisions, learned notes, context files and handovers already live in the workspace. They can carry stale assumptions or private evidence into new tasks.",
+    "lib/decisions.mjs • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Learning rule audit",
+   "desc": "Show where a learned instruction came from and whether it conflicts with a newer decision.",
+   "pilot": "Attach provenance to new learned notes and compare rules on the same topic.",
+   "metric": "Review repeated instructions for contradictions and removals.",
+   "risk": "Never silently rewrite project guidance.",
+   "example": "An old rule says to export only the visible page.",
+   "src": "Atlas 62",
+   "flow": [
+    "Page only",
+    "Rule obsolete",
+    "Retire"
+   ],
+   "th": [
+    "Knowledge & trust",
+    "Workspace owner",
+    "Decisions, learned notes, context files and handovers already live in the workspace. They can carry stale assumptions or private evidence into new tasks.",
+    "lib/decisions.mjs • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "M",
+   "title": "Workspace health drill",
+   "desc": "Check whether a backup can reconstruct plans, links and decisions in an isolated folder.",
+   "pilot": "Load a selected copy read-only and report broken references and missing files.",
+   "metric": "Compare restored ticket counts and sample link integrity with the source.",
+   "risk": "Never run adapters or launch sessions from restored content.",
+   "example": "A restored idea points to a plan missing from the backup.",
+   "src": "Atlas 63",
+   "flow": [
+    "Restore copy",
+    "Plan missing",
+    "Repair link"
+   ],
+   "th": [
+    "Knowledge & trust",
+    "Workspace owner",
+    "Decisions, learned notes, context files and handovers already live in the workspace. They can carry stale assumptions or private evidence into new tasks.",
+    "lib/decisions.mjs • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "size": "L",
+   "title": "Reusable playbooks",
+   "desc": "Turn a successful ticket’s sequence of decisions, checks and recoveries into a reusable guided workflow.",
+   "pilot": "Extract one reviewed checklist with placeholders from two similar deliveries.",
+   "metric": "Compare omissions and setup time on the next comparable ticket.",
+   "risk": "Strip project details and require fresh approval for write steps.",
+   "example": "Reuse the export rollout checks for an invoice download.",
+   "src": "Atlas 64",
+   "flow": [
+    "CSV checks",
+    "Strip details",
+    "Invoice guide"
+   ],
+   "th": [
+    "Knowledge & trust",
+    "Workspace owner",
+    "Decisions, learned notes, context files and handovers already live in the workspace. They can carry stale assumptions or private evidence into new tasks.",
+    "lib/decisions.mjs • lib/context.mjs • lib/handover.mjs"
+   ]
+  },
+  {
+   "title": "Independent verdict",
+   "desc": "A separate read-only pass checks each promise. Show met, unmet or unknown with a source line or test artifact. Keep unknown visible.",
+   "src": "PDF 2–3 · Symphony",
+   "flow": [
+    "All pages",
+    "No ID proof",
+    "Unknown"
+   ]
+  },
+  {
+   "title": "Findings inbox",
+   "desc": "Capture unrelated problems with a source link and reproduction. Merge repeats, dismiss with a reason or promote a local draft. Never silently expand the active ticket.",
+   "src": "PDF 1,3 · Uzi findings",
+   "flow": [
+    "Run #12",
+    "Bug spotted",
+    "Triage later"
+   ]
+  },
+  {
+   "title": "Local diff comments",
+   "desc": "Select lines before a PR exists. Send reviewed notes together to the agent and mark anchors stale if the file moves.",
+   "src": "PDF 2–3 · Vibe Kanban",
+   "flow": [
+    "Lines 41–44",
+    "Add note",
+    "Send batch"
+   ]
+  },
+  {
+   "title": "Ticket results",
+   "desc": "Pair first build, retries and review rounds with model, sessions, tokens and cost. Compare similar work and label missing measurements.",
+   "src": "PDF 3 · HQ #45",
+   "flow": [
+    "3 sessions",
+    "2 reviews",
+    "First CI red"
+   ]
+  },
+  {
+   "title": "Quality contract",
+   "desc": "Record required checks per repository. Show missing checks explicitly and bind each result to the revision under review.",
+   "src": "Issue-Orchestrator",
+   "flow": [
+    "API · tests",
+    "UI · lint",
+    "Both needed"
+   ]
+  },
+  {
+   "title": "Bounded rework",
+   "desc": "Offer one approved repair, then independently rerun the failed check. Stop on repeat failures, stale evidence or budget exhaustion.",
+   "src": "PDF 2 · Chipping · Issue-Orchestrator",
+   "flow": [
+    "CI red",
+    "Approve fix",
+    "Verify again"
+   ]
+  },
+  {
+   "title": "Clarify before coding",
+   "desc": "Flag vague requirements and collect answers against the plan revision. Reopen affected decisions when scope changes.",
+   "src": "PDF 1 · Uzi",
+   "flow": [
+    "Export which?",
+    "Ask owner",
+    "All matching"
+   ]
+  },
+  {
+   "title": "Explicit exclusions",
+   "desc": "Record forbidden outcomes alongside acceptance criteria so reviewers can reject plausible but harmful behavior.",
+   "src": "PDF 1",
+   "flow": [
+    "Export CSV",
+    "Hidden columns",
+    "Must exclude"
+   ]
+  },
+  {
+   "title": "Reviewer independence",
+   "desc": "Keep the second assessment separate until both verdicts are recorded. Use a withheld example for risky cases where isolation is feasible.",
+   "src": "PDF 1–2 · AI Software Factory",
+   "flow": [
+    "Builder test",
+    "Blind case",
+    "Compare"
+   ]
+  },
+  {
+   "title": "Dependency queue",
+   "desc": "Show the next eligible ticket using explicit blockers, priority and capacity. Suggest a start and leave dispatch to the user.",
+   "src": "Symphony · AutoMaker",
+   "flow": [
+    "API blocked",
+    "Docs ready",
+    "Offer docs"
+   ]
+  },
+  {
+   "title": "Provider limits",
+   "desc": "Use documented quota data where exposed. Show unknown otherwise. Pause on a confirmed limit and keep provider quotas distinct from local budgets.",
+   "src": "PDF 1–3 · Optio · DevIntern",
+   "flow": [
+    "Quota unknown",
+    "Limit reported",
+    "Pause"
+   ]
+  },
+  {
+   "title": "Safe recovery",
+   "desc": "Reconcile branch, tracker and run history after restart. Retry transient read failures with a cap and require confirmation before repeating writes.",
+   "src": "PDF 2 · Symphony · Issue-Orchestrator",
+   "flow": [
+    "Run stalls",
+    "Check state",
+    "Resume once"
+   ]
+  },
+  {
+   "title": "Run retrospective",
+   "desc": "Group recurring misses across sessions. Link the evidence and test a revised preset against earlier misses and clean cases.",
+   "src": "Uzi judge · PDF 4–5",
+   "flow": [
+    "3 missed checks",
+    "Replay cases",
+    "Adjust preset"
+   ]
+  },
+  {
+   "title": "Workflow file",
+   "desc": "Extend existing Markdown plans with reviewed repository defaults for checks, roles and allowed actions. Preserve local confirmation rules.",
+   "src": "PDF 1 · Symphony",
+   "flow": [
+    "Repo defaults",
+    "Plan override",
+    "Preview"
+   ]
+  },
+  {
+   "title": "Plan depth and design",
+   "desc": "Offer a short plan or a reviewed design with alternatives and a decision record. Split accepted designs into linked child drafts before publishing.",
+   "src": "PDF 1 · AutoMaker · Chipping",
+   "flow": [
+    "Large request",
+    "Design choice",
+    "Child drafts"
+   ]
+  },
+  {
+   "title": "Preview and inspect",
+   "desc": "Open a local app preview with device sizes and a selected element attached to feedback. Begin with one trusted dev server.",
+   "src": "PDF 1 · Vibe Kanban",
+   "flow": [
+    "Phone width",
+    "Clipped button",
+    "Send locator"
+   ]
+  },
+  {
+   "title": "Release smoke check",
+   "desc": "Link a deployed revision to a short approved smoke test. Attach failures and leave rollback to an operator.",
+   "src": "HQ #49",
+   "flow": [
+    "Stage · c2",
+    "Export 51",
+    "Check 51 IDs"
+   ]
+  },
+  {
+   "title": "Documentation pass",
+   "desc": "Flag stale docs after code review. Recheck the final revision if the documentation step creates a commit.",
+   "src": "Chipping",
+   "flow": [
+    "API renamed",
+    "Guide stale",
+    "Recheck"
+   ]
+  },
+  {
+   "title": "Local feature scout",
+   "desc": "On request, compare repeated customer problems and the repository against previous proposals. Return at most one sourced idea or abstain.",
+   "src": "Uzi bingo · AutoMaker",
+   "flow": [
+    "3 requests",
+    "Check backlog",
+    "1 proposal"
+   ]
+  },
+  {
+   "title": "Maintenance scouts",
+   "desc": "Look for repeated code, costly CI steps and manual routines. Measure an actual cost before proposing a change.",
+   "src": "Uzi CI and refactor scouts",
+   "flow": [
+    "Slow CI",
+    "Time steps",
+    "Propose fix"
+   ]
+  },
+  {
+   "title": "Review scout",
+   "desc": "Bring deferred review notes and repeated comments into the same triage queue. Link to the originating thread and collapse duplicates.",
+   "src": "Uzi · earlier comparison",
+   "flow": [
+    "3 PR notes",
+    "Same cause",
+    "1 finding"
+   ]
+  },
+  {
+   "title": "Session controls",
+   "desc": "Show the branch, terminal and dev server together. Preview additional instructions and preserve context when changing agent.",
+   "src": "Vibe Kanban · AutoMaker",
+   "flow": [
+    "Claude pauses",
+    "Add guidance",
+    "Codex resumes"
+   ]
+  },
+  {
+   "title": "Browser evidence",
+   "desc": "Let a trusted local browser capture a reproducible walkthrough. Tie it to the tested build and redact sensitive screens.",
+   "src": "PDF 1 · Symphony",
+   "flow": [
+    "Open filter",
+    "Export CSV",
+    "Save replay"
+   ]
+  },
+  {
+   "title": "Conflict assistance",
+   "desc": "Suggest a resolution in an isolated worktree, show both original intents and require a fresh test before accepting it.",
+   "src": "PDF 2",
+   "flow": [
+    "2 branches",
+    "Conflict",
+    "Check merge"
+   ]
+  },
+  {
+   "title": "Incident intake",
+   "desc": "Group production errors by deployed revision. Show an evidence-backed local draft before any repair starts.",
+   "src": "PDF 1 · HQ #19",
+   "flow": [
+    "Error spike",
+    "Find release",
+    "Draft bug"
+   ]
+  },
+  {
+   "title": "Scheduled discovery",
+   "desc": "Only consider recurring feature, CI, workflow, refactor or competitor scans after manual proposals prove useful. Set a budget and allow empty output.",
+   "src": "PDF 1 · Uzi",
+   "flow": [
+    "Weekly scan",
+    "No new need",
+    "Skip"
+   ]
+  },
+  {
+   "title": "Automatic dispatch",
+   "desc": "Tracker changes, ready Jira tickets or other event triggers could launch work. Keep them as suggestions until explicit unattended operation is wanted.",
+   "src": "PDF 1 · Symphony",
+   "flow": [
+    "Jira ready",
+    "Check policy",
+    "Auto-start?"
+   ]
+  },
+  {
+   "title": "Worker teams",
+   "desc": "A lead delegates to concurrent local or cloud workers. This needs isolation, shared budgets, ownership and a recovery policy.",
+   "src": "PDF 1,3 · AutoMaker",
+   "flow": [
+    "Lead agent",
+    "3 workers",
+    "Reconcile"
+   ]
+  },
+  {
+   "title": "Automatic staging merge",
+   "desc": "Revisit only with protected branches, trusted revision checks, audit and rollback. Keep the human merge decision today.",
+   "src": "PDF 2",
+   "flow": [
+    "Checks green",
+    "Merge gate",
+    "Staging"
+   ]
+  },
+  {
+   "title": "Mobile clients",
+   "desc": "Phone, iOS and Android clients duplicate decisions and add remote access obligations. Validate demand for away-from-desk approvals first.",
+   "src": "PDF 2–3",
+   "flow": [
+    "Away",
+    "Phone alert",
+    "Remote action?"
+   ]
+  },
+  {
+   "title": "Existing HQ tools",
+   "desc": "Keep the board, Today queue, worktrees, PR descriptions and PR check actions. Verify the remaining gaps in context before rebuilding any of them.",
+   "src": "PDF 1–2 · HQ guide",
+   "flow": [
+    "Today",
+    "Worktree",
+    "PR draft"
+   ]
+  },
+  {
+   "title": "Competitive research",
+   "desc": "Compare another project against a specific user pain. Keep a source link and reject capabilities that only solve a competitor’s operating model.",
+   "src": "Earlier comparison · PDF 5",
+   "flow": [
+    "Peer feature",
+    "Local pain?",
+    "Keep or drop"
+   ]
+  }
+ ],
+ "groups": [
+  {
+   "tier": 1,
+   "title": "Can we trust “done”?",
+   "why": "Two tests pass, but nobody ran the all-pages case. HQ can still mark the test plan done. Show the gap before adding another agent.",
+   "act": "Start with a pending warning. Then attach a verdict to each promise on the tested revision.",
+   "test": "Replay empty, pending, failed and passing plans. No untested promise should appear verified.",
+   "ids": [
+    25,
+    26,
+    65,
+    27,
+    28,
+    69
+   ],
+   "n": 1
+  },
+  {
+   "tier": 1,
+   "title": "Keep discoveries from real work",
+   "why": "A reviewer spots a second bug during a fix. A link and a one-line observation are enough to save it without derailing the ticket.",
+   "act": "Add a local finding from a session or review. Let the owner merge, dismiss or create a draft.",
+   "test": "Track useful unique findings, repeats and time spent sorting them over ten tickets.",
+   "ids": [
+    66,
+    85,
+    37
+   ],
+   "n": 2
+  },
+  {
+   "tier": 1,
+   "title": "Catch the wrong requirement early",
+   "why": "A CSV with 86 copies of one order passes a row-count check. The real promise is 86 distinct matching orders.",
+   "act": "Ask for one forbidden outcome and one boundary example before implementation.",
+   "test": "Try ten drafts. Count misunderstandings resolved before coding and minutes spent clarifying.",
+   "ids": [
+    2,
+    71,
+    72,
+    1,
+    31
+   ],
+   "n": 3
+  },
+  {
+   "tier": 1,
+   "title": "Turn review into a verified fix",
+   "why": "A note on a local line should survive the move from review to repair. HQ already offers opt-in background fixes in merged PR #124.",
+   "act": "Start with local comments and one approved repair. Retest the changed revision before accepting it.",
+   "test": "Check that moving a line invalidates old notes and repeated failures stop the loop.",
+   "ids": [
+    67,
+    34,
+    70,
+    21,
+    73
+   ],
+   "n": 4
+  },
+  {
+   "tier": 1,
+   "title": "Review the whole ticket",
+   "why": "A clean API change can break the UI importer. A reviewer needs the consumer, the contract and the relevant changes together.",
+   "act": "Bundle linked repositories in reading order and highlight changed contracts.",
+   "test": "Replay a renamed field across two repositories. Verify the affected consumer appears.",
+   "ids": [
+    35,
+    33,
+    38,
+    39
+   ],
+   "n": 5
+  },
+  {
+   "tier": 1,
+   "title": "Measure results and check back",
+   "why": "A green build tells us little about the manager still cleaning a CSV by hand. Pair engineering outcomes with a customer check.",
+   "act": "Extend issue #45 with first-build results and review rounds. Ask one outcome question after delivery.",
+   "test": "Compare similar tickets and record unknown outcomes. Avoid ranking agents by raw cost.",
+   "ids": [
+    68,
+    49,
+    52,
+    50
+   ],
+   "n": 6
+  },
+  {
+   "tier": 2,
+   "title": "Choose what to start next",
+   "why": "Several tickets are ready on paper. One unanswered question blocks two of them and the review queue is full.",
+   "act": "Recommend the next unblocked item from explicit links and capacity. Keep starting work manual.",
+   "test": "Test a dependency cycle and two tickets sharing a blocker. Count time waiting for answers.",
+   "ids": [
+    9,
+    74,
+    12,
+    15,
+    10,
+    14
+   ],
+   "n": 7
+  },
+  {
+   "tier": 2,
+   "title": "Resume without losing work",
+   "why": "A second agent can inherit old assumptions, duplicate a write or hit a quota halfway through a fix.",
+   "act": "Show changes since the last session and reconcile the worktree before resuming.",
+   "test": "Simulate a restart with uncommitted edits. No repeated writes or invented quota numbers.",
+   "ids": [
+    17,
+    18,
+    76,
+    20,
+    75,
+    19,
+    86
+   ],
+   "n": 8
+  },
+  {
+   "tier": 2,
+   "title": "Make plans proportional to risk",
+   "why": "A small wording fix and a cross-repository migration deserve different levels of planning.",
+   "act": "Use a short plan by default. Add design review and linked child tickets for risky changes.",
+   "test": "Compare time to the first useful change and later scope revisions on comparable work.",
+   "ids": [
+    4,
+    79,
+    78,
+    5,
+    8,
+    64
+   ],
+   "n": 9
+  },
+  {
+   "tier": 2,
+   "title": "Find better ideas on demand",
+   "why": "A recurring complaint can justify a feature, a smaller workaround or a menu change. A fresh proposal every week can add noise.",
+   "act": "Try a manual scan of support notes, repeated failures and prior decisions before scheduling anything.",
+   "test": "Count accepted proposals after duplicate review. Record when a simpler workaround wins.",
+   "ids": [
+    3,
+    83,
+    84,
+    7,
+    6,
+    51,
+    96
+   ],
+   "n": 10
+  },
+  {
+   "tier": 2,
+   "title": "Learn from repeated misses",
+   "why": "A flaky midnight test can prompt the wrong fix. A reviewer that repeatedly misses a sibling path needs a repeatable example.",
+   "act": "Keep a few confirmed failures and clean controls. Replay them before changing a preset.",
+   "test": "Compare detection and false alarms on held-out examples. Keep model and prompt versions.",
+   "ids": [
+    77,
+    29,
+    24,
+    40,
+    62,
+    32,
+    30
+   ],
+   "n": 11
+  },
+  {
+   "tier": 2,
+   "title": "Inspect the running app",
+   "why": "A patch can look right while the download button disappears on a small screen.",
+   "act": "Pilot a local preview for one frontend. Attach a redacted reproduction to a review.",
+   "test": "Measure time to reproduce a UI problem and confirm that recordings exclude private data.",
+   "ids": [
+    80,
+    87
+   ],
+   "n": 12
+  },
+  {
+   "tier": 2,
+   "title": "Ship and recover across repositories",
+   "why": "Staging has the new API and production still has the old one. The next operational decision needs exact versions.",
+   "act": "Start with a deployment receipt, a smoke test and an owner for rollback.",
+   "test": "Simulate a partial rollout. Identify the affected revision and the safe recovery order.",
+   "ids": [
+    41,
+    81,
+    42,
+    43,
+    46,
+    89,
+    82,
+    44,
+    88
+   ],
+   "n": 13
+  },
+  {
+   "tier": 2,
+   "title": "Keep shared context trustworthy",
+   "why": "A useful handover can leak a customer email or preserve a superseded decision.",
+   "act": "Preview outgoing context and flag outdated sources before sending. Use reviewed excerpts.",
+   "test": "Try a private fixture and an expired rule. Confirm both are visible before sharing.",
+   "ids": [
+    59,
+    60,
+    61,
+    57,
+    58,
+    63
+   ],
+   "n": 14
+  },
+  {
+   "tier": 3,
+   "title": "Simulate the sprint",
+   "why": "What-if views need reliable effort and interruption data. A precise forecast with weak inputs could distort commitments.",
+   "act": "Revisit after several sprints have consistent waiting and capacity records.",
+   "test": "Compare a forecast against actual work and a simple historical baseline.",
+   "ids": [
+    11,
+    13,
+    16
+   ],
+   "n": 15
+  },
+  {
+   "tier": 3,
+   "title": "Coordinate parallel agents",
+   "why": "Two competing solutions double the review surface. Distributed workers add coordination and recovery work.",
+   "act": "Revisit when a measured queue remains after simpler scheduling and handovers.",
+   "test": "Compare single-agent work against two isolated attempts including review cost and conflicts.",
+   "ids": [
+    22,
+    23,
+    92,
+    36
+   ],
+   "n": 16
+  },
+  {
+   "tier": 3,
+   "title": "Run unattended or remotely",
+   "why": "Scheduled scans, automatic starts, phone approvals and merges would change HQ’s local operating model.",
+   "act": "Require recurring demand and explicit permissions for each action. Test read-only scheduling first.",
+   "test": "Simulate revoked permission, duplicate triggers and loss of connectivity before any unattended write.",
+   "ids": [
+    90,
+    91,
+    93,
+    94
+   ],
+   "n": 17
+  },
+  {
+   "tier": 3,
+   "title": "Expand release and portfolio analysis",
+   "why": "Canary decisions and portfolio comparisons need real deployment, exposure and customer data. Without it the charts can mislead.",
+   "act": "Revisit when version history and outcome check-ins are consistently populated.",
+   "test": "Check sample size, consent and denominators. Verify rare high-impact users before retiring a feature.",
+   "ids": [
+    45,
+    47,
+    48,
+    53,
+    54,
+    55,
+    56
+   ],
+   "n": 18
+  },
+  {
+   "tier": 3,
+   "title": "Avoid rebuilding existing tools",
+   "why": "The comparison includes features HQ already covers. Rebuilding a board or a PR composer would displace work on verification.",
+   "act": "Keep these as regression checks. Reopen a specific gap only after reproducing it.",
+   "test": "Walk one local ticket through Today, a worktree and a PR draft before proposing replacements.",
+   "ids": [
+    95
+   ],
+   "n": 19
+  }
+ ],
+ "tiers": [
+  "",
+  "Important",
+  "Less important",
+  "Least important"
+ ],
+ "peers": [
+  [
+   "AutoMaker",
+   "AutoMaker-Org/automaker",
+   "AI suggestions 83,Dependency graph 9,Execution order 74,Planning depth 79,Live steering 86"
+  ],
+  [
+   "Issue-Orchestrator",
+   "issue-orchestrator/issue-orchestrator",
+   "Exact revision 27,Quality contracts 69,Bounded fixes 70,Recovery 76,Session replay 28"
+  ],
+  [
+   "Symphony",
+   "openai/symphony",
+   "Tracker dispatch 91,Workflow file 78,Concurrency 12,Reconciliation 76,Backoff 76"
+  ],
+  [
+   "Chipping Orchestrator",
+   "chippingway/chipping-orchestrator",
+   "Child issues 79,Design discussion 79,Approval evidence 26,Reviewer loop 70,Documentation 82"
+  ],
+  [
+   "Vibe Kanban",
+   "BloopAI/vibe-kanban",
+   "Preview 80,Device inspection 80,Inline feedback 67,Workspace 86,Agent switching 86"
+  ]
+ ],
+ "minis": [
+  "Acceptance • CSV export|Filters applied|Passed|All 86 IDs unique|Passed|Pages after 50|Pending",
+  "Findings • 3 sources|Session 12 · lost ID|Save|PR 81 · lost ID|Duplicate|Review · old rule|Triage",
+  "Brief • CSV export|86 rows|Too vague|86 identical rows|Reject|86 unique IDs|Accept",
+  "Review • parser.ts|Line 42 · date range|Note|Change c2|Applied|Run date tests|Required",
+  "Ticket • 2 repos|API · orderId renamed|Changed|UI · reads orderId|At risk|Combined check|Required",
+  "Ticket • results|First build|Failed|Review rounds|2 rounds|Cleanup time|12 → 3 min",
+  "Next up • 2 slots|API · needs answer|Blocked|UI · waits for API|Blocked|Docs · ready|Start?",
+  "Resume • session 12|Scope · all pages|Updated|Local edits · 2 files|Inspect|Quota remaining|Unknown",
+  "Planning • choose depth|Label edit|Quick|API contract|Design|Release migration|Phased",
+  "Inbox • filtered export|3 related requests|Cluster|Existing report|Try first|New endpoint|Wait",
+  "Replay • review preset|Known defect|Found|Sibling path|Missed|Clean example|No alert",
+  "Preview • download|Desktop · 1440 px|Visible|Phone · 360 px|Clipped|Attach element|Review",
+  "Deploy • export API|Stage|Revision 2|Production|Revision 1|Smoke test|Pending",
+  "Handover • 3 fields|Filter decision|Keep|Customer email|Remove|Old retention rule|Refresh",
+  "Sprint • alternatives|CSV only|Fits|Add scheduling|At risk|Interrupt volume|Unknown",
+  "Parallel • shared helper|Worker A · sort|Editing|Worker B · paging|Overlap|Owner decision|Required",
+  "Automation • permissions|Read-only scan|Opt in|Auto-start|Off|Merge to staging|Manual",
+  "Outcome • pilot|Support tickets|Down|Order volume|Down|Rate per order|Unknown",
+  "Existing • keep|Kanban and Today|Available|Isolated worktree|Available|PR description|Available"
+ ]
+};
+const E=id=>document.getElementById(id),escapeText=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+const names=['All priorities',...tiers.slice(1)], summaries=['','Start here. Make the next handoff trustworthy and measure what happened.','Add these when a recurring problem justifies the integration or extra process.','Defer until demand changes. Keep existing capabilities off the build list.'];
+let tier=0,chosen={};
+E('meters').innerHTML=[['Unclear',519],['Earlier work',461],['Live use',435],['Review follow-up',341],['Judge or incidental',72],['Tests or CI',62],['User report',2]].map(([label,count])=>`<div class="row">${label}<b>${count}</b></div><div class="meter"><div style="width:${count/1892*100}%"></div></div>`).join('');
+E('peers').innerHTML=peers.map(([name,path,list])=>`<p><a href="https://github.com/${path}">${name}</a> &nbsp; ${list.split(',').map(f=>f.replace(/ [0-9]+$/,'')).join(' · ')}</p>`).join('');
+E('filters').innerHTML=names.map((n,i)=>`<button data-tier="${i}">${i?i+' · ':''}${n}</button>`).join('');
+function flow(i){return '<div class="flow">'+i.flow.map(f=>'<b>'+escapeText(f)+'</b>').join('<i>→</i>')+'</div>'}
+function snap(n){const [title,...v]=minis[n-1].split('|');return '<div class="snap"><b>'+title+'</b>'+[0,2,4].map(k=>`<div>${v[k]}<span class="${/Passed|Keep|Found|Ready|Accept|Visible|Available|Fits|Applied|Save/.test(v[k+1])?'ok':/Pending|Blocked|Failed|Reject|risk|Unknown|Triage|Inspect|Required|Remove|Overlap|Clipped|Missed|Refresh|Wait/.test(v[k+1])?'warn':''}">${v[k+1]}</span></div>`).join('')+'</div>'}
+const tickets={"1":["B05",134],"2":["B04",132],"3":["B26",172],"4":["B20",160],"5":["B23",166],"6":["B28",176],"7":["B27",174],"8":["B24",168],"9":["B13",151],"10":["B19",158],"11":["B43",202],"12":["B15",153],"13":["B44",204],"14":["B17",155],"15":["B16",154],"16":["B45",206],"17":["A26",171],"18":["A22",163],"19":["A27",173],"20":["A24",167],"21":["A09",141],"22":["A41",199],"23":["A42",200],"24":["B33",184],"25":["A01",125],"26":["A04",131],"27":["A03",129],"28":["A02",127],"29":["A18",156],"30":["A19",157],"31":["B06",136],"32":["A20",159],"33":["A14",149],"34":["A08",139],"35":["A12",146],"36":["A40",198],"37":["B08",140],"38":["A13",148],"39":["A15",150],"40":["A21",161],"41":["A31",21],"42":["A33",183],"43":["A34",185],"44":["B36",188],"45":["A45",205],"46":["A36",187],"47":["A46",207],"48":["A47",209],"49":["B11",145],"50":["B12",147],"51":["B29",178],"52":["B10",143],"53":["B49",213],"54":["B50",214],"55":["B51",215],"56":["B52",216],"57":["B40",195],"58":["B41",196],"59":["B37",190],"60":["B38",192],"61":["B39",194],"62":["B34",186],"63":["B42",197],"64":["B25",170],"65":["A05",133],"66":["B01",126],"67":["A07",137],"68":["B09",45],"69":["A06",135],"70":["A10",142],"71":["B02",128],"72":["B03",130],"73":["A11",144],"74":["B14",152],"75":["A25",169],"76":["A23",165],"77":["B32",182],"78":["B22",164],"79":["B21",162],"80":["A29",177],"81":["A32",49],"82":["A38",191],"83":["B30",180],"84":["A39",193],"85":["B07",138],"86":["A28",175],"87":["A30",179],"88":["A37",189],"89":["A35",19],"90":["B46",208],"91":["B47",210],"92":["A43",201],"93":["A44",203],"94":["B48",212],"95":["A48",211],"96":["B31",181]};
+function ticketLink(id){const [code,n]=tickets[id];return `<a href="https://github.com/voidbringer01/sprint-orchestration/issues/${n}">${code} · #${n}</a>`}
+function detail(g,id){let i=items[id];return flow(i)+'<p>'+escapeText(i.desc)+'</p><details><summary>Pilot and success check</summary>'+[i.example,i.pilot,i.metric,i.risk,g.test].filter(Boolean).map(t=>'<p>'+escapeText(t)+'</p>').join('')+'</details><footer>'+ticketLink(id)+' · F'+id+' &nbsp;·&nbsp; '+escapeText(i.src)+(i.size?' · '+({S:'Small change',M:'New workflow',L:'Big bet'})[i.size]:'')+'</footer>'}
+function card(g,ids){const id=ids.includes(chosen[g.n])?chosen[g.n]:ids[0];return `<article id="g${g.n}"><div class="num">${String(g.n).padStart(2,'0')} &nbsp; / &nbsp; ${ids.length} ${ids.length===1?'entry':'entries'}</div><h3>${g.title}</h3><p>${g.why}</p>${snap(g.n)}<p class="act"><b>${g.tier===3?'Revisit':'First step'} &nbsp;</b>${g.act}</p><div class="options">${ids.map(k=>`<button data-group="${g.n}" data-id="${k}" aria-pressed="${id===k}">${escapeText(items[k].title)}</button>`).join('')}</div><div class="demo" aria-live="polite">${detail(g,id)}</div><div class="print">${ids.map(k=>'<div><b>F'+k+' · '+escapeText(items[k].title)+'</b>'+flow(items[k])+'<p>'+escapeText(items[k].desc)+'</p></div>').join('')}</div></article>`}
+function render(){
+document.querySelectorAll('[data-tier]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.tier===tier));
+let q=E('search').value.toLowerCase().trim(),count=0,cards=0;
+E('board').innerHTML=[1,2,3].map(t=>{
+if(tier&&tier!==t)return '';
+let out=groups.filter(g=>g.tier===t).map(g=>{let ids=g.ids.filter(k=>[g.title,g.why,g.act,'f'+k,tickets[k][0],'#'+tickets[k][1],JSON.stringify(items[k]),...peers.filter(p=>p[2].split(',').some(f=>f.endsWith(' '+k))).map(p=>p[0])].join(' ').toLowerCase().includes(q));if(!ids.length)return '';cards++;count+=ids.length;return card(g,ids)}).join('');
+return out?`<section data-t="${t}"><div class="title"><span>${t}</span><div><h2>${tiers[t]}</h2><p>${summaries[t]}</p></div></div><div class="grid">${out}</div></section>`:''
+}).join('');
+E('total').textContent=count?cards+(cards===1?' decision group · ':' decision groups · ')+count+(count===1?' entry':' entries'):'No matches. Clear the search or choose All priorities.'}
+E('filters').onclick=e=>{if(e.target.dataset.tier===undefined)return;tier=+e.target.dataset.tier;render();document.querySelector('.bar').scrollIntoView()};
+E('search').oninput=render;
+E('board').onclick=e=>{const b=e.target.closest('[data-id]');if(!b)return;let n=+b.dataset.group,id=+b.dataset.id;chosen[n]=id;b.parentNode.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));b.closest('article').querySelector('.demo').innerHTML=detail(groups[n-1],id)};
+document.querySelectorAll('.hero a').forEach(a=>a.onclick=()=>{tier=0;E('search').value='';render();E(a.hash.slice(1)).scrollIntoView()});
+render();
+</script></body></html>
