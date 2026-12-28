@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createSearch } from '../lib/services/search.mjs';
@@ -12,7 +13,8 @@ const searcher = ({ notes = noNotes, sessions = [] } = {}) =>
 
 function repoWith(t, files) {
   const path = mkdtempSync(join(tmpdir(), 'hq-search-'));
-  t.after(() => rmSync(path, { recursive: true, force: true, maxRetries: 5 }));
+  // A git grep that was cut off can hold the folder a moment longer; rmSync does not wait for that on Windows, whatever maxRetries says.
+  t.after(() => rm(path, { recursive: true, force: true, maxRetries: 10 }));
   execFileSync('git', ['init', '-q', path]);
   for (const [name, text] of Object.entries(files)) writeFileSync(join(path, name), text);
   execFileSync('git', ['-C', path, '-c', 'core.autocrlf=false', 'add', ...Object.keys(files).filter(f => !f.startsWith('untracked'))]);
