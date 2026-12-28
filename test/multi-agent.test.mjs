@@ -9,7 +9,8 @@ import { hookConfig, recordEvent } from '../lib/agents/events.mjs';
 import { createAgents } from '../lib/agents/index.mjs';
 import { probeCopilot } from '../lib/agents/copilot.mjs';
 import { probeCodex } from '../lib/agents/codex.mjs';
-import { createSessionViews } from '../lib/services/sessions.mjs';
+import { parseSession, sessionState } from '../lib/sessions.mjs';
+import { createSessionViews, needsYou } from '../lib/services/sessions.mjs';
 import { resumeLabel, canResume } from '../public/ws/sprint/core.js';
 import { needsPwsh } from './pwsh.mjs';
 
@@ -272,4 +273,50 @@ test('Claude stops, reviewed guidance resumes that conversation and only the new
   await start({ prompt });
   assert.equal(readFileSync(path(1, '.prompt'), 'utf8'), prompt);
   status(1, 'closed');
+});
+
+test('silent Codex MCP and automatically allowed calls need no attention', () => {
+  const now = Date.now();
+  for (const name of ['mcp__test__slow', 'exec_command']) {
+    const line = type => JSON.stringify({ timestamp: new Date(now).toISOString(), type: 'response_item',
+      payload: { type, name, call_id: 'call' } });
+    const call = line('function_call');
+    for (const text of [call, call + '\n' + line('function_call_output')]) {
+      const session = parseSession(text + '\n', randomUUID(), 'codex');
+      assert.equal(session.pendingTool, text === call ? name : null);
+      for (const seconds of [30, 120, 300]) {
+        const state = sessionState(session, now + seconds * 1000);
+        assert.equal(needsYou({ state }), false);
+        if (text === call) assert.equal(state, 'working');
+      }
+    }
+  }
+});
+
+test('Codex requests attention only for a sustained permission request', async t => {
+  const { agents, start, path, status } = setup(t);
+  await start();
+  status(0, 'open');
+  const session_id = randomUUID();
+  const hook = (hook_event_name, tool_name = 'Bash') => recordEvent(path(0, '.event'), null,
+    { session_id, hook_event_name, tool_name, source: 'startup' });
+  const row = () => agents.list(0)[0];
+  hook('SessionStart');
+  hook('UserPromptSubmit');
+  hook('PermissionRequest');
+  assert.equal(needsYou(row()), false);
+  hook('PostToolUse');
+  const later = Date.now() + 300000;
+  t.mock.method(Date, 'now', () => later);
+  assert.equal(needsYou(row()), false);
+  hook('PermissionRequest');
+  hook('PostToolUse', 'mcp__test__other');
+  assert.equal(row().state, 'approval');
+  assert.equal(needsYou(row()), true);
+  assert.equal(row().live, true);
+  hook('PostToolUse');
+  assert.equal(needsYou(row()), false);
+  hook('PermissionRequest');
+  hook('Interrupt');
+  assert.equal(needsYou(row()), false);
 });
