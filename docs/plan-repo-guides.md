@@ -1,6 +1,7 @@
 # Plan: repo guides written from the code
 
-Status: proposed (2026-12). Feature research row 11, "Wiki written from the code". Each step ends with
+Status: steps 1–3 are in the code (2026-12), tried on the demo but not with a real agent yet. Feature research row 11, "Wiki written from the code". Names that differ from
+the steps below: `filesOf` in `lib/git.mjs`, `ownPage` in `run-kind.js`, the dialogs are in `dialogs/guide.js`, `GET /api/repos/guides`, and `POST /api/repos/guide/discard` drops an answer. Each step ends with
 `npm test` green and is useful without the next one.
 
 When it is done, a repo on the Repositories page can have a **guide**: about one page that an agent wrote from the code, with only

@@ -77,6 +77,8 @@ export const FEATURES = [
 
   { id: 'waits', group: 'workspace', default: false, needs: 'sprint', label: 'Waiting reasons', text: 'Mark on a ticket what it waits for (a customer, a decision, CI, a review or other) and when the wait ends. The ticket view and the Flow page then show that time by reason, apart from working time. Time a ticket was blocked with no reason marked shows as unknown; no one is named with a wait. Kept only in the local event log, never sent to the tracker.' },
 
+  { id: 'repoguides', group: 'workspace', default: false, needs: 'runs', label: 'Repo guides', text: 'On Repositories, have an agent write one page about a repo from its code: purpose, main parts, how they connect and how to contribute. You read it before it is saved in the workspace folder (ref/repos). HQ compares it with the base branch and suggests on Today to replace it when the code has moved away from it. Planning sessions hear only about guides that still look right.' },
+
   { id: 'github', group: 'service', default: false, label: 'GitHub', text: 'Pull requests, reviews and build results.',
     fields: [{ path: 'github.api', type: 'text', label: 'API URL', placeholder: 'https://api.github.com', help: 'Empty for github.com. GitHub Enterprise Server: https://<host>/api/v3.' }],
     secret: { name: 'GITHUB_HOST_TOKEN', label: 'Personal access token', help: 'Fine-grained token for the repos: Pull requests (read and write), Contents (read; write to merge), Commit statuses and Checks (read). For GitHub Actions, grant Actions read, or read and write to start workflows. A classic token needs the repo scope.' } },
@@ -126,6 +128,7 @@ export const FEATURES = [
       { path: 'claude.reviewModel', type: 'select', label: 'Claude model for Review', options: RUN_MODELS },
       { path: 'claude.describeModel', type: 'select', label: 'Claude model for PR description', options: RUN_MODELS },
       { path: 'claude.standupModel', type: 'select', label: 'Claude model for Standup and Sprint review', options: [RUN_MODELS[1], RUN_MODELS[0], ...RUN_MODELS.slice(2)], help: 'Rewords a few sentences, so a small model is enough.' },
+      { path: 'claude.guideModel', type: 'select', label: 'Claude model for Repo guides', options: RUN_MODELS },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: '100', help: 'Zero uses the background-only limit. For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start. Automatic runs stop before going over. Manual runs require confirmation. Estimated from tokens at API list prices.' },
     ] },
   // The first option is the default of lib/pipeline.mjs.
