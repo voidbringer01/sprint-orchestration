@@ -3,7 +3,7 @@ import { workLogDialog } from './worklog.js';
 import { meetingsCard } from './meetings.js';
 import { isOn } from '../../shell/features.js';
 
-const KIND_TONE = { session: 'amber', pipeline: 'amber', question: 'olive', review: 'blue', mention: 'blue', checkin: 'olive', build: 'red', task: '' };
+const KIND_TONE = { session: 'amber', pipeline: 'amber', question: 'olive', review: 'blue', mention: 'blue', checkin: 'olive', build: 'red', production: 'red', task: '' };
 const CARDS = [['notes', 'Tasks'], ['sprint', 'Sprint']];
 
 const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening'; };

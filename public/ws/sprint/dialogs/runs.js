@@ -1,6 +1,6 @@
 import { agentPicker } from '../../../ui/agents.js';
-import { ownPage } from '../../../shell/run-kind.js';
 import { budgetLimits, budgetSteps, isOn } from '../../../shell/features.js';
+import { ownPage } from '../../../shell/run-kind.js';
 import { changesFiles, runCost } from '../runs.js';
 import { runDialog as verifyTask } from '../tasks.js';
 import { SEV } from '../prs.js';
@@ -11,8 +11,9 @@ import { pendingReplies, openReply } from './replies.js';
 import { guideDialog } from './guide.js';
 
 /** Where a run is started and stopped; a run of a page has its own routes. */
-const runPath = (key, kind) => (kind === 'guide' ? '/api/repos/guide/run' : kind === 'standup' ? `/api/${key}/run` : '/api/run');
-const COMES_TO = { standup: 'The new wording comes to the page you started it from. Choose the Claude model in Settings → Agents.', guide: 'You read the answer on Repositories before anything is saved. Choose the Claude model in Settings → Agents.' };
+const runPath = (key, kind) => (kind === 'guide' ? '/api/repos/guide/run' : kind === 'investigate' ? '/api/prod-errors/run' : kind === 'standup' ? `/api/${key}/run` : '/api/run');
+const COMES_TO = { standup: 'The new wording comes to the page you started it from. Choose the Claude model in Settings → Agents.', guide: 'You read the answer on Repositories before anything is saved. Choose the Claude model in Settings → Agents.',
+  investigate: 'The answer comes to this error on the Findings page. Choose the Claude model in Settings → Agents.' };
 
 export function implementDialog(t) {
   const repos = t.repos.map((r, i) => ({ ...r, i })).filter(r => r.state.worktree);

@@ -9,6 +9,8 @@ const NOTIFY = {
   'standup.failed': { href: '#/sprint/standup', tone: 'error' },
   'sprint-review.ready': { href: '#/sprint/review', tone: 'ok' },
   'sprint-review.failed': { href: '#/sprint/review', tone: 'error' },
+  'investigate.ready': { href: '#/sprint/findings', tone: 'ok' },
+  'investigate.failed': { href: '#/sprint/findings', tone: 'error' },
   'guide.ready': { href: '#/sprint/repos', tone: 'ok' },
   'guide.failed': { href: '#/sprint/repos', tone: 'error' },
   'claude.run.verified': { tab: 'sessions', tone: 'ok' },
@@ -43,7 +45,7 @@ export function notification(ev, ticketHref) {
   return {
     title: ev.key ? `${ev.key} · ${ev.text}` : ev.text,
     body: n.body ?? '',
-    href: n.href ?? (ev.key ? ticketHref(ev.key, n.tab) : ''),
+    href: n.href ? n.href + (ev.error ? `/${ev.error}` : '') : (ev.key ? ticketHref(ev.key, n.tab) : ''),
     tone: n.tone ?? '',
   };
 }

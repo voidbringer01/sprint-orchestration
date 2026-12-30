@@ -591,7 +591,7 @@ the same scale, so the longest wait stands out. The numbers are under **As a tab
 
 `npm run demo` builds this demo and runs the app on it at http://127.0.0.1:4790. It creates the workspace, git repos
 with ticket branches and session transcripts in `%TEMP%\hq-demo\<port>` (wiped and rebuilt on every run; `HQ_DEMO_ROOT`
-picks another folder, `PORT` another port). Bitbucket, Jenkins, Jira, Confluence and Sentry answer from made-up data inside the
+picks another folder, `PORT` another port). Bitbucket, Jenkins, Jira, Confluence, Sentry and Grafana answer from made-up data inside the
 server process, and the demo repos push and fetch local bare repos under `demo\_remote\`, so nothing leaves your machine and
 your own tokens are not read. A control port at PORT+1 (http://127.0.0.1:4791/__mock/writes) lists what HQ asked the
 fakes to write and can reset them or make them fail. The agents are fakes too (`scripts/demo/fake-claude.mjs`, `fake-codex.mjs`, `fake-copilot.mjs`): background
@@ -632,6 +632,7 @@ workspace/
   runs/                             answers of background runs (git-ignored; safe to delete)
   pipelines/                        the tickets whose pipeline you turned on, and what it started (git-ignored)
   findings/                         problems noticed outside the active ticket, one file each (git-ignored)
+  errors/                           production errors HQ showed you or you decided on, with masked log lines (git-ignored)
   context/                          what HQ gathered per ticket for agent sessions (git-ignored; safe to delete)
   .config/                          settings.json, secrets.bin, vault.bin (DPAPI-encrypted; git-ignored in the workspace too)
   .mcp.json                         the sprint-hq MCP server for sessions started here (written by HQ; other entries kept)
@@ -674,6 +675,30 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   PRs of that repo show it above each changed file it covers, with a link to the original discussion. It expires, and is then
   listed apart, when none of its paths are on the PR's target branch any more or when the CODEOWNERS owners of the files it
   covers there differ from the owners when it was kept. Kept in `findings/`; nothing is sent to the code host.
+- **Production errors** (Settings → Services → Production errors, off by default): the errors in your logs that are worth a look, on top of
+  Findings. HQ reads them through Grafana, from an OpenSearch or Elasticsearch data source. Set it up once:
+  1. In Grafana open Explore, choose the log data source and search for the errors of your services in production only. Run it, copy
+     the whole address of the page into **Explore link of your error logs**. A shortened link does not hold the query.
+  2. Save the token of a service account with the role Viewer. Enter the names of your fields if they are not `service.name`,
+     `service.version`, `message` and `error.stack_trace`, then press **Test**: it shows the newest error, or which field is missing.
+  3. Optional: an Explore link of Prometheus in the same Grafana. HQ then shows which pods of the service restarted and why.
+
+  Every 5 minutes, while a page is open, HQ reads the new lines, and after a pause everything since the last look (up to 14 days). Lines that
+  differ only in ids, numbers or quoted values are one error. It is shown when it is **new** (at least 3 lines, and fewer than 3 in the 14 days
+  before), **much louder** (at least 50 lines today and three times the busiest of those days), **back after its fix**, or an **alert** that fires in
+  Grafana. Everything else stays under **Loudest known errors today**, where you can take one up. An error that stops leaves after 7 days.
+  Today has one row for all of them; Done and Snooze hold until a newer one comes.
+  - **Investigate** starts a read-only background run in a checkout of the version in the logs (a tag or commit), or of the base branch when Git does not
+    know that version. The dialog shows the whole prompt. It may cost $1, and all investigations of a day $5; change both in Settings → Agents.
+    Nothing starts by itself.
+  - **Create local work** makes a ticket with the error and the answer. **Expected behaviour** asks for a warning in the log instead. The error comes
+    back when a new version logs it after the ticket is done.
+  - **Not a problem** hides it at once, with Undo, until it gets three times louder. An alert stays hidden until you restore it.
+
+  HQ replaces mail and IP addresses, tokens, IBANs and long numbers before it saves or sends a line. Names in free text stay, so read the
+  prompt before you start a run. HQ is no alarm: it sees only what is logged or alerted, reads at most the newest 500 lines per look, and says when there were more.
+
+  ![Production errors on the Findings page](screenshots/production.png)
 - **Repo guides** (Settings → Agents, off by default, needs background runs): on **Repositories**, **Write guide** has an agent write one page
   about a repo from its base branch: purpose, main parts, how they connect, how to contribute. You read and edit the answer before
   it is saved as `ref/repos/<folder>.md` in the HQ folder; nothing changes in the repo. HQ compares each guide with the base branch as of

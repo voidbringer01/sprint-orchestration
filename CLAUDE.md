@@ -31,7 +31,8 @@ lib/                       server-side modules, plain functions; one concern per
   routes/<group>.mjs       HTTP routes by area (sprint, planning, sessions, repos, prs, tracker, wiki, today, settings, system,
                            projects: the other projects shown on Today,
                            mcp: what scripts/mcp.mjs reads and the open question it adds, workflow: marks and step scripts,
-                           pipeline: turning a ticket's pipeline on and pausing it, findings: the findings inbox)
+                           pipeline: turning a ticket's pipeline on and pausing it, findings: the findings inbox,
+                           prod-errors: the Production part of the Findings page)
   runtime/container.mjs    composition root: builds the Bitbucket, Jenkins, tracker and wiki clients and the token store from
                            settings + secrets, again on every settings/token change; routes get them as app.services
   runtime/adapters.mjs     loads trackers and wikis kept outside the app (workspace/adapters/<kind>/<id>.mjs) into the
@@ -53,6 +54,8 @@ lib/                       server-side modules, plain functions; one concern per
   tracker/                 issue tracker port: index.mjs (interface, registry, drift), one adapter per vendor (jira.mjs)
   code-host/               code host port (branches, PRs, commit statuses): index.mjs, bitbucket.mjs
   ci/                      CI port (jobs per repo, builds, failures): index.mjs, jenkins.mjs
+  errors/                  index.mjs: errors per release (sentry.mjs, for Sprint review) and LOGS_PORT, production logs, alerts and restarts
+                           (grafana.mjs, read-only; the query comes from an Explore link)
   calendar/                calendar port, read-only (today's events): index.mjs, ics.mjs (an ICS subscription link, kept as the
                            secret CALENDAR_URL); services/calendar.mjs: Today's meetings and the start dialog's next meeting (`calendar` switch)
   wiki/                    wiki port (search, read and write pages as Markdown): index.mjs, confluence.mjs (Cloud);
@@ -101,6 +104,10 @@ lib/                       server-side modules, plain functions; one concern per
                            only the local work dialog makes a ticket of one. A resolved PR thread can become a review reminder
                            (finding.remind: repo, paths, owners; `reminders` switch), shown next to the files it covers in
                            later PRs until its paths leave the target branch or their CODEOWNERS owners change
+  prod-errors.mjs          production errors: which log lines are one error, new / much louder by the counts per day of the 14 days before, masking,
+                           versions → git names (pure); services/prod-errors.mjs looks every 5 minutes (`proderrors` switch), keeps in
+                           workspace/errors/<id>.json only what it showed or you decided on, and starts `investigate` runs (key error-<id>, no
+                           ticket, own limits per run and day). No agent takes part in finding or filtering, and none starts by itself
   repo-guide.mjs           a repo's guide, ref/repos/<folder>.md: one page an agent wrote from the code, with the commit it was written from; what of the
                            code moved away from it since, and whether it is replaced too often (pure). services/repo-guides.mjs starts the run
                            (kind `guide`, no ticket, reads the base branch in <worktrees>/guide-<folder>), saves what the user read, and compares
@@ -237,7 +244,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   `server.mjs`); register a new group in `lib/routes/index.mjs`. `test/api-urls.test.mjs` fails for a URL without a route and for a route
   nothing calls: write URLs in the page as literals that start with `/api/`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`, `run-rules`, `repo-guide`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`, `run-rules`, `repo-guide`, `prod-errors`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

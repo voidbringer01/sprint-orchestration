@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { seedWorkspace } from '../../lib/setup.mjs';
 import { decisionEntry } from '../../lib/decisions.mjs';
 import { DEMO_FEATURES, seedFeatures } from './features.mjs';
+import { LINKS } from './mock/grafana.mjs';
 import { guideFile, renderGuide } from '../../lib/repo-guide.mjs';
 import * as simulator from './simulator-code.mjs';
 
@@ -34,7 +35,7 @@ export const serverEnv = (paths, port) => {
 };
 
 export async function storeSecrets(base) {
-  const secrets = { ...Object.fromEntries(['BITBUCKET_TOKEN', 'JENKINS_TOKEN', 'TRACKER_TOKEN', 'WIKI_TOKEN', 'SENTRY_TOKEN'].map(name => [name, 'demo'])), CALENDAR_URL: 'https://calendar.example.com/private-demo/basic.ics' };
+  const secrets = { ...Object.fromEntries(['BITBUCKET_TOKEN', 'JENKINS_TOKEN', 'TRACKER_TOKEN', 'WIKI_TOKEN', 'SENTRY_TOKEN', 'GRAFANA_TOKEN'].map(name => [name, 'demo'])), CALENDAR_URL: 'https://calendar.example.com/private-demo/basic.ics' };
   for (const [name, value] of Object.entries(secrets)) {
     const r = await fetch(`${base}api/settings/secret`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: JSON.stringify({ name, value }) });
     if (!r.ok) throw new Error(`could not store the demo ${name}: HTTP ${r.status}`);
@@ -195,6 +196,7 @@ export function settings({ repos, worktrees }) {
     tracker: { type: 'jira', url: 'https://tracker.example.com', user: 'dev@example.com' },
     wiki: { url: 'https://wiki.example.com', user: 'dev@example.com', space: 'ACME' },
     sentry: { organization: 'acme', project: 'orders-service' },
+    grafana: LINKS,
     gitfetch: { minutes: 0 },
     claude: { ticketUsd: 1, writeRunUsd: 0.3 },
   } } } };

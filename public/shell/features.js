@@ -28,7 +28,8 @@ export function budgetLimits({ claude = {}, budgets = {} }, key) {
     const base = writes(kind) ? writeRunUsd : runUsd;
     return [kind, base > 0 ? Number(own[kind] ?? claude[kind + 'Usd'] ?? base) : 0];
   }));
-  return { runUsd, writeRunUsd, stepUsd, ticketUsd: Number(own.ticketUsd ?? claude.ticketUsd ?? 100),
+  stepUsd.investigate = runUsd > 0 ? Number(claude.investigateUsd ?? Math.min(1, runUsd)) : 0;
+  return { runUsd, writeRunUsd, stepUsd, investigateDayUsd: Number(claude.investigateDayUsd ?? 5), ticketUsd: Number(own.ticketUsd ?? claude.ticketUsd ?? 100),
     dayUsd: Number(claude.dayUsd ?? 500), runTicketUsd: Number(claude.runTicketUsd ?? 100) };
 }
 
@@ -90,6 +91,16 @@ export const FEATURES = [
       { path: 'sentry.project', type: 'text', label: 'Project slug' },
       { path: 'sentry.repo', type: 'text', label: 'HQ repository (defaults to project slug)' }],
     secret: { name: 'SENTRY_TOKEN', label: 'Read token', help: 'Use a token with event:read for this project.' } },
+  { id: 'proderrors', group: 'service', default: false, needs: 'sprint', label: 'Production errors (Grafana)', text: 'Every 5 minutes, while a page is open, HQ reads the error logs through Grafana and shows on Findings only what is new, much louder than before, back after its fix, or an alert that fires. Today gets one row for all of them. No agent runs until you press Investigate. Read only.',
+    fields: [
+      { path: 'grafana.link', type: 'text', label: 'Explore link of your error logs', placeholder: 'https://grafana.example.com/explore?…', help: 'In Grafana open Explore, choose the OpenSearch or Elasticsearch data source, search for the errors of your services in production only, for example level:ERROR AND environment:production, run it, and copy the whole address of the page.' },
+      { path: 'grafana.service', type: 'text', label: 'Field with the service', placeholder: 'service.name' },
+      { path: 'grafana.version', type: 'text', label: 'Field with the version', placeholder: 'service.version' },
+      { path: 'grafana.message', type: 'text', label: 'Field with the message', placeholder: 'message' },
+      { path: 'grafana.stack', type: 'text', label: 'Field with the stack trace', placeholder: 'error.stack_trace' },
+      { path: 'grafana.metrics', type: 'text', label: 'Explore link of Prometheus (optional)', placeholder: 'https://grafana.example.com/explore?…', help: 'Any query on the Prometheus data source of the cluster. HQ then shows which pods of the service restarted (needs kube-state-metrics).' },
+    ],
+    secret: { name: 'GRAFANA_TOKEN', label: 'Service account token', help: 'Grafana → Administration → Service accounts: role Viewer is enough.' } },
   { id: 'jenkins', group: 'service', label: 'Jenkins', text: 'Build results and failure summaries per branch.',
     fields: [
       { path: 'jenkins.url', type: 'text', label: 'URL', placeholder: 'https://jenkins.example.com' },
@@ -121,12 +132,15 @@ export const FEATURES = [
       { path: 'claude.dayUsd', type: 'number', label: 'Limit for all runs of a day ($)', placeholder: '500', help: 'Set to 0 to turn all background runs off.' },
       { path: 'claude.writeRunUsd', type: 'number', label: 'Limit per write run ($)', placeholder: '25', help: 'Approved Claude Code runs can edit one clean worktree. Review changes before committing. Set to zero to disable writes.' },
       ...Object.entries(budgetSteps).map(([kind, label]) => ({ path: 'claude.' + kind + 'Usd', type: 'number', label: label + ' per run ($)', placeholder: 'Inherit read or write limit', help: 'Zero disables this step. Writes also require a positive write limit.' })),
+      { path: 'claude.investigateUsd', type: 'number', label: 'Investigation of a production error per run ($)', placeholder: '1', help: 'Zero turns Investigate off.' },
+      { path: 'claude.investigateDayUsd', type: 'number', label: 'Limit for all investigations of a day ($)', placeholder: '5', help: 'Investigate stops at this amount, without a way around it.' },
       { path: 'claude.writeMinutes', type: 'number', label: 'Minutes per write run', placeholder: '20' },
       { path: 'claude.implementModel', type: 'select', label: 'Claude model for write runs', options: RUN_MODELS },
       { path: 'claude.triageModel', type: 'select', label: 'Claude model for Triage', options: RUN_MODELS },
       { path: 'claude.suggestModel', type: 'select', label: 'Claude model for Suggest fix', options: RUN_MODELS },
       { path: 'claude.reviewModel', type: 'select', label: 'Claude model for Review', options: RUN_MODELS },
       { path: 'claude.describeModel', type: 'select', label: 'Claude model for PR description', options: RUN_MODELS },
+      { path: 'claude.investigateModel', type: 'select', label: 'Claude model for Investigate', options: RUN_MODELS },
       { path: 'claude.standupModel', type: 'select', label: 'Claude model for Standup and Sprint review', options: [RUN_MODELS[1], RUN_MODELS[0], ...RUN_MODELS.slice(2)], help: 'Rewords a few sentences, so a small model is enough.' },
       { path: 'claude.guideModel', type: 'select', label: 'Claude model for Repo guides', options: RUN_MODELS },
       { path: 'claude.ticketUsd', type: 'number', label: 'Budget per ticket ($)', placeholder: '100', help: 'Zero uses the background-only limit. For the sessions and background runs of a ticket together, this sprint. Amber at 80 %, red above it: sessions still start. Automatic runs stop before going over. Manual runs require confirmation. Estimated from tokens at API list prices.' },

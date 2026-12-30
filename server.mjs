@@ -43,6 +43,7 @@ import { createDecisions } from './lib/services/decisions.mjs';
 import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createProdErrors } from './lib/services/prod-errors.mjs';
 import { createRepoGuides } from './lib/services/repo-guides.mjs';
 import { createStandup } from './lib/services/standup.mjs';
 import { createSettingsViews } from './lib/services/settings.mjs';
@@ -157,6 +158,7 @@ const scheduler = createScheduler({ open: () => (listeners.size > 0 || projects.
     trackerConfigured: () => trackerConfigured() && (tracker().capabilities?.sprints !== false || tracker().capabilities?.linkedIssues),
     trackerDrift: trackerViews.drift, prList: prs.prList, ticketRepos, withRemotes, changed: () => changed('remote', 0) }),
   builds.job,
+  { id: 'errors', label: 'Production errors', service: 'grafana', everyMs: () => 5 * 60_000, enabled: () => featureOn('proderrors') && services.logs().configured(), run: () => prodErrors.look() },
 ] });
 setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, trackVersions: () => featureOn('sharingreview'), wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
@@ -176,7 +178,7 @@ const headless = createHeadless({ usage, buildAsked: builds.expect, redact: serv
   limits: key => {
     const { workspaces } = loadSettings(), c = workspaces.claude ?? {};
     return { ...budgetLimits(workspaces, key), writeMinutes: Number(c.writeMinutes),
-      models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku', guide: c.guideModel } };
+      models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku', guide: c.guideModel, investigate: c.investigateModel } };
   },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
 const pipeline = createPipeline({ dir: join(HQ, 'pipelines'), enabled: () => featureOn('pipeline'), defaults: () => loadSettings().workspaces.pipeline, headless,
@@ -204,6 +206,7 @@ const board = createBoard({ hq: HQ, events, httpError });
 const finder = createSearch({ sessionsSince: (since, options) => listSessions(since, { ...options, agents: agentIds.filter(featureOn) }), notes: () => noteEntries(loadSettings()) });
 
 const findings = createFindings({ dir: join(HQ, 'findings'), on: () => featureOn('findings'), remindersOn: () => featureOn('reminders'), runsOf: key => headless.list(key), redact: services.redact, changed, httpError });
+const prodErrors = createProdErrors({ dir: join(HQ, 'errors'), on: () => featureOn('proderrors'), logs: services.logs, ticketOf, isDone, repoList, scans, worktreeRoot: () => WORKTREE_ROOT, headless, changed, httpError });
 
 const tasks = createTasks({ usage, ticketRepos, repoList, repairs: headless.list, redact: services.redact,
   receiptFile: join(HQ, '.config', 'task-history.json'), historyEnabled: () => featureOn('taskhistory'), notify: message => live.send(message, { skipBusy: true }) });
@@ -284,6 +287,7 @@ const app = {
   prList: prs.prList,
   prText: prs.prText,
   presets,
+  prodErrors,
   projects,
   readJsonOr,
   repoGuides: createRepoGuides({ hq: HQ, worktreeRoot: () => WORKTREE_ROOT, repoList, scans, headless, today, redact: services.redact, httpError }),

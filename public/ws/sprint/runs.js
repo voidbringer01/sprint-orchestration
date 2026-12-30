@@ -1,4 +1,4 @@
-import { writes } from '../../shell/run-kind.js';
+import { ownPage, writes } from '../../shell/run-kind.js';
 import { agentShort } from '../../shell/features.js';
 import { ago, btn, chip, esc, ext, tHref } from './core.js';
 
@@ -12,7 +12,7 @@ export function runCost(r) {
 }
 
 export function runRow(r, boardKeys) {
-  const ticket = boardKeys?.has(r.key) ? `<a class="mono" href="${tHref(r.key, 'sessions')}">${esc(r.key)}</a>` : esc(r.key);
+  const ticket = boardKeys?.has(r.key) ? `<a class="mono" href="${tHref(r.key, 'sessions')}">${esc(r.key)}</a>` : ownPage(r.kind) ? '' : esc(r.key);
   const status = !r.finishedAt ? chip('running', '', 'history') : r.ok ? chip('ready', 'ok', 'check') : chip('failed', 'danger', 'warn');
   const cost = runCost(r);
   const action = r.finishedAt ? (boardKeys ? 'Open answer' : 'Read answer') : 'Stop';

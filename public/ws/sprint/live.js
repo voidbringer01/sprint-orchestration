@@ -2,6 +2,7 @@ import { stopDialog, taskEvent } from './tasks.js';
 import { state, toast, icon, notify, currentPage, rerender, inSprint, tHref, post, kn } from './core.js';
 import * as d from './dialogs.js';
 import * as f from './findings.js';
+import { prodActions } from './prod-errors.js';
 import { answerCheckinDialog, checkinDialog, measureDialog, observeDialog } from './measure.js';
 import { replyDialog } from './reply.js';
 import { waitDialog, waitEndDialog } from './waits.js';
@@ -84,7 +85,7 @@ function liveUpdate(kind) {
   if (!state.ctx.development) return;
   if (kind === 'reviews') checkReviews();
   if (kind === 'plans') { refreshCommit(); state.ctx.refreshMenu?.(); }
-  if (kind === 'findings') state.ctx.refreshMenu?.();
+  if (kind === 'findings' || kind === 'errors') state.ctx.refreshMenu?.();
   if (kind === 'sessions' && location.hash.startsWith('#/agents')) state.ctx.refreshMenu?.();
   if (kind === 'fetch' || kind === 'git') pollJob();
   if (kind === 'fetch') return;
@@ -94,13 +95,13 @@ function liveUpdate(kind) {
   const prChanges = v.name === 'prs' && v.params?.[2] === 'changes';
   if (v.name === 't' && tab === 'changes' ? ['git', 'sessions'].includes(kind) : prChanges && ['reviews', 'remote', 'git'].includes(kind)) checkReview();
   const fits = v.name === 't' ? (LIVE_TABS[kind] ?? []).includes(tab)
-    : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews'
-    : v.name === 'findings' ? kind === 'findings'
+    : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews' && kind !== 'errors'
+    : v.name === 'findings' ? kind === 'findings' || kind === 'errors' || (kind === 'sessions' && state.current.investigating)
     : ['standup', 'review'].includes(v.name) ? kind === 'sessions' && state.current.talkRun?.running
     : v.name === 'repos' ? kind === 'sessions' && state.current.guideRunning
     : v.name === 'prs' ? !prChanges && (kind === 'reviews' || kind === 'remote') : v.name === 'usage' ? kind === 'sessions'
     : v.name === 'agents' ? ['sessions', 'git', 'remote'].includes(kind)
-    : v.name === 'board' && kind !== 'reviews' && kind !== 'findings';
+    : v.name === 'board' && !['reviews', 'findings', 'errors'].includes(kind);
   if (!fits) return;
   if (state.newWork?.opening || busy()) { livePending = kind; return; }
   livePending = null;
@@ -144,6 +145,7 @@ function onClick(e) {
       'finding-merge': () => f.mergeFindingDialog(a.id),
       'finding-dismiss': () => f.dismissFindingDialog(a.id),
       'finding-reopen': () => f.reopenFindingDialog(a.id),
+      ...Object.fromEntries(Object.entries(prodActions).map(([name, run]) => [`prod-${name}`, () => run(a.id, act)])),
       newsprint: () => d.newSprintDialog(),
       addticket: () => d.addTicketDialog(a.keys),
       tidy: () => d.tidyDialog(state.board),

@@ -237,7 +237,7 @@ const sections = [
     render: projectCards },
   { id: 'services', title: 'Services', text: 'Issue tracker, wiki, code host and access tokens',
     render: s => importCard(s) + card({ title: 'Connections', meta: 'Turn off a service to stop requests and polling.',
-      body: features(s, 'tracker', 'wiki', 'sentry', 'calendar') + codeHostHtml(s) }) },
+      body: features(s, 'tracker', 'wiki', 'sentry', 'proderrors', 'calendar') + codeHostHtml(s) }) },
   { id: 'builds', title: 'Builds', text: 'Jenkins jobs or GitHub Actions workflows',
     render: (s, data) => buildsCard(s) + `<div id="set-jobs">${jobsCard(s, data.repos)}</div>` },
   { id: 'agents', title: 'Agents', text: 'Claude Code, Codex, Copilot, background runs, budgets and live session hooks',
@@ -270,6 +270,7 @@ export function sectionStatus(s, polls = [], notifications = false) {
   const on = [
     ...(isOn(s, 'tracker') && tracker ? [serviceStatus(s, tracker.label, s.workspaces.tracker?.needsToken ? '' : tracker.secret?.name, poll('tracker'))] : []),
     ...(isOn(s, host.id) ? [serviceStatus(s, host.label, host.secret.name, poll('prs'))] : []),
+    ...(isOn(s, 'proderrors') ? [serviceStatus(s, 'Grafana', 'GRAFANA_TOKEN', poll('errors'))] : []),
     ...['wiki', 'sentry', 'calendar'].flatMap(id => (isOn(s, id) ? [serviceStatus(s, byId.get(id).label, byId.get(id).secret.name)] : [])),
   ];
   const minutes = Number(valueAt(s.workspaces, 'gitfetch.minutes') ?? 15), fetches = isOn(s, 'gitfetch') && minutes > 0 && poll('git')?.enabled !== false;

@@ -79,6 +79,12 @@ export const SHOTS = [
     until(`() => document.querySelector('#palette').open`, 'the palette'), fill('#pq', 'reconnect'), until(`() => document.querySelector('#pl .search-heading')`, 'search results')] },
   { name: 'prs', hash: '#/sprint/prs', h: 760 },
   { name: 'pr-review', hash: '#/sprint/prs/orders-service/221', h: 760 },
+  { name: 'production', hash: '#/sprint/findings', h: 1100, steps: [
+    until(`() => { const row = [...document.querySelectorAll('main .k-list-row')].find(el => el.innerText.includes('OrderMissingException')); row?.querySelector('button').click(); return !!row; }`, 'the new error'),
+    until(`() => document.querySelector('.prod-error h3')?.innerText.includes('OrderMissingException')`, 'its card'),
+    click('[data-act=prod-investigate]'), click('input[name=agent][value=claude]'), click('[name=checkedQuota]:enabled'), click('#k-dialog [type=submit]:enabled'),
+    until(`() => document.querySelector('.prod-error')?.innerText.includes('Suggested fix:')`, 'the answer'),
+  ] },
   { name: 'standup', hash: '#/sprint/standup', h: 1000 },
   { name: 'flow', hash: '#/sprint/flow', h: 860 },
   { name: 'plan-sprint', hash: '#/sprint', steps: [click('[data-act=newsprint]'), pick('select[name=pickSprint]', 'Sprint 58')] },

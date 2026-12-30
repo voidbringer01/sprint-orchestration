@@ -4,10 +4,12 @@ import { dirname, join } from 'node:path';
 import { fromThread } from '../../lib/findings.mjs';
 import { defineMeasure, observe, scheduleCheckin } from '../../lib/measure.mjs';
 import { saveDraft } from '../../lib/reply.mjs';
+import { groupOf } from '../../lib/prod-errors.mjs';
+import { BACK } from './mock/grafana.mjs';
 import { createIdea, readIdea, saveIdea } from '../../lib/ws/product/ideas.mjs';
 
 // Off here: github replaces the demo's Bitbucket, and codexapp starts a real app on your machine.
-export const DEMO_FEATURES = Object.fromEntries(['copilot', 'calendar', 'sentry', 'runs', 'runreviews', 'competition', 'delegation', 'workers', 'taskhistory',
+export const DEMO_FEATURES = Object.fromEntries(['copilot', 'calendar', 'sentry', 'proderrors', 'runs', 'runreviews', 'competition', 'delegation', 'workers', 'taskhistory',
   'deadlines', 'unblock', 'wipwarn', 'waits', 'reviewcap', 'product', 'demand', 'assumptions', 'examples', 'slices', 'sharingreview', 'measure', 'replies',
   'reminders', 'flagreviews', 'releasedrafts', 'decisionaudit', 'playbooks', 'repoguides'].map(id => [id, true]));
 
@@ -63,6 +65,10 @@ export function seedFeatures(ws, { dir, n }) {
     { author: 'Grace Hopper', text: 'Keep the version in one property, or the two drift apart on the next upgrade.' }, { author: 'Sam Demo', text: 'Done: one events-lib.version property.' }] });
   save(`findings/${id}.json`, { id, state: 'reminder', createdAt: at, titles: ['Keep library versions in one property'],
     origins: [{ at, by: 'review', id: 'bitbucket/acme/billing-service/87/7', key: 'DEMO-4094', ...thread }], remind: { repo: 'billing-service', paths: ['pom.xml'], owners: [], at } });
+
+  const error = groupOf(BACK);
+  save(`errors/${error.id}.json`, { id: error.id, kind: 'log', state: 'ticket', reason: 'new', service: error.service, title: error.title, days: [], today: 9, busiest: 0, versions: [BACK.version],
+    firstAt: iso(-20), lastAt: iso(-16), shownAt: iso(-20), samples: [], ticket: { key } });
 
   // The copy a session got before the page was edited, so Sharing review shows what changed since.
   save(`wiki-cache/${n}-DEMO-4033-98311.json`, { version: 3, url: 'https://wiki.example.com/wiki/spaces/ACME/pages/98311', markdown: '# Goal\n\nA customer can ask for **all data** we store about them and gets it as one CSV file.' });
