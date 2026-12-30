@@ -485,6 +485,26 @@ test('only a manual start can confirm the current ticket and daily overage', asy
   await runs.stop(t.key, id);
 });
 
+test('investigations have their own limit per run and per day, which nobody can confirm away', async () => {
+  const settings = { runUsd: 10, dayUsd: 500, stepUsd: { investigate: 1 }, investigateDayUsd: 2 };
+  const { runs, dir, log } = setup({ timeoutMs: 10000, limits: () => settings });
+  const subject = { r: { name: 'orders', path: 'C:\\code\\orders', state: { worktree: join(root, 'worktree'), localSha: 'abc' } }, about: 'Investigation of "x"', url: null, facts: { version: '1.0', exact: true }, promptWith: async () => 'Why?' };
+  const error = { key: 'error-0a1b', subject }, q = { kind: 'investigate' };
+  const d = await runs.draft(error, q);
+  assert.deepEqual([d.runUsd, d.blocked, d.prompt], [1, '', 'Why?']);
+  const { id } = await runs.start(error, { ...q, agent: 'claude', url: null, prompt: 'Why?' });
+  for (let i = 0; i < 100 && !log.length; i++) await new Promise(r => setTimeout(r, 100));
+  assert.deepEqual([log[0].kind, log[0].key, log[0].error], ['investigate.ready', undefined, '0a1b']);
+  assert.deepEqual([runs.list('error-0a1b')[0].id, runs.list('error-0a1b')[0].facts], [id, subject.facts]);
+  const other = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'));
+  writeFileSync(join(dir, `${id}2.json`), JSON.stringify({ ...other, id: `${id}2`, costUsd: 1.5 }));
+  const full = await runs.draft(error, q);
+  assert.match(full.blocked, /of \$2\.00 for investigations today is used/);
+  assert.equal(full.confirmation, null);
+  await refused(runs.start(error, { ...q, agent: 'claude', url: null, prompt: 'Why?', confirmBudget: 'x' }), 409, /investigations today/);
+  assert.equal((await runs.draft(t, { kind: 'triage', repo: 0 })).blocked, '', 'other runs go on');
+});
+
 test('costs: finished runs since a day, per ticket and day', async () => {
   const { runs, dir } = setup();
   mkdirSync(dir, { recursive: true });

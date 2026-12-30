@@ -37,6 +37,7 @@ try {
     await new Promise(r => setTimeout(r, 200));
   }
   await storeSecrets(BASE);
+  await fetch(`${BASE}api/prod-errors/look`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-hq': '1' }, body: '{}' });
   const key = 'DEMO-4033';
   const response = await fetch(BASE + 'api/evidence?key=' + key);
   if (!response.ok) throw new Error(await response.text());

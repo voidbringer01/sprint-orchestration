@@ -12,7 +12,7 @@ test('only the three write kinds may change files', () => {
 test('budget defaults and file warnings follow the server write rule', () => {
   const { stepUsd } = budgetLimits({ claude: { runUsd: 3, writeRunUsd: 17 } }, 'ABC');
   for (const [kind, limit] of Object.entries(stepUsd)) {
-    assert.equal(limit, writes(kind) ? 17 : 3, kind);
+    assert.equal(limit, kind === 'investigate' ? 1 : writes(kind) ? 17 : 3, kind);
     assert.equal(changesFiles({ kind }), writes(kind), kind);
   }
   assert.equal(changesFiles({ changed: [] }), true);

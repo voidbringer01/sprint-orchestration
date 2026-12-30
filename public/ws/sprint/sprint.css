@@ -187,6 +187,9 @@ a.side-row[aria-current="true"] { background: var(--accent-bg); color: var(--acc
 .quote { border: 1px solid var(--line); padding: 8px 12px; background: var(--sunken); border-radius: var(--r); white-space: pre-wrap; max-height: 260px; overflow: auto; font-size: 14px; }
 .md.quote { white-space: normal; max-width: none; }
 .quote.sq { max-height: 96px; font-size: 13px; }
+.prod-head h2, .prod-next { margin: 0; font-size: 17px; } .prod-next { margin-top: 16px; } .prod-head .k-btn { margin-left: auto; }
+.prod-error { display: flex; flex-direction: column; gap: 12px; } .prod-error > :is(p, .k-card-head), .prod-error h3 { margin: 0; } .prod-error h3 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.prod-acts { flex-wrap: wrap; }
 .finding-origins { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .finding-origin > div:first-child { margin-bottom: 4px; overflow-wrap: anywhere; }
 .files-list { margin: 8px 0 0; padding-left: 18px; font-size: 12.5px; max-height: 200px; overflow: auto; }

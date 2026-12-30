@@ -720,7 +720,7 @@ test('a dialog write goes into the event log once, and open pages get it; a refu
   assert.equal((await recent('since=yesterday-ish'))[0], 400);
   const today = await (await fetch(BASE + '/api/today')).json();
   assert.ok(today.recent.some(e => e.kind === 'hq.ticket.status'), 'Today gets the last day of events');
-  assert.equal(today.polls.length, 5);
+  assert.equal(today.polls.length, 6);
 
   const board = await (await fetch(BASE + '/api/sprint')).json();
   const risks = key => board.tickets.find(t => t.key === key).risks;
@@ -1018,7 +1018,7 @@ test('hooks: the settings card shows the snippet without the secret; Turn on wri
 test('sync status: fetch, scan, Bitbucket/Jenkins off in tests, watchers, last HQ commit', async () => {
   const s = await (await fetch(`${BASE}/api/sync`)).json();
   assert.equal(s.fetch.every, 0); // HQ_FETCH_MINUTES=0 in tests
-  assert.deepEqual(s.polls.map(p => [p.id, p.enabled, p.nextAt]), [['git', false, null], ['tracker', false, null], ['prs', false, null], ['builds', false, null], ['running', false, null]]);
+  assert.deepEqual(s.polls.map(p => [p.id, p.enabled, p.nextAt]), [['git', false, null], ['tracker', false, null], ['prs', false, null], ['builds', false, null], ['running', false, null], ['errors', false, null]]);
   assert.deepEqual(await (await fetch(`${BASE}/api/polls`)).json(), s.polls);
   assert.ok(s.fetch.repos > 0);
   assert.deepEqual([s.bitbucket.configured, s.jenkins.configured], [false, false]);
@@ -1226,7 +1226,7 @@ test('shell: settings round trip, today aggregates the workspaces, workspace rou
   assert.deepEqual(first.trackers[0].fields.map(f => f.path), ['tracker.url', 'tracker.user', 'tracker.board']);
   assert.deepEqual(first.trackers[1].fields.map(f => f.path), ['tracker.url', 'tracker.access']);
   assert.equal(first.trackers[1].secret.name, 'GITHUB_ISSUES_TOKEN');
-  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null, SENTRY_TOKEN: null, CALENDAR_URL: null }, 'token state only, never a value');
+  assert.deepEqual(first.secrets, { BITBUCKET_TOKEN: null, JENKINS_TOKEN: null, TRACKER_TOKEN: null, GITHUB_ISSUES_TOKEN: null, GITHUB_HOST_TOKEN: null, WIKI_TOKEN: null, SENTRY_TOKEN: null, GRAFANA_TOKEN: null, CALENDAR_URL: null }, 'token state only, never a value');
   assert.equal(first.features.sentry, false);
   assert.equal((await fetch(BASE + '/api/errors/release?sprint=57&version=v1')).status, 409);
   const saved = await post('/api/settings', { workspaces: { gitfetch: { minutes: 5 } }, sprint: undefined });
@@ -2157,5 +2157,58 @@ test('playbook reads a completed ticket from its newest matching sprint only whe
   } finally {
     await post('/api/settings', { features: { playbooks: false } });
     rmSync(path, { recursive: true, force: true });
+  }
+});
+
+test('production errors: off, connected, one row on Today for all of them, local work from one, Grafana down', async () => {
+  const getJson = async path => (await fetch(BASE + path)).json();
+  assert.deepEqual(await getJson('/api/prod-errors'), { configured: false });
+  assert.equal((await getJson('/api/palette?sprint=57')).production, null);
+  assert.equal((await post('/api/prod-errors/look', {})).status, 409);
+  const { handle, LINKS } = await import('../scripts/demo/mock/grafana.mjs'), token = 'glsa_never_shown';
+  let down = false;
+  const fake = http.createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const answer = !down && req.headers.authorization === `Bearer ${token}` && handle(new URL(req.url, 'http://x'), { method: req.method, body });
+    res.writeHead(answer ? 200 : down ? 503 : 401, { 'content-type': 'application/json' }).end(answer ? await answer.text() : '{}');
+  });
+  await new Promise(r => fake.listen(0, '127.0.0.1', r));
+  const local = link => link.replace('https://grafana.example.com', `http://127.0.0.1:${fake.address().port}`);
+  const row = async () => (await getJson('/api/today')).waiting.filter(w => w.kind === 'production');
+  try {
+    await post('/api/settings', { features: { proderrors: true }, workspaces: { grafana: { link: local(LINKS.link), metrics: local(LINKS.metrics) } } });
+    assert.equal((await getJson('/api/prod-errors')).ready, false, 'no token yet');
+    await post('/api/settings/secret', { name: 'GRAFANA_TOKEN', value: token });
+    assert.match((await (await post('/api/settings/test', { feature: 'proderrors' })).json()).text, /^Connected to Grafana/);
+    const looked = await post('/api/prod-errors/look', {}), text = await looked.text(), view = JSON.parse(text);
+    assert.deepEqual(view.errors.map(e => e.reason), ['alert', 'louder', 'new', 'new']);
+    assert.ok(!text.includes(token) && !text.includes('@example.com'));
+    assert.equal((await getJson('/api/palette?sprint=57')).production, 4);
+
+    const [today, ...more] = await row();
+    assert.deepEqual([today.id.endsWith('production-errors'), today.meta, more.length], [true, 'and 3 more', 0]);
+    await post('/api/today/waiting', { id: today.id, done: true, since: today.since });
+    assert.deepEqual(await row(), [], 'Done holds until a newer error comes');
+
+    const { id, title } = view.errors[2];
+    assert.equal((await (await post('/api/prod-errors/hide', { id })).json()).state, 'hidden');
+    assert.equal((await post('/api/prod-errors/restore', { id })).status, 200);
+    assert.equal((await post('/api/prod-errors/hide', { id: '../settings' })).status, 400);
+    const made = await post('/api/prod-errors/ticket', { id, title, description: 'Seen in production', repos: [] });
+    const { key } = await made.json();
+    assert.equal(made.status, 200);
+    assert.match(read(`sprint-57/${key}.md`), /Seen in production/);
+    assert.ok(!(await getJson('/api/prod-errors')).errors.some(e => e.id === id));
+
+    down = true;
+    const failed = await post('/api/prod-errors/look', {});
+    assert.equal(failed.status, 502);
+    assert.match((await getJson('/api/prod-errors')).failed, /Grafana HTTP 503/);
+    assert.equal((await getJson('/api/today')).workspaces.sprint.ok, true);
+  } finally {
+    fake.close();
+    await post('/api/settings', { features: { proderrors: false } });
+    await post('/api/settings/secret', { name: 'GRAFANA_TOKEN', value: '' });
   }
 });

@@ -2,7 +2,7 @@
 
 Sprint HQ talks to outside systems through **ports**: one folder per kind of service, with an `index.mjs` that lists the
 methods every adapter has, a registry of adapters, and a conformance kit in `test/contracts/` that every adapter's test
-runs. Five kinds exist today:
+runs. Six kinds exist today:
 
 | Kind | Folder | Port (method list) | Registry | Kit | Adapter |
 |---|---|---|---|---|---|
@@ -11,6 +11,7 @@ runs. Five kinds exist today:
 | CI | `lib/ci/` | `CI_PORT` | `CI_SERVERS` | `ci.contract.mjs` | `jenkins.mjs` |
 | Wiki | `lib/wiki/` | `WIKI_PORT` | `WIKIS` | `wiki.contract.mjs` | `confluence.mjs` (Cloud) |
 | Calendar | `lib/calendar/` | `CALENDAR_PORT` | `CALENDARS` | `calendar.contract.mjs` | `ics.mjs` (subscription link, read-only) |
+| Production logs | `lib/errors/` | `LOGS_PORT` | none, only Grafana | none, `test/errors.test.mjs` | `grafana.mjs` (read-only) |
 
 The rules (also in `CLAUDE.md`): only the folder's `index.mjs` imports an adapter, only `lib/runtime/container.mjs`
 creates one, routes and services reach it through `app.services` / the getters they are given, and nothing else knows

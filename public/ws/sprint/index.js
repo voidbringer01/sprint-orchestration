@@ -11,6 +11,7 @@ import { init, fetchNow, rescanNow } from './live.js';
 import { sessionDialog, newWorkDialog, newSprintDialog, addTicketDialog, commitDialog } from './dialogs.js';
 
 let palette = { tickets: [], questions: [], repos: [], aliases: [] };
+const findingsOn = () => palette.findings != null || palette.production != null;
 const kanban = ctx => ctx.settings?.instance?.method === 'kanban';
 const fmt = iso => new Date(`${iso}T00:00:00`).toLocaleDateString([], { day: 'numeric', month: 'short' });
 const DAY = 86_400_000;
@@ -48,7 +49,7 @@ export default {
         { label: 'Board', href: '#/sprint', icon: 'board', count: palette.tickets.length || null },
         { label: 'Questions', href: '#/sprint/questions', icon: 'question', count: open || null, warn: open > 0 },
         { label: 'Pull requests', href: '#/sprint/prs', icon: 'pr' },
-        ...palette.findings == null ? [] : [{ label: 'Findings', href: '#/sprint/findings', icon: 'search', count: palette.findings || null }],
+        ...findingsOn() ? [{ label: 'Findings', href: '#/sprint/findings', icon: 'search', count: (palette.findings ?? 0) + (palette.production ?? 0) || null, warn: palette.production > 0 }] : [],
       ] },
       { label: 'My tickets', fold: true, items: tickets.open },
       ...tickets.done.length ? [{ label: 'Done', fold: true, closed: true, count: tickets.done.length, items: tickets.done }] : [],

@@ -1,4 +1,5 @@
 import { localWorkFields, localWorkForm } from '../../ui/local-work.js';
+import { productionSection } from './prod-errors.js';
 import { state, STALE, ago, btn, chip, dialog, emptyCard, esc, ext, get, page, pageHead, post, tHref, toast } from './core.js';
 
 const WHO = { agent: 'agent session', run: 'background run', you: 'you', review: 'review thread' };
@@ -27,17 +28,24 @@ function findingCard(f) {
     <ul class="finding-origins">${f.origins.map(origin).join('')}</ul></section>`;
 }
 
-export const findingsPage = page('findings', async el => {
-  const { findings, configured } = await get('/api/findings');
+export const findingsPage = page('findings', async (el, [id] = []) => {
+  const [{ findings, configured }, production] = await Promise.all([get('/api/findings'), get('/api/prod-errors')]);
+  if (configured === false && production.configured) {
+    el.innerHTML = `<div class="k-page">${pageHead('Findings', 'new errors in production')}<div class="stack">${productionSection(production, id)}</div></div>`;
+    return;
+  }
   if (configured === false) {
     el.innerHTML = `<div class="k-page">${pageHead('Findings')}${emptyCard('The findings inbox is turned off. Turn it on in <a href="#/settings/agents">Settings → Agents</a>.')}</div>`;
     return;
   }
   state.current.findings = findings;
+  const save = tone => btn('Save a finding', { act: 'finding-new', tone });
+  const nothing = production.configured ? `<p class="muted">Nothing to sort. ${save('sm')}</p>`
+    : emptyCard(`<p>Nothing to sort. Agent sessions and review runs can save what they notice here, and so can you, also from a thread of a pull request.</p>${save('primary')}`);
   const open = findings.filter(f => f.state === 'open'), sorted = findings.filter(f => f.state !== 'open');
   el.innerHTML = `<div class="k-page">
-    ${pageHead('Findings', `${open.length} to sort · problems noticed outside the ticket at hand`, open.length ? btn('Save a finding', { act: 'finding-new', tone: 'primary' }) : '')}
-    <div class="stack">${open.map(findingCard).join('') || emptyCard(`<p>Nothing to sort. Agent sessions and review runs can save what they notice here, and so can you, also from a thread of a pull request.</p>${btn('Save a finding', { act: 'finding-new', tone: 'primary' })}`)}
+    ${pageHead('Findings', `${open.length + (production.errors?.length ?? 0)} to sort · problems outside the ticket at hand`, open.length ? save(production.configured ? '' : 'primary') : '')}
+    <div class="stack">${production.configured ? `${productionSection(production, id)}<h2 class="prod-next">Noticed while working</h2>` : ''}${open.map(findingCard).join('') || nothing}
     ${sorted.length ? `<details><summary>Dismissed, made local work or kept as reminders (${sorted.length})</summary><div class="stack">${sorted.map(findingCard).join('')}</div></details>` : ''}</div></div>`;
 });
 

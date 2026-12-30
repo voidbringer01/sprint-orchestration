@@ -1,4 +1,4 @@
-// Loaded with node --import into the demo server: Bitbucket, Jenkins, Jira, GitHub, Confluence, Sentry and an ICS calendar answer with made-up data, nothing leaves the machine.
+// Loaded with node --import into the demo server: Bitbucket, Jenkins, Jira, GitHub, Confluence, Sentry, Grafana and an ICS calendar answer with made-up data, nothing leaves the machine.
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as bitbucket from './mock/bitbucket.mjs';
@@ -8,11 +8,12 @@ import * as jira from './mock/jira.mjs';
 import * as confluence from './mock/confluence.mjs';
 import * as calendar from './mock/calendar.mjs';
 import * as sentry from './mock/sentry.mjs';
+import * as grafana from './mock/grafana.mjs';
 import { json } from './mock/common.mjs';
 
 const realFetch = globalThis.fetch;
 
-const FAKED = { 'api.github.com': github, 'api.bitbucket.org': bitbucket, 'jenkins.example.com': jenkins, 'tracker.example.com': jira, 'wiki.example.com': confluence, 'calendar.example.com': calendar, 'sentry.io': sentry };
+const FAKED = { 'api.github.com': github, 'api.bitbucket.org': bitbucket, 'jenkins.example.com': jenkins, 'tracker.example.com': jira, 'wiki.example.com': confluence, 'calendar.example.com': calendar, 'sentry.io': sentry, 'grafana.example.com': grafana };
 const LOOPBACK = ['127.0.0.1', 'localhost', '[::1]'];
 export const unanswered = [], writes = [], faults = [];
 
@@ -56,7 +57,7 @@ globalThis.fetch = async (input, init) => {
   let res = null;
   try { res = fault ? null : await fake.handle(url, init); }
   catch (e) { if (method !== 'GET') logWrite(url, method, init?.body, `the fake threw: ${e.message}`); throw e; }
-  if (method !== 'GET') logWrite(url, method, init?.body, fault ? fault.answer : res?.status ?? 404);
+  if (method !== 'GET' && !fake.reads?.(url)) logWrite(url, method, init?.body, fault ? fault.answer : res?.status ?? 404);
   if (fault) return faulted(fault.answer, init?.signal);
   if (res === null) { unanswered.push(`${method} ${url.href}`); console.log('[mock] unanswered', unanswered.at(-1)); return new Response('', { status: 404 }); }
   return res;
