@@ -6,6 +6,7 @@ import { PHASE, budgetBar, dayBars, flowBars, stage } from './charts.js';
 import { mountOverview } from './deployments.js';
 import { answerBox, questionChip } from './ticket.js';
 import { holdFocus, pollTable } from '../../ui/kit.js';
+import { isOn } from '../../shell/features.js';
 
 export const copyBtn = (text, label, tone = '') => `<button type="button" class="k-btn sm ${tone}" data-copy="${esc(text)}">${icon('copy', 'sm')}<span>${esc(label)}</span></button>`;
 export const note = html => `<p class="muted small">${html}</p>`;
@@ -220,11 +221,15 @@ export function repoRows(rows, text, all) {
   };
 }
 
+const guideCell = g => (!g ? '' : `${btn(g.running ? 'Stop writing' : g.answered ? 'Read answer' : g.exists ? 'Guide' : 'Write guide', { act: 'guide', sm: true, attrs: `data-folder="${esc(g.folder)}"` })}
+  <div class="chips">${g.error ? chip(g.error, 'danger', 'warn') : ''}${g.why.length ? `<span title="${esc(g.why.join('; '))}">${chip('may be out of date', 'attn', 'warn')}</span>` : ''}${g.often ? chip(`replaced ${g.often} times in 90 days`, 'attn') : ''}</div>`);
+
 export const reposPage = page('repos', async (el, params) => {
   linkedFilter(params, state.filters, repos => ({ repos, reposAll: true }));
   el.innerHTML = `<div class="k-page"><p class="muted" role="status">Scanning every repo and worktree in REPOS.md — first load takes a few seconds…</p></div>`;
   const { rows, conflicts } = await get('/api/repos');
-  const { filters } = state;
+  const { filters } = state, guides = isOn(state.ctx.settings, 'repoguides');
+  state.current.guideRunning = rows.some(r => r.guide?.running);
   const paint = () => {
     const { shown, missing } = repoRows(rows, filters.repos, filters.reposAll);
     el.querySelector('#rmissing').innerHTML = missing.length ? `<details class="in-card"><summary>${missing.length} repo${missing.length === 1 ? ' in REPOS.md is' : 's in REPOS.md are'} not cloned here</summary>
@@ -235,7 +240,8 @@ export const reposPage = page('repos', async (el, params) => {
       <td class="mono">${r.head ? esc(r.head) : '—'}<div class="chips">${r.mainDirty ? chip(`${r.mainDirty} uncommitted`, 'attn', 'pencil') : ''}${r.baseRef ? chip(`base ${r.baseRef}`) : ''}</div></td>
       <td>${worktreeCell(r.worktrees)}</td>
       <td style="white-space:nowrap">${r.tickets.map(tLink).join('<br>') || '<span class="muted">—</span>'}</td>
-    </tr>`).join('') || '<tr><td colspan="4"><div class="k-empty">No repo matches.</div></td></tr>';
+      ${guides ? `<td>${guideCell(r.guide)}</td>` : ''}
+    </tr>`).join('') || '<tr><td colspan="5"><div class="k-empty">No repo matches.</div></td></tr>';
     el.querySelector('#rcount').textContent = `${shown.length} of ${rows.length} repos`;
   };
   el.innerHTML = `<div class="k-page wide">
@@ -248,7 +254,7 @@ export const reposPage = page('repos', async (el, params) => {
       <div class="toolbar">${searchBox('rfilter', 'Filter by repo, branch, ticket', filters.repos)}
         <label class="check"><input id="rall" type="checkbox" ${filters.reposAll ? 'checked' : ''}> Show all of REPOS.md</label></div>
       <div class="k-table-box stick"><table class="k-table">
-        <thead><tr><th>Repo</th><th>Main clone</th><th>Worktrees</th><th>Sprint tickets</th></tr></thead>
+        <thead><tr><th>Repo</th><th>Main clone</th><th>Worktrees</th><th>Sprint tickets</th>${guides ? '<th>Guide</th>' : ''}</tr></thead>
         <tbody id="rrows"></tbody></table></div><div id="rmissing"></div></div>
     ${note('Default view hides repos with no sprint ticket, no worktree and a clean main clone, and lists repos that are not cloned here under the table. Create a worktree from a ticket\'s Repos tab.')}</div>`;
   mountOverview(el.querySelector('#deployment-overview'));

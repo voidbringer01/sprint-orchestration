@@ -84,7 +84,7 @@ test('Settings assigns each field and feature once and loads only section data',
   globalThis.window = browser;
   const expected = {
     general: ['notes', 'vault', 'sharingreview', 'demand', 'examples', 'assumptions', 'slices', 'clarify', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits'], project: ['exclusions', 'boundary', 'decisionaudit', 'playbooks', 'posttask'], services: ['tracker', 'wiki', 'sentry', 'proderrors', 'calendar', 'bitbucket'],
-    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'runreviews', 'competition', 'delegation', 'workers', 'pipeline', 'mcp', 'findings', 'reminders'], presets: [],
+    builds: ['jenkins'], agents: ['claude', 'codex', 'copilot', 'runs', 'repoguides', 'runreviews', 'competition', 'delegation', 'workers', 'pipeline', 'mcp', 'findings', 'reminders'], presets: [],
     automation: ['gitfetch', 'testwarnings', 'taskhistory', 'diffnotes', 'flagreviews', 'releasedrafts', 'claudeapp', 'codexapp', 'trackertab'], advanced: [],
   };
   const endpoints = {
@@ -345,6 +345,7 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
         return { mentions: [{ id: '31', key: 'DEMO-2', title: 'Please answer', by: 'Alex', url: 'https://example.com/t/DEMO-2', at: '2026-12-05T13:00:00Z' }] };
       }
       if (path === '/api/measures/due') return { checkins: [{ key: 'DEMO-3', statement: 'The manager no longer deletes rows by hand', question: 'Does the manager still delete rows by hand?', owner: 'Ada', due: '2026-12-05' }] };
+      if (path === '/api/repos/guides') return { guides: [{ folder: 'api', commit: 'abc1234', why: ['new: src/orders'], often: 2, answered: null }, { folder: 'web', why: [], often: 0, answered: 'run-7' }] };
       return null;
     },
   });
@@ -359,6 +360,9 @@ test('sprint summary: waiting items use inbox kinds and include review/build/que
     [['DEMO-3: Does the manager still delete rows by hand?', 'Ask Ada · success statement: The manager no longer deletes rows by hand', '#/sprint/t/3/plan']]);
   assert.deepEqual(out.waiting.filter(x => x.kind === 'review').map(x => x.title), ['repo-a #8: Needs review']);
   assert.ok(out.waiting.some(x => x.kind === 'build' && x.title === 'repo-a #9: My change' && x.meta === 'Your branch build failed'));
+  assert.deepEqual(out.waiting.filter(x => x.kind === 'guide').map(x => [x.id, x.title, x.meta, x.link]), [
+    ['guide|api|abc1234|new: src/orders', 'The guide of api may be out of date', 'new: src/orders · Replaced 2 times in 90 days', '#/sprint/repos/api'],
+    ['guide|web|run-7', 'The agent has checked the guide of web', 'Read its answer', '#/sprint/repos/web']]);
   assert.ok(kinds.includes('mention'));
   assert.ok(out.waiting.every(x => typeof x.blocksOthers === 'boolean' && typeof x.link === 'string' && x.href === x.link));
 });
@@ -482,7 +486,7 @@ test('settings: defaults, round trip, validation', () => {
     const fresh = loadSettings(file);
     assert.deepEqual(fresh.instance, {});
     assert.deepEqual(fresh.workspaces, {});
-    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['workers', 'delegation', 'competition', 'flagreviews', 'sharingreview', 'releasedrafts', 'runreviews', 'decisionaudit', 'demand', 'playbooks', 'examples', 'assumptions', 'slices', 'product', 'reminders', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'github', 'sentry', 'proderrors', 'calendar', 'copilot', 'codexapp']);
+    assert.deepEqual(Object.keys(fresh.features).filter(id => !fresh.features[id]), ['workers', 'delegation', 'competition', 'flagreviews', 'sharingreview', 'releasedrafts', 'runreviews', 'decisionaudit', 'demand', 'playbooks', 'examples', 'assumptions', 'slices', 'product', 'reminders', 'measure', 'replies', 'unblock', 'wipwarn', 'deadlines', 'reviewcap', 'waits', 'repoguides', 'github', 'sentry', 'proderrors', 'calendar', 'copilot', 'codexapp']);
     for (const api of ['http://example.com', 'https://token@example.com', 'invalid', 'https://example.com/?a=b']) {
       assert.throws(() => saveSettings({ workspaces: { github: { api } } }, file), /HTTPS GitHub API/);
     }

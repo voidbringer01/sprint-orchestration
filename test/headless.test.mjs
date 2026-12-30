@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { repairTree } from '../lib/git.mjs';
 import { createHeadless } from '../lib/services/headless.mjs';
-import { describePrompt, reviewPrompt, standupPrompt, suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
+import { describePrompt, guidePrompt, reviewPrompt, standupPrompt, suggestPrompt, triagePrompt } from '../lib/prompts.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const t = { key: 'DEMO-1', title: 'Export', plan: null };
@@ -749,4 +749,21 @@ test('a standup run needs its own subject, counts against no ticket, and fails o
   assert.deepEqual([bad.ok, /format HQ reads/.test(bad.error)], [false, true]);
   assert.deepEqual(log.map(e => [e.kind, e.key]), [['standup.ready', undefined], ['standup.failed', undefined]]);
   assert.equal(readdirSync(dir).length, 2);
+});
+
+test('a guide run may take three times as long, and "still right" needs a guide to be right about', async () => {
+  const { runs, log } = setup();
+  const mine = before => ({ key: 'guide-api', subject: { r: { name: 'api', path: root, state: { worktree: root, localSha: 'abc' } }, about: 'Guide of api at abc', url: null, facts: { before }, promptWith: () => guidePrompt('api', { text: before, why: [], avoid: [] }) } });
+  const run = async (before, how) => {
+    const seenBefore = log.length, d = await runs.draft(mine(before), { kind: 'guide' });
+    assert.equal(d.minutes, 15);
+    await runs.start(mine(before), { agent: 'claude', kind: 'guide', about: d.about, prompt: `${d.prompt} [demo:${how}]` });
+    while (log.length === seenBefore) await new Promise(r => setTimeout(r, 50));
+    return runs.list('guide-api')[0];
+  };
+  assert.match((await run('', 'ok')).guide.text, /^## Purpose/);
+  assert.deepEqual((await run('old', 'right')).guide, { right: true });
+  assert.equal((await run('', 'right')).ok, false);
+  assert.equal((await run('old', 'prose')).ok, false);
+  assert.deepEqual(log.map(e => [e.kind, e.key]), ['ready', 'ready', 'failed', 'failed'].map(x => [`guide.${x}`, undefined]));
 });

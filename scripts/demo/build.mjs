@@ -9,6 +9,7 @@ import { seedWorkspace } from '../../lib/setup.mjs';
 import { decisionEntry } from '../../lib/decisions.mjs';
 import { DEMO_FEATURES, seedFeatures } from './features.mjs';
 import { LINKS } from './mock/grafana.mjs';
+import { guideFile, renderGuide } from '../../lib/repo-guide.mjs';
 import * as simulator from './simulator-code.mjs';
 
 const FIXTURE = fileURLToPath(new URL('../../test/fixtures/hq/', import.meta.url));
@@ -91,6 +92,11 @@ function buildRepos({ ws, repos, worktrees, remotes }) {
   push(p, 'bugfix/DEMO-4109');
   git(p, ['checkout', '-q', 'develop']);
   git(p, ['merge', '-q', '--no-ff', '-m', 'Merged in bugfix/DEMO-4109 (pull request #212)', 'bugfix/DEMO-4109'], day(-7, '10:00'));
+  push(p, 'develop');
+
+  p = at('inventory-service');
+  commit(p, 'src/stock/StockService.java', 'class StockService {}\n', 'Keep the stock per article', day(-22));
+  commit(p, 'src/reservations/ReservationService.java', 'class ReservationService {}\n', 'Reserve stock for open orders', day(-15));
   push(p, 'develop');
 
   for (const [i, name] of ['orders-service', 'billing-service', 'inventory-service', 'notification-service'].entries()) {
@@ -436,7 +442,7 @@ export function writeSessions({ ws, repos, worktrees, claude } = demoPaths()) {
 // The demo's paths come from %~dp0: cmd reads a batch file in the OEM code page and expands %, so a path written into it could break.
 export function fakeClaude(root) {
   cpSync(FAKE_CLAUDE, join(root, 'fake-claude.mjs'));
-  cpSync(join(FAKE_CLAUDE, '..', 'fake-standup.mjs'), join(root, 'fake-standup.mjs'));
+  for (const f of ['fake-standup.mjs', 'fake-guide.mjs']) cpSync(join(FAKE_CLAUDE, '..', f), join(root, f));
   writeFileSync(join(root, 'fake-claude.cmd'), ['@echo off', 'chcp 65001 >nul', 'set "HQ_FAKE_CLAUDE_DIR=%~dp0"', 'set "CLAUDE_PROJECTS=%~dp0claude"',
     `"${process.execPath.replaceAll('%', '%%')}" "%~dp0fake-claude.mjs" %*`, ''].join('\r\n'));
 }
@@ -481,11 +487,24 @@ function seedHistory({ ws, worktrees }, quota) {
   writeFileSync(join(ws, '.config', 'task-history.json'), JSON.stringify(history));
 }
 
+/** One guide that the code has moved away from, one that was replaced twice. */
+function seedGuides({ ws, repos }) {
+  const write = (name, rev, days, replaced, purpose, parts) => {
+    mkdirSync(join(ws, 'ref', 'repos'), { recursive: true });
+    writeFileSync(join(ws, guideFile(name)), renderGuide({ name, commit: git(join(repos, name), ['rev-parse', rev]).trim(), date: day(days).slice(0, 10), replaced,
+      text: `## Purpose\n\n${purpose}\n\n## Main parts\n\n${parts}\n\n## How they connect\n\nIt reads and sends events with the events-lib library, so no other service calls it directly.\n\n## Contributing\n\nSee \`README.md\`.` }));
+  };
+  write('inventory-service', 'origin/develop~1', -22, [], 'Knows how many of each article are in the warehouse. The orders service and the web app use it.', '- `src/stock`: the stock per article and what changes it.');
+  write('billing-service', 'origin/develop', -4, [{ date: day(-4).slice(0, 10), wrong: 'The list of libraries named an old version' }, { date: day(-19).slice(0, 10), wrong: 'The list of libraries was not complete' }],
+    'Writes the invoice for a paid order and mails it.', '- `pom.xml`: the build and the libraries it uses.');
+}
+
 export function buildDemo(paths = demoPaths(), { kanban = false, quota = false } = {}) {
   for (const d of [paths.ws, paths.repos, paths.claude, paths.codex, paths.copilot, join(paths.root, 'calls.jsonl'), join(paths.root, 'claude.json')]) rmSync(d, { recursive: true, force: true });
   for (const d of [paths.worktrees, paths.codex, paths.copilot]) mkdirSync(d, { recursive: true });
   buildWorkspace(paths);
   seedHistory(paths, quota);
+  seedGuides(paths);
   if (kanban) toKanban(paths.ws);
   seedFeatures(paths.ws, kanban ? { dir: 'board', n: 1 } : { dir: 'sprint-57', n: 57 });
   git(paths.ws, ['add', '-A'], hoursAgo(4));

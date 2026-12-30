@@ -50,6 +50,7 @@ const DIALOGS = {
   'sprint/prs/billing-service/87/changes': { 'pr-remember': 'Remember in later reviews', 'pr-reply': 'Reply', 'pr-later': 'Save for later', 'pr-suggest': 'Suggested fix', 'pr-session': 'Start session' },
   'sprint/findings': { 'finding-new': 'Save a finding' },
   'sprint/standup': { 'talk-agent': 'Standup' },
+  'sprint/repos': { guide: 'Guide of' },
   'sprint/sync': { 'sync-commit': 'Commit plan changes' },
   'sprint/t/4122': { session: 'Start session', status: 'Set status', budgets: 'Budgets', handover: 'Handover', 'tracker-status': 'Jira status', 'wf-mark': 'Mark done', 'implement-run': 'Implement in the background', pipeline: 'Automate steps' },
   'sprint/t/4122/plan': { measure: 'Success measure', wait: 'Mark waiting', 'wiki-link': 'Link a Confluence page' },

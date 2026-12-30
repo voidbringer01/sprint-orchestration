@@ -699,6 +699,13 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   prompt before you start a run. HQ is no alarm: it sees only what is logged or alerted, reads at most the newest 500 lines per look, and says when there were more.
 
   ![Production errors on the Findings page](screenshots/production.png)
+- **Repo guides** (Settings → Agents, off by default, needs background runs): on **Repositories**, **Write guide** has an agent write one page
+  about a repo from its base branch: purpose, main parts, how they connect, how to contribute. You read and edit the answer before
+  it is saved as `ref/repos/<folder>.md` in the HQ folder; nothing changes in the repo. HQ compares each guide with the base branch as of
+  the last fetch. When a folder or file it names is gone, a new folder stands next to one it names, or more than half of the files it covers changed,
+  the row and Today say it may be out of date. The agent then either finds it still right or writes a new one. After two
+  replacements in 90 days HQ offers a shorter guide, without the parts that kept changing, and you can delete it. Planning sessions
+  hear only about guides that nothing speaks against.
 - **Issue tracker** (Settings → Services): Jira Cloud or Data Center. Board vs the active sprint, ticket status and
   transitions, posting RELEASE INFO and test results as comments, and the next sprint's tickets in **Plan next sprint**.
   Trackers plug in through `lib/tracker/index.mjs` (one adapter per vendor).

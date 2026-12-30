@@ -11,6 +11,8 @@ const NOTIFY = {
   'sprint-review.failed': { href: '#/sprint/review', tone: 'error' },
   'investigate.ready': { href: '#/sprint/findings', tone: 'ok' },
   'investigate.failed': { href: '#/sprint/findings', tone: 'error' },
+  'guide.ready': { href: '#/sprint/repos', tone: 'ok' },
+  'guide.failed': { href: '#/sprint/repos', tone: 'error' },
   'claude.run.verified': { tab: 'sessions', tone: 'ok' },
   'claude.run.unverified': { tab: 'sessions', tone: 'error' },
   'pipeline.stopped': { tab: 'next', tone: 'error', body: 'Resume it from the ticket' },
