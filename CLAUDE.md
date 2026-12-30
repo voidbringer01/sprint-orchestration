@@ -101,6 +101,10 @@ lib/                       server-side modules, plain functions; one concern per
                            only the local work dialog makes a ticket of one. A resolved PR thread can become a review reminder
                            (finding.remind: repo, paths, owners; `reminders` switch), shown next to the files it covers in
                            later PRs until its paths leave the target branch or their CODEOWNERS owners change
+  repo-guide.mjs           a repo's guide, ref/repos/<folder>.md: one page an agent wrote from the code, with the commit it was written from; what of the
+                           code moved away from it since, and whether it is replaced too often (pure). services/repo-guides.mjs starts the run
+                           (kind `guide`, no ticket, reads the base branch in <worktrees>/guide-<folder>), saves what the user read, and compares
+                           with local Git only (`repoguides` switch). Planning prompts name only the guides nothing speaks against
   measure.mjs              a ticket's success measure: statement, task, unit, what counts, decision, baseline and follow-ups;
                            the stored shape is at its top (pure); services/measures.mjs keeps workspace/measures/<KEY>.json.
                            A follow-up is compared only with a baseline of the same task, unit and what counts (`measure` switch).
@@ -233,7 +237,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   `server.mjs`); register a new group in `lib/routes/index.mjs`. `test/api-urls.test.mjs` fails for a URL without a route and for a route
   nothing calls: write URLs in the page as literals that start with `/api/`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`, `run-rules`) do no I/O, route groups don't import each other.
+  (`parse`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`, `run-rules`, `repo-guide`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 

@@ -9,6 +9,8 @@ const NOTIFY = {
   'standup.failed': { href: '#/sprint/standup', tone: 'error' },
   'sprint-review.ready': { href: '#/sprint/review', tone: 'ok' },
   'sprint-review.failed': { href: '#/sprint/review', tone: 'error' },
+  'guide.ready': { href: '#/sprint/repos', tone: 'ok' },
+  'guide.failed': { href: '#/sprint/repos', tone: 'error' },
   'claude.run.verified': { tab: 'sessions', tone: 'ok' },
   'claude.run.unverified': { tab: 'sessions', tone: 'error' },
   'pipeline.stopped': { tab: 'next', tone: 'error', body: 'Resume it from the ticket' },

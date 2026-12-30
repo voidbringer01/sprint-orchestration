@@ -4,6 +4,7 @@ export * from './dialogs/runs.js';
 export * from './dialogs/pipeline.js';
 export * from './dialogs/sprint.js';
 export * from './dialogs/repos.js';
+export * from './dialogs/guide.js';
 export * from './dialogs/replies.js';
 export * from './dialogs/prs.js';
 export * from './dialogs/tracker.js';

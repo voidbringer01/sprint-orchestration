@@ -1,4 +1,5 @@
 import { agentPicker } from '../../../ui/agents.js';
+import { ownPage } from '../../../shell/run-kind.js';
 import { budgetLimits, budgetSteps, isOn } from '../../../shell/features.js';
 import { changesFiles, runCost } from '../runs.js';
 import { runDialog as verifyTask } from '../tasks.js';
@@ -7,6 +8,11 @@ import { state, esc, chip, btn, ext, get, post, dialog, toast, STALE, kn, tHref 
 import { fld, hint, fail, budgetNote } from './shared.js';
 import { sessionDialog } from './session.js';
 import { pendingReplies, openReply } from './replies.js';
+import { guideDialog } from './guide.js';
+
+/** Where a run is started and stopped; a run of a page has its own routes. */
+const runPath = (key, kind) => (kind === 'guide' ? '/api/repos/guide/run' : kind === 'standup' ? `/api/${key}/run` : '/api/run');
+const COMES_TO = { standup: 'The new wording comes to the page you started it from. Choose the Claude model in Settings → Agents.', guide: 'You read the answer on Repositories before anything is saved. Choose the Claude model in Settings → Agents.' };
 
 export function implementDialog(t) {
   const repos = t.repos.map((r, i) => ({ ...r, i })).filter(r => r.state.worktree);
@@ -42,7 +48,7 @@ export async function budgetDialog(t) {
 const RUN_LOCAL = { triage: ' that the build did not have', suggest: ' that the pull request does not have', review: ', and the review includes that', describe: '. Only what is committed goes into the description' };
 /** A headless run for a ticket: shows the whole prompt and command before it starts. what = { kind: 'triage', 'review' or 'describe', repo: index } or { kind: 'suggest', repo: folder, pr, comment }. */
 export async function runDialog(t, what) {
-  const standup = what.kind === 'standup', path = standup ? `/api/${t.key}/run` : '/api/run';
+  const own = ownPage(what.kind), path = runPath(t.key, what.kind);
   const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
   let r;
   try { r = await get(`${path}?key=${key}&${new URLSearchParams(what)}`); } catch (e) { return fail(e); }
@@ -56,17 +62,17 @@ export async function runDialog(t, what) {
       ${r.pause ? '<p class="hint attn-text" role="alert">Three attempts failed the same way on this revision. Pause and review the last run in Sessions, or add new evidence before retrying.</p>' : ''}
       ${!write && local.length ? `<p class="hint attn-text">The worktree has ${local.join(' and ')}${RUN_LOCAL[what.kind]}. The agent reads the files as they are now.</p>` : ''}
       ${r.outdated ? `<p class="hint attn-text">${what.kind === 'suggest' ? 'The pull request' : 'The branch on origin'} has commits that the worktree does not have. Pull them first, or the agent reads older files.</p>` : ''}
-      ${standup ? fld('What should be different? <span class="muted">(optional, added to the prompt)</span>', '<input name="wish" maxlength="500" placeholder="Shorter, more casual">') : ''}
+      ${what.kind === 'standup' ? fld('What should be different? <span class="muted">(optional, added to the prompt)</span>', '<input name="wish" maxlength="500" placeholder="Shorter, more casual">') : ''}
       ${fld('Prompt', `<textarea name="prompt" rows="12" required maxlength="40000">${esc(r.prompt)}</textarea>`)}
       <p class="hint muted" style="overflow-wrap:anywhere">Runs in <code>${esc(r.folder)}</code>, with the prompt as input:</p><pre class="cmd mono" style="word-break:normal" id="run-command"></pre>
       ${r.interrupted ? '<p>Previous head → current head → plan → tracker</p><p class="mono">' + esc(r.recovery) + '</p><label><input type="checkbox" required name="checkedWriter"> I checked the ticket, branch and interrupted process. It has stopped and another write is safe.</label>' : ''}
-      ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${standup ? '' : `${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · `}${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
+      ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${own ? '' : `${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · `}${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
       <p class="hint" id="provider-limit"></p><label hidden><input type="checkbox" name="checkedQuota" required disabled> I checked the provider limit and want to retry this run once.</label><p class="hint" id="run-range"></p>
       ${budgetNote(t.key, r.usage, 'Its sessions and background runs count together.')}
-      ${r.confirmation ? `<p class="hint attn-text">${esc(r.blocked)} Projected maximum including this run · ${standup ? '' : `${usd(r.spentTicket + r.runUsd)} of ${usd(r.ticketLimit)} for this ticket · `}${usd(r.spentToday + r.runUsd)} of ${usd(r.dayUsd)} today.</p>
+      ${r.confirmation ? `<p class="hint attn-text">${esc(r.blocked)} Projected maximum including this run · ${own ? '' : `${usd(r.spentTicket + r.runUsd)} of ${usd(r.ticketLimit)} for this ticket · `}${usd(r.spentToday + r.runUsd)} of ${usd(r.dayUsd)} today.</p>
         <label><input type="checkbox" name="checkedBudget" required> Allow this run to exceed the budget. Reserve up to ${usd(r.runUsd)} for this run only. Keep budget settings unchanged.</label>` : ''}
       <p class="hint attn-text" id="run-blocked"></p>
-      ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> ${standup ? 'The new wording comes to the page you started it from. Choose the Claude model in Settings → Agents.' : `The answer comes to the Sessions tab of ${esc(t.key)}.`}`)}`,
+      ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> ${own ? COMES_TO[what.kind] : `The answer comes to the Sessions tab of ${esc(t.key)}.`}`)}`,
     run: async f => {
       const started = await post(path, { key, ...what, confirmBudget: f.has('checkedBudget') && r.confirmation, confirmQuota: f.has('checkedQuota') && picker.agent.quotaRetry, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd,
         prompt: f.get('prompt') + (f.get('wish')?.trim() ? `\n\nAlso: ${f.get('wish').trim()}` : '') });
@@ -100,7 +106,7 @@ export function stopRunDialog(r) {
     body: `<p>${esc(r.about)}</p>
       ${hint('HQ will mark this run as failed. Because the actual cost is unknown, the full run limit counts toward your budgets.')}`,
     run: async () => {
-      await post(r.kind === 'standup' ? `/api/${r.key}/run/stop` : '/api/run/stop', { key: kn(r.key), id: r.id, sprint: null });
+      await post(`${runPath(r.key, r.kind)}/stop`, { key: kn(r.key), id: r.id, sprint: null });
       return 'Background run stopped';
     },
   });
@@ -158,6 +164,7 @@ async function prTextDialog(r) {
 
 export function runResultDialog(r) {
   if (!r) return;
+  if (r.kind === 'guide' && r.ok) return guideDialog(r.repo);
   if (r.review) return findingsDialog(r);
   if (r.kind === 'describe') return prTextDialog(r);
   const next = r.canWrite ? (r.kind === 'triage' ? 'Fix it in the background' : 'Apply in the background') : r.kind === 'rework' && r.ok && r.changed?.length ? 'Review reply' : '';

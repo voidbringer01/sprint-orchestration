@@ -2139,6 +2139,17 @@ test('a PR text is saved into that repo\'s part, and the picked findings of a re
   rmSync(join(dir, 'runs'), { recursive: true });
 });
 
+test('repo guides answer only when enabled, and only for a repo HQ knows', async () => {
+  const guide = folder => fetch(`${BASE}/api/repos/guide?folder=${encodeURIComponent(folder)}`);
+  assert.equal((await guide('nope')).status, 409);
+  await post('/api/settings', { features: { repoguides: true } });
+  try {
+    for (const folder of ['nope', '..', '']) assert.equal((await guide(folder)).status, 400, folder);
+    assert.deepEqual(await (await fetch(`${BASE}/api/repos/guides`)).json(), { guides: [] });
+    assert.equal((await post('/api/repos/guide', { folder: '../x', run: 'x', text: 'x' })).status, 400);
+  } finally { await post('/api/settings', { features: { repoguides: false } }); }
+});
+
 test('playbook reads a completed ticket from its newest matching sprint only when enabled', async () => {
   const path = join(dir, 'sprint-54');
   mkdirSync(path);

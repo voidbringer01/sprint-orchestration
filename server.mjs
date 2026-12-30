@@ -43,6 +43,7 @@ import { createDecisions } from './lib/services/decisions.mjs';
 import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createRepoGuides } from './lib/services/repo-guides.mjs';
 import { createStandup } from './lib/services/standup.mjs';
 import { createSettingsViews } from './lib/services/settings.mjs';
 import { createSprints } from './lib/services/sprints.mjs';
@@ -175,7 +176,7 @@ const headless = createHeadless({ usage, buildAsked: builds.expect, redact: serv
   limits: key => {
     const { workspaces } = loadSettings(), c = workspaces.claude ?? {};
     return { ...budgetLimits(workspaces, key), writeMinutes: Number(c.writeMinutes),
-      models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku' } };
+      models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku', guide: c.guideModel } };
   },
   reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
 const pipeline = createPipeline({ dir: join(HQ, 'pipelines'), enabled: () => featureOn('pipeline'), defaults: () => loadSettings().workspaces.pipeline, headless,
@@ -228,7 +229,7 @@ const app = {
   CACHE_MS,
   HQ,
   REVIEWS: prs.REVIEWS,
-  addTicketPlan: (sprint, q) => addTicketPlan(sprint, q, promptContext()),
+  addTicketPlan: (sprint, q, guides) => addTicketPlan(sprint, q, { ...promptContext(), guides }),
   allSessions,
   applyServices,
   changed,
@@ -285,6 +286,7 @@ const app = {
   presets,
   projects,
   readJsonOr,
+  repoGuides: createRepoGuides({ hq: HQ, worktreeRoot: () => WORKTREE_ROOT, repoList, scans, headless, today, redact: services.redact, httpError }),
   repoList,
   resetScans: gitRepos.reset,
   replyTo: prs.replyTo,

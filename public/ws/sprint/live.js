@@ -97,6 +97,7 @@ function liveUpdate(kind) {
     : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews'
     : v.name === 'findings' ? kind === 'findings'
     : ['standup', 'review'].includes(v.name) ? kind === 'sessions' && state.current.talkRun?.running
+    : v.name === 'repos' ? kind === 'sessions' && state.current.guideRunning
     : v.name === 'prs' ? !prChanges && (kind === 'reviews' || kind === 'remote') : v.name === 'usage' ? kind === 'sessions'
     : v.name === 'agents' ? ['sessions', 'git', 'remote'].includes(kind)
     : v.name === 'board' && kind !== 'reviews' && kind !== 'findings';
@@ -134,6 +135,7 @@ function onClick(e) {
       'pl-ask': () => d.pipelineStepDialog(t, a.step, a.run),
       'run-result': () => d.runResultDialog(state.current.runs.find(r => r.id === a.id)),
       'run-stop': () => d.stopRunDialog(state.current.runs.find(r => r.id === a.id)),
+      guide: () => d.guideDialog(a.folder),
       'talk-agent': () => d.runDialog({ key: a.key }, { kind: 'standup', ...(a.since && { since: a.since }) }),
       'talk-stop': () => d.stopRunDialog(state.current.talkRun),
       newwork: () => d.newWorkDialog(),
