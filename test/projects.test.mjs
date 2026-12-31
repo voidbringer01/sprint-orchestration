@@ -2,10 +2,13 @@
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createProjects } from '../lib/services/projects.mjs';
 import { freePort } from './fixtures/free-port.mjs';
 
 const APP = fileURLToPath(new URL('../', import.meta.url));
@@ -27,6 +30,26 @@ async function start() {
   throw new Error('server did not start');
 }
 after(async () => { server?.kill(); await wait(1000); rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+
+test('a project whose summary was too slow is named, not shown as having nothing waiting', async t => {
+  const slow = { ok: false, error: 'no answer within 2000 ms' }, done = { ok: true, waiting: [], counts: {} };
+  let day;
+  const other = createServer((req, res) => res.end(JSON.stringify(day))).listen(0, '127.0.0.1');
+  t.after(() => { other.closeAllConnections(); other.close(); });
+  await once(other, 'listening');
+  const dir = join(root, 'list');
+  mkdirSync(join(dir, '.config'), { recursive: true });
+  writeFileSync(join(dir, '.config', 'projects.json'), JSON.stringify({ projects: [{ dir: join(root, 'slow'), port: other.address().port }] }));
+  const projects = createProjects({ hq: dir, app: APP, port: 1, httpError: Error, main: { dir, port: 1 } });
+  const seen = async (workspaces, waiting = []) => {
+    day = { workspaces, waiting, hidden: [] };
+    return (await projects.today({ workspaces: { sprint: slow }, waiting: [], hidden: [] })).projects.map(p => p.waiting);
+  };
+  assert.deepEqual(await seen({ sprint: slow, notes: done }), [0, null]);
+  assert.deepEqual(await seen({ product: slow, notes: done }), [0, null]);
+  assert.deepEqual(await seen({ sprint: slow, notes: done }, [{ id: 'x', title: 'x' }]), [0, null], 'a listed note does not hide that the sprint is missing');
+  assert.deepEqual(await seen({ sprint: done, notes: slow }), [0, 0], 'a project without a notes folder is answering');
+});
 
 test('Today shows what waits in every project, and each project keeps its own data', async () => {
   for (const [dir, projectKey] of [[first, 'ACME'], [second, 'DEMO']]) {
@@ -56,6 +79,7 @@ test('Today shows what waits in every project, and each project keeps its own da
   assert.deepEqual([item.project, item.port, item.link], ['DEMO', added.port, `${added.url}#/sprint/questions`]);
   const there = await get('api/today', added.url);
   assert.deepEqual(there.waiting.map(w => w.id), today.waiting.map(w => w.id), 'the same list from either project');
+  assert.equal(there.projects[0].waiting, 0, 'an empty project has nothing waiting');
   assert.equal(there.waiting.find(w => w.id === item.id).link, '#/sprint/questions');
 
   assert.equal((await post('api/today/waiting', { id: item.id, title: item.title, done: true, port: item.port })).status, 200);
