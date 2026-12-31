@@ -6,9 +6,10 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, write
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { freePort } from './fixtures/free-port.mjs';
 
 const APP = fileURLToPath(new URL('../', import.meta.url));
-const root = mkdtempSync(join(tmpdir(), 'hq-projects-')), first = join(root, 'first'), second = join(root, 'second'), PORT = 5300 + Math.floor(Math.random() * 300);
+const root = mkdtempSync(join(tmpdir(), 'hq-projects-')), first = join(root, 'first'), second = join(root, 'second'), PORT = await freePort(5300, 300);
 const BASE = `http://127.0.0.1:${PORT}/`;
 const wait = ms => new Promise(ok => setTimeout(ok, ms));
 const get = async (path, base = BASE) => (await fetch(base + path)).json();
@@ -47,6 +48,8 @@ test('Today shows what waits in every project, and each project keeps its own da
   assert.equal((await post('api/projects', { dir: second })).status, 400, 'not twice');
   assert.deepEqual(await get('api/sprints', added.url), [57], 'the second server has its own workspace, not HQ_SETTINGS and folders of the first');
 
+  // The first summary of a new server can take longer than Today waits for it on a busy computer.
+  for (let i = 0; i < 100 && !(await get('api/today?own=1', added.url)).workspaces.sprint.ok; i++) await wait(100);
   const today = await get('api/today');
   assert.deepEqual(today.projects.map(p => [p.name, p.current, p.waiting]), [['ACME', true, 0], ['DEMO', false, today.waiting.length]]);
   const item = today.waiting.find(w => w.kind === 'question');
@@ -65,7 +68,7 @@ test('Today shows what waits in every project, and each project keeps its own da
   server.kill('SIGKILL');
   assert.ok(await down(added.url), 'no server is left behind when the first one is killed');
   await start();
-  for (let i = 0; i < 100 && (await get('api/today')).projects[1].waiting === null; i++) await wait(100);
+  for (let i = 0; i < 100 && (await get('api/today')).projects[1].waiting !== next.waiting.length; i++) await wait(100);
   assert.equal((await get('api/today')).projects[1].waiting, next.waiting.length, 'started again with the first');
 
   assert.equal((await post('api/projects/remove', { port: added.port })).status, 200);

@@ -20,6 +20,7 @@ import { criteriaCard } from '../public/ws/sprint/criteria.js';
 import { measureCard } from '../public/ws/sprint/measure.js';
 import { replyCard, replyText } from '../public/ws/sprint/reply.js';
 import { waitCard } from '../public/ws/sprint/waits.js';
+import { freePort } from './fixtures/free-port.mjs';
 
 const SRC = fileURLToPath(new URL('fixtures/hq/', import.meta.url)); // frozen copy: live plans keep changing
 const APP = fileURLToPath(new URL('../server.mjs', import.meta.url));
@@ -974,7 +975,7 @@ test('hooks: a second start on the same port fails without replacing the running
 });
 
 test('a fresh workspace: no sessions without a sprint, and the setup wizard writes hook.json', async () => {
-  const root = mkdtempSync(join(tmpdir(), 'hq-fresh-')), fresh = join(root, 'workspace'), port = PORT + 100, base = `http://127.0.0.1:${port}`;
+  const root = mkdtempSync(join(tmpdir(), 'hq-fresh-')), fresh = join(root, 'workspace'), port = await freePort(5600, 100), base = `http://127.0.0.1:${port}`;
   const second = spawn(process.execPath, [APP], { stdio: 'ignore', env: { ...serverEnv, HQ_DIR: fresh, PORT: String(port),
     HQ_SETTINGS: join(fresh, '.config', 'settings.json'), HQ_SECRETS: join(fresh, '.config', 'secrets.bin'), HQ_NOTES_DATA: join(root, 'notes-data') } });
   try {
