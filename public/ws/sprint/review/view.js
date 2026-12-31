@@ -6,6 +6,7 @@ import { animate, holdFocus } from '../../../ui/kit.js';
 import { isOn } from '../../../shell/features.js';
 import { mountBundle } from '../review-bundle.js';
 import { mountContracts } from '../contracts.js';
+import { requirementsHtml } from '../requirements.js';
 import { selectionPanel } from '../test-selection.js';
 import { mountScout } from '../maintenance.js';
 import { sessionDialog } from '../dialogs.js';
@@ -91,7 +92,7 @@ export async function mountReview(box, { t, repo, path, onPath, pr = null }) {
   function reviewHtml(r) {
     const general = r.findings.filter(f => !f.file);
     return `<details class="rv-review"><summary>Agent review ${ago(r.at)}: ${!r.total ? 'no findings' : list.notes ? `${r.findings.length} of ${plural(r.total, 'finding')} open` : plural(r.total, 'finding')}${general.length ? `, ${general.length} on the whole change` : ''}</summary>
-      ${md(r.summary ?? '')}${general.map(f => findingHtml(f)).join('')}</details>`;
+      ${md(r.summary ?? '')}${requirementsHtml(r)}${general.map(f => findingHtml(f)).join('')}</details>`;
   }
 
   function item(f) {

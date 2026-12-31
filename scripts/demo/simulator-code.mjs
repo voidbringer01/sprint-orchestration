@@ -104,6 +104,14 @@ public interface CustomerClient {
   'core/src/main/resources/application.yml': config('10s'),
 };
 
+/** What the plan asks for, and what that review answered. */
+export const criteria = ['Every scenario creates its own customer before its first order', 'The log names the customer of each scenario', 'No simulator sends a fixed customer id'];
+export const answer = { requirements: [
+  { n: 1, status: 'met', file: `${src}ScenarioRunner.java`, line: 28, reason: 'Each kind of scenario creates a customer and passes its id on.' },
+  { n: 2, status: 'not met', file: `${src}ScenarioLog.java`, line: 3, reason: 'It prints the name of the scenario only.' },
+  { n: 3, status: 'cannot tell', reason: 'payment-simulator, shipping-simulator and returns-simulator are other repositories.' },
+], not_asked_for: [{ file: 'core/src/main/resources/application.yml', line: 3, change: 'Raises the timeout from 2 to 5 seconds.' }] };
+
 /** What an agent review of that worktree said an hour ago: on a line, on a line that changed since, on a file and on the whole change. */
 export const agentReview = { summary: 'The scenarios no longer share customers. One problem with the e-mail address, two open points.', findings: [
   { file: `${src}CustomerFactory.java`, line: 14, code: '    return customers.create("Simulator " + scenario, "simulator@example.com");', severity: 'major', category: 'bug',

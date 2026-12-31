@@ -406,6 +406,27 @@ test('a review answers with findings, a description with the text of the pull re
   await refused(runs.draft(t, { kind: 'describe', repo: 0 }), 409, /no unmerged changes/);
 });
 
+test('a review checks each requirement of the ticket, and starts only with the ones the dialog showed', async () => {
+  const asked = { source: 'plan', scope: 'abcd1234', items: ['Export CSV', '86 rows', 'Only managers export'] };
+  const { runs, log, start } = setup({ requirementsOf: async () => asked });
+  const d = await runs.draft(t, { kind: 'review', repo: 0 });
+  assert.deepEqual(d.asked, asked.items);
+  assert.match(d.prompt, /"not_asked_for"[^]*The requirements of the ticket:\n1\. Export CSV\n2\. 86 rows\n3\. Only managers export/);
+  const b = { kind: 'review', url: null, about: d.about };
+  await refused(start(d.prompt, { ...b, asked: ['Export CSV'] }), 409, /criteria changed/);
+  await refused(start(d.prompt, b), 409, /criteria changed/);
+  await start(d.prompt, { ...b, asked: d.asked });
+  while (!log.length) await new Promise(r => setTimeout(r, 50));
+  const { review } = runs.list('DEMO-1')[0];
+  assert.deepEqual(review.requirements.rows.map(r => [r.status, r.text]), [['not met', '86 rows'], ['cannot tell', 'Only managers export'], ['met', 'Export CSV']]);
+  assert.deepEqual([review.requirements.notAsked.length, review.findings.filter(f => f.category === 'requirement').length], [1, 1]);
+  assert.equal((await runs.draft(t, { kind: 'describe', repo: 0 })).asked, undefined);
+
+  asked.items = [];
+  const { prompt } = await runs.draft(t, { kind: 'review', repo: 0 });
+  assert.equal(prompt, (await setup().runs.draft(t, { kind: 'review', repo: 0 })).prompt, 'nothing to check: the review runs as with the switch off');
+});
+
 test('only HQ itself can mark a run as automatic', async () => {
   const { runs, build, start, log } = setup();
   await start('by hand', { automatic: true });
@@ -672,7 +693,11 @@ test('review and describe prompts: the plan and the change, what is asked back, 
   const criteria = [{ text: 'Export CSV', exclusions: [{ text: 'Hidden columns' }] }];
   assert.match(reviewPrompt({ ...plan, criteria }, r, { diff }), /Forbidden outcomes[^\n]*category "exclusion"[^\n]*:\n- Export CSV: must exclude Hidden columns\n\nThe plan/);
   assert.equal(reviewPrompt({ ...plan, criteria: [{ text: 'Export CSV', exclusions: [] }] }, r, { outdated: true, diff }), review, 'nothing to exclude: the prompt stays as it was');
-  for (const prompt of [reviewPrompt, describePrompt]) {
+  const repos = [{ name: 'api', path: 'C:\\code\\api' }, { name: 'web', path: 'C:\\code\\web' }];
+  const checks = reviewPrompt({ ...plan, criteria, plan: { repos } }, r, { diff, asked: ['Export CSV', 'Export CSV: must exclude Hidden columns'] });
+  assert.match(checks, /The ticket also changes web: [^]*2\. Export CSV: must exclude Hidden columns\n\nThe plan/);
+  assert.doesNotMatch(checks, /Forbidden outcomes/, 'not asked twice');
+  for (const prompt of [reviewPrompt, describePrompt, (x, y, o) => reviewPrompt({ ...x, plan: { repos } }, y, { ...o, asked: Array(50).fill('x'.repeat(500)) })]) {
     assert.doesNotMatch(prompt(t, r, { diff: {} }), /undefined|null\b(?!\.)|The plan of the ticket:/);
     const long = 'x'.repeat(90_000), most = prompt({ ...t, md: long, criteria: [{ text: long, exclusions: [{ text: long }] }] }, r, { diff: { committed: { files: Array(500).fill({ add: '1', del: '1', file: 'y'.repeat(200) }), patch: long, log: [long] }, working: { patch: long, untracked: [long] } } });
     assert.ok(most.length < 40_000, `${most.length} characters`);

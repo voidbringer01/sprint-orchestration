@@ -11,6 +11,7 @@ import { DEMO_FEATURES, seedFeatures } from './features.mjs';
 import { LINKS } from './mock/grafana.mjs';
 import { guideFile, renderGuide } from '../../lib/repo-guide.mjs';
 import * as simulator from './simulator-code.mjs';
+import { requirementsOf, withRequirements } from '../../lib/requirements.mjs';
 
 const FIXTURE = fileURLToPath(new URL('../../test/fixtures/hq/', import.meta.url));
 const FAKE_CLAUDE = fileURLToPath(new URL('fake-claude.mjs', import.meta.url));
@@ -244,6 +245,7 @@ function buildWorkspace(paths) {
   edit(readme, t => t.replace(/\d{4}-\d{2}-\d{2} → \d{4}-\d{2}-\d{2}/, `${day(-11).slice(0, 10)} → ${day(3).slice(0, 10)}`));
   edit(join(ws, 'sprint-57', 'DEMO-4061.md'), t => t.replace('## Goal',
     `- **Blocked by:** DEMO-4094\n- **Estimate:** 2 days\n- **Needed by:** ${day(3).slice(0, 10)}\n\n## Goal`));
+  edit(join(ws, 'sprint-57', 'DEMO-4122.md'), t => t.replace('## Repositories', `## Acceptance criteria\n${simulator.criteria.map(c => `- ${c}`).join('\n')}\n\n## Repositories`));
   edit(join(ws, 'sprint-57', 'DEMO-4094.md'), t => t.replace('## Goal', '- **Estimate:** 1 day\n\n## Goal'));
   edit(join(ws, 'sprint-57', 'DEMO-4033.md'), t => t.replace('## Acceptance criteria',
     '## Acceptance criteria\n- Register the customer export route at /customers/:id/export')
@@ -471,9 +473,12 @@ function seedHistory({ ws, worktrees }, quota) {
     if (i === 3) Object.assign(run, { costUnknown: true, quota: { rejected: true }, error: 'Provider limit reached' });
     writeFileSync(join(runs, id + '.json'), JSON.stringify(run));
   });
+  const checked = withRequirements(simulator.agentReview, simulator.answer, requirementsOf({ md: readFileSync(join(ws, 'sprint-57', 'DEMO-4122.md'), 'utf8') }));
+  for (const f of checked.findings) if (f.category === 'requirement') f.code = '    System.out.println("started " + name);';
   const reviewed = hoursAgo(1), reviewId = reviewed.slice(0, 10) + '_DEMO-4122_demo';
   writeFileSync(join(runs, reviewId + '.json'), JSON.stringify({ id: reviewId, key: 'DEMO-4122', startedAt: reviewed, finishedAt: reviewed, kind: 'review', agent: 'claude', costUsd: 0,
-    repo: 'simulator-common', branch: 'feature/DEMO-4122', about: 'Review of simulator-common', ok: true, result: simulator.agentReview.summary, review: simulator.agentReview }));
+    repo: 'simulator-common', branch: 'feature/DEMO-4122', about: 'Review of simulator-common', ok: true, result: simulator.agentReview.summary, review: checked,
+    commit: git(join(worktrees, 'DEMO-4122-simulator-common'), ['rev-parse', 'HEAD']) }));
   const cwd = join(worktrees, 'DEMO-4033-web-app'), head = git(cwd, ['rev-parse', 'HEAD']);
   const test = discover({ cwd, head }).choices.find(c => c.id === 'test');
   if (!test) return;

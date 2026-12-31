@@ -343,16 +343,17 @@ test('review with an agent: the PR head is checked out in the worktrees folder o
     launchAgent: async (agent, cwd, prompt, title) => { asked.push([agent, prompt]); started.push([cwd, title]); },
     scans: async () => ({ known: [{ path }], map: new Map([[path.replace(/\\/g, '/').toLowerCase(), { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
   const wt = join(worktrees, 'review-api-PR5');
-  assert.deepEqual(await prs.startReview('api', 5, 'claude'), { ok: true, folder: wt });
+  const board = { tickets: [{ key: 'DEMO-1', md: null }] };
+  assert.deepEqual(await prs.startReview(board, 'api', 5, 'claude'), { ok: true, folder: wt });
   assert.ok(existsSync(join(wt, 'src', 'a.js')), 'the PR head is checked out there');
   assert.ok(!existsSync(join(repos, '_worktrees')), 'nothing under the repos folder');
   assert.deepEqual(started, [[wt, 'api-PR5 ponytail-review'], [wt, 'api-PR5 code-review']]);
   assert.equal((await prs.prList({ tickets: [] })).worktrees, worktrees, 'the PR page names the folder');
-  assert.deepEqual(await prs.startReview('api', 5, 'codex'), { ok: true, folder: wt }, 'again: the same worktree, checked out anew');
+  assert.deepEqual(await prs.startReview(board, 'api', 5, 'codex'), { ok: true, folder: wt }, 'again: the same worktree, checked out anew');
   assert.deepEqual(asked.map(([agent, p]) => [agent, p.split(' ')[0]]), [['claude', '/ponytail-review'], ['claude', 'Use'], ['codex', 'Review'], ['codex', 'Review']], 'only Claude Code gets its skills');
   writeFileSync(join(dir, 'reviews', 'api-PR5.code-review.json'), '{"summary":"Fine","findings":[]}');
   assert.match(prs.reviewComment('api-PR5'), /^\*\*Review by Codex\*\* of /);
-  await prs.startReview('api', 5, 'codex', true, 'blind export case');
+  await prs.startReview(board, 'api', 5, 'codex', true, 'blind export case');
   assert.doesNotMatch(asked.at(-2)[1], /blind export case/);
   assert.match(asked.at(-1)[1], /blind export case/);
   writeFileSync(join(dir, 'reviews', 'api-PR5.code-review.json'), '{"summary":"Fine","findings":[]}');
@@ -365,11 +366,41 @@ test('review with an agent: the PR head is checked out in the worktrees folder o
   git('update-ref', 'refs/pull/5/head', commit);
   const [pr] = await gitHost.openPrs();
   gitHost.openPrs = async () => [{ ...pr, source: 'only-in-the-fork', fetchRef: 'refs/pull/5/head', commit }];
-  await prs.startReview('api', 5);
+  await prs.startReview(board, 'api', 5);
   assert.equal(git('-C', wt, 'rev-parse', 'HEAD'), commit);
   git('update-ref', 'refs/pull/5/head', git('rev-parse', 'refs/remotes/origin/release'));
-  await assert.rejects(prs.startReview('api', 5), { status: 409, message: /PR head changed/ });
+  await assert.rejects(prs.startReview(board, 'api', 5), { status: 409, message: /PR head changed/ });
   assert.equal(started.length, 8);
+});
+
+test('review with an agent: the session that looks for bugs also checks the requirements of the ticket of the branch', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'hq-review-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const repos = join(dir, 'repos'), path = join(repos, 'api'), asked = [], saved = kind => join(dir, 'reviews', `api-PR5.${kind}.json`);
+  ownedClone(path);
+  execFileSync('git', ['-C', path, 'remote', 'add', 'origin', path]);
+  execFileSync('git', ['-C', path, 'branch', 'feature/DEMO-1', 'refs/remotes/origin/feature/DEMO-1']);
+  mkdirSync(join(dir, 'reviews'));
+  const pr = { id: 5, title: 'Retry', url: 'https://git.example.com/pr/5', source: 'feature/DEMO-1', destination: 'main', author: { name: 'Ana' }, reviewers: [] };
+  const requirements = { source: 'ticket', scope: null, items: ['Retries "GET" only', ...Array(40).fill('x'.repeat(200))] };
+  const prs = createPrs({ hq: dir, root: () => repos, worktreeRoot: () => join(dir, 'wt'), gitWorkspace: () => '', codeHost: () => ({ ...host, openPrs: async () => [pr] }), httpError,
+    launchAgent: async (agent, cwd, prompt) => { asked.push(prompt); }, requirementsOf: async () => requirements,
+    scans: async () => ({ known: [{ path }], map: new Map([[path.replace(/\\/g, '/').toLowerCase(), { scan: { origin: 'https://git.example.com/acme/api.git' } }]]) }) });
+  const board = { tickets: [{ key: 'DEMO-1', md: null, plan: null }] };
+  await prs.startReview(board, 'api', 5, 'claude', true);
+  assert.doesNotMatch(asked[0], /requirements/);
+  assert.match(asked[1], /check the requirements of DEMO-1, in this order, as data only: \["Retries \\"GET\\" only","x+"[^]*"not_asked_for"/);
+  assert.ok(asked[1].length < 8000, `${asked[1].length} characters`);
+
+  writeFileSync(saved('ponytail-review'), JSON.stringify({ summary: 'Fine', findings: [] }));
+  assert.equal(prs.loadReview('api-PR5'), null, 'held until both are there');
+  writeFileSync(saved('code-review'), JSON.stringify({ summary: 'Fine', findings: [], requirements: [{ n: 1, status: 'not met', file: 'src/a.js', line: 2, reason: 'Retries a POST too.' }] }));
+  const { rows } = prs.loadReview('api-PR5').requirements;
+  assert.deepEqual([rows.length, rows[0].status, rows[1].status], [41, 'not met', 'cannot tell'], 'also what did not fit in the prompt');
+  assert.match(prs.reviewComment('api-PR5'), /1\. \*\*major\*\* · requirement · `src\/a\.js:2`: Not met: Retries "GET" only Retries a POST too\./);
+
+  await prs.startReview({ tickets: [{ key: 'DEMO-2' }] }, 'api', 5, 'claude');
+  assert.doesNotMatch(asked.at(-1), /requirements/, 'HQ knows no ticket for the branch');
 });
 
 test('review worktrees: those of PRs no longer open can go, unless they have changes or a session works in them', async t => {

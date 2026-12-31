@@ -22,9 +22,12 @@ const log = entry => appendFileSync(join(DIR, 'calls.jsonl'), JSON.stringify({ a
 function review(prompt, how) {
   if (how === 'prose') return 'The branch looks fine to me, but I did not follow the format.';
   const file = /^\+\d+ -\d+ (.+)$/m.exec(prompt)?.[1] ?? 'README.md';
-  return JSON.stringify(how === 'clean' ? { summary: 'Fake review: nothing to report.', findings: [] } : { summary: 'Fake review: one bug and one missing test.', findings: [
+  const asked = /^The requirements of the ticket:\n((?:\d+\. .*\n?)+)/m.exec(prompt)?.[1].trim().split('\n') ?? [];
+  const checked = asked.length && { requirements: asked.map((_, i) => ({ n: i + 1, status: how === 'clean' ? 'met' : ['met', 'not met', 'cannot tell'][i % 3], file, line: 1, reason: 'Fake answer from the demo.' })),
+    not_asked_for: how === 'clean' ? [] : [{ file, line: 1, change: 'Fake change that no requirement asks for.' }] };
+  return JSON.stringify(how === 'clean' ? { summary: 'Fake review: nothing to report.', findings: [], ...checked } : { summary: 'Fake review: one bug and one missing test.', findings: [
     { file, line: null, severity: 'minor', category: 'tests', issue: 'No test covers the new version.', suggested_fix: 'Add one consumer test.' },
-    { file, line: 1, severity: 'major', category: 'bug', issue: 'The retry limit is read once at start, so a later change is ignored.', suggested_fix: 'Read it on every retry.' }] });
+    { file, line: 1, severity: 'major', category: 'bug', issue: 'The retry limit is read once at start, so a later change is ignored.', suggested_fix: 'Read it on every retry.' }], ...checked });
 }
 const description = first => `# ${/^[A-Z][A-Z0-9_]*-\d+: [^.]+/.exec(first)?.[0] ?? 'Demo change'}\n\nFake description from the demo.\n\n## Testing\n\nNot visible in the changes.`;
 
