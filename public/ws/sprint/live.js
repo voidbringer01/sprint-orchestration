@@ -93,7 +93,7 @@ function liveUpdate(kind) {
   if (!v) return;
   const tab = v.params?.[1] || 'next';
   const prChanges = v.name === 'prs' && v.params?.[2] === 'changes';
-  if (v.name === 't' && tab === 'changes' ? ['git', 'sessions'].includes(kind) : prChanges && ['reviews', 'remote', 'git'].includes(kind)) checkReview();
+  if (v.name === 't' && tab === 'changes' ? ['git', 'sessions'].includes(kind) : prChanges && ['reviews', 'remote', 'git', 'sessions'].includes(kind)) checkReview();
   const fits = v.name === 't' ? (LIVE_TABS[kind] ?? []).includes(tab)
     : v.name === 'questions' ? kind === 'plans' : v.name === 'sessions' ? kind === 'sessions' || kind === 'git' : v.name === 'sync' ? kind !== 'reviews' && kind !== 'errors'
     : v.name === 'findings' ? kind === 'findings' || kind === 'errors' || (kind === 'sessions' && state.current.investigating)
@@ -193,6 +193,7 @@ function onClick(e) {
         const c = state.current.changes;
         return d.runDialog({ key: c.ticket }, { kind: 'suggest', repo: c.repo, pr: c.id, comment: Number(a.id) });
       },
+      'pr-security': () => d.runDialog({ key: '' }, { kind: 'security', repo: a.repo ?? state.current.changes.repo, pr: a.id ?? state.current.changes.id }),
       'pr-session': () => {
         const c = state.current.changes;
         return d.sessionDialog({ key: c.ticket }, 'prcomments', `&repo=${encodeURIComponent(c.repo)}&pr=${c.id}&comment=${a.id}`);

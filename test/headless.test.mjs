@@ -406,6 +406,28 @@ test('a review answers with findings, a description with the text of the pull re
   await refused(runs.draft(t, { kind: 'describe', repo: 0 }), 409, /no unmerged changes/);
 });
 
+test('a security review: off by the switch, of a branch for its ticket, of a pull request without one for the pull request', async () => {
+  await refused(setup().runs.draft(t, { kind: 'security', repo: 0 }), 409, /turned off/);
+  const { runs, repos, log, start } = setup({ securityOn: () => true, limits: () => ({ runUsd: 0.5, dayUsd: 5, stepUsd: { security: 0.25 } }) });
+  const ended = async n => { while (log.length === n) await new Promise(r => setTimeout(r, 50)); return log.at(-1); };
+  const d = await runs.draft(t, { kind: 'security', repo: 0 }), b = { kind: 'security', url: null, about: d.about };
+  assert.deepEqual([d.about, d.runUsd], ['Security review of api at abc123', 0.25], 'with a limit of its own');
+  await start(d.prompt, b);
+  assert.deepEqual([(await ended(0)).kind, log[0].key], ['agent.run.done', 'DEMO-1']);
+  assert.deepEqual(runs.list('DEMO-1')[0].review.findings.map(f => f.category), ['security', 'security, unproven']);
+  await start(`${d.prompt}[demo:clean]`, b);
+  await ended(1);
+  assert.deepEqual(runs.list('DEMO-1')[0].review.findings, []);
+
+  const r = { name: 'api', path: 'C:\\code\\api', state: { ...repos[0].state, localSha: 'def456', dirty: undefined } };
+  const pr = { key: 'api-PR7', title: 'x', subject: { r, pr: 7, about: 'Security review of api #7 at def456', url: 'https://git.example.com/pr/7', promptWith: async () => d.prompt } };
+  assert.equal((await runs.draft(pr, { kind: 'security' })).prompt, d.prompt);
+  await runs.start(pr, { agent: 'claude', kind: 'security', prompt: d.prompt, url: pr.subject.url, about: pr.subject.about });
+  const { kind, key, page } = await ended(2);
+  assert.deepEqual([kind, key, page], ['security.ready', undefined, 'api/7/changes']);
+  assert.deepEqual(runs.list('api-PR7').map(x => [x.repo, x.pr, x.commit]), [['api', 7, 'def456']]);
+});
+
 test('a review checks each requirement of the ticket, and starts only with the ones the dialog showed', async () => {
   const asked = { source: 'plan', scope: 'abcd1234', items: ['Export CSV', '86 rows', 'Only managers export'] };
   const { runs, log, start } = setup({ requirementsOf: async () => asked });

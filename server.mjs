@@ -44,6 +44,7 @@ import { createDecisions } from './lib/services/decisions.mjs';
 import { createFindings } from './lib/services/findings.mjs';
 import { createFlow } from './lib/services/flow.mjs';
 import { createHeadless } from './lib/services/headless.mjs';
+import { createSecurityReviews } from './lib/services/security-review.mjs';
 import { createProdErrors } from './lib/services/prod-errors.mjs';
 import { createRepoGuides } from './lib/services/repo-guides.mjs';
 import { createStandup } from './lib/services/standup.mjs';
@@ -146,9 +147,10 @@ const writesOn = () => claudeOn() && featureOn('runs') && budgetLimits(loadSetti
 const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, sprints, codeHost, ci,
   ticketRepos, withRemotes, ciState, sessionsByKey, scanAt: gitRepos.scanAt, events, runsOf: key => headless.list(key),
   ticketBudget: key => budgetLimits(loadSettings().workspaces, key).ticketUsd, workflow, pipelineView: (key, facts) => pipeline.view(key, facts) });
-const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => featureOn('diffnotes'), ticketRepos, runsOf: key => headless.list(key), httpError });
+const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => featureOn('diffnotes'), ticketRepos, runsOf: key => headless.list(key).filter(r => r.kind !== 'security' || featureOn('securityreview')), httpError });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
-  launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd), reviews, requirementsOf: t => requirementsNow(t) });
+  launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => [...allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown'), ...headless.active()].map(s => s.cwd), reviews, requirementsOf: t => requirementsNow(t),
+  readsIn: cwd => headless.active().some(r => r.cwd === cwd), securityOf: (...args) => securityReviews.newest(...args) });
 const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob, after: () => pipeline.check() });
@@ -180,9 +182,10 @@ const headless = createHeadless({ usage, buildAsked: builds.expect, redact: serv
   limits: key => {
     const { workspaces } = loadSettings(), c = workspaces.claude ?? {};
     return { ...budgetLimits(workspaces, key), writeMinutes: Number(c.writeMinutes),
-      models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku', guide: c.guideModel, investigate: c.investigateModel } };
+      models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, security: c.securityModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku', guide: c.guideModel, investigate: c.investigateModel } };
   },
-  requirementsOf: requirementsNow, reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
+  requirementsOf: requirementsNow, securityOn: () => featureOn('securityreview'), reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
+const securityReviews = createSecurityReviews({ on: () => featureOn('securityreview'), prs, headless, httpError });
 const pipeline = createPipeline({ dir: join(HQ, 'pipelines'), enabled: () => featureOn('pipeline'), defaults: () => loadSettings().workspaces.pipeline, headless,
   ticketOf,
   factsOf: ticketViews.pipelineFacts, events, changed, httpError });
@@ -322,6 +325,7 @@ const app = {
   sprintSince,
   sprints,
   startFetch,
+  securityReviews,
   startReview: prs.startReview,
   testService: settings.testService,
   threadText: prs.threadText,

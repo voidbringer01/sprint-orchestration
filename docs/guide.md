@@ -422,6 +422,24 @@ Edits you have not committed do not mark it. With *Forbidden outcomes* off, the 
 This is an agent's reading of the code, not a test result. It does not change the verdicts under **Test plan → Acceptance evidence**, and HQ posts nothing by itself. When you
 post the review of a pull request, what is not met is in the comment that the dialog shows you.
 
+### Look for security problems only
+
+A general review spreads its attention. Turn on **Settings → Agents → Security review** for a second review that looks only for what an attacker could use because of the change:
+
+- On a ticket: **Security review · Agent** on the **Changes** tab, next to **Review · Agent**.
+- On a pull request: **Security review** on its changes, or under **More** in the list. HQ checks out the pull request in the folder it also uses for **Review with agent**.
+
+The agent only reads files. Each finding says who could attack, how, what they get and the smallest fix. One that names no attacker or no steps is marked **unproven**: check it before you act on it.
+An empty list is a normal answer, and it is not proof that the change is safe.
+
+The findings show on their lines, together with those of the general review, and you can note, dismiss or save them in the same way. In the Findings inbox their title starts with *Security:*.
+**HQ never posts them to a pull request**: **Post to …** leaves them out, because a way to attack should not be public before it is fixed.
+
+When a change touches files whose names speak of authentication, permissions, secrets, uploads or dependencies, the review screen suggests this review until one has read the newest commit. HQ starts it only when you confirm.
+The suggestion goes by file names alone, so no suggestion does not mean there is no risk.
+
+Each run has its own limit and model in **Settings → Agents**, and its cost counts for the ticket. A pull request without a ticket of the sprint counts on its own. The review does not scan the whole repository, attack anything or look up known vulnerabilities of dependencies.
+
 ### Try the values around a limit
 
 Mistakes hide next to a limit: a list with a page size of 50 works for 12 matches and shows an empty second page for exactly 50.
@@ -718,6 +736,9 @@ The workspace can be its own local git repository (the wizard offers it): plan h
   prompt before you start a run. HQ is no alarm: it sees only what is logged or alerted, reads at most the newest 500 lines per look, and says when there were more.
 
   ![Production errors on the Findings page](screenshots/production.png)
+- **Security review** (Settings → Agents, off by default, needs background runs): a read-only review of a branch or a pull request that looks only for
+  what an attacker could use, with who, how, impact and fix for each finding. HQ suggests it when a change touches files such as authentication or
+  dependencies, and never posts its findings. See *Look for security problems only* above.
 - **Repo guides** (Settings → Agents, off by default, needs background runs): on **Repositories**, **Write guide** has an agent write one page
   about a repo from its base branch: purpose, main parts, how they connect, how to contribute. You read and edit the answer before
   it is saved as `ref/repos/<folder>.md` in the HQ folder; nothing changes in the repo. HQ compares each guide with the base branch as of

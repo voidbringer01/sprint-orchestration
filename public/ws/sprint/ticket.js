@@ -397,7 +397,8 @@ function changesPicker(t, repoIdx) {
   const shown = t.repos[repoIdx ?? t.repos.findIndex(r => r.state.branch)];
   return opts ? `<div class="k-card toolbar-card"><label for="repoPick"><b>Repo</b></label>
     <select id="repoPick" class="k-select">${opts}</select><span class="spacer"></span>${shown ? remoteInline(shown, t) : ''}
-    ${['commits', 'pushed'].includes(shown?.state.stage) || shown?.state.dirty ? btn('Review · Agent', { act: 'run-branch', ic: 'search', sm: true, attrs: `data-kind="review" data-repo="${t.repos.indexOf(shown)}" title="An agent reads the branch in the background and lists what it finds"` }) : ''}
+    ${['commits', 'pushed'].includes(shown?.state.stage) || shown?.state.dirty ? btn('Review · Agent', { act: 'run-branch', ic: 'search', sm: true, attrs: `data-kind="review" data-repo="${t.repos.indexOf(shown)}" title="An agent reads the branch in the background and lists what it finds"` })
+      + (isOn(state.ctx.settings, 'securityreview') ? btn('Security review · Agent', { act: 'run-branch', ic: 'search', sm: true, attrs: `data-kind="security" data-repo="${t.repos.indexOf(shown)}" title="An agent looks in the background only for what an attacker could use"` }) : '') : ''}
     ${['commits', 'pushed'].includes(shown?.state.stage) ? btn('PR description · Agent', { act: 'run-branch', ic: 'pencil', sm: true, attrs: `data-kind="describe" data-repo="${t.repos.indexOf(shown)}" title="An agent writes the title and description in the background"` }) : ''}</div>` : '';
 }
 

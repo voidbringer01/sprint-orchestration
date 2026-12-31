@@ -14,7 +14,7 @@ const RUN = { id: 'run-12', repo: 'billing-service', commit: 'abcdef1234567890',
 function inbox(t, { on = () => true, redact = x => x, reminders = () => true } = {}) {
   const dir = join(mkdtempSync(join(tmpdir(), 'hq-findings-')), 'findings');
   t.after(() => rmSync(join(dir, '..'), { recursive: true, force: true }));
-  const open = () => createFindings({ dir, on, remindersOn: reminders, redact, runsOf: key => (key === 'DEMO-1' ? [RUN] : []), changed() {}, httpError: (status, message) => Object.assign(new Error(message), { status }) });
+  const open = () => createFindings({ dir, on, remindersOn: reminders, redact, runsOf: key => (['DEMO-1', 'api-PR7'].includes(key) ? [RUN] : []), changed() {}, httpError: (status, message) => Object.assign(new Error(message), { status }) });
   return { dir, open, findings: open() };
 }
 
@@ -75,6 +75,11 @@ const NOTES = [note(1, 'Waits a fixed 5 s.', { path: 'it/ReconnectIT.java', line
   note(3, 'OrderEventsIT sleeps too.'), note(4, 'One helper should wait for the consumer.')];
 const open = threads => async () => ({ key: 'DEMO-1', threads });
 const ids = NOTES.map(n => n.id);
+
+test('findings of a run about a pull request belong to no ticket', t => {
+  const { findings } = inbox(t);
+  assert.equal(findings.fromRun('api-PR7', 'run-12', [0])[0].finding.origins[0].key, null);
+});
 
 test('three PR notes with the same cause: one finding that links to each thread; importing them again adds nothing', async t => {
   const { findings } = inbox(t);

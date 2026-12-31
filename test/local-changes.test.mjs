@@ -276,6 +276,22 @@ test('the findings of the newest agent review of the branch: a dismissed one sta
   await assert.rejects(x.reviews.dismiss(x.ticket, { repo: 0 }), { status: 400 });
 });
 
+test('a security review shows next to the agent review: each keeps what was dismissed in the other', async t => {
+  const runs = [], x = setup(t, true, runs), now = async () => { const d = await x.list(); return [d.security, d.review?.findings.map(f => f.issue)]; };
+  x.put('app.js', numbered(40, { 3: 'three' }));
+  const security = (id, findings, more) => reviewRun(id, findings, { kind: 'security', commit: x.git('rev-parse', 'HEAD').trim(), ...more });
+  assert.deepEqual(await now(), [undefined, undefined]);
+  runs.unshift(security('s1', [finding(5, 'way in'), finding(9, 'other way')]));
+  assert.deepEqual(await now(), ['now', ['way in', 'other way']], 'also alone');
+  await x.reviews.dismiss(x.ticket, { repo: 0, finding: 's1:0' });
+  runs.unshift(reviewRun('r1', [finding(1, 'bug')]));
+  assert.deepEqual(await now(), ['now', ['other way', 'bug']]);
+  await x.reviews.dismiss(x.ticket, { repo: 0, finding: 'r1:0' });
+  assert.deepEqual([await now(), (await x.list()).review.total], [['now', ['other way']], 3]);
+  x.commit('DEMO-1 Three');
+  assert.equal((await now())[0], 'older');
+});
+
 test('the requirements of the newest agent review: out of date after a commit, and gone in a review that was not asked', async t => {
   const md = '## Acceptance criteria\n- Export CSV\n', runs = [], x = setup(t, true, runs), requirements = async () => (await x.list()).review.requirements;
   x.put('app.js', numbered(40, { 3: 'three' }));
