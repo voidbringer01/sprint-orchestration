@@ -306,6 +306,7 @@ button.rv-n { cursor: pointer; } button.rv-n:is(:hover, :focus-visible) { backgr
 .err { color: var(--danger); display: flex; gap: 8px; align-items: center; }
 
 dialog.k-dialog { width: min(620px, calc(100vw - 24px)); }
+.requirements td { overflow-wrap: anywhere; }
 dialog.k-dialog .k-field { margin: 12px 0; }
 dialog.k-dialog .k-field textarea { padding: 8px 10px; font: 13px var(--mono); }
 .dgrid { display: grid; gap: 0 10px; } .dgrid > * { min-width: 0; } .dgrid.two { grid-template-columns: 1fr 1fr; } .dgrid.three { grid-template-columns: 110px 1fr 1fr; }

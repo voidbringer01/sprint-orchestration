@@ -4,6 +4,7 @@ import { ownPage } from '../../../shell/run-kind.js';
 import { changesFiles, runCost } from '../runs.js';
 import { runDialog as verifyTask } from '../tasks.js';
 import { SEV } from '../prs.js';
+import { requirementsHtml } from '../requirements.js';
 import { state, esc, chip, btn, ext, get, post, dialog, toast, STALE, kn, tHref } from '../core.js';
 import { fld, hint, fail, budgetNote } from './shared.js';
 import { sessionDialog } from './session.js';
@@ -75,7 +76,7 @@ export async function runDialog(t, what) {
       <p class="hint attn-text" id="run-blocked"></p>
       ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> ${own ? COMES_TO[what.kind] : `The answer comes to the Sessions tab of ${esc(t.key)}.`}`)}`,
     run: async f => {
-      const started = await post(path, { key, ...what, confirmBudget: f.has('checkedBudget') && r.confirmation, confirmQuota: f.has('checkedQuota') && picker.agent.quotaRetry, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd,
+      const started = await post(path, { key, ...what, asked: r.asked, confirmBudget: f.has('checkedBudget') && r.confirmation, confirmQuota: f.has('checkedQuota') && picker.agent.quotaRetry, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd,
         prompt: f.get('prompt') + (f.get('wish')?.trim() ? `\n\nAlso: ${f.get('wish').trim()}` : '') });
       if (what.kind === 'rework') pendingReplies.add(started.id);
       return `${r.about} started: HQ tells you when it is ready`;
@@ -119,7 +120,7 @@ function findingsDialog(r) {
   const { summary, findings } = r.review;
   const form = dialog({
     title: r.about, confirm: findings.length ? 'Fix in session' : 'Copy answer', cancel: 'Close',
-    body: `<p>${esc(summary)}</p>
+    body: `<p>${esc(summary)}</p>${requirementsHtml(r.review)}
       ${findings.length ? `<div class="pick-list" style="max-height:50vh">${findings.map((f, i) => `<label><input type="checkbox" name="finding" value="${i}" checked><span>${chip(f.severity, SEV[f.severity])} ${f.category ? esc(f.category) : ''}
         <span class="mono xs">${esc(f.file)}${f.line == null ? '' : `:${f.line}`}</span><br>${esc(f.issue)}${f.suggested_fix ? `<br><span class="muted">Fix: ${esc(f.suggested_fix)}</span>` : ''}</span></label>`).join('')}</div>
         ${hint('Opens the session dialog with the ticked findings in its prompt. Nothing starts before you confirm there.')}

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createReviews } from '../lib/services/review.mjs';
+import { requirementsOf } from '../lib/requirements.mjs';
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const text = (n, change = {}) => Array.from({ length: n }, (_, i) => change[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
@@ -104,6 +105,23 @@ test('PR findings are on the lines of the commit the agent read; a new commit ha
   x.commit({ 'util.js': text(3) });
   const d = await x.list();
   assert.deepEqual([d.review, d.reviewed], [null, true]);
+});
+
+test('requirements of a PR: out of date after a new commit or another plan; a closed PR is not known', async t => {
+  const x = world(t), md = '## Acceptance criteria\n- Export CSV\n';
+  x.commit({ 'app.js': text(40, { 20: 'twenty' }) });
+  writeFileSync(join(x.root, 'reviews', 'api-PR5.meta.json'), JSON.stringify({ commit: x.pr.commit, ticket: 'DEMO-1', requirements: requirementsOf({ md }) }));
+  writeFileSync(join(x.root, 'reviews', 'api-PR5.ponytail-review.json'), JSON.stringify({ summary: 'Fine', findings: [] }));
+  const now = async (plan = md) => (await x.prs.reviewNow({ tickets: [{ key: 'DEMO-1', md: plan }] }, 'api', 5)).requirements?.stale;
+  assert.equal(await now(), undefined, 'the session that checks them is not done');
+  writeFileSync(join(x.root, 'reviews', 'api-PR5.code-review.json'), JSON.stringify({ summary: 'Fine', findings: [], requirements: [{ n: 1, status: 'met', file: 'app.js', line: 20 }] }));
+  assert.equal(await now(), null);
+  assert.equal(await now('## Acceptance criteria\n- Export JSON\n'), 'plan');
+  assert.equal((await x.list()).review.requirements.rows[0].status, 'met', 'also on the changes');
+  x.commit({ 'util.js': text(3) });
+  assert.equal(await now(), 'commit');
+  x.host.openPrs = async () => [];
+  assert.equal(await now(), null);
 });
 
 test('PR marks: checked input, kept in the workspace, off with the switch; a broken file leaves the diff readable', async t => {

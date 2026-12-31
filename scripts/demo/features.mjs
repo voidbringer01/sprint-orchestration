@@ -11,7 +11,7 @@ import { createIdea, readIdea, saveIdea } from '../../lib/ws/product/ideas.mjs';
 // Off here: github replaces the demo's Bitbucket, and codexapp starts a real app on your machine.
 export const DEMO_FEATURES = Object.fromEntries(['copilot', 'calendar', 'sentry', 'proderrors', 'runs', 'runreviews', 'competition', 'delegation', 'workers', 'taskhistory',
   'deadlines', 'unblock', 'wipwarn', 'waits', 'reviewcap', 'product', 'demand', 'assumptions', 'examples', 'slices', 'sharingreview', 'measure', 'replies',
-  'reminders', 'flagreviews', 'releasedrafts', 'decisionaudit', 'playbooks', 'repoguides'].map(id => [id, true]));
+  'reminders', 'flagreviews', 'releasedrafts', 'decisionaudit', 'playbooks', 'repoguides', 'requirements'].map(id => [id, true]));
 
 const date = offset => new Date(Date.now() + offset * 864e5).toLocaleDateString('sv-SE');
 const iso = offset => new Date(Date.now() + offset * 864e5).toISOString();

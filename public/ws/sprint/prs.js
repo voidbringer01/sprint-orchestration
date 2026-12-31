@@ -3,6 +3,7 @@ import { jenkinsPill } from './render.js';
 import { reportsButton, bindReports } from './insights.js';
 import { documentation } from './documentation.js';
 import { mountDecisions } from './review-decisions.js';
+import { requirementsHtml } from './requirements.js';
 import { isOn } from '../../shell/features.js';
 import { checkReview, mountReview } from './review/view.js';
 
@@ -98,6 +99,7 @@ async function review(el, repo, id) {
     return;
   }
   const m = r.meta ?? {}, f = [...(r.review?.findings ?? [])].sort((a, b) => Object.keys(SEV).indexOf(a.severity) - Object.keys(SEV).indexOf(b.severity));
+  const asked = requirementsHtml(r.review, (file, line) => `<a class="mono xs" href="${lineHref(folder, id, file, line)}">${esc(file)}${line == null ? '' : `:${line}`}</a>`);
   const tok = m.usage ? (m.usage.input_tokens ?? 0) + (m.usage.output_tokens ?? 0) + (m.usage.cache_read_input_tokens ?? 0) + (m.usage.cache_creation_input_tokens ?? 0) : 0;
   state.current.review = { repo: m.repo ?? folder, id: Number(id), name: `${m.repo}-PR${id}`, findings: f.length, comment: r.comment, title: m.title,
     author: { name: m.author ?? '' }, source: m.source, destination: m.destination, commit: m.commit };
@@ -112,7 +114,7 @@ async function review(el, repo, id) {
         ${btn(`Post to ${state.prs?.host ?? 'the pull request'}…`, { act: 'post-review', ic: 'message', tone: 'primary', sm: true })}
         ${moreMenu('review-menu', `${decisionButtons()}${btn('Review again', { act: 'review-again', ic: 'bot' })}${m.url ? `<a class="k-btn" href="${esc(m.url)}" target="_blank" rel="noopener">${icon('ext', 'sm')}Open pull request</a>` : ''}`, 'More actions')}</div>
     </div></div>
-    <div class="k-card"><h3 class="sec" style="margin-top:0">Summary</h3>${md(r.review?.summary ?? '')}</div>
+    <div class="k-card"><h3 class="sec" style="margin-top:0">Summary</h3>${md(r.review?.summary ?? '')}</div>${asked ? `<div class="k-card">${asked}</div>` : ''}
     ${byFile(f).map(([file, list]) => `<section class="k-card"><h2 class="mono finding-file">${file ? `<a href="${lineHref(folder, id, file)}">${esc(file)}</a>` : 'Whole pull request'}</h2>
       ${list.map(x => `<div class="q"><span class="st">${chip(x.severity, SEV[x.severity] ?? '')}</span>
         <div class="txt"><div class="small muted">${x.line != null && file ? `<a class="mono" href="${lineHref(folder, id, file, x.line)}">line ${esc(x.line)}</a> · ` : ''}${esc(x.category)}</div>

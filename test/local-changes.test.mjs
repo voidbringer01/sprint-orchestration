@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { createReviews } from '../lib/services/review.mjs';
+import { requirementsOf, withRequirements } from '../lib/requirements.mjs';
 
 const httpError = (status, msg) => Object.assign(new Error(msg), { status });
 const numbered = (n, change = {}) => Array.from({ length: n }, (_, i) => change[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
@@ -273,6 +274,19 @@ test('the findings of the newest agent review of the branch: a dismissed one sta
   await x.reviews.dismiss(x.ticket, { repo: 0, finding: 'r3:0' });
   assert.deepEqual(JSON.parse(readFileSync(join(x.kept, 'DEMO-1.json'), 'utf8')).repos.api.dismissed, ['r3:0'], 'ids of older reviews are not kept');
   await assert.rejects(x.reviews.dismiss(x.ticket, { repo: 0 }), { status: 400 });
+});
+
+test('the requirements of the newest agent review: out of date after a commit, and gone in a review that was not asked', async t => {
+  const md = '## Acceptance criteria\n- Export CSV\n', runs = [], x = setup(t, true, runs), requirements = async () => (await x.list()).review.requirements;
+  x.put('app.js', numbered(40, { 3: 'three' }));
+  Object.assign(x.ticket, { md });
+  const run = reviewRun('r1', [], { commit: x.git('rev-parse', 'HEAD').trim() });
+  runs.push({ ...run, review: withRequirements(run.review, { requirements: [{ n: 1, status: 'met', file: 'app.js', line: 3 }] }, requirementsOf({ md })) });
+  assert.deepEqual([(await requirements()).stale, (await requirements()).rows[0].status], [null, 'met']);
+  x.commit('DEMO-1 Three');
+  assert.equal((await requirements()).stale, 'commit');
+  runs.unshift(reviewRun('r2', []));
+  assert.equal(await requirements(), undefined);
 });
 
 test('each commit has the files it changed', async t => {

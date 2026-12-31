@@ -403,6 +403,25 @@ HQ reads the criteria from the list or the paragraphs under `## Acceptance crite
 also type the lines in the plan, or in the criteria of a Product draft before you build it locally. A plan without criteria
 shows no card. The switch is **Settings → Project → Forbidden outcomes**. When it is off, HQ ignores the lines and leaves them in the files.
 
+### Check a change against the ticket
+
+A change can work and still not be what the ticket asked for. Turn on **Settings → Project → Requirement check**, and an agent review
+also answers for each acceptance criterion and each *Must exclude* line:
+
+- **not met**, first in the table. It is among the findings too, so you can fix it, note it or save it for later like any other.
+- **cannot tell**: the agent did not see enough, gave no answer, or said *met* without naming a line. On a ticket with several repos, what belongs to another repo is here.
+- **met**, with the file and line that show it.
+
+Below that, **Not asked for** lists changes that belong to no criterion. The table is above the findings: in the answer under **Sessions**, in
+**Agent review** on the Changes tab, and on the review of a pull request. A pull request is checked when its branch has the key of a ticket of the sprint.
+
+HQ takes the criteria from the plan. Without a plan it reads the list under an *Acceptance criteria* heading in the ticket's description. When there are
+none, the review says so and otherwise runs as usual. A new commit, or a change of the goal or the criteria, marks the table as out of date; ticks and status changes do not.
+Edits you have not committed do not mark it. With *Forbidden outcomes* off, the *Must exclude* lines are left out.
+
+This is an agent's reading of the code, not a test result. It does not change the verdicts under **Test plan → Acceptance evidence**, and HQ posts nothing by itself. When you
+post the review of a pull request, what is not met is in the comment that the dialog shows you.
+
 ### Try the values around a limit
 
 Mistakes hide next to a limit: a list with a page size of 50 works for 12 matches and shows an empty second page for exactly 50.

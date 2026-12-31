@@ -21,6 +21,7 @@ import { createLive } from './lib/runtime/live.mjs';
 import { createScheduler } from './lib/scheduler.mjs';
 import { createTasks } from './lib/services/tasks.mjs';
 import { createReviews } from './lib/services/review.mjs';
+import { requirementsOf } from './lib/requirements.mjs';
 import { createEvidence } from './lib/services/evidence.mjs';
 import { createRepoState } from './lib/services/repos.mjs';
 import { createDeployments } from './lib/services/deployments.mjs';
@@ -147,7 +148,7 @@ const ticketViews = createTicketViews({ writesOn, hq: HQ, root: () => ROOT, work
   ticketBudget: key => budgetLimits(loadSettings().workspaces, key).ticketUsd, workflow, pipelineView: (key, facts) => pipeline.view(key, facts) });
 const reviews = createReviews({ dir: join(HQ, 'local-reviews'), on: () => featureOn('diffnotes'), ticketRepos, runsOf: key => headless.list(key), httpError });
 const prs = createPrs({ hq: HQ, root: () => ROOT, worktreeRoot: () => WORKTREE_ROOT, gitWorkspace: () => loadSettings().instance.gitWorkspace, scans, ticketRepos, codeHost, ci,
-  launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd), reviews });
+  launchAgent: (...args) => agents.open(...args), changed, httpError, workingIn: sprint => allSessions(sprint).filter(s => s.active || s.state === 'working' || s.state === 'unknown').map(s => s.cwd), reviews, requirementsOf: t => requirementsNow(t) });
 const trackerViews = createTrackerViews({ hq: HQ, tracker, trackerName, trackerConfigured, httpError });
 const observer = createObserver({ events, dir: join(HQ, 'events'), sprints, loadSprint, sessionsByKey, ticketRepos, withRemotes, ciState,
   trackerDrift: trackerViews.drift, fetchJob: gitRepos.fetchJob, after: () => pipeline.check() });
@@ -163,6 +164,7 @@ const scheduler = createScheduler({ open: () => (listeners.size > 0 || projects.
 setInterval(() => scheduler.tick(), 5000).unref();
 const wikiViews = createWikiViews({ hq: HQ, sprints, trackVersions: () => featureOn('sharingreview'), wiki: services.wiki, defaults: () => loadSettings().workspaces.wiki, httpError });
 const contextPack = createContext({ hq: HQ, tracker, trackerConfigured, codeHost, prCommentsOf: remote.prCommentsOf, ciDetail: remote.ciDetail, ci, reviewNotes: reviews.notes });
+const requirementsNow = async t => (featureOn('requirements') ? requirementsOf(t, t.md ? {} : await contextPack.ticket(t).catch(e => ({ error: e.message }))) : null);
 const flow = createFlow({ events, sprints, loadSprint, waitsOn: () => featureOn('waits'), httpError });
 const decisions = createDecisions({ hq: HQ, ticketRepos, httpError, today, audit: () => featureOn('decisionaudit') });
 const links = createLinks({ ticketRepos, withRemotes, sessionsByKey, ci, notesFor: key => notesFor(key, loadSettings()), pagesFor: wikiViews.knownPages });
@@ -180,7 +182,7 @@ const headless = createHeadless({ usage, buildAsked: builds.expect, redact: serv
     return { ...budgetLimits(workspaces, key), writeMinutes: Number(c.writeMinutes),
       models: { implement: c.implementModel, triage: c.triageModel, suggest: c.suggestModel, review: c.reviewModel, describe: c.describeModel, standup: c.standupModel ?? 'haiku', guide: c.guideModel, investigate: c.investigateModel } };
   },
-  reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
+  requirementsOf: requirementsNow, reviewThread: prs.reviewThread, diffOf: r => repoDiff(r.scan, r.state), worktreeNow, hasCommit, events, changed, httpError, usageOf: ticketViews.usageOf });
 const pipeline = createPipeline({ dir: join(HQ, 'pipelines'), enabled: () => featureOn('pipeline'), defaults: () => loadSettings().workspaces.pipeline, headless,
   ticketOf,
   factsOf: ticketViews.pipelineFacts, events, changed, httpError });
@@ -269,7 +271,6 @@ const app = {
   lastBuild,
   linksOf: links.linksOf,
   live,
-  loadReview: prs.loadReview,
   mergeInfo: prs.mergeInfo,
   mergePr: prs.merge,
   num,
@@ -296,6 +297,7 @@ const app = {
   replyTo: prs.replyTo,
   reviewComment: prs.reviewComment,
   reviewName: prs.reviewName,
+  reviewNow: prs.reviewNow,
   root: () => ROOT,
   deployments: createDeployments({ ci, events, ticketRepos, runCiJob: remote.runCiJob, httpError, started: builds.started }),
   branchConflicts: gitRepos.branchConflicts,
