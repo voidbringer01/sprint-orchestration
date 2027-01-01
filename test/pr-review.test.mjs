@@ -1,12 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createPrs } from '../lib/services/prs.mjs';
 import { createReviews } from '../lib/services/review.mjs';
+import { createSecurityReviews } from '../lib/services/security-review.mjs';
 import { requirementsOf } from '../lib/requirements.mjs';
+import { fullKey } from '../lib/project.mjs';
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const text = (n, change = {}) => Array.from({ length: n }, (_, i) => change[i + 1] ?? `line ${i + 1}`).join('\n') + '\n';
@@ -32,11 +34,15 @@ function world(t) {
   const host = { name: 'Acme Git', configured: () => true, repoOf: () => ({ owner: 'acme', name: 'api' }), openPrs: async () => [pr], prComments: async () => comments,
     prDiff: async () => git('diff', 'main...topic') };
   const reviews = createReviews({ dir: join(root, 'local-reviews'), on: () => on, ticketRepos: async () => [], httpError });
-  const prs = createPrs({ hq: root, root: () => root, gitWorkspace: () => '', codeHost: () => host, httpError, reviews,
+  const security = { on: true, runs: [], active: null };
+  const prs = createPrs({ hq: root, root: () => root, worktreeRoot: () => join(root, 'wt'), readsIn: cwd => cwd === security.active, securityOf: (...args) => securityReviews.newest(...args), gitWorkspace: () => '', codeHost: () => host, httpError, reviews,
     scans: async () => ({ known: [{ path: api }], map: { get: () => ({ scan: { origin: 'https://git.example.com/acme/api.git' } }) } }) });
+  const headless = { list: key => security.runs.filter(r => r.key === key), stop: (key, id) => ({ key, id }), start: async (ticket, b) => ({ about: ticket.subject.about, key: ticket.key, kind: b.kind }),
+    draft: async ticket => ({ about: ticket.subject.about, folder: ticket.subject.r.state.worktree, prompt: await ticket.subject.promptWith(null) }) };
+  const securityReviews = createSecurityReviews({ on: () => security.on, prs, headless, httpError });
   const list = scope => prs.prChanges({ tickets: [] }, 'api', 5, { scope });
   const read = async (path, more = {}) => { const d = await list('all'); return prs.prRead('api', 5, { path, blob: d.files.find(f => f.path === path).blob, read: true, last: d.tree, ...more }); };
-  return { root, git, commit, pr, prs, list, read, kept, host, file: (path, scope) => prs.prFile('api', 5, { scope, path }), off: () => { on = false; }, say: c => { comments = c; } };
+  return { security, securityReviews, root, git, commit, pr, prs, list, read, kept, host, file: (path, scope) => prs.prFile('api', 5, { scope, path }), off: () => { on = false; }, say: c => { comments = c; } };
 }
 const files = d => d.files.map(f => [f.path, f.read]);
 
@@ -105,6 +111,49 @@ test('PR findings are on the lines of the commit the agent read; a new commit ha
   x.commit({ 'util.js': text(3) });
   const d = await x.list();
   assert.deepEqual([d.review, d.reviewed], [null, true]);
+});
+
+test('a security review of a PR reads its head in the review worktree and counts for its ticket, or for the PR', async t => {
+  const x = world(t), wt = join(x.root, 'wt', 'review-api-PR5'), key = fullKey(1), board = { tickets: [{ key, title: 'Export' }] }, b = { repo: 'api', pr: 5 };
+  x.git('remote', 'add', 'origin', join(x.root, 'api'));
+  x.commit({ 'app.js': text(40, { 20: 'twenty' }) });
+  const d = await x.securityReviews.draft(board, 'api', 5);
+  assert.deepEqual([d.key, d.about, d.folder, existsSync(wt)], ['api-PR5', `Security review of api #5 at ${x.pr.commit.slice(0, 7)}`, wt, false], 'looking checks nothing out');
+  assert.match(d.prompt, /^api-PR5: x\. [^]*\+twenty/);
+  assert.equal((await x.securityReviews.start(board, b)).key, 'api-PR5');
+  assert.equal(readFileSync(join(wt, 'app.js'), 'utf8').split(/\r?\n/)[19], 'twenty');
+  x.git('branch', '-m', 'topic', `feature/${key}`);
+  x.pr.source = `feature/${key}`;
+  assert.equal((await x.securityReviews.start(board, b)).key, key);
+
+  x.security.active = wt;
+  await x.securityReviews.start(board, b);
+  x.commit({ 'util.js': text(3) });
+  await assert.rejects(x.securityReviews.start(board, b), { status: 409, message: /still reads an older commit/ });
+  assert.throws(() => x.securityReviews.stop(key, 'r'), { status: 400 });
+  assert.deepEqual(x.securityReviews.stop('api-PR5', 'r'), { key: 'api-PR5', id: 'r' });
+  x.security.on = false;
+  await assert.rejects(x.securityReviews.draft(board, 'api', 5), { status: 409, message: /turned off/ });
+});
+
+test('security findings of a PR show with those of the agent review, and are never in the comment HQ posts', async t => {
+  const x = world(t);
+  x.commit({ 'app.js': text(40, { 20: 'twenty' }) });
+  assert.equal((await x.list()).security, undefined);
+  const run = (id, more) => ({ id, key: 'api-PR5', kind: 'security', ok: true, repo: 'api', pr: 5, commit: x.pr.commit, finishedAt: `2026-01-0${id}`, review: { summary: 'One way in.', findings: [{ file: 'app.js', line: 20, severity: 'major', category: 'security', issue: `Way in ${id}` }] }, ...more });
+  x.security.runs = [run(1), run(3, { ok: false }), run(4, { review: null }), run(5, { pr: 6 }), run(6, { kind: 'triage' }), run(2)];
+  let d = await x.list();
+  assert.deepEqual([d.security, d.review.exact, d.review.at, d.review.findings.map(f => f.issue)], ['now', true, undefined, ['Way in 2']], 'also without an agent review');
+  writeFileSync(join(x.root, 'reviews', 'api-PR5.meta.json'), JSON.stringify({ commit: x.pr.commit }));
+  writeFileSync(join(x.root, 'reviews', 'api-PR5.code-review.json'), JSON.stringify({ summary: 'Fine', findings: [{ file: 'app.js', line: 20, severity: 'minor', issue: 'Magic word' }] }));
+  assert.deepEqual((await x.list()).review.findings.map(f => f.issue), ['Way in 2', 'Magic word']);
+  assert.match(x.prs.reviewComment('api-PR5'), /Magic word/);
+  assert.doesNotMatch(x.prs.reviewComment('api-PR5'), /Way in|One way/);
+  x.commit({ 'util.js': text(3) });
+  d = await x.list();
+  assert.deepEqual([d.security, d.review], ['older', null]);
+  x.security.on = false;
+  assert.equal((await x.list()).security, undefined);
 });
 
 test('requirements of a PR: out of date after a new commit or another plan; a closed PR is not known', async t => {

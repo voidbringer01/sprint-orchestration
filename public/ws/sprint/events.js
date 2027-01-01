@@ -11,6 +11,8 @@ const NOTIFY = {
   'sprint-review.failed': { href: '#/sprint/review', tone: 'error' },
   'investigate.ready': { href: '#/sprint/findings', tone: 'ok' },
   'investigate.failed': { href: '#/sprint/findings', tone: 'error' },
+  'security.ready': { href: '#/sprint/prs', tone: 'ok' },
+  'security.failed': { href: '#/sprint/prs', tone: 'error' },
   'guide.ready': { href: '#/sprint/repos', tone: 'ok' },
   'guide.failed': { href: '#/sprint/repos', tone: 'error' },
   'claude.run.verified': { tab: 'sessions', tone: 'ok' },
@@ -45,7 +47,7 @@ export function notification(ev, ticketHref) {
   return {
     title: ev.key ? `${ev.key} · ${ev.text}` : ev.text,
     body: n.body ?? '',
-    href: n.href ? n.href + (ev.error ? `/${ev.error}` : '') : (ev.key ? ticketHref(ev.key, n.tab) : ''),
+    href: n.href ? [n.href, ev.error ?? ev.page].filter(Boolean).join('/') : (ev.key ? ticketHref(ev.key, n.tab) : ''),
     tone: n.tone ?? '',
   };
 }

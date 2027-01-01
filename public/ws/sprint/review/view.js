@@ -7,6 +7,7 @@ import { isOn } from '../../../shell/features.js';
 import { mountBundle } from '../review-bundle.js';
 import { mountContracts } from '../contracts.js';
 import { requirementsHtml } from '../requirements.js';
+import { touched } from '../security.js';
 import { selectionPanel } from '../test-selection.js';
 import { mountScout } from '../maintenance.js';
 import { sessionDialog } from '../dialogs.js';
@@ -40,12 +41,14 @@ export async function mountReview(box, { t, repo, path, onPath, pr = null }) {
   // A repaint of the ticket page mounts the review again: what the reader opened stays open.
   const again = shown?.id === id, S = again ? shown.S : { scope: 'auto', order: localStorage.getItem('hq-review-order') ?? 'guided', split: localStorage.getItem('hq-review-split') === '1', open: new Map(), draft: null };
   const query = (scope, more = '') => `${api}${more}${new URLSearchParams({ ...who, scope })}`;
-  let list, newer = null, checking = false, askAgain = false, files, file, said = '', proof = [];
+  // A PR page mounts again in the same box: what an older mount still waits for must stay out of the newer one, so each paints its own root.
+  let root = box, list, newer = null, checking = true, askAgain = false, files, file, said = '', proof = [];
   const listed = () => (S.order === 'guided' ? list.files : [...list.files].sort((a, b) => (a.path < b.path ? -1 : 1)));
   const at = () => listed().findIndex(f => f.path === S.path);
-  const part = name => box.querySelector(`.rv-${name}`);
+  const part = name => root.querySelector(`.rv-${name}`);
 
   box.innerHTML = skel(4);
+  shown = { id, S, check };
   const opened = f => { if (!S.open.has(f)) S.open.set(f, new Set()); return S.open.get(f); };
   /** The lines of a file, kept until the list changes: going back to a file, or on to the next, does not wait. */
   function load(name) {
@@ -68,6 +71,13 @@ export async function mountReview(box, { t, repo, path, onPath, pr = null }) {
     if (![...list.files, ...elsewhere()].some(f => f.path === S.path)) S.path = (listed().find(f => f.read !== 'yes') ?? listed()[0] ?? elsewhere()[0])?.path ?? null;
   }
 
+  /** Suggests a security review, when the names of the changed files speak for one and none has read this commit. */
+  function advice() {
+    const { security } = newer ?? list;
+    if (security === 'now' || !isOn(state.ctx.settings, 'securityreview')) return '';
+    const parts = touched(list.files.map(f => f.path));
+    return parts.length ? `This change touches ${parts.join(', ')}. ${security ? 'The last security review read an older commit.' : 'No security review has read it yet.'} ${btn('Security review…', { sm: true, act: pr ? 'pr-security' : 'run-branch', attrs: pr ? '' : `data-kind="security" data-repo="${repo}"` })}` : '';
+  }
   const sameFiles = fresh => fresh.tree === list.tree && fresh.files.length === list.files.length;
   const messages = () => [
     newer && (sameFiles(newer) ? `The agent review is ready: ${plural(newer.review.findings.length, 'finding')}. ${btn('Show it', { sm: true, attrs: 'data-rv="newer"' })}`
@@ -75,6 +85,7 @@ export async function mountReview(box, { t, repo, path, onPath, pr = null }) {
     list.broken && `Read marks and notes are off. ${esc(list.broken)}`,
     list.round?.gone && (pr ? 'What changed since your last review is not known: a commit is not in your clone yet, or the branch was rewritten. All changes show.'
       : 'The version of your last review is gone, so all changes show.'),
+    advice(),
     esc(said),
   ].filter(Boolean).join('<br>');
   function paintHead() {
@@ -91,8 +102,9 @@ export async function mountReview(box, { t, repo, path, onPath, pr = null }) {
 
   function reviewHtml(r) {
     const general = r.findings.filter(f => !f.file);
-    return `<details class="rv-review"><summary>Agent review ${ago(r.at)}: ${!r.total ? 'no findings' : list.notes ? `${r.findings.length} of ${plural(r.total, 'finding')} open` : plural(r.total, 'finding')}${general.length ? `, ${general.length} on the whole change` : ''}</summary>
-      ${md(r.summary ?? '')}${requirementsHtml(r)}${general.map(f => findingHtml(f)).join('')}</details>`;
+    const ages = [(r.at || !r.security) && `agent review ${ago(r.at)}`, r.security && `security review ${ago(r.security.at)}`].filter(Boolean).join(', ');
+    return `<details class="rv-review"><summary>${ages[0].toUpperCase() + ages.slice(1)}: ${!r.total ? 'no findings' : list.notes ? `${r.findings.length} of ${plural(r.total, 'finding')} open` : plural(r.total, 'finding')}${general.length ? `, ${general.length} on the whole change` : ''}</summary>
+      ${md([r.summary, r.security?.summary].filter(Boolean).join('\n\n'))}${requirementsHtml(r)}${general.map(f => findingHtml(f)).join('')}</details>`;
   }
 
   function item(f) {
@@ -224,12 +236,13 @@ export async function mountReview(box, { t, repo, path, onPath, pr = null }) {
   }
   /** Asks whether the files changed. Commits alone change no line, so they only update the list. */
   async function check() {
-    if (!box.isConnected || document.hidden) return;
+    if (!root.isConnected || document.hidden) return;
     if (checking) { askAgain = true; return; }
     checking = true;
     askAgain = false;
     try {
       const fresh = await get(query(S.scope, '?'));
+      if (!root.isConnected) return;
       if (fresh.configured === false || fresh.hasDiff === false) return;
       const reviewed = fresh.review && fresh.review.id !== list.review?.id, threads = () => JSON.stringify(list.files.find(f => f.path === S.path)?.threads), before = threads();
       if (sameFiles(fresh) && !reviewed) { list = fresh; newer = null; pr?.onList(list); } else newer = fresh;
@@ -340,7 +353,7 @@ export async function mountReview(box, { t, repo, path, onPath, pr = null }) {
     all[all.indexOf(e.target) + by]?.focus();
   }
   function onKey(e) {
-    if (!box.isConnected) { removeEventListener('keydown', onKey); removeEventListener('focus', check); return; }
+    if (!root.isConnected) { removeEventListener('keydown', onKey); removeEventListener('focus', check); return; }
     if (e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented || typing()) return;
     const work = { j: act.next, k: act.previous, s: act.split, v: markRead }[e.key];
     if (work && list.files.length) { e.preventDefault(); run(work); }
@@ -358,11 +371,11 @@ export async function mountReview(box, { t, repo, path, onPath, pr = null }) {
     <div class="rv-body"><nav class="rv-list" aria-label="Changed files"></nav><section class="rv-pane" aria-label="File"></section></div>
     <p class="rv-keys small muted"><kbd>j</kbd> next file, <kbd>k</kbd> previous, <kbd>s</kbd> side by side${list.files.some(f => f.read) ? ', <kbd>v</kbd> mark read' : ''}${list.notes ? '. Select a line number to add a note' : ''}.</p>
     ${tools ? `<details class="k-card rv-more"><summary>More checks${(n => (n ? `: ${plural(n, 'JSON schema')} changed` : ''))(list.files.filter(f => f.path.endsWith('.schema.json')).length)}</summary><div class="stack"></div></details>` : ''}</section>`;
-  shown = { id, S, check };
-  box.firstElementChild.addEventListener('click', onClick);
-  box.firstElementChild.addEventListener('keydown', onArrow);
-  box.firstElementChild.addEventListener('input', e => { if (e.target.name === 'body') S.draft.body = e.target.value; });
-  box.firstElementChild.addEventListener('submit', e => { e.preventDefault(); run(saveNote); });
+  root = box.firstElementChild;
+  root.addEventListener('click', onClick);
+  root.addEventListener('keydown', onArrow);
+  root.addEventListener('input', e => { if (e.target.name === 'body') S.draft.body = e.target.value; });
+  root.addEventListener('submit', e => { e.preventDefault(); run(saveNote); });
   addEventListener('keydown', onKey);
   addEventListener('focus', check);
   part('more')?.addEventListener('toggle', e => { if (e.target.open) more(part('more').querySelector('.stack')).catch(fail); }, { once: true });
@@ -370,6 +383,8 @@ export async function mountReview(box, { t, repo, path, onPath, pr = null }) {
   if (t && isOn(state.ctx.settings, 'taskhistory')) get('/api/evidence?key=' + kn(t.key)).then(({ evidence }) => { proof = evidence?.entries.filter(e => e.source) ?? []; if (proof.length && file) paintFile(); }, () => {});
   if (path && S.path !== path) { said = `${path} is not among the changes shown here.`; paintHead(); }
   await go(S.path);
+  checking = false;
+  if (askAgain) check();
   if (pr?.line && S.path === path) showLine(pr.line);
 
   /** Opens the lines around one of the new version and shows it, after the shell has put the page in view. */

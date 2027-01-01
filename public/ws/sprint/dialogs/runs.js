@@ -1,6 +1,6 @@
 import { agentPicker } from '../../../ui/agents.js';
 import { budgetLimits, budgetSteps, isOn } from '../../../shell/features.js';
-import { ownPage } from '../../../shell/run-kind.js';
+import { isPrKey, ownPage } from '../../../shell/run-kind.js';
 import { changesFiles, runCost } from '../runs.js';
 import { runDialog as verifyTask } from '../tasks.js';
 import { SEV } from '../prs.js';
@@ -13,6 +13,7 @@ import { guideDialog } from './guide.js';
 
 /** Where a run is started and stopped; a run of a page has its own routes. */
 const runPath = (key, kind) => (kind === 'guide' ? '/api/repos/guide/run' : kind === 'investigate' ? '/api/prod-errors/run' : kind === 'standup' ? `/api/${key}/run` : '/api/run');
+const PR_RUN = '/api/prs/security';
 const COMES_TO = { standup: 'The new wording comes to the page you started it from. Choose the Claude model in Settings → Agents.', guide: 'You read the answer on Repositories before anything is saved. Choose the Claude model in Settings → Agents.',
   investigate: 'The answer comes to this error on the Findings page. Choose the Claude model in Settings → Agents.' };
 
@@ -32,6 +33,7 @@ export async function budgetDialog(t) {
   try { ({ workspaces } = await get('/api/settings')); } catch (e) { return fail(e); }
   const own = workspaces.budgets?.[t.key] ?? {}, defaults = budgetLimits(workspaces);
   const fields = { ticketUsd: 'Ticket this sprint', ...budgetSteps };
+  if (!isOn(state.ctx.settings, 'securityreview')) delete fields.security;
   dialog({
     title: 'Budgets · ' + t.key, confirm: 'Save budgets',
     body: hint('Amounts in USD. Leave a field empty to inherit the amount shown. The ticket total includes interactive sessions. Each step limit applies per background run.') +
@@ -40,21 +42,23 @@ export async function budgetDialog(t) {
           '" placeholder="' + (defaults.stepUsd[id] ?? defaults.ticketUsd) + '">')).join('') + '</div>' +
       hint('Zero disables a step. A zero ticket budget uses the background-only limit. Automatic writes require approval in Automate steps. After changing automatic run limits, review and save the pipeline again.'),
     run: async f => {
-      const limits = Object.fromEntries(Object.keys(fields).filter(id => f.get(id) !== '').map(id => [id, Number(f.get(id))]));
+      const hidden = Object.entries(own).filter(([id]) => !Object.hasOwn(fields, id));
+      const limits = Object.fromEntries(Object.keys(fields).filter(id => f.get(id) !== '').map(id => [id, Number(f.get(id))]).concat(hidden));
       await post('/api/settings', { workspaces: { budgets: { [t.key]: Object.keys(limits).length ? limits : null } } });
       return 'Budgets saved for ' + t.key;
     },
   });
 }
 
-const RUN_LOCAL = { triage: ' that the build did not have', suggest: ' that the pull request does not have', review: ', and the review includes that', describe: '. Only what is committed goes into the description' };
-/** A headless run for a ticket: shows the whole prompt and command before it starts. what = { kind: 'triage', 'review' or 'describe', repo: index } or { kind: 'suggest', repo: folder, pr, comment }. */
+const RUN_LOCAL = { triage: ' that the build did not have', suggest: ' that the pull request does not have', review: ', and the review includes that', security: ', and the review includes that', describe: '. Only what is committed goes into the description' };
+/** A headless run for a ticket: shows the whole prompt and command before it starts. what = { kind: 'triage', 'review', 'security' or 'describe', repo: index }, { kind: 'security', repo: folder, pr } or { kind: 'suggest', repo: folder, pr, comment }. */
 export async function runDialog(t, what) {
-  const own = ownPage(what.kind), path = runPath(t.key, what.kind);
+  const own = ownPage(what.kind), ofPr = what.kind === 'security' && what.pr != null, path = ofPr ? PR_RUN : runPath(t.key, what.kind);
   const key = kn(t.key), usd = n => `$${n.toFixed(2)}`;
   let r;
   try { r = await get(`${path}?key=${key}&${new URLSearchParams(what)}`); } catch (e) { return fail(e); }
   if (!r.configured) return fail(new Error('Turn on an agent and background runs in Settings → Agents.'));
+  if (ofPr) t = { key: r.key };
   const write = changesFiles(what);
   const local = [r.unpushed && `${r.unpushed} unpushed commit${r.unpushed > 1 ? 's' : ''}`, r.dirty && `${r.dirty} uncommitted change${r.dirty > 1 ? 's' : ''}`].filter(Boolean);
   const picker = agentPicker(r);
@@ -71,10 +75,10 @@ export async function runDialog(t, what) {
       ${hint(`Model · <span id="run-model"></span> · Up to ${usd(r.runUsd)} per run · ${own ? '' : `${usd(Math.max(0, r.ticketLimit - r.spentTicket))} left for ${esc(t.key)} · `}${usd(Math.max(0, r.dayUsd - r.spentToday))} left today`)}
       <p class="hint" id="provider-limit"></p><label hidden><input type="checkbox" name="checkedQuota" required disabled> I checked the provider limit and want to retry this run once.</label><p class="hint" id="run-range"></p>
       ${budgetNote(t.key, r.usage, 'Its sessions and background runs count together.')}
-      ${r.confirmation ? `<p class="hint attn-text">${esc(r.blocked)} Projected maximum including this run · ${own ? '' : `${usd(r.spentTicket + r.runUsd)} of ${usd(r.ticketLimit)} for this ticket · `}${usd(r.spentToday + r.runUsd)} of ${usd(r.dayUsd)} today.</p>
+      ${r.confirmation ? `<p class="hint attn-text">${esc(r.blocked)} Projected maximum including this run · ${own ? '' : `${usd(r.spentTicket + r.runUsd)} of ${usd(r.ticketLimit)} for ${esc(t.key)} · `}${usd(r.spentToday + r.runUsd)} of ${usd(r.dayUsd)} today.</p>
         <label><input type="checkbox" name="checkedBudget" required> Allow this run to exceed the budget. Reserve up to ${usd(r.runUsd)} for this run only. Keep budget settings unchanged.</label>` : ''}
       <p class="hint attn-text" id="run-blocked"></p>
-      ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> ${own ? COMES_TO[what.kind] : `The answer comes to the Sessions tab of ${esc(t.key)}.`}`)}`,
+      ${hint(`${write ? 'Claude Code can change files in this folder. Review the diff before committing. Nothing is pushed or posted.' : 'The agent can only read files. It cannot change or post anything.'} <span id="run-stop"></span> ${own ? COMES_TO[what.kind] : isPrKey(t.key) ? 'The answer comes to the changes of this pull request and to Agents.' : `The answer comes to the Sessions tab of ${esc(t.key)}.`}`)}`,
     run: async f => {
       const started = await post(path, { key, ...what, asked: r.asked, confirmBudget: f.has('checkedBudget') && r.confirmation, confirmQuota: f.has('checkedQuota') && picker.agent.quotaRetry, recovery: r.recovery, confirmInterrupted: f.has('checkedWriter') && r.interrupted, folder: r.folder, branch: r.branch, before: r.before, agent: picker.agent.id, url: r.url, about: r.about, model: picker.agent.model, runUsd: r.runUsd,
         prompt: f.get('prompt') + (f.get('wish')?.trim() ? `\n\nAlso: ${f.get('wish').trim()}` : '') });
@@ -108,26 +112,27 @@ export function stopRunDialog(r) {
     body: `<p>${esc(r.about)}</p>
       ${hint('HQ will mark this run as failed. Because the actual cost is unknown, the full run limit counts toward your budgets.')}`,
     run: async () => {
-      await post(`${runPath(r.key, r.kind)}/stop`, { key: kn(r.key), id: r.id, sprint: null });
+      const pr = isPrKey(r.key);
+      await post(`${pr ? PR_RUN : runPath(r.key, r.kind)}/stop`, { key: pr ? r.key : kn(r.key), id: r.id, sprint: null });
       return 'Background run stopped';
     },
   });
 }
 
-const runNote = r => hint(changesFiles(r) ? 'This run could change files. Review the worktree before committing.' : `From reading the files at ${r.commit ? `commit <code>${esc(r.commit.slice(0, 12))}</code>` : 'that time'}, without running anything. Nothing was changed. ${r.url ? ext(r.url, r.kind === 'suggest' ? 'Open the pull request' : 'Open the build') : ''}`);
+const runNote = r => hint(changesFiles(r) ? 'This run could change files. Review the worktree before committing.' : `From reading the files at ${r.commit ? `commit <code>${esc(r.commit.slice(0, 12))}</code>` : 'that time'}, without running anything. Nothing was changed. ${r.url ? ext(r.url, r.pr ? 'Open the pull request' : 'Open the build') : ''}`);
 
 function findingsDialog(r) {
-  const { summary, findings } = r.review;
+  const { summary, findings } = r.review, session = findings.length > 0 && !isPrKey(r.key);
   const form = dialog({
-    title: r.about, confirm: findings.length ? 'Fix in session' : 'Copy answer', cancel: 'Close',
+    title: r.about, confirm: session ? 'Fix in session' : 'Copy answer', cancel: 'Close',
     body: `<p>${esc(summary)}</p>${requirementsHtml(r.review)}
       ${findings.length ? `<div class="pick-list" style="max-height:50vh">${findings.map((f, i) => `<label><input type="checkbox" name="finding" value="${i}" checked><span>${chip(f.severity, SEV[f.severity])} ${f.category ? esc(f.category) : ''}
-        <span class="mono xs">${esc(f.file)}${f.line == null ? '' : `:${f.line}`}</span><br>${esc(f.issue)}${f.suggested_fix ? `<br><span class="muted">Fix: ${esc(f.suggested_fix)}</span>` : ''}</span></label>`).join('')}</div>
-        ${hint('Opens the session dialog with the ticked findings in its prompt. Nothing starts before you confirm there.')}
+        <span class="mono xs">${esc(f.file)}${f.line == null ? '' : `:${f.line}`}</span><br>${esc(f.issue).replaceAll('\n', '<br>')}${f.suggested_fix ? `<br><span class="muted">Fix: ${esc(f.suggested_fix)}</span>` : ''}</span></label>`).join('')}</div>
+        ${session ? hint('Opens the session dialog with the ticked findings in its prompt. Nothing starts before you confirm there.') : ''}
         ${isOn(state.ctx.settings, 'findings') ? `${btn('Save ticked for later', { attrs: 'id="save-findings"', sm: true })}${hint('Keeps them in the findings inbox (<code>findings/</code> in the HQ folder). The ticket does not change.')}` : ''}` : `<p>${chip('no findings', 'ok', 'check')}</p>`}
       ${runNote(r)}`,
     run: async f => {
-      if (!findings.length) { await navigator.clipboard.writeText(r.result); return 'Answer copied'; }
+      if (!session) { await navigator.clipboard.writeText(r.result); return 'Answer copied'; }
       const picked = f.getAll('finding').join(',');
       setTimeout(() => sessionDialog({ key: r.key }, 'review', `&run=${encodeURIComponent(r.id)}&findings=${picked}`), 0);
     },
@@ -135,13 +140,13 @@ function findingsDialog(r) {
   const later = form.querySelector('#save-findings');
   if (findings.length) form.addEventListener('change', () => {
     const none = !form.querySelector('[name=finding]:checked');
-    form.querySelector('[type=submit]').disabled = none;
+    form.querySelector('[type=submit]').disabled = session && none;
     if (later) later.disabled = none;
   });
   if (later) later.onclick = async () => {
     later.disabled = true;
     try {
-      const { saved, repeats } = await post('/api/findings/run', { key: kn(r.key), run: r.id, picked: new FormData(form).getAll('finding').map(Number) });
+      const { saved, repeats } = await post('/api/findings/run', { key: isPrKey(r.key) ? r.key : kn(r.key), run: r.id, picked: new FormData(form).getAll('finding').map(Number) });
       toast(`Saved ${saved} for later${repeats ? `, ${repeats} already there` : ''}`);
     } catch (e) { later.disabled = false; fail(e); }
   };
@@ -179,7 +184,7 @@ export function runResultDialog(r) {
       ${r.repairTree && r.ok ? '<p>Review, commit and push the exact repair yourself. Check for the same CI job on that commit. Starting a new build requires confirmation.</p><button type="button" id="verify-ci" class="k-btn">Check original CI job again</button><p role="status" id="ci-result"></p>' : ''}
       ${r.repairOf && r.ok ? '<button type="button" id="verify-repair" class="k-btn">Run a separate local task</button>' : ''}
       ${next ? `<button type="button" id="follow-run" class="k-btn">${next}</button>` : ''}
-      ${r.kind === 'review' ? '<p class="hint attn-text">The answer is not the list of findings that was asked for, so HQ shows it as it is.</p>' : ''}
+      ${['review', 'security'].includes(r.kind) && r.ok ? '<p class="hint attn-text">The answer is not the list of findings that was asked for, so HQ shows it as it is.</p>' : ''}
       ${runNote(r)}`,
     run: async () => { await navigator.clipboard.writeText(r.result || r.error); return 'Answer copied'; },
   });

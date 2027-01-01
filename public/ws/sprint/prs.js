@@ -46,7 +46,7 @@ async function list(el) {
         <td>${p.review ? `<a href="${reviewHref(p.repo, p.id)}"><div class="chips">${findingChips(p.review)}</div></a>
             <div class="muted small">reviewed ${ago(p.review.reviewedAt)}${p.review.stale ? ' · <b class="attn-text">revision changed or unknown</b>' : ''}</div>` : ''}</td>
         <td class="acts"><div class="k-row">${btn(p.review ? 'Review again' : 'Review with agent', { act: 'review-pr', ic: 'bot', sm: true, tone: p.review && !p.review.stale ? '' : 'amber', attrs: `data-name="${esc(p.name)}"` })}
-          ${moreMenu(`pr-${p.name}`, `${decisionButtons(p.name)}${p.mine ? btn('Merge', { act: 'pr-merge', ic: 'branch', sm: true, attrs: `data-repo="${esc(p.repo)}" data-id="${p.id}"` }) : ''}`, `More actions for ${p.repo} #${p.id}`)}</div></td>
+          ${moreMenu(`pr-${p.name}`, `${isOn(state.ctx.settings, 'securityreview') ? btn('Security review', { act: 'pr-security', ic: 'search', sm: true, attrs: `data-repo="${esc(p.repo)}" data-id="${p.id}"` }) : ''}${decisionButtons(p.name)}${p.mine ? btn('Merge', { act: 'pr-merge', ic: 'branch', sm: true, attrs: `data-repo="${esc(p.repo)}" data-id="${p.id}"` }) : ''}`, `More actions for ${p.repo} #${p.id}`)}</div></td>
       </tr>`;
     }).join('') || `<tr><td colspan="5"><div class="k-empty">${prFilter.who === 'reviewer' ? 'No open PR waits for your review.' : 'No open PR matches.'}</div></td></tr>`;
     el.querySelector('#prcount').textContent = `${shown.length} of ${d.prs.length} open`;
@@ -144,6 +144,7 @@ function changesHead(d, folder, id) {
           ${chip(plural(threads, 'open thread'), threads ? 'attn' : '', 'message')}</div></div>
       <div class="t-actions">${p.url ? `<a class="k-btn" href="${esc(p.url)}" target="_blank" rel="noopener">Open on ${esc(d.name)} ${icon('ext', 'sm')}</a>` : ''}
         ${d.reviewed ? `<a class="k-btn" href="${reviewHref(folder, id)}">${icon('bot')}Agent review</a>` : ''}
+        ${isOn(state.ctx.settings, 'securityreview') ? btn('Security review', { act: 'pr-security', ic: 'search', attrs: 'title="An agent looks in the background only for what an attacker could use. Nothing is posted."' }) : ''}
         ${isOn(state.ctx.settings, 'reminders') ? btn('Remember a resolved thread', { act: 'pr-remember', attrs: 'title="Keeps a resolved thread as a reminder for later reviews of these paths. Nothing is sent to the code host."' }) : ''}
         ${btn('Ask again', { ic: 'history', attrs: `data-fresh title="Asks ${esc(d.name)} for the changes and comments now. They are up to 5 minutes old otherwise."` })}</div>
     </div></div>

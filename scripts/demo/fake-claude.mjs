@@ -29,6 +29,15 @@ function review(prompt, how) {
     { file, line: null, severity: 'minor', category: 'tests', issue: 'No test covers the new version.', suggested_fix: 'Add one consumer test.' },
     { file, line: 1, severity: 'major', category: 'bug', issue: 'The retry limit is read once at start, so a later change is ignored.', suggested_fix: 'Read it on every retry.' }], ...checked });
 }
+/** What a security review is asked for: one finding with the way to use it, one without. */
+function security(prompt, how) {
+  if (how === 'prose') return 'I see no way in, but I did not follow the format.';
+  if (how === 'clean') return JSON.stringify({ summary: 'Fake security review: nothing an attacker could use.', findings: [] });
+  const file = /^\+\d+ -\d+ (.+)$/m.exec(prompt)?.[1] ?? 'README.md';
+  return JSON.stringify({ summary: 'Fake security review: one way in, and one part to look at.', findings: [
+    { file, line: 1, severity: 'blocker', issue: 'The customer id of the request is not compared with the signed-in customer.', attacker: 'Any signed-in customer.', attack: 'Send the request with the id of another customer.', impact: 'They read the orders of that customer.', suggested_fix: 'Take the id from the session.' },
+    { file, line: null, severity: 'minor', issue: 'An error answer may name internal hosts.', attacker: '', attack: '', impact: 'They learn the names of internal services.', suggested_fix: 'Answer with an error code alone.' }] });
+}
 const description = first => `# ${/^[A-Z][A-Z0-9_]*-\d+: [^.]+/.exec(first)?.[0] ?? 'Demo change'}\n\nFake description from the demo.\n\n## Testing\n\nNot visible in the changes.`;
 
 function headless(prompt) {
@@ -46,7 +55,7 @@ function headless(prompt) {
     appendFileSync('demo-change.md', 'Sprint HQ demo change. Review before committing.\n');
     say({ is_error: false, subtype: 'success', total_cost_usd: 0.24, result: 'Updated demo-change.md. Tests were not run.' });
   }
-  else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3, result: standupAnswer(prompt, how) ?? guideAnswer(prompt, how) ?? (/^Answer with one JSON object/m.test(prompt) ? review(prompt, how) : /^Answer with the text alone/m.test(prompt) ? description(first) : `Fake Claude (Sprint HQ demo, as ${model}) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.${prompt.includes('Suggest how to address it.') ? '\nReply: Thanks for the feedback. I updated the example.\nNot checked: tests.' : ''}`) });
+  else say({ is_error: false, subtype: 'success', total_cost_usd: 0.12, num_turns: 3, result: standupAnswer(prompt, how) ?? guideAnswer(prompt, how) ?? (/for security problems, and for nothing else/.test(prompt) ? security(prompt, how) : /^Answer with one JSON object/m.test(prompt) ? review(prompt, how) : /^Answer with the text alone/m.test(prompt) ? description(first) : `Fake Claude (Sprint HQ demo, as ${model}) read the prompt in ${basename(process.cwd())}. It starts: "${first}"\n\nA real run would answer here.${prompt.includes('Suggest how to address it.') ? '\nReply: Thanks for the feedback. I updated the example.\nNot checked: tests.' : ''}`) });
 }
 
 const slug = p => p.replace(/[^A-Za-z0-9]/g, '-');

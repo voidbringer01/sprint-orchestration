@@ -18,7 +18,7 @@ export const AGENTS = {
 export const agentIds = Object.keys(AGENTS);
 export const agentShort = id => AGENTS[id]?.short ?? 'Agent';
 
-export const budgetSteps = { review: 'Review', describe: 'PR description', triage: 'Failed build triage', suggest: 'PR suggestion',
+export const budgetSteps = { review: 'Review', security: 'Security review', describe: 'PR description', triage: 'Failed build triage', suggest: 'PR suggestion',
   implement: 'Implementation', fixbuild: 'Build repair', rework: 'PR rework' };
 
 export function budgetLimits({ claude = {}, budgets = {} }, key) {
@@ -80,6 +80,7 @@ export const FEATURES = [
 
   { id: 'waits', group: 'workspace', default: false, needs: 'sprint', label: 'Waiting reasons', text: 'Mark on a ticket what it waits for (a customer, a decision, CI, a review or other) and when the wait ends. The ticket view and the Flow page then show that time by reason, apart from working time. Time a ticket was blocked with no reason marked shows as unknown; no one is named with a wait. Kept only in the local event log, never sent to the tracker.' },
 
+  { id: 'securityreview', group: 'workspace', default: false, needs: 'runs', label: 'Security review', text: 'A second read-only review of a branch or a pull request that looks only for what an attacker could use: who could do it, how, what they get and the smallest fix. The findings show on the review screen next to those of Review. HQ suggests it when a change touches files such as authentication, permissions, uploads or dependencies, and starts it only when you do. Nothing from it is posted to a pull request.' },
   { id: 'repoguides', group: 'workspace', default: false, needs: 'runs', label: 'Repo guides', text: 'On Repositories, have an agent write one page about a repo from its code: purpose, main parts, how they connect and how to contribute. You read it before it is saved in the workspace folder (ref/repos). HQ compares it with the base branch and suggests on Today to replace it when the code has moved away from it. Planning sessions hear only about guides that still look right.' },
 
   { id: 'github', group: 'service', default: false, label: 'GitHub', text: 'Pull requests, reviews and build results.',
@@ -141,6 +142,7 @@ export const FEATURES = [
       { path: 'claude.triageModel', type: 'select', label: 'Claude model for Triage', options: RUN_MODELS },
       { path: 'claude.suggestModel', type: 'select', label: 'Claude model for Suggest fix', options: RUN_MODELS },
       { path: 'claude.reviewModel', type: 'select', label: 'Claude model for Review', options: RUN_MODELS },
+      { path: 'claude.securityModel', type: 'select', label: 'Claude model for Security review', options: RUN_MODELS },
       { path: 'claude.describeModel', type: 'select', label: 'Claude model for PR description', options: RUN_MODELS },
       { path: 'claude.investigateModel', type: 'select', label: 'Claude model for Investigate', options: RUN_MODELS },
       { path: 'claude.standupModel', type: 'select', label: 'Claude model for Standup and Sprint review', options: [RUN_MODELS[1], RUN_MODELS[0], ...RUN_MODELS.slice(2)], help: 'Rewords a few sentences, so a small model is enough.' },

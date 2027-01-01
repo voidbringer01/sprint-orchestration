@@ -90,6 +90,9 @@ lib/                       server-side modules, plain functions; one concern per
                            lines, the answer for each, and whether it is out of date (pure; `requirements` switch). A missing answer, or "met" without
                            a line, is "cannot tell"; "not met" is a finding too. Asked by `review` runs and by the code-review session of a pull request.
                            Never mix it with the verdicts of services/evidence.mjs, which come from tests
+  security.mjs             what a `security` run answers, as findings that say who, how and impact, "unproven" without them, and put next to the agent
+                           review (pure; `securityreview` switch). services/security-review.mjs runs it on a pull request, in the review worktree;
+                           for a branch it is an ordinary run. Never put its findings into a comment for the code host
   prompts.mjs              the prompt texts for agent sessions (pure); task presets are filled here from their .md texts
   context.mjs              the context file per ticket for sessions, context/<KEY>.md: limits, clipping, Markdown (pure);
                            services/context.mjs: its readers (plain data, one per section) and writing it
@@ -248,7 +251,7 @@ test/                      node:test files; fixtures/hq is a fake workspace; con
   `server.mjs`); register a new group in `lib/routes/index.mjs`. `test/api-urls.test.mjs` fails for a URL without a route and for a route
   nothing calls: write URLs in the page as literals that start with `/api/`. Keep handlers thin — logic belongs in `lib/services/` (or a pure `lib/` module).
 - **Import boundaries** are checked by `test/boundaries.test.mjs`: `public/` never imports server code, pure modules
-  (`parse`, `requirements`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`, `run-rules`, `repo-guide`, `prod-errors`) do no I/O, route groups don't import each other.
+  (`parse`, `requirements`, `security`, `worklog`, `checks`, `edit`, `standup`, `review`, `prompts`, `context`, `keys`, `codeowners`, `patch`, `observe`, `scheduler`, `http/router`, `prices`, `workflow`, `risk`, `handover`, `decisions`, `flow`, `pipeline`, `findings`, `measure`, `reply`, `unblock`, `capacity`, `run-rules`, `repo-guide`, `prod-errors`) do no I/O, route groups don't import each other.
 - **Dependencies:** none beyond `marked` unless there is no reasonable way around it. Use the Node standard library and
   the platform.
 
