@@ -6,10 +6,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { freePort } from './fixtures/free-port.mjs';
 
 test('GitHub picker imports page two once and preserves the source across restarts and profile changes', async t => {
   const root = mkdtempSync(join(tmpdir(), 'hq-issues-'));
-  const port = 5300 + Math.floor(Math.random() * 100);
+  const port = await freePort(5300, 100);
   const base = 'http://127.0.0.1:' + port;
   const get = path => fetch(base + '/api/' + path).then(r => r.json());
   const post = (path, body) => fetch(base + '/api/' + path, { method: 'POST',
