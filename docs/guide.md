@@ -118,8 +118,9 @@ With an agent enabled, choose **Plan first** to ask for an implementation plan a
 
 ![Today: what waits on you](screenshots/today.png)
 
-**Today** collects everything that needs you: PRs where you are a requested reviewer, agent sessions that finished
-their turn or have gone quiet on a tool call, and the open questions in the plans. That list comes first on the page.
+**Today** starts with PRs awaiting your review, agent sessions that finished their turn or need approval, and open questions in plans.
+For Codex sessions launched by HQ, approval alerts require a permission hook to report a request that stays pending for five seconds.
+For other agents, a tool call that stays quiet for two minutes can also trigger an alert.
 
 **Jobs** at the top right shows what is running without you: background agent runs, sessions that are working, local tasks,
 CI builds of your ticket branches, jobs started from HQ and git fetches. They are grouped by ticket, tickets with a failure first; what finished today is folded under its ticket, and the buttons on top show one kind only. A run or local task can be stopped there. A session that waits for you leaves Jobs and shows on Today.
